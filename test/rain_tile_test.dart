@@ -1,0 +1,168 @@
+// Tempest Console
+// FB Changed (20261213): the rain tile now leads with today's total, keeps the
+// gauge in the middle with the live rate under it, and shows yesterday's total
+// at the bottom left. This test renders the tile with no station data yet and
+// fails on an overflow or a missing label.
+
+import 'dart:io';
+
+// The SDK marks the material import path; the widgets still build.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tempest_console/core/paths.dart';
+// FB Changed (20261213): the second phase feeds the tile real data.
+import 'package:tempest_console/data/weatherflow/models.dart';
+import 'package:tempest_console/state/app_controller.dart';
+import 'package:tempest_console/ui/layout/layout_spec.dart';
+import 'package:tempest_console/ui/tiles/tiles.dart';
+
+void main() {
+  testWidgets('the rain tile shows the total, the gauge and yesterday', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_rain_tile');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    const tile = TileSpec(
+      id: 'rain',
+      type: 'rain',
+      title: 'Rain',
+      x: 0,
+      y: 0,
+      w: 2,
+      h: 2,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 220,
+              height: 170,
+              child: TileBuilder(tile: tile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    // Today's total is unknown before the measured forecast arrives. It must
+    // say so, not show a dry 0.00. The old expectation is kept in history.
+    // expect(find.text('0.00 in'), findsOneWidget);
+    expect(find.text('—'), findsOneWidget);
+    expect(find.text('in today'), findsOneWidget);
+    // The live rate sits under the gauge in the middle.
+    expect(find.text('0.00 in/h'), findsOneWidget);
+    // Yesterday is unknown before the first forecast, so it says a dash.
+    expect(find.text('Yest —'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+
+    // FB Changed (20261213): now give the station real data and check that the
+    // big number is today's total, the rate is under the gauge, and yesterday
+    // is shown in the owner's unit.
+    controller.observation = Observation(
+      time: DateTime.now().toUtc(),
+      windLull: 0,
+      windAvg: 0,
+      windGust: 0,
+      windDirection: 0,
+      pressure: 1013,
+      temperature: 5,
+      humidity: 90,
+      illuminance: 0,
+      uv: 0,
+      solarRadiation: 0,
+      rainAccumulated: 4,
+      precipType: 1,
+      strikeDistance: 0,
+      strikeCount: 0,
+      battery: 2.6,
+      reportIntervalMinutes: 1,
+      dayRain: 3.81,
+      rainFinal: null,
+      dayRainFinal: 7.62,
+      // FB Changed (20261214): the station also has yesterday's nearcast total.
+      yesterdayRain: 2.54,
+      yesterdayRainFinal: 5.08,
+    );
+    controller.rainRate = 4;
+    controller.forecast = Forecast(
+      days: const [],
+      hours: const [],
+      current: CurrentConditions(
+        icon: 'rainy',
+        conditions: 'Rain',
+        uv: 0,
+        solarRadiation: 0,
+        yesterdayRain: 2.54,
+        // FB Changed (20261214): the measured daily total is different from
+        // the station nearcast total, so the switch is visible in the tile.
+        precipToday: 1.27,
+        precipTodayIsRainCheck: false,
+        precipMinutesToday: 2,
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 220,
+              height: 170,
+              child: TileBuilder(tile: tile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    // FB Changed (20261214): with the switch off (the default), the big number
+    // is the measured 1.27 mm, not the station's 3.81 mm nearcast value.
+    expect(find.text('0.05 in'), findsOneWidget);
+    expect(find.text('in today'), findsOneWidget);
+    // 4 mm/h is 0.16 in/h under the gauge.
+    expect(find.text('0.16 in/h'), findsOneWidget);
+    // 2.54 mm measured yesterday is 0.10 in at the bottom left.
+    expect(find.text('Yest 0.10 in'), findsOneWidget);
+    // The tile must not claim a nearcast value while the switch is off.
+    expect(find.text('Nearcast'), findsNothing);
+
+    // FB Changed (20261214): turn the switch on and the tile shows the 7.62 mm
+    // nearcast total, says so, and uses the nearcast yesterday total. The old
+    // expectation of 0.15 in from the station value is kept in history above.
+    controller.profile.showNearcastRain = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 220,
+              height: 170,
+              child: TileBuilder(tile: tile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('0.30 in'), findsOneWidget);
+    expect(find.text('Nearcast'), findsOneWidget);
+    expect(find.text('Yest 0.20 in'), findsOneWidget);
+
+    // Stop the drops animation so the test leaves no ticker behind.
+    await tester.pumpWidget(const SizedBox());
+  });
+}

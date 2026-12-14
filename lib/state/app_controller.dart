@@ -81,12 +81,94 @@ class AppController extends ChangeNotifier {
   /// FB Changed (20261213): true when the station saw rain or snow today,
   /// even if the day total is zero.
   bool get sawRainToday {
+    // FB Changed (20261214): the forecast current block gives the measured
+    // rain minutes for today. It says a trace day was wet even when every
+    // one-minute step was too small to mark in this run.
+    if ((forecast?.current?.precipMinutesToday ?? 0) > 0) {
+      return true;
+    }
     final day = _sawRainDay;
     if (day == null || !_sawRainToday) {
       return false;
     }
     return _isToday(day);
   }
+
+  // FB Changed (20261214): the station API now sends Rain Check (nearcast)
+  // rain totals. The measured value is in the forecast current block, with a
+  // flag that says if WeatherFlow replaced it with a nearcast value. The rain
+  // tile asks for one of these two totals through the profile switch.
+  double? get measuredRainToday {
+    final current = forecast?.current;
+    final value = current?.precipToday;
+    if (current == null || value == null) {
+      return null;
+    }
+    if (current.precipTodayIsRainCheck) {
+      return null;
+    }
+    return value;
+  }
+
+  double? get nearcastRainToday {
+    final obs = observation;
+    final finalValue = obs?.dayRainFinal;
+    if (finalValue != null) {
+      return finalValue;
+    }
+    final current = forecast?.current;
+    if (current != null && current.precipTodayIsRainCheck) {
+      return current.precipToday;
+    }
+    return obs?.dayRain;
+  }
+
+  double? get rainToday =>
+      profile.showNearcastRain ? nearcastRainToday : measuredRainToday;
+
+  // FB Changed (20261214): yesterday follows the same rule. Its flag is
+  // separate from today's, so a Rain Check yesterday never passes as measured.
+  // The old getters are kept for history.
+  // double? get measuredRainYesterday => forecast?.current?.yesterdayRain;
+  //
+  // double? get nearcastRainYesterday {
+  //   final obs = observation;
+  //   final finalValue = obs?.yesterdayRainFinal;
+  //   if (finalValue != null) {
+  //     return finalValue;
+  //   }
+  //   final current = forecast?.current;
+  //   if (current != null) {
+  //     return current.yesterdayRain;
+  //   }
+  //   return obs?.yesterdayRain;
+  // }
+  double? get measuredRainYesterday {
+    final current = forecast?.current;
+    if (current == null || current.precipYesterdayIsRainCheck) {
+      return null;
+    }
+    return current.yesterdayRain;
+  }
+
+  double? get nearcastRainYesterday {
+    final current = forecast?.current;
+    if (current != null && current.precipYesterdayIsRainCheck) {
+      return current.yesterdayRain;
+    }
+    final obs = observation;
+    final finalValue = obs?.yesterdayRainFinal;
+    if (finalValue != null) {
+      return finalValue;
+    }
+    if (current != null) {
+      return current.yesterdayRain;
+    }
+    return obs?.yesterdayRain;
+  }
+
+  double? get rainYesterday =>
+      profile.showNearcastRain ? nearcastRainYesterday : measuredRainYesterday;
 
   List<WeatherAlert> alerts = <WeatherAlert>[];
   List<Storm> storms = <Storm>[];
@@ -168,7 +250,9 @@ class AppController extends ChangeNotifier {
   DateTime? _roadsFailedAt;
   bool _localRadarPending = false;
 
-  bool get hasStation => (profile.latitude != null && profile.longitude != null) || station != null;
+  bool get hasStation =>
+      (profile.latitude != null && profile.longitude != null) ||
+      station != null;
 
   LatLng? get stationPoint {
     final lat = profile.latitude ?? station?.latitude;
@@ -208,7 +292,8 @@ class AppController extends ChangeNotifier {
     ready = true;
     notifyListeners();
     if (token == null || profile.stationId.isEmpty) {
-      setupMessage = 'Add your station number and WeatherFlow token in Settings.';
+      setupMessage =
+          'Add your station number and WeatherFlow token in Settings.';
       health.markDisabled('weatherflow', 'No token or station yet');
     } else {
       await _startWeather();
@@ -226,7 +311,9 @@ class AppController extends ChangeNotifier {
     health.ensure('cyclone', 'Tropical storms');
     health.ensure('air', 'Air quality');
     health.ensure('config', 'Config files');
-    for (final source in registries.values.expand((registry) => registry.sources)) {
+    for (final source in registries.values.expand(
+      (registry) => registry.sources,
+    )) {
       if (!source.enabled) {
         health.markDisabled(source.id, source.disabledReason ?? 'Off');
       }
@@ -257,8 +344,12 @@ class AppController extends ChangeNotifier {
           newRegistries[registry.kind] = registry;
         }
       }
-      health.markOk('config', message: '${newLayouts.length} layouts, '
-          '${newThemes.length} themes, ${newRegistries.length} source files');
+      health.markOk(
+        'config',
+        message:
+            '${newLayouts.length} layouts, '
+            '${newThemes.length} themes, ${newRegistries.length} source files',
+      );
     } catch (error) {
       AppLog.instance.error('Config load failed', error);
       health.markError('config', 'A config file is wrong: $error');
@@ -432,8 +523,9 @@ class AppController extends ChangeNotifier {
     while (pressureHistory.length > 120) {
       pressureHistory.removeAt(0);
     }
-    temperatureHistory
-        .add(PressurePoint(observation.time, observation.temperature));
+    temperatureHistory.add(
+      PressurePoint(observation.time, observation.temperature),
+    );
     while (temperatureHistory.length > 2000) {
       temperatureHistory.removeAt(0);
     }
@@ -641,7 +733,8 @@ class AppController extends ChangeNotifier {
               collected.addAll(await _alertsClient!.fetchNws(point));
               used++;
             } else if (source.adapter == 'eccc') {
-              final box = source.bounds ??
+              final box =
+                  source.bounds ??
                   LatLngBounds(
                     south: point.latitude - 2,
                     west: point.longitude - 2,
@@ -731,7 +824,9 @@ class AppController extends ChangeNotifier {
       }
       final point = stationPoint;
       if (point != null) {
-        combined.sort((a, b) => _distance(point, a).compareTo(_distance(point, b)));
+        combined.sort(
+          (a, b) => _distance(point, a).compareTo(_distance(point, b)),
+        );
       }
       storms = combined;
       // FB Changed (20261212): do not replace a 429 message with a count.
@@ -739,7 +834,8 @@ class AppController extends ChangeNotifier {
         stormMessage = combined.isEmpty ? 'No active tropical storms' : null;
       }
       stormTracks.clear();
-      for (final storm in combined.where((storm) => storm.nhcId != null).take(2)) {
+      for (final storm
+          in combined.where((storm) => storm.nhcId != null).take(2)) {
         if (storm.trackKmz != null) {
           final track = await _cycloneClient!.fetchKmz(storm.trackKmz!);
           if (track != null) {
@@ -982,7 +1078,9 @@ class AppController extends ChangeNotifier {
           }
         } catch (error) {
           // The registry fallback below is still a usable local view.
-          AppLog.instance.warn('NWS radar station list failed (${error.runtimeType})');
+          AppLog.instance.warn(
+            'NWS radar station list failed (${error.runtimeType})',
+          );
         }
       }
       source ??= smallestLocalRadarSource(
@@ -1041,9 +1139,7 @@ class AppController extends ChangeNotifier {
       // }
       final primary = source;
       final candidates = <SourceSpec>[primary];
-      final labels = <String, String>{
-        primary.id: label ?? primary.name,
-      };
+      final labels = <String, String>{primary.id: label ?? primary.name};
       if (site != null) {
         final ridge = ridgeSourceFor(site);
         candidates.add(ridge);
@@ -1078,7 +1174,8 @@ class AppController extends ChangeNotifier {
         }
       }
       if (frames == null || frames.isEmpty || chosen == null) {
-        throw lastError ?? SourceHttpException('No local radar source answered');
+        throw lastError ??
+            SourceHttpException('No local radar source answered');
       }
       // FB Changed (20261213): the super-resolution layer has no map. The
       // official NWS state boundary image is drawn over it and recoloured to
@@ -1190,7 +1287,8 @@ class AppController extends ChangeNotifier {
   int _radarFrameHeight(LatLngBounds bounds) {
     final spanX = (bounds.east - bounds.west).abs();
     final spanY = (bounds.north - bounds.south).abs();
-    return (900 * (spanY < 0.0001 ? 0.0001 : spanY) /
+    return (900 *
+            (spanY < 0.0001 ? 0.0001 : spanY) /
             (spanX < 0.0001 ? 0.0001 : spanX))
         .round()
         .clamp(320, 1200)
@@ -1292,6 +1390,11 @@ class AppController extends ChangeNotifier {
     return sites;
   }
 
+  // FB Changed (20261213): a real satellite frame is over 1 MB, while a time
+  // with no imagery yet comes back as a flat placeholder of about 4 kB. A
+  // frame below this floor is dropped, so the loop never ends on a blank.
+  static const int _satelliteBlankBytes = 20000;
+
   Future<void> pollSatellite() async {
     // FB Changed (20261212): skip while a 429 pause is active.
     if (_images == null || _isPaused('satellite')) {
@@ -1319,7 +1422,10 @@ class AppController extends ChangeNotifier {
     //     }
     //   }
     // }
-    final source = _sourceFor('satellite', wanted: _layoutSourceOf('satellite'));
+    final source = _sourceFor(
+      'satellite',
+      wanted: _layoutSourceOf('satellite'),
+    );
     if (source == null) {
       satelliteFrames = <ImageFrame>[];
       satelliteMessage = 'No satellite view covers this station';
@@ -1355,6 +1461,15 @@ class AppController extends ChangeNotifier {
             height: 640,
             time: time,
           );
+          // FB Changed (20261213): drop a placeholder frame. The old line is
+          // kept for history.
+          // frames.add(frame);
+          if (frame.bytes.length < _satelliteBlankBytes) {
+            AppLog.instance.warn(
+              'Satellite frame is a blank placeholder and was dropped: $time',
+            );
+            continue;
+          }
           frames.add(frame);
         } on RateLimited {
           // FB Changed (20261212): a 429 from a frame must reach the outer
@@ -1502,24 +1617,34 @@ class AppController extends ChangeNotifier {
       timer.cancel();
     }
     _timers.clear();
-    _timers.add(Timer.periodic(const Duration(seconds: 60), (_) {
-      unawaited(pollWeather());
-      health.sweep(const Duration(minutes: 15));
-    }));
-    _timers.add(Timer.periodic(const Duration(minutes: 30), (_) {
-      unawaited(_loadTemperatureHistory());
-    }));
-    _timers.add(Timer.periodic(const Duration(minutes: 15), (_) {
-      unawaited(pollForecast());
-    }));
-    _timers.add(Timer.periodic(
-      Duration(seconds: _refreshFor('alerts', 300)),
-      (_) => unawaited(pollAlerts()),
-    ));
-    _timers.add(Timer.periodic(
-      Duration(seconds: _refreshFor('radar', 300)),
-      (_) => unawaited(pollRadar()),
-    ));
+    _timers.add(
+      Timer.periodic(const Duration(seconds: 60), (_) {
+        unawaited(pollWeather());
+        health.sweep(const Duration(minutes: 15));
+      }),
+    );
+    _timers.add(
+      Timer.periodic(const Duration(minutes: 30), (_) {
+        unawaited(_loadTemperatureHistory());
+      }),
+    );
+    _timers.add(
+      Timer.periodic(const Duration(minutes: 15), (_) {
+        unawaited(pollForecast());
+      }),
+    );
+    _timers.add(
+      Timer.periodic(
+        Duration(seconds: _refreshFor('alerts', 300)),
+        (_) => unawaited(pollAlerts()),
+      ),
+    );
+    _timers.add(
+      Timer.periodic(
+        Duration(seconds: _refreshFor('radar', 300)),
+        (_) => unawaited(pollRadar()),
+      ),
+    );
     // FB Changed (20261213): old block kept for history. The local loop shared
     // the national five minute cycle, but the super-resolution layer publishes
     // every four minutes, so the newest scan was late.
@@ -1527,25 +1652,35 @@ class AppController extends ChangeNotifier {
     //   const Duration(seconds: 300),
     //   (_) => unawaited(pollLocalRadar()),
     // ));
-    _timers.add(Timer.periodic(
-      const Duration(seconds: 240),
-      (_) => unawaited(pollLocalRadar()),
-    ));
-    _timers.add(Timer.periodic(
-      Duration(seconds: _refreshFor('satellite', 600)),
-      (_) => unawaited(pollSatellite()),
-    ));
-    _timers.add(Timer.periodic(
-      Duration(seconds: _refreshFor('cyclone', 1200)),
-      (_) => unawaited(pollStorms()),
-    ));
-    _timers.add(Timer.periodic(
-      Duration(seconds: _refreshFor('air', 1800)),
-      (_) => unawaited(pollAir()),
-    ));
-    _timers.add(Timer.periodic(const Duration(seconds: 5), (_) {
-      _checkConfig();
-    }));
+    _timers.add(
+      Timer.periodic(
+        const Duration(seconds: 240),
+        (_) => unawaited(pollLocalRadar()),
+      ),
+    );
+    _timers.add(
+      Timer.periodic(
+        Duration(seconds: _refreshFor('satellite', 600)),
+        (_) => unawaited(pollSatellite()),
+      ),
+    );
+    _timers.add(
+      Timer.periodic(
+        Duration(seconds: _refreshFor('cyclone', 1200)),
+        (_) => unawaited(pollStorms()),
+      ),
+    );
+    _timers.add(
+      Timer.periodic(
+        Duration(seconds: _refreshFor('air', 1800)),
+        (_) => unawaited(pollAir()),
+      ),
+    );
+    _timers.add(
+      Timer.periodic(const Duration(seconds: 5), (_) {
+        _checkConfig();
+      }),
+    );
     if (initial) {
       unawaited(pollAlerts());
       unawaited(pollRadar());
@@ -1559,7 +1694,9 @@ class AppController extends ChangeNotifier {
   /// The profile choice wins. If it is empty, the tile may name a source id in
   /// its options. Null means the first source that covers the station.
   String? _layoutSourceOf(String kind) {
-    final chosen = kind == 'radar' ? profile.radarSource : profile.satelliteSource;
+    final chosen = kind == 'radar'
+        ? profile.radarSource
+        : profile.satelliteSource;
     if (chosen.isNotEmpty) {
       return chosen;
     }
@@ -1596,7 +1733,9 @@ class AppController extends ChangeNotifier {
     }
     final point = stationPoint;
     for (final item in registry.enabled) {
-      if (point == null || item.bounds == null || item.bounds!.contains(point)) {
+      if (point == null ||
+          item.bounds == null ||
+          item.bounds!.contains(point)) {
         return item;
       }
     }
@@ -1776,6 +1915,8 @@ class AppController extends ChangeNotifier {
     int? loopMs,
     String? radarSource,
     String? satelliteSource,
+    // FB Changed (20261214): the rain source is saved with the other choices.
+    bool? showNearcastRain,
   }) async {
     final stationChanged =
         stationId != null && stationId.trim() != profile.stationId;
@@ -1811,6 +1952,10 @@ class AppController extends ChangeNotifier {
     }
     if (satelliteSource != null) {
       profile.satelliteSource = satelliteSource;
+    }
+    // FB Changed (20261214): save the rain source choice.
+    if (showNearcastRain != null) {
+      profile.showNearcastRain = showNearcastRain;
     }
     await _saveProfile();
     notifyListeners();
@@ -1905,7 +2050,9 @@ class AppController extends ChangeNotifier {
 
   static String _safeThemeId(String id) {
     final lower = id.toLowerCase();
-    return lower.replaceAll(RegExp('[^a-z0-9_-]'), '-').replaceAll(RegExp('-+'), '-');
+    return lower
+        .replaceAll(RegExp('[^a-z0-9_-]'), '-')
+        .replaceAll(RegExp('-+'), '-');
   }
 
   String? get attribution {
@@ -1954,7 +2101,8 @@ class DayExtreme {
   final DateTime time;
 }
 
-String reportTime(DateTime? time) => time == null ? 'unknown' : isoSeconds(time);
+String reportTime(DateTime? time) =>
+    time == null ? 'unknown' : isoSeconds(time);
 
 // FB Changed (20261212): added the pressure history and the frame bounds. The
 // pressure tile draws a sparkline from the history; the map tiles use the

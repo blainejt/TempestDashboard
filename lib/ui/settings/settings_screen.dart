@@ -46,6 +46,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   int _loopMs = 900;
   String _radarSource = '';
   String _satelliteSource = '';
+  // FB Changed (20261214): measured rain stays the default.
+  bool _showNearcastRain = false;
 
   @override
   void initState() {
@@ -64,6 +66,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _loopMs = controller.profile.loopMs;
     _radarSource = controller.profile.radarSource;
     _satelliteSource = controller.profile.satelliteSource;
+    // FB Changed (20261214): show the saved rain source choice.
+    _showNearcastRain = controller.profile.showNearcastRain;
   }
 
   @override
@@ -79,10 +83,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     final controller = ref.watch(appControllerProvider);
     final healthItems = controller.health.items;
-    final radars = controller.registries['radar']?.enabled ??
-        const <SourceSpec>[];
-    final satellites = controller.registries['satellite']?.enabled ??
-        const <SourceSpec>[];
+    final radars =
+        controller.registries['radar']?.enabled ?? const <SourceSpec>[];
+    final satellites =
+        controller.registries['satellite']?.enabled ?? const <SourceSpec>[];
     return Dialog(
       insetPadding: const EdgeInsets.all(24),
       child: ConstrainedBox(
@@ -95,8 +99,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             children: [
               Row(
                 children: [
-                  const Text('Settings',
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+                  const Text(
+                    'Settings',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+                  ),
                   const Spacer(),
                   IconButton(
                     onPressed: () => Navigator.of(context).pop(),
@@ -112,7 +118,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 label: 'WeatherFlow token (saved)',
                 hidden: _hideToken,
                 onToggle: () => setState(() => _hideToken = !_hideToken),
-                onCopy: () => _copyValue(_token.text, 'WeatherFlow token copied'),
+                onCopy: () =>
+                    _copyValue(_token.text, 'WeatherFlow token copied'),
               ),
               Align(
                 alignment: Alignment.centerLeft,
@@ -159,8 +166,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           .toList(),
                       onChanged: (value) => setState(() {
                         _units = _units.copyWith(
-                          temp: TempUnit.values
-                              .firstWhere((item) => item.name == value),
+                          temp: TempUnit.values.firstWhere(
+                            (item) => item.name == value,
+                          ),
                         );
                       }),
                     ),
@@ -175,8 +183,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           .toList(),
                       onChanged: (value) => setState(() {
                         _units = _units.copyWith(
-                          wind: WindUnit.values
-                              .firstWhere((item) => item.name == value),
+                          wind: WindUnit.values.firstWhere(
+                            (item) => item.name == value,
+                          ),
                         );
                       }),
                     ),
@@ -191,13 +200,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           .toList(),
                       onChanged: (value) => setState(() {
                         _units = _units.copyWith(
-                          rain: RainUnit.values
-                              .firstWhere((item) => item.name == value),
+                          rain: RainUnit.values.firstWhere(
+                            (item) => item.name == value,
+                          ),
                         );
                       }),
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 14),
+              // FB Changed (20261214): a clear switch for the rain source. It
+              // is off by default, so the tile shows the measured station rain.
+              const _Section('Rain'),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Show nearcast rain'),
+                subtitle: const Text(
+                  'Off shows the measured station rain. On shows the WeatherFlow '
+                  'nearcast (Rain Check) totals.',
+                ),
+                value: _showNearcastRain,
+                onChanged: (value) => setState(() => _showNearcastRain = value),
               ),
               const SizedBox(height: 14),
               const _Section('Time and date'),
@@ -286,7 +310,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       value: _radarSource,
                       items: <MapEntry<String, String>>[
                         const MapEntry<String, String>(
-                            '', 'Automatic (nearest coverage)'),
+                          '',
+                          'Automatic (nearest coverage)',
+                        ),
                         for (final source in radars)
                           MapEntry<String, String>(source.id, source.name),
                       ],
@@ -302,7 +328,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 value: _satelliteSource,
                 items: <MapEntry<String, String>>[
                   const MapEntry<String, String>(
-                      '', 'Automatic (nearest coverage)'),
+                    '',
+                    'Automatic (nearest coverage)',
+                  ),
                   for (final source in satellites)
                     MapEntry<String, String>(source.id, source.name),
                 ],
@@ -314,8 +342,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 child: const Text('Save and close'),
               ),
               const Divider(height: 32),
-              const Text('Theme share',
-                  style: TextStyle(fontWeight: FontWeight.w600)),
+              const Text(
+                'Theme share',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
               const SizedBox(height: 6),
               Row(
                 children: [
@@ -348,8 +378,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 child: const Text('Import theme'),
               ),
               const Divider(height: 32),
-              const Text('Source health',
-                  style: TextStyle(fontWeight: FontWeight.w600)),
+              const Text(
+                'Source health',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
               const SizedBox(height: 6),
               for (final item in healthItems)
                 Padding(
@@ -361,8 +393,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 ),
               const SizedBox(height: 10),
-              const Text('Config folder',
-                  style: TextStyle(fontWeight: FontWeight.w600)),
+              const Text(
+                'Config folder',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
               const SizedBox(height: 4),
               SelectableText(
                 controller.paths.supportDir.path,
@@ -416,15 +450,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         decoration: InputDecoration(
           labelText: label,
           isDense: true,
-          suffixIconConstraints:
-              const BoxConstraints(minWidth: 74, minHeight: 36),
+          suffixIconConstraints: const BoxConstraints(
+            minWidth: 74,
+            minHeight: 36,
+          ),
           suffixIcon: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               IconButton(
                 onPressed: onToggle,
                 icon: Icon(
-                  hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                  hidden
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
                   size: 18,
                 ),
                 tooltip: hidden ? 'Show' : 'Hide',
@@ -488,6 +526,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       loopMs: _loopMs,
       radarSource: _radarSource,
       satelliteSource: _satelliteSource,
+      // FB Changed (20261214): save the rain source choice.
+      showNearcastRain: _showNearcastRain,
     );
     if (mounted) {
       Navigator.of(context).pop();
@@ -534,9 +574,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (!mounted) {
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Saved token removed')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Saved token removed')));
   }
 
   Future<void> _forgetOpenAq(AppController controller) async {
@@ -545,9 +584,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (!mounted) {
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Saved OpenAQ key removed')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Saved OpenAQ key removed')));
   }
 
   Future<void> _copyValue(String value, String message) async {
@@ -559,9 +598,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (!mounted) {
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _importThemeFile(AppController controller) async {
@@ -606,9 +644,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Theme ${imported.name} added')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Theme ${imported.name} added')));
     } on PlatformException catch (error) {
       _showError('File picker failed: ${error.message}');
     } on FormatException catch (error) {
@@ -628,9 +666,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (!mounted) {
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Theme code copied')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Theme code copied')));
   }
 
   Future<void> _importTheme(AppController controller) async {
@@ -661,9 +698,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Theme added')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Theme added')));
     } on ShareCodeException catch (error) {
       _showError(error.message);
     } on FormatException catch (error) {
@@ -675,9 +711,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (!mounted) {
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 }
 

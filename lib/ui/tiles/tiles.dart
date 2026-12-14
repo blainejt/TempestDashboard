@@ -68,6 +68,9 @@ class TileBuilder extends StatelessWidget {
         return _RainTile(
           controller: controller,
           showToday: tile.optionBool('showToday', true),
+          // FB Changed (20261214): the rain source is a profile setting, so
+          // every rain tile follows the same choice.
+          showNearcast: controller.profile.showNearcastRain,
         );
       case 'lightning':
         return _LightningTile(controller: controller);
@@ -453,8 +456,7 @@ class _WindTile extends StatelessWidget {
                   ),
                 ),
                 Tooltip(
-                  message:
-                      'Lull is the lowest 3-second wind sample in $window',
+                  message: 'Lull is the lowest 3-second wind sample in $window',
                   child: Text(
                     'Lull ${units.windLabel(obs.windLull)}',
                     style: _labelStyle(context),
@@ -853,10 +855,21 @@ class _CompassPainter extends CustomPainter {
 }
 
 class _RainTile extends StatefulWidget {
-  const _RainTile({required this.controller, required this.showToday});
+  // FB Changed (20261214): the old constructor and fields are kept for history.
+  // const _RainTile({required this.controller, required this.showToday});
+  //
+  // final AppController controller;
+  // final bool showToday;
+  const _RainTile({
+    required this.controller,
+    required this.showToday,
+    // FB Changed (20261214): true shows the nearcast total and says so.
+    required this.showNearcast,
+  });
 
   final AppController controller;
   final bool showToday;
+  final bool showNearcast;
 
   @override
   State<_RainTile> createState() => _RainTileState();
@@ -897,14 +910,45 @@ class _RainTileState extends State<_RainTile>
     final raining = look == RainLook.rain;
     // FB Changed (20261213): today's total says Trace when it rained but the
     // amount is below the measurable limit.
+    // FB Changed (20261214): the old line used the station daily value, which
+    // WeatherFlow now fills with the Rain Check (nearcast) total. The selected
+    // source gives the measured value by default. The old block is kept for
+    // history.
+    // final todayText = rainTotalLabel(
+    //   units,
+    //   dayRain: obs?.dayRain,
+    //   precipType: obs?.precipType ?? 0,
+    //   rate: rate,
+    //   sawRain: widget.controller.sawRainToday,
+    // );
     final todayText = rainTotalLabel(
       units,
-      dayRain: obs?.dayRain,
+      dayRain: widget.controller.rainToday,
       precipType: obs?.precipType ?? 0,
       rate: rate,
       // FB Changed (20261213): the station remembers a little rain today.
       sawRain: widget.controller.sawRainToday,
     );
+    // FB Changed (20261213): yesterday's total comes from the official current
+    // conditions, so the tile does not need a second call for it.
+    // FB Changed (20261214): the selected rain source also chooses yesterday's
+    // total. The old line is kept for history.
+    // final yesterday = widget.controller.forecast?.current?.yesterdayRain;
+    final yesterday = widget.controller.rainYesterday;
+    final yesterdayText = yesterday == null
+        ? '—'
+        : rainTotalLabel(
+            units,
+            dayRain: yesterday,
+            precipType: 0,
+            rate: 0,
+            sawRain: false,
+          );
+    // FB Changed (20261213): the tile now leads with today's total, the gauge
+    // sits in the middle with the live rate under it, and yesterday's total is
+    // at the bottom left. The old block is kept above in history: it led with
+    // the live rate, put the unit under it, then the Today line, and pinned
+    // the gauge to the bottom right.
     return Stack(
       children: [
         // FB Changed (20261213): old test kept for history.
@@ -922,25 +966,67 @@ class _RainTileState extends State<_RainTile>
               ),
             ),
           ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              units.rainAmount(rate).toStringAsFixed(2),
-              style: _valueStyle(context, 40),
+        // FB Changed (20261213): today's total takes the big number.
+        if (widget.showToday)
+          Positioned(
+            top: 0,
+            left: 0,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(todayText, style: _valueStyle(context, 40)),
+                Text('${_rainUnit(units)} today', style: _labelStyle(context)),
+                // FB Changed (20261214): say when the total is a nearcast
+                // value, so it can never be mistaken for measured rain.
+                if (widget.showNearcast)
+                  Text('Nearcast', style: _labelStyle(context)),
+              ],
             ),
-            Text('${_rainUnit(units)}/h', style: _labelStyle(context)),
-            const SizedBox(height: 4),
-            if (widget.showToday)
-              Text(
-                // FB Changed (20261213): a wet day below the measurable
-                // amount says Trace, not 0. The old line is kept for history.
-                // 'Today ${units.rainLabel(obs?.dayRain ?? 0)}',
-                'Today $todayText',
-                style: _labelStyle(context),
+          ),
+        // FB Changed (20261213): the gauge is centred, with the live rate under
+        // it. The pair scales down in a short tile.
+        Positioned.fill(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _RainGauge(
+                      // FB Changed (20261214): the gauge follows the selected
+                      // rain source, not the station nearcast value. The old
+                      // lines are kept for history.
+                      // fraction:
+                      //     (units.rainAmount(obs?.dayRain ?? 0) /
+                      //             _rainGaugeMax(units))
+                      //         .clamp(0.0, 1.0)
+                      //         .toDouble(),
+                      fraction:
+                          (units.rainAmount(widget.controller.rainToday ?? 0) /
+                                  _rainGaugeMax(units))
+                              .clamp(0.0, 1.0)
+                              .toDouble(),
+                      colour: Theme.of(context).colorScheme.primary,
+                      // FB Changed (20261213): give a screen reader the actual
+                      // total, with the same Trace word as the tile. The old
+                      // line is kept for history.
+                      // valueLabel: units.rainLabel(obs?.dayRain ?? 0),
+                      valueLabel: '$todayText today',
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${units.rainAmount(rate).toStringAsFixed(2)} '
+                      '${_rainUnit(units)}/h',
+                      style: _labelStyle(context),
+                    ),
+                  ],
+                ),
               ),
-          ],
+            ),
+          ),
         ),
         // FB Changed (20261213): an animated sky icon and a visual rain gauge.
         // The icon follows the live rate and the forecast sky; the gauge uses
@@ -965,21 +1051,11 @@ class _RainTileState extends State<_RainTile>
             look: look,
           ),
         ),
+        // FB Changed (20261213): yesterday's total at the bottom left.
         Positioned(
-          right: 0,
+          left: 0,
           bottom: 0,
-          child: _RainGauge(
-            fraction:
-                (units.rainAmount(obs?.dayRain ?? 0) / _rainGaugeMax(units))
-                    .clamp(0.0, 1.0)
-                    .toDouble(),
-            colour: Theme.of(context).colorScheme.primary,
-            // FB Changed (20261213): give a screen reader the actual total,
-            // with the same Trace word as the tile. The old line is kept for
-            // history.
-            // valueLabel: units.rainLabel(obs?.dayRain ?? 0),
-            valueLabel: todayText,
-          ),
+          child: Text('Yest $yesterdayText', style: _labelStyle(context)),
         ),
       ],
     );
@@ -1016,8 +1092,13 @@ String rainTotalLabel(
   // after the rain stops.
   required bool sawRain,
 }) {
+  // FB Changed (20261214): an unknown measured total is not a dry day. The
+  // old line said 0.00 for a value that was never measured.
+  // if (dayRain == null) {
+  //   return units.rainLabel(0);
+  // }
   if (dayRain == null) {
-    return units.rainLabel(0);
+    return '—';
   }
   final fellToday = dayRain > 0;
   // FB Changed (20261213): the shared test replaces the old line.
@@ -1983,7 +2064,9 @@ class _MoonTile extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(child: _MoonPhaseCell(label: 'NEW', value: newText)),
+            Expanded(
+              child: _MoonPhaseCell(label: 'NEW', value: newText),
+            ),
             const SizedBox(width: 8),
             Expanded(
               child: _MoonPhaseCell(
@@ -2028,7 +2111,9 @@ class _MoonTile extends StatelessWidget {
         const SizedBox(height: 4),
         Row(
           children: [
-            Expanded(child: _MoonEventCell(label: 'RISE', value: riseText)),
+            Expanded(
+              child: _MoonEventCell(label: 'RISE', value: riseText),
+            ),
             const SizedBox(width: 8),
             Expanded(
               child: _MoonEventCell(
@@ -2108,8 +2193,9 @@ Widget _moonCell(
   required double valueSize,
 }) {
   return Column(
-    crossAxisAlignment:
-        alignEnd ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+    crossAxisAlignment: alignEnd
+        ? CrossAxisAlignment.end
+        : CrossAxisAlignment.start,
     mainAxisSize: MainAxisSize.min,
     children: [
       Text(
@@ -2127,10 +2213,8 @@ Widget _moonCell(
         child: Text(
           value,
           textAlign: alignEnd ? TextAlign.right : TextAlign.left,
-          style: _labelStyle(context).copyWith(
-            fontSize: valueSize,
-            fontWeight: FontWeight.w600,
-          ),
+          style: _labelStyle(context)
+              .copyWith(fontSize: valueSize, fontWeight: FontWeight.w600),
         ),
       ),
     ],
@@ -2674,9 +2758,18 @@ class _ImageTileState extends State<_ImageTile> {
     }
     // FB Changed (20261212): old line kept for history.
     // final frame = frames[_frame.clamp(0, frames.length - 1)];
-    final visible = widget.framesLimit <= 0
+    // FB Changed (20261213): old lines kept for history. They took the first
+    // frames, which are now the oldest, so a frames limit would hide the
+    // newest scan.
+    // final visible = widget.framesLimit <= 0
+    //     ? frames
+    //     : frames.take(widget.framesLimit).toList(growable: false);
+    // FB Changed (20261213): a frames limit keeps the newest frames, and they
+    // still play from the oldest of them to the newest.
+    final visible =
+        widget.framesLimit <= 0 || widget.framesLimit >= frames.length
         ? frames
-        : frames.take(widget.framesLimit).toList(growable: false);
+        : frames.sublist(frames.length - widget.framesLimit);
     final frame = visible[_frame.clamp(0, visible.length - 1)];
     final animatedGif = _isGif(frame.bytes);
     // FB Changed (20261213): a WMS frame is drawn into the bounds box, so it

@@ -13,6 +13,13 @@ void main() {
         'conditions': 'Partly Cloudy',
         'uv': 0,
         'solar_radiation': 0,
+        // FB Changed (20261213): yesterday's rain comes from the documented
+        // current conditions field.
+        'precip_accum_local_yesterday': 4.2,
+        // FB Changed (20261214): the measured daily total and its flag.
+        'precip_accum_local_day': 0.32,
+        'is_precip_local_day_rain_check': false,
+        'precip_minutes_local_day': 88,
       },
       'forecast': <String, dynamic>{
         'daily': <dynamic>[
@@ -47,5 +54,64 @@ void main() {
     expect(forecast.current, isNotNull);
     expect(forecast.current!.icon, 'partly-cloudy-night');
     expect(forecast.current!.conditions, 'Partly Cloudy');
+    // FB Changed (20261213): yesterday's total is read, and a missing value
+    // stays null instead of zero.
+    expect(forecast.current!.yesterdayRain, 4.2);
+    // FB Changed (20261214): the measured daily total is read with its flag
+    // and rain minutes.
+    expect(forecast.current!.precipToday, 0.32);
+    expect(forecast.current!.precipTodayIsRainCheck, isFalse);
+    expect(forecast.current!.precipMinutesToday, 88);
+  });
+
+  // FB Changed (20261213): an old payload without yesterday's rain must not
+  // show a false zero.
+  test('a missing yesterday rain stays null', () {
+    final forecast = Forecast.fromJson(<String, dynamic>{
+      'current_conditions': <String, dynamic>{'icon': 'clear-day'},
+      'forecast': <String, dynamic>{
+        'daily': <dynamic>[],
+        'hourly': <dynamic>[],
+      },
+    });
+    expect(forecast.current, isNotNull);
+    expect(forecast.current!.yesterdayRain, isNull);
+    // FB Changed (20261214): a missing daily total also stays null.
+    expect(forecast.current!.precipToday, isNull);
+    expect(forecast.current!.precipTodayIsRainCheck, isFalse);
+  });
+
+  // FB Changed (20261214): yesterday's Rain Check flag is separate from
+  // today's, so a corrected yesterday cannot pass as measured.
+  test('a rain check yesterday total is marked', () {
+    final forecast = Forecast.fromJson(<String, dynamic>{
+      'current_conditions': <String, dynamic>{
+        'precip_accum_local_yesterday': 4.2,
+        'is_precip_local_yesterday_rain_check': true,
+      },
+      'forecast': <String, dynamic>{
+        'daily': <dynamic>[],
+        'hourly': <dynamic>[],
+      },
+    });
+    expect(forecast.current!.yesterdayRain, 4.2);
+    expect(forecast.current!.precipYesterdayIsRainCheck, isTrue);
+  });
+
+  // FB Changed (20261214): a Rain Check value is marked, so the tile can keep
+  // it out of the measured total.
+  test('a rain check daily total is marked', () {
+    final forecast = Forecast.fromJson(<String, dynamic>{
+      'current_conditions': <String, dynamic>{
+        'precip_accum_local_day': 8.1,
+        'is_precip_local_day_rain_check': true,
+      },
+      'forecast': <String, dynamic>{
+        'daily': <dynamic>[],
+        'hourly': <dynamic>[],
+      },
+    });
+    expect(forecast.current!.precipToday, 8.1);
+    expect(forecast.current!.precipTodayIsRainCheck, isTrue);
   });
 }

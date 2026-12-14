@@ -5,9 +5,14 @@
 import 'dart:convert';
 import 'dart:io';
 
+// FB Changed (20261214): the controller test needs the asset bundle.
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+// FB Changed (20261214): the rain setting must reach the saved profile.
+import 'package:tempest_console/core/paths.dart';
 import 'package:tempest_console/core/profile.dart';
 import 'package:tempest_console/core/time_format.dart';
+import 'package:tempest_console/state/app_controller.dart';
 import 'package:tempest_console/ui/layout/layout_spec.dart';
 
 void main() {
@@ -36,6 +41,8 @@ void main() {
     expect(profile.dateStyle, 'weekday');
     expect(profile.loopMs, 900);
     expect(profile.radarSource, isEmpty);
+    // FB Changed (20261214): an old profile shows measured rain, not nearcast.
+    expect(profile.showNearcastRain, isFalse);
   });
 
   test('new profile fields survive a JSON round trip', () {
@@ -44,7 +51,9 @@ void main() {
       ..dateStyle = 'iso'
       ..loopMs = 1400
       ..radarSource = 'noaa_ktlx_loop'
-      ..satelliteSource = 'gibs_goes_east';
+      ..satelliteSource = 'gibs_goes_east'
+      // FB Changed (20261214): the rain source choice survives the round trip.
+      ..showNearcastRain = true;
     final copy = Profile.fromJson(
       jsonDecode(jsonEncode(profile.toJson())) as Map<String, dynamic>,
     );
@@ -53,15 +62,33 @@ void main() {
     expect(copy.loopMs, 1400);
     expect(copy.radarSource, 'noaa_ktlx_loop');
     expect(copy.satelliteSource, 'gibs_goes_east');
+    // FB Changed (20261214): the rain source choice survives the round trip.
+    expect(copy.showNearcastRain, isTrue);
+  });
+
+  // FB Changed (20261214): the settings save calls updateProfile with the rain
+  // switch. This test proves the choice reaches the saved file, so the user's
+  // default can change and stay changed.
+  test('the rain source choice is saved by the controller', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_rain_source');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    expect(controller.profile.showNearcastRain, isFalse);
+    await controller.updateProfile(showNearcastRain: true);
+    expect(controller.profile.showNearcastRain, isTrue);
+    final file = File('${support.path}/profile.json');
+    expect(await file.exists(), isTrue);
+    final saved = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    expect(saved['showNearcastRain'], isTrue);
   });
 
   test('an empty page has zero height', () {
     const grid = GridSpec(columns: 12, rowHeight: 82, gap: 8, padding: 12);
-    const page = PageSpec(
-      id: 'blank',
-      name: 'Blank',
-      tiles: <TileSpec>[],
-    );
+    const page = PageSpec(id: 'blank', name: 'Blank', tiles: <TileSpec>[]);
     expect(pagePixelHeight(page, grid), 0);
   });
 
@@ -74,8 +101,9 @@ void main() {
     expect(copy.id, layout.id);
     expect(copy.pages.length, layout.pages.length);
     expect(copy.pages.first.tiles.length, layout.pages.first.tiles.length);
-    final pressure = copy.pages.first.tiles
-        .firstWhere((tile) => tile.type == 'pressure');
+    final pressure = copy.pages.first.tiles.firstWhere(
+      (tile) => tile.type == 'pressure',
+    );
     expect(pressure.optionString('style', 'line'), 'line');
   });
 }
