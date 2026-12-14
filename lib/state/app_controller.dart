@@ -323,6 +323,9 @@ class AppController extends ChangeNotifier {
   LatLngBounds? localRadarBounds;
   String? localRadarLabel;
   final List<PressurePoint> pressureHistory = <PressurePoint>[];
+  // FB Changed (20261214): today's pressure rows, so the tile can show the
+  // day's high and low with the time each happened.
+  final List<PressurePoint> pressureDayHistory = <PressurePoint>[];
   // FB Changed (20261213): keep the temperature too, so the temperature tile
   // can show a measured 24-hour change even before the forecast loads.
   final List<PressurePoint> temperatureHistory = <PressurePoint>[];
@@ -702,6 +705,17 @@ class AppController extends ChangeNotifier {
     pressureHistory.add(PressurePoint(observation.time, observation.pressure));
     while (pressureHistory.length > 120) {
       pressureHistory.removeAt(0);
+    }
+    // FB Changed (20261214): add the live report to today's rows. A row from
+    // an earlier day clears the list, so the day starts clean.
+    if (pressureDayHistory.isNotEmpty &&
+        !_isToday(pressureDayHistory.last.time)) {
+      pressureDayHistory.clear();
+    }
+    if (_isToday(observation.time)) {
+      pressureDayHistory.add(
+        PressurePoint(observation.time, observation.pressure),
+      );
     }
     temperatureHistory.add(
       PressurePoint(observation.time, observation.temperature),
@@ -2011,6 +2025,13 @@ class AppController extends ChangeNotifier {
           startOfDay.toUtc(),
           wantedEnd.isBefore(dayEnd) ? wantedEnd : dayEnd,
           bucket: 1,
+          // FB Changed (20261214): ask for the pressure too, so the day high
+          // and low get the real minute, not the five minute bucket end.
+          wantedFields: const <String>[
+            'timestamp',
+            'air_temp',
+            'station_pressure',
+          ],
         );
         if (profile.stationId != '$stationId') {
           return;
@@ -2060,6 +2081,29 @@ class AppController extends ChangeNotifier {
             pressureHistory.removeAt(0);
           }
         }
+      }
+      // FB Changed (20261214): keep every pressure row from today. The three
+      // hour buffer above is too short for the day's high and low. The one
+      // minute rows win when both lists hold the same minute.
+      final dayPressure = <PressurePoint>[
+        for (final sample in measuredToday)
+          if (sample.pressure != null &&
+              sample.pressure! > 0 &&
+              _isToday(sample.time))
+            PressurePoint(sample.time, sample.pressure!),
+      ];
+      final byMinute = <int, PressurePoint>{};
+      for (final point in dayPressure) {
+        byMinute[point.time.toUtc().millisecondsSinceEpoch ~/ 60000] = point;
+      }
+      dayPressure
+        ..clear()
+        ..addAll(byMinute.values)
+        ..sort((a, b) => a.time.compareTo(b.time));
+      if (dayPressure.isNotEmpty) {
+        pressureDayHistory
+          ..clear()
+          ..addAll(dayPressure);
       }
       // FB Changed (20261214): seed the measured temperature history from the
       // station rows. The window starts before midnight, so the 1h trend works
@@ -2502,6 +2546,8 @@ class AppController extends ChangeNotifier {
     lightningStatsTime = null;
     lightningStatsMessage = null;
     pressureHistory.clear();
+    // FB Changed (20261214): the day's pressure rows go with the station.
+    pressureDayHistory.clear();
     radarFrames = <ImageFrame>[];
     satelliteFrames = <ImageFrame>[];
     radarBounds = null;

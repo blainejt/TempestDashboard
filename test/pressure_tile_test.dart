@@ -61,6 +61,13 @@ void main() {
             1011.6 + (6 - i) * 0.25,
           ),
       ]);
+    // FB Changed (20261214): the day's high and low with their times.
+    controller.pressureDayHistory
+      ..clear()
+      ..addAll(<PressurePoint>[
+        PressurePoint(now.subtract(const Duration(hours: 5)), 1009.8),
+        PressurePoint(now.subtract(const Duration(hours: 2)), 1014.6),
+      ]);
     const gaugeTile = TileSpec(
       id: 'pressure-gauge',
       type: 'pressure',
@@ -105,23 +112,31 @@ void main() {
     expect(find.text('29.92'), findsOneWidget);
     expect(find.text('inHg'), findsOneWidget);
     expect(find.textContaining('hPa'), findsNothing);
-    // FB Changed (20261214): the trend words sit above the picture.
+    // FB Changed (20261214): both trends sit under the current value, above
+    // the picture, and the day high and low follow them.
     final graph = find.byKey(const ValueKey('pressure-graph'));
     expect(graph, findsOneWidget);
-    final trend = find.text('Rising');
-    expect(trend, findsOneWidget);
+    expect(find.text('1h'), findsOneWidget);
+    expect(find.text('3h'), findsOneWidget);
+    expect(find.text('Rising'), findsNWidgets(2));
     expect(
-      tester.getTopLeft(trend).dy,
-      lessThan(tester.getTopLeft(graph).dy),
+      tester.getTopLeft(find.text('1h')).dy,
+      greaterThan(tester.getTopLeft(find.text('29.92')).dy),
     );
-    expect(find.textContaining(' / 3h'), findsOneWidget);
+    // 1014.6 mbar is 29.96 inches, 1009.8 mbar is 29.82.
+    expect(find.textContaining('H 29.96 '), findsOneWidget);
+    expect(find.textContaining('L 29.82 '), findsOneWidget);
+    // The one hour row shows a one hour change: 0.5 mbar in the hour, and the
+    // three hour row 1.5 mbar.
+    expect(find.textContaining('+0.01 inHg'), findsOneWidget);
+    expect(find.textContaining('+0.04 inHg'), findsOneWidget);
 
     await show(lineTile);
     expect(tester.takeException(), isNull);
     expect(find.text('760.0'), findsOneWidget);
     expect(find.text('mmHg'), findsOneWidget);
-    expect(tester.getTopLeft(find.text('Rising')).dy,
-        lessThan(tester.getTopLeft(graph).dy));
+    expect(find.text('Rising'), findsNWidgets(2));
+    expect(find.textContaining('H 761.0 '), findsOneWidget);
 
     // FB Changed (20261214): a one row tile must scale the block, not overflow
     // it.

@@ -13,13 +13,17 @@ class PressureSample {
   final double value;
 }
 
-/// A three-hour pressure change and the word that describes it.
+/// A pressure change over a span and the word that describes it.
 class PressureTrend {
-  const PressureTrend(this.changePer3h, this.tendency);
+  // FB Changed (20261214): the change is scaled to the caller's span, not
+  // always three hours, so a one hour row shows a one hour change.
+  // const PressureTrend(this.changePer3h, this.tendency);
+  const PressureTrend(this.changePer, this.tendency);
 
-  /// The change in hPa over three hours. A shorter history is scaled to three
-  /// hours, so the number is always comparable.
-  final double changePer3h;
+  /// The change in hPa over the reporting span, scaled to that span. It is
+  /// three hours by default and one hour when the caller asks for that.
+  // final double changePer3h;
+  final double changePer;
 
   final PressureTendency tendency;
 
@@ -36,8 +40,11 @@ class PressureTrend {
 
   /// Example: -1.4 hPa / 3h.
   String get rateLabel {
-    final sign = changePer3h >= 0 ? '+' : '-';
-    return '$sign${changePer3h.abs().toStringAsFixed(1)} hPa / 3h';
+    // FB Changed (20261214): read the new field.
+    // final sign = changePer3h >= 0 ? '+' : '-';
+    // return '$sign${changePer3h.abs().toStringAsFixed(1)} hPa / 3h';
+    final sign = changePer >= 0 ? '+' : '-';
+    return '$sign${changePer.abs().toStringAsFixed(1)} hPa / 3h';
   }
 }
 
@@ -55,8 +62,14 @@ PressureTrend? pressureTrendFor(
   List<PressureSample> samples, {
   Duration window = const Duration(hours: 3),
   double steadyBand = 0.5,
+  // FB Changed (20261214): the span the change is reported over. Three hours
+  // keeps the old numbers; one hour gives the real one hour change.
+  Duration per = const Duration(hours: 3),
 }) {
-  if (samples.length < 2 || window <= Duration.zero || steadyBand < 0) {
+  if (samples.length < 2 ||
+      window <= Duration.zero ||
+      steadyBand < 0 ||
+      per <= Duration.zero) {
     return null;
   }
   final sorted = List<PressureSample>.of(samples)
@@ -80,7 +93,11 @@ PressureTrend? pressureTrendFor(
   if (hours <= 0) {
     return null;
   }
-  final change = (last.value - anchor.value) / hours * 3.0;
+  // FB Changed (20261214): scale to the caller's span instead of a fixed
+  // three hours. The old line is kept for history.
+  // final change = (last.value - anchor.value) / hours * 3.0;
+  final change =
+      (last.value - anchor.value) / hours * per.inSeconds / 3600.0;
   final tendency = change >= steadyBand
       ? PressureTendency.rising
       : change <= -steadyBand
