@@ -30,6 +30,53 @@ class ImageFrame {
   final String licence;
 }
 
+/// FB Changed (20261214): what the radar and satellite tiles say about the
+/// last successful fetch and the last time the newest image changed. `lastNew`
+/// stays put when the same bytes come back, so a source that stops publishing
+/// shows a clear "no new image" note instead of a fresh looking loop.
+class ImageFreshness {
+  const ImageFreshness({
+    this.lastFetch,
+    this.lastNew,
+    this.newestFrame,
+    this.staleAfter = const Duration(minutes: 15),
+    this.fetchFailed = false,
+  });
+
+  final DateTime? lastFetch;
+  final DateTime? lastNew;
+  final DateTime? newestFrame;
+  final Duration staleAfter;
+  final bool fetchFailed;
+
+  ImageFreshness copyWith({
+    DateTime? lastFetch,
+    DateTime? lastNew,
+    DateTime? newestFrame,
+    Duration? staleAfter,
+    bool? fetchFailed,
+  }) {
+    return ImageFreshness(
+      lastFetch: lastFetch ?? this.lastFetch,
+      lastNew: lastNew ?? this.lastNew,
+      newestFrame: newestFrame ?? this.newestFrame,
+      staleAfter: staleAfter ?? this.staleAfter,
+      fetchFailed: fetchFailed ?? this.fetchFailed,
+    );
+  }
+
+  /// True when a fetch has succeeded but the image has not changed inside the
+  /// window the source should publish a new one. No fetch at all is handled by
+  /// [fetchFailed] or by the tile's own "got no image" message.
+  bool isStale(DateTime now) {
+    final at = lastNew;
+    if (at == null || fetchFailed) {
+      return false;
+    }
+    return now.difference(at) > staleAfter;
+  }
+}
+
 class ImageSourceLoader {
   // FB Changed (20261213): an injectable clock lets a test prove that a cached
   // frame expires after the source's own refresh time. Without this expiry a

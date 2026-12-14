@@ -87,7 +87,12 @@ class TileBuilder extends StatelessWidget {
       case 'moon':
         return _MoonTile(controller: controller);
       case 'uv':
-        return _UvTile(controller: controller);
+        // FB Changed (20261214): the UV tile is retired. Its data now lives in
+        // the sun tile, so an old layout that still names a uv tile shows the
+        // sun tile instead of an unknown tile. The old line is kept for
+        // history.
+        // return _UvTile(controller: controller);
+        return _SunTile(controller: controller);
       case 'forecast':
         return _ForecastTile(
           controller: controller,
@@ -111,6 +116,8 @@ class TileBuilder extends StatelessWidget {
           frames: controller.radarFrames,
           bounds: controller.radarBounds,
           message: controller.radarMessage,
+          // FB Changed (20261214): the last fetch and no-new-image state.
+          freshness: controller.radarFreshness,
           framesLimit: tile.optionInt('frames', 0),
           opacity: tile.optionDouble('opacity', 1).clamp(0.2, 1.0).toDouble(),
           zoom: tile.optionDouble('zoom', 1).clamp(1.0, 4.0).toDouble(),
@@ -131,6 +138,8 @@ class TileBuilder extends StatelessWidget {
           roads: controller.localRadarRoads,
           bounds: controller.localRadarBounds,
           message: controller.localRadarMessage,
+          // FB Changed (20261214): the last fetch and no-new-image state.
+          freshness: controller.localRadarFreshness,
           framesLimit: tile.optionInt('frames', 0),
           opacity: tile.optionDouble('opacity', 1).clamp(0.2, 1.0).toDouble(),
           zoom: tile.optionDouble('zoom', 1).clamp(1.0, 4.0).toDouble(),
@@ -150,6 +159,8 @@ class TileBuilder extends StatelessWidget {
           frames: controller.satelliteFrames,
           bounds: controller.satelliteBounds,
           message: controller.satelliteMessage,
+          // FB Changed (20261214): the last fetch and no-new-image state.
+          freshness: controller.satelliteFreshness,
           framesLimit: tile.optionInt('frames', 0),
           opacity: tile.optionDouble('opacity', 1).clamp(0.2, 1.0).toDouble(),
           zoom: tile.optionDouble('zoom', 1).clamp(1.0, 4.0).toDouble(),
@@ -194,6 +205,57 @@ String _windText(AppController controller, double mps) =>
 
 String _heavy(double value, AppController controller) =>
     controller.profile.units.temperatureLabel(value, digits: 0);
+
+// FB Changed (20261214): the short temperature trend line. A missing history
+// sample shows a dash, never a guessed value.
+String _trendText(String label, double? value, Units units) {
+  if (value == null) {
+    return '$label —';
+  }
+  final sign = value >= 0 ? '+' : '-';
+  return '$label $sign${units.temperatureLabel(value.abs())}';
+}
+
+Color? _trendColour(double? value) {
+  if (value == null || value.abs() < 0.1) {
+    return null;
+  }
+  return value > 0 ? const Color(0xFFFFB347) : const Color(0xFF7EC8FF);
+}
+
+// FB Changed (20261214): the official five UV bands, now shared by the sun
+// tile after the UV tile was retired.
+String _uvBand(double uv) {
+  if (uv < 3) {
+    return 'Low';
+  }
+  if (uv < 6) {
+    return 'Moderate';
+  }
+  if (uv < 8) {
+    return 'High';
+  }
+  if (uv < 11) {
+    return 'Very high';
+  }
+  return 'Extreme';
+}
+
+Color _uvBandColour(double uv) {
+  if (uv < 3) {
+    return const Color(0xFF58D68D);
+  }
+  if (uv < 6) {
+    return const Color(0xFFFFD166);
+  }
+  if (uv < 8) {
+    return const Color(0xFFFF9F43);
+  }
+  if (uv < 11) {
+    return const Color(0xFFFF5A5A);
+  }
+  return const Color(0xFFB06AB3);
+}
 
 class _CurrentTile extends StatelessWidget {
   const _CurrentTile({required this.controller, required this.showFeelsLike});
@@ -276,6 +338,10 @@ class _TemperatureTile extends StatelessWidget {
         ? controller.forecast!.days.first
         : null;
     final delta = controller.temperatureChange24h;
+    // FB Changed (20261214): measured trend over the last hour and the last
+    // ten minutes.
+    final change1h = controller.temperatureChange1h;
+    final change10m = controller.temperatureChange10m;
     final highText = high != null
         ? 'H ${units.temperatureLabel(high.value, digits: 0)} '
               '${clock(high.time, hour12: hour12)}'
@@ -338,11 +404,44 @@ class _TemperatureTile extends StatelessWidget {
               'Feels like ${units.temperatureLabel(obs.feelsLike)}',
               style: _labelStyle(context),
             ),
-          if (showDewPoint)
-            Text(
-              'Dew ${units.temperatureLabel(obs.dewPoint)}',
-              style: _labelStyle(context),
-            ),
+          // FB Changed (20261214): humidity joins the dew point. The old dew
+          // only line is kept for history below.
+          // if (showDewPoint)
+          //   Text(
+          //     'Dew ${units.temperatureLabel(obs.dewPoint)}',
+          //     style: _labelStyle(context),
+          //   ),
+          Text(
+            showDewPoint
+                ? 'Hum ${obs.humidity.toStringAsFixed(0)}% · '
+                      'Dew ${units.temperatureLabel(obs.dewPoint)}'
+                : 'Hum ${obs.humidity.toStringAsFixed(0)}%',
+            style: _labelStyle(context),
+          ),
+          // FB Changed (20261214): the 1h and 10m measured trend. Each side
+          // keeps its own colour, so a rise and a fall are easy to read.
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _trendText('1h', change1h, units),
+                style: _labelStyle(context).copyWith(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: _trendColour(change1h),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                _trendText('10m', change10m, units),
+                style: _labelStyle(context).copyWith(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: _trendColour(change10m),
+                ),
+              ),
+            ],
+          ),
           if (showHighLow && highText != null && lowText != null)
             Text('$lowText  ·  $highText', style: _labelStyle(context)),
           // FB Changed (20261213): the old rows are kept for history. The
@@ -1597,9 +1696,81 @@ class _LightningTileState extends State<_LightningTile>
     super.dispose();
   }
 
+  // FB Changed (20261214): the old build showed only the station interval
+  // count under the words "strikes today", which was not a daily total, and
+  // the last distance. It is kept for history.
+  // @override
+  // Widget build(BuildContext context) {
+  //   final obs = widget.controller.observation;
+  //   return AnimatedBuilder(
+  //     animation: _flash,
+  //     builder: (context, _) {
+  //       final glow = (1 - _flash.value) * 0.5;
+  //       return Container(
+  //         decoration: BoxDecoration(
+  //           color: glow > 0
+  //               ? const Color(0xFFFFF3C4).withValues(alpha: glow * 0.25)
+  //               : null,
+  //           borderRadius: BorderRadius.circular(6),
+  //         ),
+  //         child: Column(
+  //           crossAxisAlignment: CrossAxisAlignment.start,
+  //           mainAxisAlignment: MainAxisAlignment.center,
+  //           children: [
+  //             Text(
+  //               '${obs?.strikeCount ?? 0}',
+  //               style: _valueStyle(
+  //                 context,
+  //                 40,
+  //                 color: glow > 0 ? const Color(0xFFFFE082) : null,
+  //               ),
+  //             ),
+  //             Text('strikes today', style: _labelStyle(context)),
+  //             Text(
+  //               obs == null || obs.strikeDistance <= 0
+  //                   ? 'No strike data'
+  //                   : 'Last ${obs.strikeDistance.toStringAsFixed(1)} km',
+  //               style: _labelStyle(context),
+  //             ),
+  //           ],
+  //         ),
+  //       );
+  //     },
+  //   );
+  // }
+
+  // FB Changed (20261214): the official counts for today, the last hour, the
+  // last three hours, this month and this year, plus the strike frequency for
+  // each period and the time and distance of the last strike.
   @override
   Widget build(BuildContext context) {
-    final obs = widget.controller.observation;
+    final controller = widget.controller;
+    final now = DateTime.now();
+    final today = controller.lightningToday;
+    final last1 = controller.strikesLastHour;
+    final last3 = controller.strikesLastThreeHours;
+    final month = controller.lightningMonth;
+    final year = controller.lightningYear;
+    final monthDays = now.day < 1 ? 1 : now.day;
+    final yearDays =
+        DateTime(now.year, now.month, now.day)
+            .difference(DateTime(now.year, 1, 1))
+            .inDays +
+        1;
+    final lastTime = controller.lastLightningTime;
+    final lastKm = controller.lastLightningDistance;
+    final statsKnown = today != null || month != null || year != null;
+    // FB Changed (20261214): a stats object from an older period shows a stale
+    // note, not yesterday's total as today's count.
+    final statsMessage = statsKnown
+        ? (controller.lightningStatsMessage != null
+              ? 'Strike stats are stale'
+              : null)
+        : controller.lightningStats != null
+        ? 'Strike stats are stale'
+        : controller.lightningStatsMessage != null
+        ? 'Strike stats unavailable'
+        : 'Strike stats loading';
     return AnimatedBuilder(
       animation: _flash,
       builder: (context, _) {
@@ -1611,31 +1782,105 @@ class _LightningTileState extends State<_LightningTile>
                 : null,
             borderRadius: BorderRadius.circular(6),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                '${obs?.strikeCount ?? 0}',
-                style: _valueStyle(
-                  context,
-                  40,
-                  color: glow > 0 ? const Color(0xFFFFE082) : null,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(
+                      today == null ? '—' : '$today',
+                      style: _valueStyle(
+                        context,
+                        40,
+                        color: glow > 0 ? const Color(0xFFFFE082) : null,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text('strikes today', style: _labelStyle(context)),
+                  ],
                 ),
-              ),
-              Text('strikes today', style: _labelStyle(context)),
-              Text(
-                obs == null || obs.strikeDistance <= 0
-                    ? 'No strike data'
-                    : 'Last ${obs.strikeDistance.toStringAsFixed(1)} km',
-                style: _labelStyle(context),
-              ),
-            ],
+                const SizedBox(height: 2),
+                Text(
+                  'Last 1h ${_lightningCount(last1)} '
+                  '(${_lightningRate(last1, 1)}/h)   '
+                  'Last 3h ${_lightningCount(last3)} '
+                  '(${_lightningRate(last3, 3)}/h)',
+                  style: _labelStyle(context).copyWith(fontSize: 10),
+                ),
+                Text(
+                  'Month ${_lightningCount(month)} '
+                  '(${_lightningRate(month, monthDays)}/d)   '
+                  'Year ${_lightningCount(year)} '
+                  '(${_lightningRate(year, yearDays)}/d)',
+                  style: _labelStyle(context).copyWith(fontSize: 10),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  _lightningLastLine(
+                    lastTime,
+                    lastKm,
+                    controller.profile.hour12,
+                  ),
+                  style: _labelStyle(context).copyWith(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                // FB Changed (20261214): say when the stats are loading or
+                // out of date, so old month and year totals never look fresh.
+                if (statsMessage != null)
+                  Text(
+                    statsMessage,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _labelStyle(context).copyWith(fontSize: 9),
+                  ),
+              ],
+            ),
           ),
         );
       },
     );
   }
+}
+
+// FB Changed (20261214): a count with an em dash when the feed has no value.
+String _lightningCount(int? value) => value == null ? '—' : '$value';
+
+// FB Changed (20261214): strikes per hour for 1h and 3h, and per day for the
+// month and year. The period is never zero.
+String _lightningRate(int? count, int span) {
+  if (count == null) {
+    return '—';
+  }
+  final divisor = span < 1 ? 1 : span;
+  return (count / divisor).toStringAsFixed(1);
+}
+
+// FB Changed (20261214): the last strike time and distance. A short date is
+// used when the strike was before today.
+String _lightningLastLine(
+  DateTime? time,
+  double? distance,
+  bool hour12,
+) {
+  final when = time == null
+      ? '—'
+      : DateUtils.isSameDay(time.toLocal(), DateTime.now())
+      ? clock(time, hour12: hour12)
+      : '${dayMonth(time)} ${clock(time, hour12: hour12)}';
+  final km = distance == null
+      ? '—'
+      : distance <= 0
+      ? '<1 km'
+      : '${distance.toStringAsFixed(0)} km';
+  return 'Last $when · $km';
 }
 
 class _PressureTile extends StatelessWidget {
@@ -1916,6 +2161,24 @@ class _SunTile extends StatelessWidget {
     final length = times.sunrise != null && times.sunset != null
         ? times.sunset!.difference(times.sunrise!)
         : null;
+    // FB Changed (20261214): the UV data moved here from the retired UV tile.
+    // The station value wins, then the forecast current block, then today's
+    // daily forecast value.
+    final obs = controller.observation;
+    final fallback = controller.forecast?.current;
+    final today = controller.forecast?.days.isNotEmpty == true
+        ? controller.forecast!.days.first
+        : null;
+    final uv = (obs?.uv ?? fallback?.uv ?? today?.uv ?? 0)
+        .clamp(0, 20)
+        .toDouble();
+    final uvBand = _uvBand(uv);
+    final uvColour = _uvBandColour(uv);
+    final radiation =
+        obs?.solarRadiation ??
+        fallback?.solarRadiation ??
+        today?.solarRadiation;
+    final solar = _solarInfo(controller);
     return FittedBox(
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerLeft,
@@ -1960,6 +2223,53 @@ class _SunTile extends StatelessWidget {
                     .copyWith(fontWeight: FontWeight.w600),
               ),
           ],
+          // FB Changed (20261214): the UV index, its official band, the scale
+          // bar and the solar radiation now live in this tile. The old UV
+          // tile is retired from the layout picker.
+          const SizedBox(height: 6),
+          Text(
+            'UV ${uv.toStringAsFixed(1)} · $uvBand',
+            style: _labelStyle(context).copyWith(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: uvColour,
+            ),
+          ),
+          const SizedBox(height: 3),
+          SizedBox(
+            width: 130,
+            height: 6,
+            child: Stack(
+              children: [
+                Container(
+                  decoration: BoxDecoration(
+                    color: uvColour.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+                FractionallySizedBox(
+                  widthFactor: (uv / 12).clamp(0.02, 1.0),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: uvColour,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            'Radiation '
+            '${radiation == null ? '—' : radiation.toStringAsFixed(0)} W/m²',
+            style: _labelStyle(context).copyWith(fontSize: 10),
+          ),
+          if (solar.nextLabel != null && solar.until != null)
+            Text(
+              '${solar.nextLabel} in ${durationLabel(solar.until!)}',
+              style: _labelStyle(context).copyWith(fontWeight: FontWeight.w600),
+            ),
         ],
       ),
     );
@@ -2262,6 +2572,9 @@ class _MoonPainter extends CustomPainter {
       oldDelegate.phase != phase;
 }
 
+// FB Changed (20261214): the UV tile is retired. Its data now lives in the
+// sun tile, so the old class is kept for history and is not built.
+/*
 /// FB Changed (20261213): UV tile with the official five bands.
 class _UvTile extends StatelessWidget {
   const _UvTile({required this.controller});
@@ -2405,6 +2718,7 @@ class _UvTile extends StatelessWidget {
     return const Color(0xFFB06AB3);
   }
 }
+*/
 
 // FB Changed (20261213): one shared sun summary for the solar tile. It gives
 // daylight and night length plus the time to sunrise or sunset. All times are
@@ -2644,6 +2958,9 @@ class _ImageTile extends StatefulWidget {
     this.borders = const <List<LatLng>>[],
     // FB Changed (20261213): bundled state and province lines.
     this.stateLines = const <List<LatLng>>[],
+    // FB Changed (20261214): when the frame was last fetched and when the
+    // newest image last changed.
+    this.freshness = const ImageFreshness(),
   });
 
   final AppController controller;
@@ -2664,6 +2981,7 @@ class _ImageTile extends StatefulWidget {
   final ImageFrame? roads;
   final List<List<LatLng>> borders;
   final List<List<LatLng>> stateLines;
+  final ImageFreshness freshness;
 
   int get visibleCount {
     if (framesLimit <= 0) {
@@ -2747,13 +3065,58 @@ class _ImageTileState extends State<_ImageTile> {
     super.dispose();
   }
 
+  // FB Changed (20261214): the fetch line names the newest scan and the wall
+  // clock time of the last successful fetch.
+  String _fetchLine([DateTime? frameTime]) {
+    final hour12 = widget.controller.profile.hour12;
+    final fetched = widget.freshness.lastFetch;
+    return 'Frame ${frameTime == null ? '—' : clock(frameTime, hour12: hour12)} '
+        '· Got ${fetched == null ? '—' : clock(fetched, hour12: hour12)}';
+  }
+
+  // FB Changed (20261214): a failed fetch and a repeated image are different
+  // problems, but both mean the loop is not showing new weather.
+  String? _freshnessWarning({bool hasImage = true}) {
+    if (widget.freshness.fetchFailed) {
+      return hasImage ? 'Fetch failed · showing last image' : 'Fetch failed';
+    }
+    if (widget.freshness.isStale(DateTime.now())) {
+      return 'No new image · ${age(widget.freshness.lastNew)}';
+    }
+    return null;
+  }
+
+  Color _warningColour() => widget.freshness.fetchFailed
+      ? const Color(0xFFFF8A8A)
+      : const Color(0xFFFFD08A);
+
   @override
   Widget build(BuildContext context) {
     final frames = widget.frames;
     if (frames.isEmpty) {
-      return _Empty(
-        message: widget.message ?? 'Waiting for the first image',
-        icon: Icons.map_outlined,
+      // FB Changed (20261214): an empty tile still says when the last fetch
+      // happened, so the owner can tell a source failure from a slow start.
+      final hint = Theme.of(
+        context,
+      ).colorScheme.onSurface.withValues(alpha: 0.55);
+      final warning = _freshnessWarning(hasImage: false);
+      return Column(
+        children: [
+          Expanded(
+            child: _Empty(
+              message: widget.message ?? 'Waiting for the first image',
+              icon: Icons.map_outlined,
+            ),
+          ),
+          Text(_fetchLine(), style: TextStyle(fontSize: 9, color: hint)),
+          if (warning != null)
+            Text(
+              warning,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 9, color: _warningColour()),
+            ),
+          const SizedBox(height: 2),
+        ],
       );
     }
     // FB Changed (20261212): old line kept for history.
@@ -2826,6 +3189,8 @@ class _ImageTileState extends State<_ImageTile> {
               if (borderImage != null) borderImage,
             ],
           );
+    // FB Changed (20261214): build the warning once for this frame.
+    final freshnessWarning = _freshnessWarning();
     final image = animatedGif
         // A NOAA RIDGE loop is one animated GIF. The decoder honours the
         // owner's loop speed.
@@ -2903,20 +3268,52 @@ class _ImageTileState extends State<_ImageTile> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
             color: Colors.black.withValues(alpha: 0.45),
-            child: Row(
+            // FB Changed (20261214): the last fetch time is always on screen,
+            // with a warning when the source sends no new image or fails.
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(
-                  child: Text(
-                    frame.attribution,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 9, color: Colors.white70),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        frame.attribution,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 9,
+                          color: Colors.white70,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        _fetchLine(frame.time),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(
+                          fontSize: 9,
+                          color: Colors.white70,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (freshnessWarning != null)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      freshnessWarning,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 9,
+                        color: _warningColour(),
+                      ),
+                    ),
                   ),
-                ),
-                Text(
-                  clock(frame.time, hour12: widget.controller.profile.hour12),
-                  style: const TextStyle(fontSize: 9, color: Colors.white70),
-                ),
               ],
             ),
           ),
@@ -3176,6 +3573,15 @@ class _ImageOverlay extends StatelessWidget {
                           : const <List<LatLng>>[],
                       bounds: bounds,
                       message: message,
+                      // FB Changed (20261214): the large view shows the same
+                      // fetch state as the small tile.
+                      freshness: switch (kind) {
+                        _ImageOverlayKind.radar => controller.radarFreshness,
+                        _ImageOverlayKind.localRadar =>
+                          controller.localRadarFreshness,
+                        _ImageOverlayKind.satellite =>
+                          controller.satelliteFreshness,
+                      },
                       framesLimit: framesLimit,
                       opacity: opacity,
                       // The large view shows the whole frame, not the tile crop.

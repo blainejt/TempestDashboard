@@ -319,7 +319,9 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
       // FB Changed (20261213): larger default for the moon and solar tiles.
       case 'sun':
       case 'moon':
-      case 'uv':
+      // FB Changed (20261214): the UV tile is retired. The old case is kept for
+      // history.
+      // case 'uv':
         return (4, 3);
       default:
         return (2, 2);

@@ -88,6 +88,10 @@ void main() {
       'precip_accum_local_yesterday': 1.2,
       'precip_accum_local_yesterday_final': 2.4,
       'precip_analysis_type': 1,
+      // FB Changed (20261214): the live lightning counts and last strike time.
+      'lightning_strike_count_last_1hr': 2,
+      'lightning_strike_count_last_3hr': 5,
+      'lightning_strike_last_epoch': 1699999990,
     });
     expect(obs, isNotNull);
     expect(obs!.windAvg, 2.0);
@@ -104,6 +108,13 @@ void main() {
     expect(obs.yesterdayRain, 1.2);
     expect(obs.yesterdayRainFinal, 2.4);
     expect(obs.precipAnalysisType, 1);
+    // FB Changed (20261214): the lightning fields are read, not guessed.
+    expect(obs.strikesLast1h, 2);
+    expect(obs.strikesLast3h, 5);
+    expect(
+      obs.lastStrikeTime,
+      DateTime.fromMillisecondsSinceEpoch(1699999990 * 1000, isUtc: true),
+    );
   });
 
   // FB Changed (20261214): the analysis type is index 21 when the socket sends

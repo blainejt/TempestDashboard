@@ -14,6 +14,9 @@ const Set<String> tileTypes = <String>{
   'astronomy',
   'sun',
   'moon',
+  // FB Changed (20261214): uv is accepted only so an old layout file still
+  // validates. The parser drops the retired tile; the sun tile carries the
+  // UV data now. Do not add it back to the picker.
   'uv',
   'forecast',
   'alerts',
@@ -39,11 +42,15 @@ const Map<String, String> tileTypeLabels = <String, String>{
   'lightning': 'Lightning',
   'pressure': 'Pressure',
   'astronomy': 'Sun and moon (combined)',
-  'sun': 'Sun (rise and set)',
+  // FB Changed (20261214): the sun tile now holds the UV data too.
+  // 'sun': 'Sun (rise and set)',
+  'sun': 'Sun (rise, set and UV)',
   // 'moon': 'Moon phase',
   'moon': 'Moon (rise, set and next phases)',
   // 'uv': 'UV index',
-  'uv': 'Solar and UV (index, radiation, day length)',
+  // FB Changed (20261214): the UV tile is retired. The sun label says the
+  // UV data is there now.
+  // 'uv': 'Solar and UV (index, radiation, day length)',
   'forecast': 'Forecast',
   'alerts': 'Alerts',
   // FB Changed (20261213): the old Radar entry is the national or regional

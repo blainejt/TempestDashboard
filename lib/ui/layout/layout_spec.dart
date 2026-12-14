@@ -208,9 +208,18 @@ class LayoutSpec {
           continue;
         }
         final tileRead = JsonRead(tile, 'tile');
+        // FB Changed (20261214): the UV tile is retired and its data lives in
+        // the sun tile. Read the type first and skip a retired tile, so an old
+        // layout has no empty or duplicate tile after the upgrade. The old
+        // type line is kept for history.
+        // type: tileRead.requireString('type'),
+        final type = tileRead.requireString('type');
+        if (type == 'uv') {
+          continue;
+        }
         tiles.add(TileSpec(
           id: tileRead.requireString('id'),
-          type: tileRead.requireString('type'),
+          type: type,
           title: tileRead.stringOr('title', tileRead.stringOr('type', 'Tile')),
           x: tileRead.intOr('x', 0),
           y: tileRead.intOr('y', 0),

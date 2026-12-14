@@ -23,6 +23,14 @@ void main() {
     expect(layout.pages.length, 3);
     expect(layout.pages.first.tiles, isNotEmpty);
     expect(layout.pages.last.tiles.any((tile) => tile.type == 'moon'), isTrue);
+    // FB Changed (20261214): the UV tile is retired. Its data lives in the
+    // sun tile, so no built-in page offers a UV tile.
+    expect(
+      layout.pages.expand((page) => page.tiles).any(
+        (tile) => tile.type == 'uv',
+      ),
+      isFalse,
+    );
   });
 
   test('minimal layout validates', () {
