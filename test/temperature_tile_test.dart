@@ -93,13 +93,25 @@ void main() {
     final diff = '24hr diff +${units.temperatureDeltaLabel(2)}';
     expect(find.text(number), findsOneWidget);
     expect(find.text(diff), findsOneWidget);
+    expect(find.text('Trends'), findsOneWidget);
     // The label no longer reads as a clock time.
     expect(find.textContaining('24h '), findsNothing);
 
     double top(Finder finder) => tester.getTopLeft(finder).dy;
-    expect(top(find.text(number)), lessThan(top(find.text(diff))));
-    expect(top(find.text(diff)), lessThan(top(find.textContaining('1h '))));
-    expect(top(find.textContaining('1h ')), lessThan(top(find.textContaining('Feels like'))));
+    double left(Finder finder) => tester.getTopLeft(finder).dx;
+    // FB Changed (20261214): the temperature is on the left and the trends
+    // column sits on its right, under the Trends label.
+    expect(left(find.text(number)), lessThan(left(find.text('Trends'))));
+    expect(top(find.text('Trends')), lessThan(top(find.text(diff))));
+    expect(top(find.text(diff)), lessThan(top(find.textContaining('10m '))));
+    expect(
+      top(find.textContaining('10m ')),
+      lessThan(top(find.textContaining('1h '))),
+    );
+    expect(
+      top(find.textContaining('1h ')),
+      lessThan(top(find.textContaining('Feels like'))),
+    );
 
     // The low line shows the measured minute, not the bucket end.
     final lowLine = 'L ${units.temperatureLabel(2, digits: 1)} at '

@@ -515,6 +515,9 @@ class LightningStats {
     this.rainMonthFinal,
     this.rainYear,
     this.rainYearFinal,
+    // FB Changed (20261214): today's highest gust from the same daily row,
+    // in m/s. The wind tile shows it as the max gust for the day.
+    this.windGustToday,
   });
 
   final int? todayCount;
@@ -527,6 +530,9 @@ class LightningStats {
   final double? rainMonthFinal;
   final double? rainYear;
   final double? rainYearFinal;
+  // FB Changed (20261214): the highest gust today, in m/s. Null when the
+  // daily row is missing or is not today's row.
+  final double? windGustToday;
 
   static LightningStats? fromJson(Map<String, dynamic> json, {DateTime? now}) {
     final clock = now ?? DateTime.now();
@@ -564,6 +570,12 @@ class LightningStats {
           : null,
       rainYearFinal: yearDate == null || yearDate.startsWith(yearKey)
           ? _rainTotal(yearRow, finalValue: true)
+          : null,
+      // FB Changed (20261214): today's highest gust uses the same day row and
+      // the same period check, so a last row from yesterday never shows as
+      // today's max gust.
+      windGustToday: dayDate == null || dayDate == todayKey
+          ? _windGust(dayRow)
           : null,
       lastDay: dayDate,
     );
@@ -615,6 +627,21 @@ class LightningStats {
     }
     final base = row.isNotEmpty && row.first is String ? 28 : 27;
     final index = finalValue ? base + 1 : base;
+    if (row.length <= index) {
+      return null;
+    }
+    final value = row[index];
+    return value is num ? value.toDouble() : null;
+  }
+
+  /// FB Changed (20261214): today's highest gust in m/s. The written table
+  /// puts it at index 19; a live row starts with the local date, so it moves
+  /// to index 20.
+  static double? _windGust(List<dynamic>? row) {
+    if (row == null) {
+      return null;
+    }
+    final index = row.isNotEmpty && row.first is String ? 20 : 19;
     if (row.length <= index) {
       return null;
     }

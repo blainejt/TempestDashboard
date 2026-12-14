@@ -23,6 +23,14 @@ List<dynamic> _rainRow(String date, double rain, double finalRain) =>
       finalRain,
     ];
 
+// FB Changed (20261214): today's highest gust is at index 20 after the
+// leading local date (19 in a row without one).
+List<dynamic> _gustRow(String date, double gust) => <dynamic>[
+  date,
+  ...List<dynamic>.filled(19, 0),
+  gust,
+];
+
 void main() {
   test('today, month and year strike counts are read', () {
     final stats = LightningStats.fromJson(<String, dynamic>{
@@ -79,6 +87,26 @@ void main() {
     expect(stats.rainMonthFinal, 45.72);
     expect(stats.rainYear, 60.96);
     expect(stats.rainYearFinal, 91.44);
+  });
+
+  // FB Changed (20261214): the wind tile shows today's highest gust from the
+  // same daily row.
+  test('the highest gust today is read from the daily row', () {
+    final stats = LightningStats.fromJson(<String, dynamic>{
+      'stats_day': <dynamic>[_gustRow('2026-12-14', 4.78)],
+    }, now: DateTime(2026, 12, 14));
+
+    expect(stats, isNotNull);
+    expect(stats!.windGustToday, 4.78);
+  });
+
+  test('a stale daily row gives no highest gust', () {
+    final stats = LightningStats.fromJson(<String, dynamic>{
+      'stats_day': <dynamic>[_gustRow('2026-12-13', 4.78)],
+    }, now: DateTime(2026, 12, 14));
+
+    expect(stats, isNotNull);
+    expect(stats!.windGustToday, isNull);
   });
 
   test('an empty stats response gives no totals', () {

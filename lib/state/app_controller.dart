@@ -1279,9 +1279,28 @@ class AppController extends ChangeNotifier {
     return false;
   }
 
-  /// FB Changed (20261214): the statistics worker runs for a lightning tile or
-  /// a rain tile, because both read the same official stats response.
-  bool get statsWanted => lightningWanted || rainWanted;
+  /// FB Changed (20261214): true when the current layout has a wind tile. The
+  /// same station statistics carry today's highest gust.
+  bool get windWanted {
+    final current = layout;
+    if (current == null) {
+      return false;
+    }
+    for (final page in current.pages) {
+      for (final tile in page.tiles) {
+        if (tile.type == 'wind') {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /// FB Changed (20261214): the statistics worker runs for a lightning tile, a
+  /// rain tile or a wind tile, because all three read the same official stats
+  /// response. The old line covered lightning and rain only.
+  // bool get statsWanted => lightningWanted || rainWanted;
+  bool get statsWanted => lightningWanted || rainWanted || windWanted;
 
   /// FB Changed (20261214): the time of the data a tile holds. The tile frame
   /// prints it as "Updated HH:MM". The image tiles already print their own
@@ -1301,6 +1320,13 @@ class AppController extends ChangeNotifier {
         return health.lastSuccessOf('cyclone') ?? observation?.time;
       case 'air':
         return health.lastSuccessOf('air') ?? observation?.time;
+      // FB Changed (20261214): the wind tile's max gust comes from the
+      // statistics, which refresh every 30 minutes. The frame says when those
+      // arrived, not the live wind time. The old fall through to the default
+      // is kept for history.
+      // (no case, fell through to the default)
+      case 'wind':
+        return lightningStatsTime ?? observation?.time;
       case 'lightning':
         return lightningStatsTime ?? observation?.time;
       default:
@@ -1879,10 +1905,23 @@ class AppController extends ChangeNotifier {
       //   startOfDay.toUtc(),
       //   now.toUtc().add(const Duration(minutes: 5)),
       // );
+      // FB Changed (20261214): ask for station_pressure. The station leaves
+      // that field out when the request has no field list, so the pressure
+      // trend never seeded. The old call is kept for history.
+      // final window = await wf.temperaturesBetween(
+      //   stationId,
+      //   startOfDay.toUtc().subtract(const Duration(hours: 3)),
+      //   now.toUtc().add(const Duration(minutes: 5)),
+      // );
       final window = await wf.temperaturesBetween(
         stationId,
         startOfDay.toUtc().subtract(const Duration(hours: 3)),
         now.toUtc().add(const Duration(minutes: 5)),
+        wantedFields: const <String>[
+          'timestamp',
+          'air_temp',
+          'station_pressure',
+        ],
       );
       // FB Changed (20261214): the same station guard as above.
       if (profile.stationId != '$stationId') {
