@@ -54,10 +54,11 @@ void main() {
     controller.pressureHistory
       ..clear()
       ..addAll(<PressurePoint>[
+        // Oldest first, then a steady rise of 1.5 mbar over three hours.
         for (var i = 6; i >= 0; i--)
           PressurePoint(
             now.subtract(Duration(minutes: i * 30)),
-            1011.6 + i * 0.25,
+            1011.6 + (6 - i) * 0.25,
           ),
       ]);
     const gaugeTile = TileSpec(
@@ -104,10 +105,40 @@ void main() {
     expect(find.text('29.92'), findsOneWidget);
     expect(find.text('inHg'), findsOneWidget);
     expect(find.textContaining('hPa'), findsNothing);
+    // FB Changed (20261214): the trend words sit above the picture.
+    final graph = find.byKey(const ValueKey('pressure-graph'));
+    expect(graph, findsOneWidget);
+    final trend = find.text('Rising');
+    expect(trend, findsOneWidget);
+    expect(
+      tester.getTopLeft(trend).dy,
+      lessThan(tester.getTopLeft(graph).dy),
+    );
+    expect(find.textContaining(' / 3h'), findsOneWidget);
 
     await show(lineTile);
     expect(tester.takeException(), isNull);
     expect(find.text('760.0'), findsOneWidget);
     expect(find.text('mmHg'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Rising')).dy,
+        lessThan(tester.getTopLeft(graph).dy));
+
+    // FB Changed (20261214): a one row tile must scale the block, not overflow
+    // it.
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 150,
+              height: 70,
+              child: TileBuilder(tile: gaugeTile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
   });
 }

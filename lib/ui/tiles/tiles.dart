@@ -2408,9 +2408,15 @@ class _PressureTile extends StatelessWidget {
     final rateText = trend == null
         ? ''
         : '${trend.changePer3h >= 0 ? '+' : '-'}'
-              '${units.pressure(trend.changePer3h.abs()).toStringAsFixed(1)} '
+              // FB Changed (20261214): two places for inches of mercury, so a
+              // small change does not read as 0.0.
+              '${units.pressure(trend.changePer3h.abs()).toStringAsFixed(units.pressureDigits)} '
               '${units.pressureSuffix} / 3h';
     final gauge = style == 'gauge';
+    // FB Changed (20261214): the trend words and the rate moved above the
+    // gauge or line, so the right side reads trend, rate, picture. The old row
+    // is kept, commented, for history.
+    /*
     return Row(
       children: [
         Expanded(
@@ -2421,13 +2427,6 @@ class _PressureTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                // FB Changed (20261214): the number and the suffix follow the
-                // tile's pressure unit. The old lines always showed whole hPa.
-                // Text(
-                //   obs.pressure.toStringAsFixed(0),
-                //   style: _valueStyle(context, 38),
-                // ),
-                // Text('hPa', style: _labelStyle(context)),
                 Text(
                   units.pressure(obs.pressure).toStringAsFixed(
                     units.pressureDigits,
@@ -2435,7 +2434,6 @@ class _PressureTile extends StatelessWidget {
                   style: _valueStyle(context, 38),
                 ),
                 Text(units.pressureSuffix, style: _labelStyle(context)),
-                // FB Changed (20261213): name the tendency and show its rate.
                 if (trend == null)
                   Text('Trend collecting', style: _labelStyle(context))
                 else ...[
@@ -2462,12 +2460,6 @@ class _PressureTile extends StatelessWidget {
                       ),
                     ],
                   ),
-                  // FB Changed (20261214): the old line hard coded hPa. The
-                  // new line follows the tile's pressure unit.
-                  // Text(
-                  //   trend.rateLabel,
-                  //   style: _labelStyle(context).copyWith(fontSize: 10),
-                  // ),
                   Text(
                     rateText,
                     style: _labelStyle(context).copyWith(fontSize: 10),
@@ -2477,9 +2469,6 @@ class _PressureTile extends StatelessWidget {
             ),
           ),
         ),
-        // FB Changed (20261214): the gauge and the line print the top and the
-        // bottom of their scale in the tile's unit, so the picture has a real
-        // scale. The old blocks had no labels.
         if (gauge)
           SizedBox(
             width: 96,
@@ -2505,20 +2494,149 @@ class _PressureTile extends StatelessWidget {
                 colour: Theme.of(context).colorScheme.primary,
                 minLabel: _pressureScale(
                   units,
-                  history
-                      .map((point) => point.value)
-                      .reduce(math.min),
+                  history.map((point) => point.value).reduce(math.min),
                 ),
                 maxLabel: _pressureScale(
                   units,
-                  history
-                      .map((point) => point.value)
-                      .reduce(math.max),
+                  history.map((point) => point.value).reduce(math.max),
                 ),
               ),
             ),
           ),
       ],
+    );
+    */
+    // FB Changed (20261214): the line graph keeps its own low, middle and high
+    // numbers, in the tile's unit.
+    final graphValues = history.map((point) => point.value).toList();
+    final graphLow = graphValues.isEmpty
+        ? obs.pressure
+        : graphValues.reduce(math.min);
+    final graphHigh = graphValues.isEmpty
+        ? obs.pressure
+        : graphValues.reduce(math.max);
+    // FB Changed (20261214): the block has a fixed design width and shrinks to
+    // fit, so a short tile scales the whole block instead of overflowing it.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: SizedBox(
+        width: 264,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // FB Changed (20261214): the number and the suffix follow
+                    // the tile's pressure unit. The old lines always showed
+                    // whole hPa.
+                    // Text(
+                    //   obs.pressure.toStringAsFixed(0),
+                    //   style: _valueStyle(context, 38),
+                    // ),
+                    // Text('hPa', style: _labelStyle(context)),
+                    Text(
+                      units.pressure(obs.pressure).toStringAsFixed(
+                        units.pressureDigits,
+                      ),
+                      style: _valueStyle(context, 38),
+                    ),
+                    Text(units.pressureSuffix, style: _labelStyle(context)),
+                  ],
+                ),
+              ),
+            ),
+            // FB Changed (20261214): trend above the picture.
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                if (trend == null)
+                  Text(
+                    'Trend collecting',
+                    style: _labelStyle(context).copyWith(fontSize: 10),
+                  )
+                else
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        trend.tendency == PressureTendency.rising
+                            ? Icons.arrow_upward
+                            : trend.tendency == PressureTendency.falling
+                            ? Icons.arrow_downward
+                            : Icons.trending_flat,
+                        size: 12,
+                        color: trendColour,
+                      ),
+                      const SizedBox(width: 2),
+                      Text(
+                        trend.label,
+                        style: _labelStyle(context).copyWith(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: trendColour,
+                        ),
+                      ),
+                    ],
+                  ),
+                if (trend != null)
+                  Text(
+                    rateText,
+                    style: _labelStyle(context).copyWith(fontSize: 9.5),
+                  ),
+                const SizedBox(height: 2),
+                if (gauge)
+                  SizedBox(
+                    // FB Changed (20261214): a key lets the test find the
+                    // picture and prove the trend sits above it.
+                    key: const ValueKey('pressure-graph'),
+                    width: 104,
+                    height: 58,
+                    child: CustomPaint(
+                      painter: _GaugePainter(
+                        value: obs.pressure,
+                        min: 960,
+                        max: 1040,
+                        colour: Theme.of(context).colorScheme.primary,
+                        minLabel: _pressureScale(units, 960),
+                        // FB Changed (20261214): the middle of the dial.
+                        midLabel: _pressureScale(units, 1000),
+                        maxLabel: _pressureScale(units, 1040),
+                      ),
+                    ),
+                  )
+                else if (history.length > 3)
+                  SizedBox(
+                    key: const ValueKey('pressure-graph'),
+                    width: 104,
+                    height: 52,
+                    child: CustomPaint(
+                      painter: _SparkPainter(
+                        values: graphValues,
+                        colour: Theme.of(context).colorScheme.primary,
+                        minLabel: _pressureScale(units, graphLow),
+                        midLabel: _pressureScale(
+                          units,
+                          (graphLow + graphHigh) / 2,
+                        ),
+                        maxLabel: _pressureScale(units, graphHigh),
+                      ),
+                    ),
+                  )
+                else
+                  const SizedBox.shrink(),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -2537,8 +2655,9 @@ class _GaugePainter extends CustomPainter {
     required this.min,
     required this.max,
     required this.colour,
-    // FB Changed (20261214): the scale end labels.
+    // FB Changed (20261214): the scale end and middle labels.
     this.minLabel = '',
+    this.midLabel = '',
     this.maxLabel = '',
   });
 
@@ -2547,6 +2666,7 @@ class _GaugePainter extends CustomPainter {
   final double max;
   final Color colour;
   final String minLabel;
+  final String midLabel;
   final String maxLabel;
 
   @override
@@ -2576,6 +2696,23 @@ class _GaugePainter extends CustomPainter {
       false,
       track,
     );
+    // FB Changed (20261214): five tick marks turn the two end numbers into a
+    // real scale.
+    final tick = Paint()
+      ..color = colour.withValues(alpha: 0.45)
+      ..strokeWidth = 1;
+    for (var i = 0; i <= 4; i++) {
+      final a = start + sweep * i / 4;
+      final inner = Offset(
+        centre.dx + math.cos(a) * (radius - 4),
+        centre.dy + math.sin(a) * (radius - 4),
+      );
+      final outer = Offset(
+        centre.dx + math.cos(a) * (radius + 2),
+        centre.dy + math.sin(a) * (radius + 2),
+      );
+      canvas.drawLine(inner, outer, tick);
+    }
     final fraction = ((value - min) / (max - min)).clamp(0.0, 1.0);
     canvas.drawArc(
       Rect.fromCircle(center: centre, radius: radius),
@@ -2610,6 +2747,17 @@ class _GaugePainter extends CustomPainter {
       style,
       Offset(size.width - wide - 1, size.height - 9),
     );
+    // FB Changed (20261214): the middle number, so the dial has three numbers
+    // like the line graph.
+    if (midLabel.isNotEmpty) {
+      final midWide = _measure(midLabel, style);
+      _drawLabel(
+        canvas,
+        midLabel,
+        style,
+        Offset(size.width / 2 - midWide / 2, size.height - 9),
+      );
+    }
   }
 
   void _drawLabel(Canvas canvas, String text, TextStyle style, Offset at) {
@@ -2639,6 +2787,7 @@ class _GaugePainter extends CustomPainter {
       oldDelegate.value != value ||
       oldDelegate.colour != colour ||
       oldDelegate.minLabel != minLabel ||
+      oldDelegate.midLabel != midLabel ||
       oldDelegate.maxLabel != maxLabel;
 }
 
@@ -2646,14 +2795,17 @@ class _SparkPainter extends CustomPainter {
   _SparkPainter({
     required this.values,
     required this.colour,
-    // FB Changed (20261214): the scale ends in the tile's unit.
+    // FB Changed (20261214): the scale ends and the middle in the tile's
+    // unit.
     this.minLabel = '',
+    this.midLabel = '',
     this.maxLabel = '',
   });
 
   final List<double> values;
   final Color colour;
   final String minLabel;
+  final String midLabel;
   final String maxLabel;
 
   @override
@@ -2663,15 +2815,29 @@ class _SparkPainter extends CustomPainter {
     }
     final min = values.reduce(math.min);
     final max = values.reduce(math.max);
-    final span = (max - min).abs() < 0.1 ? 1.0 : max - min;
+    // FB Changed (20261214): a flat history draws at the middle, not on the
+    // bottom edge where half the line would be cut.
+    final flat = (max - min).abs() < 0.1;
+    final span = flat ? 1.0 : max - min;
     // FB Changed (20261214): keep a strip on the right for the scale labels.
     // The old line used the full width and left no room.
     // final path = Path();
-    final plotWidth = size.width - (maxLabel.isEmpty ? 0.0 : 26.0);
+    final plotWidth = size.width - (maxLabel.isEmpty ? 0.0 : 30.0);
+    // FB Changed (20261214): horizontal graph lines behind the trace, so the
+    // eye can read a level.
+    final grid = Paint()
+      ..color = colour.withValues(alpha: 0.12)
+      ..strokeWidth = 0.8;
+    for (var i = 0; i <= 4; i++) {
+      final y = size.height * i / 4;
+      canvas.drawLine(Offset(0, y), Offset(plotWidth, y), grid);
+    }
     final path = Path();
     for (var i = 0; i < values.length; i++) {
       final x = i / (values.length - 1) * plotWidth;
-      final y = size.height - ((values[i] - min) / span) * size.height;
+      final y = flat
+          ? size.height / 2
+          : size.height - ((values[i] - min) / span) * size.height;
       if (i == 0) {
         path.moveTo(x, y);
       } else {
@@ -2691,6 +2857,14 @@ class _SparkPainter extends CustomPainter {
       color: colour.withValues(alpha: 0.8),
     );
     _drawLabel(canvas, maxLabel, style, Offset(plotWidth + 2, 0));
+    // FB Changed (20261214): the middle of the scale, so the line has three
+    // numbers.
+    _drawLabel(
+      canvas,
+      midLabel,
+      style,
+      Offset(plotWidth + 2, size.height / 2 - 4),
+    );
     _drawLabel(
       canvas,
       minLabel,
