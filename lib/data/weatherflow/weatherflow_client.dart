@@ -138,11 +138,22 @@ class WeatherFlowClient {
   /// history endpoint uses the short `stn` path and returns an `ob_fields`
   /// list plus one row per bucket. The token stays in the query string as the
   /// API requires, and it is never logged.
+  // FB Changed (20261214): the caller now picks the bucket. The official
+  // station history page lists 1, 5, 30, 180 and 1440 minutes, and a bucket 1
+  // request may cover at most one day. The default stays at five minutes, so
+  // the trend and pressure history keep the old call. The old signature is
+  // kept for history.
+  // Future<List<TemperatureSample>> temperaturesBetween(
+  //   int stationId,
+  //   DateTime start,
+  //   DateTime end,
+  // ) async {
   Future<List<TemperatureSample>> temperaturesBetween(
     int stationId,
     DateTime start,
-    DateTime end,
-  ) async {
+    DateTime end, {
+    int bucket = 5,
+  }) async {
     final from = start.toUtc().millisecondsSinceEpoch ~/ 1000;
     final to = end.toUtc().millisecondsSinceEpoch ~/ 1000;
     final json = await _get(
@@ -150,7 +161,10 @@ class WeatherFlowClient {
       <String, String>{
         'time_start': '$from',
         'time_end': '$to',
-        'bucket': '5',
+        // FB Changed (20261214): the bucket comes from the caller. The old
+        // fixed line is kept for history.
+        // 'bucket': '5',
+        'bucket': '$bucket',
       },
     );
     final fields = json['ob_fields'];

@@ -790,7 +790,10 @@ class _TileRow extends StatelessWidget {
             (value) => onOption('showHighLow', value),
           ),
           _check(
-            '24h change',
+            // FB Changed (20261214): the tile label now says 24hr diff, so the
+            // switch uses the same words. The old line is kept for history.
+            // '24h change',
+            '24hr diff',
             tile.optionBool('showDelta', true),
             (value) => onOption('showDelta', value),
           ),

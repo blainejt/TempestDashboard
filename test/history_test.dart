@@ -57,4 +57,29 @@ void main() {
     );
     expect(rows.single.pressure, isNull);
   });
+
+  // FB Changed (20261214): the daily high and low need the exact minute, so the
+  // client must pass the one minute bucket when the controller asks for it.
+  test('a one minute request sends bucket 1', () async {
+    final client = MockClient((request) async {
+      expect(request.url.queryParameters['bucket'], '1');
+      return http.Response(
+        jsonEncode(<String, dynamic>{
+          'ob_fields': <String>['timestamp', 'air_temp'],
+          'obs': <dynamic>[
+            <dynamic>[1797000000, 10.0],
+          ],
+        }),
+        200,
+      );
+    });
+    final wf = WeatherFlowClient(token: 'test-token', client: client);
+    final rows = await wf.temperaturesBetween(
+      134458,
+      DateTime.utc(2026, 12, 13, 9),
+      DateTime.utc(2026, 12, 13, 12),
+      bucket: 1,
+    );
+    expect(rows.single.value, 10.0);
+  });
 }
