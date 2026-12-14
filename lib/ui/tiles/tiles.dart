@@ -409,51 +409,50 @@ class _TemperatureTile extends StatelessWidget {
                 _heavy(obs.temperature, controller),
                 style: _valueStyle(context, 46),
               ),
-              if (showDelta) ...[
-                const SizedBox(width: 8),
-                Text(
-                  delta == null
-                      ? '24h —'
-                      // FB Changed (20261214): use a difference label. The old
-                      // line added 32°F to the change and showed about +35°F.
-                      // : '24h ${delta >= 0 ? '+' : '-'}'
-                      //       '${units.temperatureLabel(delta.abs())}',
-                      : '24h ${delta >= 0 ? '+' : '-'}'
-                            '${units.temperatureDeltaLabel(delta.abs())}',
-                  style: _labelStyle(context).copyWith(
-                    fontSize: 14,
-                    color: delta == null || delta.abs() < 0.2
-                        ? null
-                        : delta > 0
-                        ? const Color(0xFFFFB347)
-                        : const Color(0xFF7EC8FF),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
+              // FB Changed (20261214): the 24hr diff moved to its own line
+              // under the number. The longer label no longer shrinks the big
+              // number on a narrow tile. The old child is kept for history.
+              // if (showDelta) ...[
+              //   const SizedBox(width: 8),
+              //   Text(
+              //     delta == null
+              //         ? '24hr diff —'
+              //         : '24hr diff ${delta >= 0 ? '+' : '-'}'
+              //               '${units.temperatureDeltaLabel(delta.abs())}',
+              //     style: _labelStyle(context).copyWith(
+              //       fontSize: 14,
+              //       color: delta == null || delta.abs() < 0.2
+              //           ? null
+              //           : delta > 0
+              //           ? const Color(0xFFFFB347)
+              //           : const Color(0xFF7EC8FF),
+              //       fontWeight: FontWeight.w600,
+              //     ),
+              //   ),
+              // ],
             ],
           ),
-          if (showFeelsLike)
+          // FB Changed (20261214): the diff keeps its own line under the
+          // number, and the 1h and 10m trend follows under it.
+          if (showDelta)
             Text(
-              'Feels like ${units.temperatureLabel(obs.feelsLike)}',
-              style: _labelStyle(context),
+              delta == null
+                  ? '24hr diff —'
+                  : '24hr diff ${delta >= 0 ? '+' : '-'}'
+                        '${units.temperatureDeltaLabel(delta.abs())}',
+              style: _labelStyle(context).copyWith(
+                fontSize: 14,
+                color: delta == null || delta.abs() < 0.2
+                    ? null
+                    : delta > 0
+                    ? const Color(0xFFFFB347)
+                    : const Color(0xFF7EC8FF),
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          // FB Changed (20261214): humidity joins the dew point. The old dew
-          // only line is kept for history below.
-          // if (showDewPoint)
-          //   Text(
-          //     'Dew ${units.temperatureLabel(obs.dewPoint)}',
-          //     style: _labelStyle(context),
-          //   ),
-          Text(
-            showDewPoint
-                ? 'Hum ${obs.humidity.toStringAsFixed(0)}% · '
-                      'Dew ${units.temperatureLabel(obs.dewPoint)}'
-                : 'Hum ${obs.humidity.toStringAsFixed(0)}%',
-            style: _labelStyle(context),
-          ),
-          // FB Changed (20261214): the 1h and 10m measured trend. Each side
-          // keeps its own colour, so a rise and a fall are easy to read.
+          // FB Changed (20261214): the 1h and 10m trend now sits under the
+          // 24hr diff, so the three changes read as one group. The old block
+          // below the humidity line is kept for history.
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -476,6 +475,51 @@ class _TemperatureTile extends StatelessWidget {
               ),
             ],
           ),
+          if (showFeelsLike)
+            Text(
+              'Feels like ${units.temperatureLabel(obs.feelsLike)}',
+              style: _labelStyle(context),
+            ),
+          // FB Changed (20261214): humidity joins the dew point. The old dew
+          // only line is kept for history below.
+          // if (showDewPoint)
+          //   Text(
+          //     'Dew ${units.temperatureLabel(obs.dewPoint)}',
+          //     style: _labelStyle(context),
+          //   ),
+          Text(
+            showDewPoint
+                ? 'Hum ${obs.humidity.toStringAsFixed(0)}% · '
+                      'Dew ${units.temperatureLabel(obs.dewPoint)}'
+                : 'Hum ${obs.humidity.toStringAsFixed(0)}%',
+            style: _labelStyle(context),
+          ),
+          // FB Changed (20261214): this row moved up under the 24hr diff.
+          // The old block is kept, commented, for history.
+          // // FB Changed (20261214): the 1h and 10m measured trend. Each side
+          // // keeps its own colour, so a rise and a fall are easy to read.
+          // Row(
+          //   mainAxisSize: MainAxisSize.min,
+          //   children: [
+          //     Text(
+          //       _trendText('1h', change1h, units),
+          //       style: _labelStyle(context).copyWith(
+          //         fontSize: 11,
+          //         fontWeight: FontWeight.w600,
+          //         color: _trendColour(change1h),
+          //       ),
+          //     ),
+          //     const SizedBox(width: 10),
+          //     Text(
+          //       _trendText('10m', change10m, units),
+          //       style: _labelStyle(context).copyWith(
+          //         fontSize: 11,
+          //         fontWeight: FontWeight.w600,
+          //         color: _trendColour(change10m),
+          //       ),
+          //     ),
+          //   ],
+          // ),
           if (showHighLow && highText != null && lowText != null)
             Text('$lowText  ·  $highText', style: _labelStyle(context)),
           // FB Changed (20261213): the old rows are kept for history. The

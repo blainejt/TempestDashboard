@@ -1892,6 +1892,44 @@ class AppController extends ChangeNotifier {
         for (final sample in window)
           if (!sample.time.toUtc().isBefore(startOfDay.toUtc())) sample,
       ];
+      // FB Changed (20261214): a five minute bucket is stamped at the end of
+      // the bucket, so a low at 08:26 arrived as 08:30. The official endpoint
+      // returns one minute rows when bucket is 1 and allows one day per
+      // request. Read today again at one minute, so the tile shows the exact
+      // minute of the low and the high. A failure keeps the five minute rows.
+      var measuredToday = today;
+      try {
+        final dayEnd = startOfDay.add(const Duration(days: 1));
+        final wantedEnd = now.toUtc().add(const Duration(minutes: 5));
+        final exact = await wf.temperaturesBetween(
+          stationId,
+          startOfDay.toUtc(),
+          wantedEnd.isBefore(dayEnd) ? wantedEnd : dayEnd,
+          bucket: 1,
+        );
+        if (profile.stationId != '$stationId') {
+          return;
+        }
+        // FB Changed (20261214): keep only rows whose local date is today.
+        // On a clock change day the 24 hour request window can reach into the
+        // next day, and those rows must not set today's high or low.
+        final rows = <TemperatureSample>[
+          for (final sample in exact)
+            if (_isToday(sample.time)) sample,
+        ];
+        if (rows.isNotEmpty) {
+          // FB Changed (20261214): merge the two lists, so a long clock change
+          // day keeps the rows the one day request could not reach. Both lists
+          // hold today only. Sorting by time keeps the earliest row first.
+          measuredToday = <TemperatureSample>[...rows, ...today]
+            ..sort((a, b) => a.time.compareTo(b.time));
+        }
+      } catch (error) {
+        // No request URL or token in the log line, only the error type.
+        AppLog.instance.warn(
+          'One minute temperature lookup failed (${error.runtimeType})',
+        );
+      }
       // FB Changed (20261213): seed the pressure history from the same station
       // history. The trend is then visible at startup instead of after the
       // first 15 minutes of live reports. A live report may already be in the
@@ -1952,20 +1990,34 @@ class AppController extends ChangeNotifier {
       // for (final hour in _todayHours()) {
       //   points.add(TemperatureSample(hour.time.toUtc(), hour.temperature));
       // }
-      final points = <TemperatureSample>[...today];
-      if (points.isNotEmpty) {
-        var high = points.first;
-        var low = points.first;
-        for (final point in points) {
-          if (point.value > high.value) {
-            high = point;
-          }
-          if (point.value < low.value) {
-            low = point;
-          }
-        }
-        todayHighMeasured = DayExtreme(high.value, high.time);
-        todayLowMeasured = DayExtreme(low.value, low.time);
+      // FB Changed (20261214): use the one minute rows when they arrived. The
+      // old line used the five minute rows and rounded the time.
+      // final points = <TemperatureSample>[...today];
+      final points = <TemperatureSample>[...measuredToday];
+      // FB Changed (20261214): the choice is a pure function now, so a test
+      // can pin the first minute of a flat low. The old loop is kept for
+      // history.
+      // if (points.isNotEmpty) {
+      //   var high = points.first;
+      //   var low = points.first;
+      //   for (final point in points) {
+      //     if (point.value > high.value) {
+      //       high = point;
+      //     }
+      //     if (point.value < low.value) {
+      //       low = point;
+      //     }
+      //   }
+      //   todayHighMeasured = DayExtreme(high.value, high.time);
+      //   todayLowMeasured = DayExtreme(low.value, low.time);
+      // }
+      final high = dayExtremeFrom(points, high: true);
+      final low = dayExtremeFrom(points, high: false);
+      if (high != null) {
+        todayHighMeasured = high;
+      }
+      if (low != null) {
+        todayLowMeasured = low;
       }
       notifyListeners();
     } catch (error) {
@@ -2659,6 +2711,29 @@ double? temperatureChangeFromHistory(
     return null;
   }
   return currentTemperature - closest.value;
+}
+
+// FB Changed (20261214): the first row with the highest or the lowest
+// temperature. A flat run keeps the minute it started, so a low at 08:26 does
+// not move to the 08:30 five minute row. Public so a test uses the same rule
+// as the tile.
+DayExtreme? dayExtremeFrom(
+  List<TemperatureSample> samples, {
+  required bool high,
+}) {
+  if (samples.isEmpty) {
+    return null;
+  }
+  var best = samples.first;
+  for (final sample in samples) {
+    final better = high
+        ? sample.value > best.value
+        : sample.value < best.value;
+    if (better) {
+      best = sample;
+    }
+  }
+  return DayExtreme(best.value, best.time);
 }
 
 class PressurePoint {

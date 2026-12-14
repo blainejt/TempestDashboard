@@ -3,6 +3,8 @@
 // minute temperature trend.
 
 import 'package:flutter_test/flutter_test.dart';
+// FB Changed (20261214): the day extreme choice needs the history row type.
+import 'package:tempest_console/data/weatherflow/weatherflow_client.dart';
 import 'package:tempest_console/state/app_controller.dart';
 
 void main() {
@@ -53,6 +55,27 @@ void main() {
       ),
       isNull,
     );
+  });
+
+  // FB Changed (20261214): the low first appeared at 08:26 in one minute rows.
+  // The five minute bucket row at 08:30 carries the same value, and the first
+  // minute must win, so the tile no longer says 08:30.
+  test('a flat low keeps the first minute it happened', () {
+    final samples = <TemperatureSample>[
+      TemperatureSample(DateTime.utc(2026, 12, 14, 14, 26), -0.4),
+      TemperatureSample(DateTime.utc(2026, 12, 14, 14, 30), -0.4),
+      TemperatureSample(DateTime.utc(2026, 12, 14, 14, 45), -0.4),
+      TemperatureSample(DateTime.utc(2026, 12, 14, 19, 55), 8.8),
+    ];
+    final low = dayExtremeFrom(samples, high: false);
+    final high = dayExtremeFrom(samples, high: true);
+    expect(low, isNotNull);
+    expect(low!.value, -0.4);
+    expect(low.time, DateTime.utc(2026, 12, 14, 14, 26));
+    expect(high, isNotNull);
+    expect(high!.value, 8.8);
+    expect(high.time, DateTime.utc(2026, 12, 14, 19, 55));
+    expect(dayExtremeFrom(const <TemperatureSample>[], high: true), isNull);
   });
 
   test('a sample after the current time is not used', () {
