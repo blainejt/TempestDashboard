@@ -37,6 +37,22 @@ void main() {
     expect(inches.rainLabel(12.7), '0.50 in');
   });
 
+  // FB Changed (20261214): the pressure unit choice. One millibar is one
+  // hectopascal; the mercury units are the same pressure in another scale.
+  test('pressure converts mbar to the chosen unit', () {
+    const mbar = Units(pressureUnit: PressureUnit.mbar);
+    const hpa = Units(pressureUnit: PressureUnit.hpa);
+    const inhg = Units(pressureUnit: PressureUnit.inhg);
+    const mmhg = Units(pressureUnit: PressureUnit.mmhg);
+    expect(mbar.pressure(1013.2), closeTo(1013.2, 0.001));
+    expect(mbar.pressureLabel(1013.2), '1013.2 mbar');
+    expect(hpa.pressureLabel(1013.2), '1013.2 hPa');
+    expect(inhg.pressure(1013.2), closeTo(29.92, 0.01));
+    expect(inhg.pressureLabel(1013.2), '29.92 inHg');
+    expect(mmhg.pressure(1013.2), closeTo(759.96, 0.1));
+    expect(mmhg.pressureLabel(1013.2), '760.0 mmHg');
+  });
+
   test('compass points', () {
     expect(Units.compass(0), 'N');
     expect(Units.compass(90), 'E');

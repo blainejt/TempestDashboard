@@ -87,8 +87,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         controller.registries['radar']?.enabled ?? const <SourceSpec>[];
     final satellites =
         controller.registries['satellite']?.enabled ?? const <SourceSpec>[];
-    return Dialog(
-      insetPadding: const EdgeInsets.all(24),
+    // FB Changed (20261214): the dialog asks before it closes with unsaved
+    // changes, including the system back key. The old return is kept for
+    // history.
+    // return Dialog(
+    //   insetPadding: const EdgeInsets.all(24),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) {
+          _requestClose(controller);
+        }
+      },
+      child: Dialog(
+        insetPadding: const EdgeInsets.all(24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760, maxHeight: 760),
         child: SingleChildScrollView(
@@ -105,7 +117,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   const Spacer(),
                   IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
+                    // FB Changed (20261214): the close button now runs the
+                    // unsaved check instead of closing at once.
+                    // onPressed: () => Navigator.of(context).pop(),
+                    onPressed: () => _requestClose(controller),
                     icon: const Icon(Icons.close),
                   ),
                 ],
@@ -201,6 +216,33 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       onChanged: (value) => setState(() {
                         _units = _units.copyWith(
                           rain: RainUnit.values.firstWhere(
+                            (item) => item.name == value,
+                          ),
+                        );
+                      }),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  // FB Changed (20261214): pressure unit for the profile
+                  // default. A tile can still override it.
+                  Expanded(
+                    child: _dropdown<String>(
+                      label: 'Pressure',
+                      value: _units.pressureUnit.name,
+                      // FB Changed (20261214): the four units use the names
+                      // the owner asked for, not the enum keys.
+                      items: const <MapEntry<String, String>>[
+                        MapEntry<String, String>('mbar', 'Millibar'),
+                        MapEntry<String, String>('hpa', 'Hectopascals'),
+                        MapEntry<String, String>('inhg', 'Inches of mercury'),
+                        MapEntry<String, String>(
+                          'mmhg',
+                          'Millimetres of mercury',
+                        ),
+                      ],
+                      onChanged: (value) => setState(() {
+                        _units = _units.copyWith(
+                          pressureUnit: PressureUnit.values.firstWhere(
                             (item) => item.name == value,
                           ),
                         );
@@ -412,6 +454,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
         ),
       ),
+      ),
     );
   }
 
@@ -532,6 +575,79 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (mounted) {
       Navigator.of(context).pop();
     }
+  }
+
+  // FB Changed (20261214): compare the fields with the saved values, so the
+  // close button can warn that changes are not saved.
+  bool _hasChanges(AppController controller) {
+    final profile = controller.profile;
+    if (_station.text.trim() != profile.stationId) {
+      return true;
+    }
+    if (_token.text.trim() != (controller.token ?? '')) {
+      return true;
+    }
+    if (_openAq.text.trim() != (controller.openAqKey ?? '')) {
+      return true;
+    }
+    if (_themeId != controller.theme?.id || _layoutId != controller.layout?.id) {
+      return true;
+    }
+    if (_hour12 != profile.hour12 ||
+        _dateStyle != profile.dateStyle ||
+        _loopMs != profile.loopMs ||
+        _radarSource != profile.radarSource ||
+        _satelliteSource != profile.satelliteSource ||
+        _showNearcastRain != profile.showNearcastRain) {
+      return true;
+    }
+    final units = profile.units;
+    return _units.temp != units.temp ||
+        _units.wind != units.wind ||
+        _units.rain != units.rain ||
+        _units.pressureUnit != units.pressureUnit;
+  }
+
+  /// FB Changed (20261214): close asks before unsaved work is lost. Keep
+  /// editing leaves the dialog open, discard closes it, save writes the
+  /// settings and then closes it.
+  Future<void> _requestClose(AppController controller) async {
+    if (!_hasChanges(controller)) {
+      Navigator.of(context).pop();
+      return;
+    }
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Save your settings?'),
+        content: const Text(
+          'This dialog has changes that are not saved. Discard them or save '
+          'them now.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop('cancel'),
+            child: const Text('Keep editing'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop('discard'),
+            child: const Text('Discard changes'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop('save'),
+            child: const Text('Save changes'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || choice == null || choice == 'cancel') {
+      return;
+    }
+    if (choice == 'discard') {
+      Navigator.of(context).pop();
+      return;
+    }
+    await _save(controller);
   }
 
   Future<void> _openLayoutEditor(AppController controller) async {

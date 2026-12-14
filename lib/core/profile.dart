@@ -69,6 +69,9 @@ class Profile {
       'temperature': units.temp.name,
       'wind': units.wind.name,
       'rain': units.rain.name,
+      // FB Changed (20261214): save the pressure unit. An old profile has no
+      // key and loads millibar.
+      'pressure': units.pressureUnit.name,
     },
     'layoutId': layoutId,
     'themeId': themeId,
@@ -97,6 +100,12 @@ class Profile {
         rain: RainUnit.values.firstWhere(
           (value) => value.name == units['rain'],
           orElse: () => RainUnit.inch,
+        ),
+        // FB Changed (20261214): the old profile had no pressure unit. It
+        // keeps millibar, the unit the station sends.
+        pressureUnit: PressureUnit.values.firstWhere(
+          (value) => value.name == units['pressure'],
+          orElse: () => PressureUnit.mbar,
         ),
       );
     }

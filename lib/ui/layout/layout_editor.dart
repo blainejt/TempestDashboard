@@ -4,6 +4,9 @@
 // save the result as a normal layout JSON file. All tiles are packed in their
 // listed order, so the page has no holes.
 
+// FB Changed (20261214): the editor fingerprints its state to know whether
+// anything changed before it closes.
+import 'dart:convert';
 import 'dart:math' as math;
 
 // The SDK marks the material import path; the widgets still build.
@@ -31,6 +34,9 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
   int _page = 0;
   int _nextId = 1;
   bool _saving = false;
+  // FB Changed (20261214): the state when the editor opened. A different
+  // signature means unsaved changes.
+  late final String _initialSignature;
 
   @override
   void initState() {
@@ -51,6 +57,8 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
         _nextId++;
       }
     }
+    // FB Changed (20261214): remember the opening state for the close check.
+    _initialSignature = _signature();
   }
 
   @override
@@ -244,6 +252,55 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
     });
   }
 
+  /// FB Changed (20261214): a text fingerprint of the whole editor state. The
+  /// layout JSON covers the tiles, their options and the page names; the name
+  /// field is added on top.
+  String _signature() => '${_name.text}|${jsonEncode(_layout.toJson())}';
+
+  bool get _dirty => _signature() != _initialSignature;
+
+  /// FB Changed (20261214): close asks before unsaved work is lost. Keep
+  /// editing leaves the dialog open, discard closes it, save writes the
+  /// layout and then closes it.
+  Future<void> _requestClose() async {
+    if (!_dirty) {
+      Navigator.of(context).pop();
+      return;
+    }
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Save your layout changes?'),
+        content: const Text(
+          'This layout has changes that are not saved. Discard them or save '
+          'them now.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop('cancel'),
+            child: const Text('Keep editing'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop('discard'),
+            child: const Text('Discard changes'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop('save'),
+            child: const Text('Save changes'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || choice == null || choice == 'cancel') {
+      return;
+    }
+    if (choice == 'discard') {
+      Navigator.of(context).pop();
+      return;
+    }
+    await _save();
+  }
+
   Future<void> _save() async {
     if (_currentPage.tiles.isEmpty) {
       _showError('Add at least one tile to this page.');
@@ -349,8 +406,20 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
   @override
   Widget build(BuildContext context) {
     final page = _currentPage;
-    return Dialog(
-      insetPadding: const EdgeInsets.all(20),
+    // FB Changed (20261214): the dialog asks before it closes with unsaved
+    // changes, including the system back key. The old return is kept for
+    // history.
+    // return Dialog(
+    //   insetPadding: const EdgeInsets.all(20),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) {
+          _requestClose();
+        }
+      },
+      child: Dialog(
+        insetPadding: const EdgeInsets.all(20),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1040, maxHeight: 800),
         child: Column(
@@ -367,9 +436,12 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
                   ),
                   const Spacer(),
                   IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
+                    // FB Changed (20261214): the close button now runs the
+                    // unsaved check instead of closing at once.
+                    // onPressed: () => Navigator.of(context).pop(),
+                    onPressed: _requestClose,
                     icon: const Icon(Icons.close),
-                    tooltip: 'Close without saving',
+                    tooltip: 'Close',
                   ),
                 ],
               ),
@@ -557,6 +629,7 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
             ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -754,6 +827,38 @@ class _TileRow extends StatelessWidget {
     );
   }
 
+  /// FB Changed (20261214): a unit choice for this tile alone. The first item
+  /// keeps the profile default, so every old layout reads the same until the
+  /// owner picks a unit for the tile.
+  Widget _unitMenu(
+    String key,
+    String label,
+    List<MapEntry<String, String>> items,
+  ) {
+    final current = tile.optionString(key, '');
+    return SizedBox(
+      width: 170,
+      child: DropdownButtonFormField<String>(
+        key: ValueKey<String>('$key-${tile.id}-$current'),
+        initialValue: current,
+        isExpanded: true,
+        decoration: InputDecoration(labelText: label, isDense: true),
+        items: <DropdownMenuItem<String>>[
+          const DropdownMenuItem<String>(
+            value: '',
+            child: Text('Profile default'),
+          ),
+          for (final item in items)
+            DropdownMenuItem<String>(
+              value: item.key,
+              child: Text(item.value, overflow: TextOverflow.ellipsis),
+            ),
+        ],
+        onChanged: (value) => onOption(key, value ?? ''),
+      ),
+    );
+  }
+
   static bool _hasOptions(String type) => const <String>{
     // FB Changed (20261214): the Now tile is retired.
     // 'current',
@@ -809,6 +914,15 @@ class _TileRow extends StatelessWidget {
             tile.optionBool('showDewPoint', true),
             (value) => onOption('showDewPoint', value),
           ),
+          // FB Changed (20261214): this tile's own temperature unit.
+          _unitMenu(
+            'tempUnit',
+            'Temperature unit',
+            const <MapEntry<String, String>>[
+              MapEntry<String, String>('c', 'Celsius (°C)'),
+              MapEntry<String, String>('f', 'Fahrenheit (°F)'),
+            ],
+          ),
           // FB Changed (20261213): the old list is kept for history. It had no
           // feels like switch.
           // _check(
@@ -824,6 +938,16 @@ class _TileRow extends StatelessWidget {
             tile.optionBool('showRose', true),
             (value) => onOption('showRose', value),
           ),
+          // FB Changed (20261214): this tile's own wind unit.
+          _unitMenu(
+            'windUnit',
+            'Wind unit',
+            const <MapEntry<String, String>>[
+              MapEntry<String, String>('mph', 'mph'),
+              MapEntry<String, String>('kph', 'km/h'),
+              MapEntry<String, String>('ms', 'm/s'),
+            ],
+          ),
         ];
       case 'rain':
         return <Widget>[
@@ -831,6 +955,16 @@ class _TileRow extends StatelessWidget {
             'Today total',
             tile.optionBool('showToday', true),
             (value) => onOption('showToday', value),
+          ),
+          // FB Changed (20261214): this tile's own rain unit.
+          _unitMenu(
+            'rainUnit',
+            'Rain unit',
+            const <MapEntry<String, String>>[
+              MapEntry<String, String>('in', 'Inches'),
+              MapEntry<String, String>('mm', 'Millimetres'),
+              MapEntry<String, String>('cm', 'Centimetres'),
+            ],
           ),
         ];
       case 'pressure':
@@ -855,6 +989,17 @@ class _TileRow extends StatelessWidget {
               ],
               onChanged: (value) => onOption('style', value),
             ),
+          ),
+          // FB Changed (20261214): this tile's own pressure unit.
+          _unitMenu(
+            'pressureUnit',
+            'Pressure unit',
+            const <MapEntry<String, String>>[
+              MapEntry<String, String>('mbar', 'Millibar'),
+              MapEntry<String, String>('inhg', 'Inches of mercury'),
+              MapEntry<String, String>('mmhg', 'Millimetres of mercury'),
+              MapEntry<String, String>('hpa', 'Hectopascals'),
+            ],
           ),
         ];
       case 'forecast':

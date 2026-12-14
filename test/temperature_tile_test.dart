@@ -118,5 +118,36 @@ void main() {
         '${clock(lowTime, hour12: controller.profile.hour12)}';
     expect(find.textContaining(lowLine), findsOneWidget);
     expect(find.textContaining('at 8:30'), findsNothing);
+
+    // FB Changed (20261214): the tile's own unit must reach the big number as
+    // well as the small lines. A Celsius tile shows Celsius here.
+    const celsiusTile = TileSpec(
+      id: 'temp-c',
+      type: 'temperature',
+      title: 'Temperature',
+      x: 0,
+      y: 0,
+      w: 2,
+      h: 2,
+      options: <String, dynamic>{'tempUnit': 'c'},
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 220,
+              height: 170,
+              child: TileBuilder(tile: celsiusTile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('10.0°C'), findsOneWidget);
+    expect(find.text(number), findsNothing);
+    expect(find.textContaining('Feels like 10.0°C'), findsOneWidget);
   });
 }

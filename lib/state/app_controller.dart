@@ -1334,6 +1334,72 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  /// FB Changed (20261214): a tile can pick its own unit, so two tiles can show
+  /// the same weather in different units. An empty or unknown option keeps the
+  /// profile choice, so every old layout reads exactly as before and a new
+  /// tile follows the owner's default until they change it.
+  Units unitsFor(TileSpec tile) {
+    return profile.units.copyWith(
+      temp: _tempUnitOption(tile),
+      wind: _windUnitOption(tile),
+      rain: _rainUnitOption(tile),
+      pressureUnit: _pressureUnitOption(tile),
+    );
+  }
+
+  /// Null means the tile has no choice and the profile value stays.
+  static TempUnit? _tempUnitOption(TileSpec tile) {
+    switch (tile.optionString('tempUnit', '')) {
+      case 'c':
+        return TempUnit.celsius;
+      case 'f':
+        return TempUnit.fahrenheit;
+      default:
+        return null;
+    }
+  }
+
+  static WindUnit? _windUnitOption(TileSpec tile) {
+    switch (tile.optionString('windUnit', '')) {
+      case 'mph':
+        return WindUnit.mph;
+      case 'kph':
+        return WindUnit.kph;
+      case 'ms':
+        return WindUnit.ms;
+      default:
+        return null;
+    }
+  }
+
+  static RainUnit? _rainUnitOption(TileSpec tile) {
+    switch (tile.optionString('rainUnit', '')) {
+      case 'in':
+        return RainUnit.inch;
+      case 'mm':
+        return RainUnit.mm;
+      case 'cm':
+        return RainUnit.cm;
+      default:
+        return null;
+    }
+  }
+
+  static PressureUnit? _pressureUnitOption(TileSpec tile) {
+    switch (tile.optionString('pressureUnit', '')) {
+      case 'mbar':
+        return PressureUnit.mbar;
+      case 'hpa':
+        return PressureUnit.hpa;
+      case 'inhg':
+        return PressureUnit.inhg;
+      case 'mmhg':
+        return PressureUnit.mmhg;
+      default:
+        return null;
+    }
+  }
+
   /// True when the current layout has a local radar tile. The worker stays
   /// idle for every owner who does not use the tile, so no extra data is used.
   bool get localRadarWanted {
