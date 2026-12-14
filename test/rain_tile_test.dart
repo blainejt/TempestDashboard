@@ -3,6 +3,8 @@
 // gauge in the middle with the live rate under it, and shows yesterday's total
 // at the bottom left. This test renders the tile with no station data yet and
 // fails on an overflow or a missing label.
+// FB Changed (20261214): the tile now shows the current rain condition with
+// the gauge, and the yesterday, month and year totals on the bottom line.
 
 import 'dart:io';
 
@@ -60,10 +62,16 @@ void main() {
     // expect(find.text('0.00 in'), findsOneWidget);
     expect(find.text('—'), findsOneWidget);
     expect(find.text('in today'), findsOneWidget);
-    // The live rate sits under the gauge in the middle.
-    expect(find.text('0.00 in/h'), findsOneWidget);
-    // Yesterday is unknown before the first forecast, so it says a dash.
-    expect(find.text('Yest —'), findsOneWidget);
+    // FB Changed (20261214): a dry station says No rain. The old rate-only
+    // expectation is kept for history.
+    // expect(find.text('0.00 in/h'), findsOneWidget);
+    // expect(find.text('Yest —'), findsOneWidget);
+    expect(find.text('No rain'), findsOneWidget);
+    // The period totals are unknown before the first forecast, so they say a
+    // dash. Yesterday is written in full.
+    expect(find.textContaining('Yesterday —'), findsOneWidget);
+    expect(find.textContaining('Month —'), findsOneWidget);
+    expect(find.textContaining('Year —'), findsOneWidget);
 
     await tester.pump(const Duration(milliseconds: 100));
     expect(tester.takeException(), isNull);
@@ -97,6 +105,16 @@ void main() {
       yesterdayRainFinal: 5.08,
     );
     controller.rainRate = 4;
+    // FB Changed (20261214): the official statistics give the month and year
+    // totals. The measured and the final values differ, so the rain source
+    // switch is visible in the bottom line too.
+    controller.lightningStats = const LightningStats(
+      rainMonth: 30.48,
+      rainMonthFinal: 45.72,
+      rainYear: 60.96,
+      rainYearFinal: 91.44,
+    );
+    controller.lightningStatsTime = DateTime.now();
     controller.forecast = Forecast(
       days: const [],
       hours: const [],
@@ -132,10 +150,16 @@ void main() {
     // is the measured 1.27 mm, not the station's 3.81 mm nearcast value.
     expect(find.text('0.05 in'), findsOneWidget);
     expect(find.text('in today'), findsOneWidget);
-    // 4 mm/h is 0.16 in/h under the gauge.
-    expect(find.text('0.16 in/h'), findsOneWidget);
-    // 2.54 mm measured yesterday is 0.10 in at the bottom left.
-    expect(find.text('Yest 0.10 in'), findsOneWidget);
+    // FB Changed (20261214): 4 mm/h is moderate rain, and the number is 0.16
+    // in/h. The old rate-only expectation is kept for history.
+    // expect(find.text('0.16 in/h'), findsOneWidget);
+    // expect(find.text('Yest 0.10 in'), findsOneWidget);
+    expect(find.text('Moderate rain · 0.16 in/h'), findsOneWidget);
+    // 2.54 mm measured yesterday is 0.10 in at the bottom left, with the
+    // measured month and year totals beside it.
+    expect(find.textContaining('Yesterday 0.10 in'), findsOneWidget);
+    expect(find.textContaining('Month 1.20 in'), findsOneWidget);
+    expect(find.textContaining('Year 2.40 in'), findsOneWidget);
     // The tile must not claim a nearcast value while the switch is off.
     expect(find.text('Nearcast'), findsNothing);
 
@@ -160,7 +184,12 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('0.30 in'), findsOneWidget);
     expect(find.text('Nearcast'), findsOneWidget);
-    expect(find.text('Yest 0.20 in'), findsOneWidget);
+    // FB Changed (20261214): the bottom line follows the same switch. The old
+    // measured-only expectation is kept for history.
+    // expect(find.text('Yest 0.20 in'), findsOneWidget);
+    expect(find.textContaining('Yesterday 0.20 in'), findsOneWidget);
+    expect(find.textContaining('Month 1.80 in'), findsOneWidget);
+    expect(find.textContaining('Year 3.60 in'), findsOneWidget);
 
     // Stop the drops animation so the test leaves no ticker behind.
     await tester.pumpWidget(const SizedBox());

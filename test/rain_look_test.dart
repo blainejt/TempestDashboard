@@ -28,6 +28,35 @@ void main() {
     );
   }
 
+  // FB Changed (20261214): the current condition line uses measured rain and
+  // the official rate bands. Snow and hail have their own words.
+  test('the current condition words follow the rain rate', () {
+    expect(
+      rainConditionLabel(rate: 0, precipType: 0, look: RainLook.cloudyDay),
+      'No rain',
+    );
+    expect(
+      rainConditionLabel(rate: 1, precipType: 1, look: RainLook.rain),
+      'Light rain',
+    );
+    expect(
+      rainConditionLabel(rate: 4, precipType: 1, look: RainLook.rain),
+      'Moderate rain',
+    );
+    expect(
+      rainConditionLabel(rate: 10, precipType: 1, look: RainLook.rain),
+      'Heavy rain',
+    );
+    expect(
+      rainConditionLabel(rate: 4, precipType: 2, look: RainLook.rain),
+      'Hail',
+    );
+    expect(
+      rainConditionLabel(rate: 0, precipType: 0, look: RainLook.snow),
+      'Snow',
+    );
+  });
+
   test('clear sky follows day and night', () {
     expect(look('clear-day'), RainLook.clearDay);
     expect(look('clear-night', night: true), RainLook.clearNight);

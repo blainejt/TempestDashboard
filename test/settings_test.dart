@@ -12,6 +12,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tempest_console/core/paths.dart';
 import 'package:tempest_console/core/profile.dart';
 import 'package:tempest_console/core/time_format.dart';
+// FB Changed (20261214): the retired Now tile test checks the validator.
+import 'package:tempest_console/core/validate.dart';
 import 'package:tempest_console/state/app_controller.dart';
 import 'package:tempest_console/ui/layout/layout_spec.dart';
 
@@ -113,6 +115,33 @@ void main() {
     });
     final layout = LayoutSpec.fromJson(raw);
     expect(layout.pages.first.tiles.any((tile) => tile.type == 'uv'), isFalse);
+  });
+
+  // FB Changed (20261214): an old layout may still name the retired Now tile.
+  // The loader drops it, so the separate temperature and wind tiles remain.
+  test('a retired Now tile is dropped when an old layout loads', () {
+    final raw = jsonDecode(
+      File('config/layouts/default.json').readAsStringSync(),
+    ) as Map<String, dynamic>;
+    final pages = raw['pages'] as List<dynamic>;
+    final first = pages.first as Map<String, dynamic>;
+    final tiles = first['tiles'] as List<dynamic>;
+    tiles.add(<String, dynamic>{
+      'id': 'old_now',
+      'type': 'current',
+      'title': 'Now',
+      'x': 0,
+      'y': 20,
+      'w': 2,
+      'h': 2,
+      'options': <String, dynamic>{},
+    });
+    expect(validateLayout(raw), isEmpty);
+    final layout = LayoutSpec.fromJson(raw);
+    expect(
+      layout.pages.first.tiles.any((tile) => tile.type == 'current'),
+      isFalse,
+    );
   });
 
   test('a layout survives the editor save and load', () {

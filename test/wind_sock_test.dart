@@ -55,6 +55,11 @@ void main() {
     }
   });
 
+  // FB Changed (20261214): the old test checked the reversed direction. It is
+  // kept for history and replaced by the downwind test below. A real sock
+  // points away from where the wind comes from. y grows down, so north is
+  // (0, -1) and south is (0, 1).
+  /*
   // FB Changed (20261213): the sock turns to the wind. The tile reports the
   // direction the wind comes from and the compass arrow points there, so the
   // sock must point there too. y grows down, so north is (0, -1).
@@ -72,6 +77,26 @@ void main() {
     expect(west.$1, closeTo(-1, 0.001));
     expect(west.$2, closeTo(0, 0.001));
   });
+  */
+  test('the sock points downwind, opposite the compass arrow', () {
+    final north = windSockAxisFor(WindSockStage.moderate, 0);
+    expect(north.$1, closeTo(0, 0.001));
+    expect(north.$2, closeTo(1, 0.001));
+    final east = windSockAxisFor(WindSockStage.moderate, 90);
+    expect(east.$1, closeTo(-1, 0.001));
+    expect(east.$2, closeTo(0, 0.001));
+    final south = windSockAxisFor(WindSockStage.moderate, 180);
+    expect(south.$1, closeTo(0, 0.001));
+    expect(south.$2, closeTo(-1, 0.001));
+    final west = windSockAxisFor(WindSockStage.moderate, 270);
+    expect(west.$1, closeTo(1, 0.001));
+    expect(west.$2, closeTo(0, 0.001));
+    // The owner's example: wind from the south west points the sock north
+    // east, so the tip goes up and to the right on the screen.
+    final southWest = windSockAxisFor(WindSockStage.moderate, 225);
+    expect(southWest.$1, closeTo(0.7071, 0.001));
+    expect(southWest.$2, closeTo(-0.7071, 0.001));
+  });
 
   // FB Changed (20261213): a calm sock hangs straight down and a bad angle is
   // a hanging sock, never a crash.
@@ -80,7 +105,11 @@ void main() {
     expect(windSockAxisFor(WindSockStage.calm, 0), (0.0, 1.0));
     expect(windSockAxisFor(WindSockStage.gale, double.nan), (0.0, 1.0));
     final far = windSockAxisFor(WindSockStage.gale, 720);
+    // FB Changed (20261214): a north wind points the sock south. The old
+    // expectation is kept for history.
+    // expect(far.$1, closeTo(0, 0.001));
+    // expect(far.$2, closeTo(-1, 0.001));
     expect(far.$1, closeTo(0, 0.001));
-    expect(far.$2, closeTo(-1, 0.001));
+    expect(far.$2, closeTo(1, 0.001));
   });
 }

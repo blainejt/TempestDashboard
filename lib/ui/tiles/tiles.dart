@@ -44,11 +44,13 @@ class TileBuilder extends StatelessWidget {
     switch (tile.type) {
       // FB Changed (20261212): pass the tile's own JSON options to the widget.
       // The options were parsed but unused before this change.
-      case 'current':
-        return _CurrentTile(
-          controller: controller,
-          showFeelsLike: tile.optionBool('showFeelsLike', true),
-        );
+      // FB Changed (20261214): the Now tile is retired. The parser drops it, so
+      // there is no case here. The old block is kept for history.
+      // case 'current':
+      //   return _CurrentTile(
+      //     controller: controller,
+      //     showFeelsLike: tile.optionBool('showFeelsLike', true),
+      //   );
       case 'temperature':
         // FB Changed (20261213): the tile has a feels like line, so it has
         // the same on and off switch as the current tile.
@@ -200,11 +202,17 @@ TextStyle _labelStyle(BuildContext context) {
   );
 }
 
-String _windText(AppController controller, double mps) =>
-    controller.profile.units.windLabel(mps);
+// FB Changed (20261214): only the retired Now tile used this helper. The old
+// line is kept for history.
+// String _windText(AppController controller, double mps) =>
+//     controller.profile.units.windLabel(mps);
 
+// FB Changed (20261214): a temperature now shows one decimal place, so 46.6
+// stays 46.6 and does not become 47. The old line rounded to a whole degree.
+// String _heavy(double value, AppController controller) =>
+//     controller.profile.units.temperatureLabel(value, digits: 0);
 String _heavy(double value, AppController controller) =>
-    controller.profile.units.temperatureLabel(value, digits: 0);
+    controller.profile.units.temperatureLabel(value, digits: 1);
 
 // FB Changed (20261214): the short temperature trend line. A missing history
 // sample shows a dash, never a guessed value.
@@ -213,7 +221,10 @@ String _trendText(String label, double? value, Units units) {
     return '$label —';
   }
   final sign = value >= 0 ? '+' : '-';
-  return '$label $sign${units.temperatureLabel(value.abs())}';
+  // FB Changed (20261214): a trend is a temperature difference, so it does not
+  // get the Fahrenheit offset of 32. The old line is kept for history.
+  // return '$label $sign${units.temperatureLabel(value.abs())}';
+  return '$label $sign${units.temperatureDeltaLabel(value.abs())}';
 }
 
 Color? _trendColour(double? value) {
@@ -257,6 +268,9 @@ Color _uvBandColour(double uv) {
   return const Color(0xFFB06AB3);
 }
 
+// FB Changed (20261214): the Now tile is retired. The separate temperature and
+// wind tiles show the same data. The old widget is kept for history.
+/*
 class _CurrentTile extends StatelessWidget {
   const _CurrentTile({required this.controller, required this.showFeelsLike});
 
@@ -307,6 +321,7 @@ class _CurrentTile extends StatelessWidget {
     );
   }
 }
+*/
 
 class _TemperatureTile extends StatelessWidget {
   const _TemperatureTile({
@@ -342,17 +357,32 @@ class _TemperatureTile extends StatelessWidget {
     // ten minutes.
     final change1h = controller.temperatureChange1h;
     final change10m = controller.temperatureChange10m;
+    // FB Changed (20261214): the high and low also show one decimal place and
+    // put "at" before the time, so the number and the hour read as one fact.
+    // The old lines are kept for history.
+    // final highText = high != null
+    //     ? 'H ${units.temperatureLabel(high.value, digits: 0)} '
+    //           '${clock(high.time, hour12: hour12)}'
+    //     : today != null
+    //     ? 'H ${units.temperatureLabel(today.max, digits: 0)}'
+    //     : null;
+    // final lowText = low != null
+    //     ? 'L ${units.temperatureLabel(low.value, digits: 0)} '
+    //           '${clock(low.time, hour12: hour12)}'
+    //     : today != null
+    //     ? 'L ${units.temperatureLabel(today.min, digits: 0)}'
+    //     : null;
     final highText = high != null
-        ? 'H ${units.temperatureLabel(high.value, digits: 0)} '
-              '${clock(high.time, hour12: hour12)}'
+        ? 'H ${units.temperatureLabel(high.value, digits: 1)} '
+              'at ${clock(high.time, hour12: hour12)}'
         : today != null
-        ? 'H ${units.temperatureLabel(today.max, digits: 0)}'
+        ? 'H ${units.temperatureLabel(today.max, digits: 1)}'
         : null;
     final lowText = low != null
-        ? 'L ${units.temperatureLabel(low.value, digits: 0)} '
-              '${clock(low.time, hour12: hour12)}'
+        ? 'L ${units.temperatureLabel(low.value, digits: 1)} '
+              'at ${clock(low.time, hour12: hour12)}'
         : today != null
-        ? 'L ${units.temperatureLabel(today.min, digits: 0)}'
+        ? 'L ${units.temperatureLabel(today.min, digits: 1)}'
         : null;
     // FB Changed (20261213): the tile shows today's low before the high, each
     // with its hour, the change from 24 hours ago beside the number, and the
@@ -384,8 +414,12 @@ class _TemperatureTile extends StatelessWidget {
                 Text(
                   delta == null
                       ? '24h —'
+                      // FB Changed (20261214): use a difference label. The old
+                      // line added 32°F to the change and showed about +35°F.
+                      // : '24h ${delta >= 0 ? '+' : '-'}'
+                      //       '${units.temperatureLabel(delta.abs())}',
                       : '24h ${delta >= 0 ? '+' : '-'}'
-                            '${units.temperatureLabel(delta.abs())}',
+                            '${units.temperatureDeltaLabel(delta.abs())}',
                   style: _labelStyle(context).copyWith(
                     fontSize: 14,
                     color: delta == null || delta.abs() < 0.2
@@ -788,6 +822,9 @@ class _WindSockPainter extends CustomPainter {
     final swing = stage.index >= 3
         ? math.sin(progress * 2 * math.pi) * (0.02 + 0.012 * (stage.index - 2))
         : 0.0;
+    // FB Changed (20261214): the sock points downwind, away from the source
+    // bearing. The compass arrow still points at the source, so they differ on
+    // purpose. Old notes are kept for history.
     // FB Changed (20261213): the sock points the way the compass arrow does,
     // so the two cues on the tile agree. The old lines are kept for history.
     // The first ignored the direction; the second pointed downwind, which
@@ -932,6 +969,9 @@ class _CompassPainter extends CustomPainter {
     );
     final arrow = Paint()..color = colour;
     canvas.drawLine(centre, tip, arrow..strokeWidth = 2.5);
+    // FB Changed (20261214): the arrow head points at the source bearing, so a
+    // wind from the south west points it south west. The old note is kept for
+    // history.
     // A small arrow head shows the direction the wind blows toward.
     final head = Path()
       ..moveTo(tip.dx, tip.dy)
@@ -1043,15 +1083,104 @@ class _RainTileState extends State<_RainTile>
             rate: 0,
             sawRain: false,
           );
-    // FB Changed (20261213): the tile now leads with today's total, the gauge
-    // sits in the middle with the live rate under it, and yesterday's total is
-    // at the bottom left. The old block is kept above in history: it led with
-    // the live rate, put the unit under it, then the Today line, and pinned
-    // the gauge to the bottom right.
+    // FB Changed (20261214): the tile now puts its parts in a column, so the
+    // big total, the gauge with the live condition, and the period totals do
+    // not overlap in a short tile. The old Stack is kept for history.
+    // return Stack(
+    //   children: [
+    //     if (raining)
+    //       Positioned.fill(
+    //         child: AnimatedBuilder(
+    //           animation: _drops,
+    //           builder: (context, _) => CustomPaint(
+    //             painter: _RainPainter(
+    //               progress: _drops.value,
+    //               intensity: intensity,
+    //               colour: Theme.of(context).colorScheme.primary,
+    //             ),
+    //           ),
+    //         ),
+    //       ),
+    //     if (widget.showToday)
+    //       Positioned(
+    //         top: 0,
+    //         left: 0,
+    //         child: Column(
+    //           mainAxisSize: MainAxisSize.min,
+    //           crossAxisAlignment: CrossAxisAlignment.start,
+    //           children: [
+    //             Text(todayText, style: _valueStyle(context, 40)),
+    //             Text('${_rainUnit(units)} today', style: _labelStyle(context)),
+    //             if (widget.showNearcast)
+    //               Text('Nearcast', style: _labelStyle(context)),
+    //           ],
+    //         ),
+    //       ),
+    //     Positioned.fill(
+    //       child: Padding(
+    //         padding: const EdgeInsets.symmetric(vertical: 6),
+    //         child: Center(
+    //           child: FittedBox(
+    //             fit: BoxFit.scaleDown,
+    //             child: Column(
+    //               mainAxisSize: MainAxisSize.min,
+    //               children: [
+    //                 _RainGauge(
+    //                   fraction:
+    //                       (units.rainAmount(widget.controller.rainToday ?? 0) /
+    //                               _rainGaugeMax(units))
+    //                           .clamp(0.0, 1.0)
+    //                           .toDouble(),
+    //                   colour: Theme.of(context).colorScheme.primary,
+    //                   valueLabel: '$todayText today',
+    //                 ),
+    //                 const SizedBox(height: 2),
+    //                 Text(
+    //                   '${units.rainAmount(rate).toStringAsFixed(2)} '
+    //                   '${_rainUnit(units)}/h',
+    //                   style: _labelStyle(context),
+    //                 ),
+    //               ],
+    //             ),
+    //           ),
+    //         ),
+    //       ),
+    //     ),
+    //     Positioned(
+    //       top: 0,
+    //       right: 0,
+    //       child: _RainConditionIcon(look: look),
+    //     ),
+    //     Positioned(
+    //       left: 0,
+    //       bottom: 0,
+    //       child: Text('Yest $yesterdayText', style: _labelStyle(context)),
+    //     ),
+    //   ],
+    // );
+    final precipType = obs?.precipType ?? 0;
+    // FB Changed (20261214): the current condition in words, with the rain
+    // rate when rain is falling.
+    final condition = rainConditionLabel(
+      rate: rate,
+      precipType: precipType,
+      look: look,
+    );
+    final falling = rainIsMeasured(rate, precipType);
+    final conditionText = falling
+        ? '$condition · ${units.rainAmount(rate).toStringAsFixed(2)} '
+              '${_rainUnit(units)}/h'
+        : condition;
+    // FB Changed (20261214): the month and year totals from the official
+    // station statistics. A missing total says so with a dash.
+    final monthText = widget.controller.rainMonth == null
+        ? '—'
+        : units.rainLabel(widget.controller.rainMonth!);
+    final yearText = widget.controller.rainYear == null
+        ? '—'
+        : units.rainLabel(widget.controller.rainYear!);
     return Stack(
       children: [
-        // FB Changed (20261213): old test kept for history.
-        // if (rate > 0.05)
         if (raining)
           Positioned.fill(
             child: AnimatedBuilder(
@@ -1065,96 +1194,89 @@ class _RainTileState extends State<_RainTile>
               ),
             ),
           ),
-        // FB Changed (20261213): today's total takes the big number.
-        if (widget.showToday)
-          Positioned(
-            top: 0,
-            left: 0,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(todayText, style: _valueStyle(context, 40)),
-                Text('${_rainUnit(units)} today', style: _labelStyle(context)),
-                // FB Changed (20261214): say when the total is a nearcast
-                // value, so it can never be mistaken for measured rain.
-                if (widget.showNearcast)
-                  Text('Nearcast', style: _labelStyle(context)),
-              ],
-            ),
-          ),
-        // FB Changed (20261213): the gauge is centred, with the live rate under
-        // it. The pair scales down in a short tile.
-        Positioned.fill(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Center(
+        // FB Changed (20261214): every part is flexible and scales down, so a
+        // one row tile never overflows. The old fixed blocks are kept for
+        // history.
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Flexible(
+              flex: 5,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Column(
+                alignment: Alignment.centerLeft,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (widget.showToday) ...[
+                          Text(
+                            todayText,
+                            style: _valueStyle(context, 40),
+                          ),
+                          Text(
+                            '${_rainUnit(units)} today',
+                            style: _labelStyle(context),
+                          ),
+                          if (widget.showNearcast)
+                            Text('Nearcast', style: _labelStyle(context)),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(width: 8),
+                    _RainConditionIcon(look: look),
+                  ],
+                ),
+              ),
+            ),
+            Flexible(
+              flex: 5,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     _RainGauge(
-                      // FB Changed (20261214): the gauge follows the selected
-                      // rain source, not the station nearcast value. The old
-                      // lines are kept for history.
-                      // fraction:
-                      //     (units.rainAmount(obs?.dayRain ?? 0) /
-                      //             _rainGaugeMax(units))
-                      //         .clamp(0.0, 1.0)
-                      //         .toDouble(),
-                      fraction:
-                          (units.rainAmount(widget.controller.rainToday ?? 0) /
-                                  _rainGaugeMax(units))
-                              .clamp(0.0, 1.0)
-                              .toDouble(),
+                      fraction: (units.rainAmount(
+                                widget.controller.rainToday ?? 0,
+                              ) /
+                              _rainGaugeMax(units))
+                          .clamp(0.0, 1.0)
+                          .toDouble(),
                       colour: Theme.of(context).colorScheme.primary,
-                      // FB Changed (20261213): give a screen reader the actual
-                      // total, with the same Trace word as the tile. The old
-                      // line is kept for history.
-                      // valueLabel: units.rainLabel(obs?.dayRain ?? 0),
                       valueLabel: '$todayText today',
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(width: 8),
                     Text(
-                      '${units.rainAmount(rate).toStringAsFixed(2)} '
-                      '${_rainUnit(units)}/h',
-                      style: _labelStyle(context),
+                      conditionText,
+                      style: _labelStyle(context).copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ],
                 ),
               ),
             ),
-          ),
-        ),
-        // FB Changed (20261213): an animated sky icon and a visual rain gauge.
-        // The icon follows the live rate and the forecast sky; the gauge uses
-        // the owner's rain unit with a 2.5 in / 50 mm scale.
-        Positioned(
-          top: 0,
-          right: 0,
-          child: _RainConditionIcon(
-            // FB Changed (20261213): the pure look table owns the decision.
-            // The icon now uses the same look as the drops. The old call is
-            // kept for history.
-            // look: rainLookFor(
-            //   night: _isNight(widget.controller),
-            //   rate: rate,
-            //   precipType: obs?.precipType ?? 0,
-            //   icon: widget.controller.forecast?.current?.icon ?? '',
-            //   cloudCover:
-            //       widget.controller.forecast?.days.isNotEmpty == true
-            //       ? (widget.controller.forecast!.days.first.cloudCover ?? 0)
-            //       : 0,
-            // ),
-            look: look,
-          ),
-        ),
-        // FB Changed (20261213): yesterday's total at the bottom left.
-        Positioned(
-          left: 0,
-          bottom: 0,
-          child: Text('Yest $yesterdayText', style: _labelStyle(context)),
+            // FB Changed (20261214): the period totals share one line at the
+            // bottom. "Yesterday" is written in full.
+            Flexible(
+              flex: 1,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Yesterday $yesterdayText   '
+                  'Month $monthText   Year $yearText',
+                  maxLines: 1,
+                  style: _labelStyle(context).copyWith(fontSize: 10),
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -1276,6 +1398,33 @@ enum RainLook { clearDay, clearNight, cloudyDay, cloudyNight, rain, snow }
 // disagree.
 bool rainIsMeasured(double rate, int precipType) =>
     rate > 0.02 || precipType != 0;
+
+/// FB Changed (20261214): the current rain condition in words. Rain uses the
+/// National Weather Service rate bands, so "Light rain" is a measured fact,
+/// not a guess. Snow and hail are named from the station and the sky.
+String rainConditionLabel({
+  required double rate,
+  required int precipType,
+  required RainLook look,
+}) {
+  if (look == RainLook.snow) {
+    return 'Snow';
+  }
+  if (precipType == 2 || precipType == 3) {
+    return 'Hail';
+  }
+  if (!rainIsMeasured(rate, precipType)) {
+    return 'No rain';
+  }
+  // Light: under 2.5 mm/h. Moderate: 2.5 to 7.6 mm/h. Heavy: above 7.6 mm/h.
+  if (rate < 2.5) {
+    return 'Light rain';
+  }
+  if (rate <= 7.6) {
+    return 'Moderate rain';
+  }
+  return 'Heavy rain';
+}
 
 RainLook rainLookFor({
   required bool night,
@@ -2820,9 +2969,16 @@ class _ForecastTile extends StatelessWidget {
                     style: _labelStyle(context),
                   ),
                 ),
+                // FB Changed (20261214): the daily high and low also show
+                // one decimal place. The old line is kept for history.
+                // Text(
+                //   '${units.temperatureLabel(day.max, digits: 0)} / '
+                //   '${units.temperatureLabel(day.min, digits: 0)}',
+                //   style: _labelStyle(context).copyWith(fontSize: 11.5),
+                // ),
                 Text(
-                  '${units.temperatureLabel(day.max, digits: 0)} / '
-                  '${units.temperatureLabel(day.min, digits: 0)}',
+                  '${units.temperatureLabel(day.max, digits: 1)} / '
+                  '${units.temperatureLabel(day.min, digits: 1)}',
                   style: _labelStyle(context).copyWith(fontSize: 11.5),
                 ),
               ],
@@ -3070,8 +3226,13 @@ class _ImageTileState extends State<_ImageTile> {
   String _fetchLine([DateTime? frameTime]) {
     final hour12 = widget.controller.profile.hour12;
     final fetched = widget.freshness.lastFetch;
-    return 'Frame ${frameTime == null ? '—' : clock(frameTime, hour12: hour12)} '
-        '· Got ${fetched == null ? '—' : clock(fetched, hour12: hour12)}';
+    // FB Changed (20261214): the frame and fetch times now sit on two lines in
+    // a left column, and the fetch time says Updated. The old line is kept for
+    // history.
+    // return 'Frame ${frameTime == null ? '—' : clock(frameTime, hour12: hour12)} '
+    //     '· Got ${fetched == null ? '—' : clock(fetched, hour12: hour12)}';
+    return 'Frame ${frameTime == null ? '—' : clock(frameTime, hour12: hour12)}\n'
+        'Updated ${fetched == null ? '—' : clock(fetched, hour12: hour12)}';
   }
 
   // FB Changed (20261214): a failed fetch and a repeated image are different
@@ -3108,7 +3269,20 @@ class _ImageTileState extends State<_ImageTile> {
               icon: Icons.map_outlined,
             ),
           ),
-          Text(_fetchLine(), style: TextStyle(fontSize: 9, color: hint)),
+          // FB Changed (20261214): the left alignment matches the two time
+          // lines in the loaded tile. The old line is kept for history.
+          // Text(_fetchLine(), style: TextStyle(fontSize: 9, color: hint)),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 6),
+              child: Text(
+                _fetchLine(),
+                textAlign: TextAlign.left,
+                style: TextStyle(fontSize: 9, color: hint),
+              ),
+            ),
+          ),
           if (warning != null)
             Text(
               warning,
@@ -3239,7 +3413,10 @@ class _ImageTileState extends State<_ImageTile> {
     // FB Changed (20261213): old line kept for history. The map and the image
     // had different sizes inside this Stack.
     // return Stack(
-    final content = Stack(
+    // FB Changed (20261214): the frame and update times move into a left
+    // column beside the image. The old line is kept for history.
+    // final content = Stack(
+    final imageContent = Stack(
       fit: StackFit.expand,
       children: [
         Positioned.fill(
@@ -3286,19 +3463,22 @@ class _ImageTileState extends State<_ImageTile> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        _fetchLine(frame.time),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.right,
-                        style: const TextStyle(
-                          fontSize: 9,
-                          color: Colors.white70,
-                        ),
-                      ),
-                    ),
+                    // FB Changed (20261214): the frame and update times moved
+                    // to the left of the image, so this right side is empty.
+                    // The old block is kept for history.
+                    // const SizedBox(width: 6),
+                    // Flexible(
+                    //   child: Text(
+                    //     _fetchLine(frame.time),
+                    //     maxLines: 1,
+                    //     overflow: TextOverflow.ellipsis,
+                    //     textAlign: TextAlign.right,
+                    //     style: const TextStyle(
+                    //       fontSize: 9,
+                    //       color: Colors.white70,
+                    //     ),
+                    //   ),
+                    // ),
                   ],
                 ),
                 if (freshnessWarning != null)
@@ -3319,6 +3499,68 @@ class _ImageTileState extends State<_ImageTile> {
           ),
         ),
       ],
+    );
+    // FB Changed (20261214): the two times sit at the left edge, outside the
+    // image. They stay visible when the image is dark or busy. A very narrow
+    // tile has no room for a 94 px rail, so the same lines sit over the bottom
+    // left corner instead of making the image zero width.
+    final content = LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 260) {
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              imageContent,
+              Positioned(
+                left: 0,
+                bottom: 0,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 2,
+                  ),
+                  color: Colors.black.withValues(alpha: 0.55),
+                  child: Text(
+                    _fetchLine(frame.time),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 8,
+                      height: 1.3,
+                      color: Colors.white70,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: 94,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 6, right: 6),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _fetchLine(frame.time),
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 9,
+                      height: 1.4,
+                      color: Colors.white70,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Expanded(child: imageContent),
+          ],
+        );
+      },
     );
     // FB Changed (20261213): a radar or satellite tile now opens a large live
     // view on a click. The dialog's read-only copy returns the content above.

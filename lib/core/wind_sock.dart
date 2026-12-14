@@ -84,12 +84,11 @@ double windSockExtensionFor(WindSockStage stage) {
   }
 }
 
-/// FB Changed (20261213): the unit vector the sock points along, with x to
-/// the right and y down. The tile reports the direction the wind comes from,
-/// and the compass arrow points at that bearing, so the sock points there too.
-/// A calm sock hangs straight down. A bad direction is a hanging sock, never a
-/// crash. A droop toward the mast was tried and dropped, because then the sock
-/// no longer matched the direction the tile reports.
+/// FB Changed (20261214): the unit vector the sock points along, with x to the
+/// right and y down. The tile reports the direction the wind comes from, and a
+/// real sock points downwind, so the sock points to the opposite bearing. A
+/// wind from the south west (225°) points the cloth north east (45°). A calm
+/// sock hangs straight down. A bad direction is a hanging sock, never a crash.
 (double, double) windSockAxisFor(WindSockStage stage, double direction) {
   const downX = 0.0;
   const downY = 1.0;
@@ -97,7 +96,10 @@ double windSockExtensionFor(WindSockStage stage) {
   if (!extension.isFinite || extension <= 0 || !direction.isFinite) {
     return (downX, downY);
   }
-  final radians = direction * math.pi / 180;
+  // FB Changed (20261214): old line kept for history. It pointed at the source
+  // bearing, which put the sock end on the wrong side.
+  // final radians = direction * math.pi / 180;
+  final radians = (direction + 180) * math.pi / 180;
   // A compass bearing on a screen where y grows down.
   final bearingX = math.sin(radians);
   final bearingY = -math.cos(radians);

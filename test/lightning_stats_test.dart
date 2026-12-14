@@ -13,6 +13,16 @@ List<dynamic> _row(String date, int strikes) => <dynamic>[
   strikes,
 ];
 
+// FB Changed (20261214): the same row carries the local rain total at index
+// 28 (measured) and 29 (final), after the leading local date.
+List<dynamic> _rainRow(String date, double rain, double finalRain) =>
+    <dynamic>[
+      date,
+      ...List<dynamic>.filled(27, 0),
+      rain,
+      finalRain,
+    ];
+
 void main() {
   test('today, month and year strike counts are read', () {
     final stats = LightningStats.fromJson(<String, dynamic>{
@@ -53,6 +63,22 @@ void main() {
     expect(stats!.todayCount, 7);
     expect(stats.monthCount, 7);
     expect(stats.yearCount, 7);
+  });
+
+  // FB Changed (20261214): the month and year rain totals come from the same
+  // official rows. Both the measured and the final value are kept.
+  test('the month and year rain totals are read', () {
+    final stats = LightningStats.fromJson(<String, dynamic>{
+      'stats_day': <dynamic>[_rainRow('2026-12-14', 1.0, 2.0)],
+      'stats_month': <dynamic>[_rainRow('2026-12-01', 30.48, 45.72)],
+      'stats_year': <dynamic>[_rainRow('2026-01-01', 60.96, 91.44)],
+    }, now: DateTime(2026, 12, 14));
+
+    expect(stats, isNotNull);
+    expect(stats!.rainMonth, 30.48);
+    expect(stats.rainMonthFinal, 45.72);
+    expect(stats.rainYear, 60.96);
+    expect(stats.rainYearFinal, 91.44);
   });
 
   test('an empty stats response gives no totals', () {

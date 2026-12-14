@@ -293,8 +293,11 @@ class _GridPage extends StatelessWidget {
                     top: tile.y * (grid.rowHeight + grid.gap),
                     width: tile.w * cell + (tile.w - 1) * grid.gap,
                     height: tile.h * grid.rowHeight + (tile.h - 1) * grid.gap,
+                    // FB Changed (20261214): every tile now shows the time of
+                    // the data it holds. The tile decides that time by type.
                     child: TileFrame(
                       title: tile.title,
+                      updatedAt: controller.updatedForTile(tile.type),
                       child: TileBuilder(tile: tile, controller: controller),
                     ),
                   ),

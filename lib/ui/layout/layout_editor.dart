@@ -290,8 +290,10 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
 
   static (int, int) _defaultSize(String type) {
     switch (type) {
-      case 'current':
-        return (4, 2);
+      // FB Changed (20261214): the Now tile is retired. The old case is kept
+      // for history.
+      // case 'current':
+      //   return (4, 2);
       case 'forecast':
       case 'alerts':
       case 'cyclone':
@@ -753,7 +755,8 @@ class _TileRow extends StatelessWidget {
   }
 
   static bool _hasOptions(String type) => const <String>{
-    'current',
+    // FB Changed (20261214): the Now tile is retired.
+    // 'current',
     'temperature',
     'wind',
     'rain',
@@ -769,14 +772,16 @@ class _TileRow extends StatelessWidget {
 
   List<Widget> _options(BuildContext context) {
     switch (tile.type) {
-      case 'current':
-        return <Widget>[
-          _check(
-            'Feels like',
-            tile.optionBool('showFeelsLike', true),
-            (value) => onOption('showFeelsLike', value),
-          ),
-        ];
+      // FB Changed (20261214): the Now tile is retired. The old block is kept
+      // for history.
+      // case 'current':
+      //   return <Widget>[
+      //     _check(
+      //       'Feels like',
+      //       tile.optionBool('showFeelsLike', true),
+      //       (value) => onOption('showFeelsLike', value),
+      //     ),
+      //   ];
       case 'temperature':
         return <Widget>[
           _check(

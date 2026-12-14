@@ -76,6 +76,9 @@ class AppController extends ChangeNotifier {
   LightningStats? lightningStats;
   DateTime? lightningStatsTime;
   String? lightningStatsMessage;
+  // FB Changed (20261214): when the last good forecast arrived. The forecast
+  // tile shows it in the frame as its update time.
+  DateTime? forecastTime;
   double? rainRate;
   // FB Changed (20261213): a day that saw rain or snow keeps that fact, so a
   // wet day below the measurable amount can still say Trace when it is dry
@@ -181,6 +184,39 @@ class AppController extends ChangeNotifier {
 
   double? get rainYesterday =>
       profile.showNearcastRain ? nearcastRainYesterday : measuredRainYesterday;
+
+  // FB Changed (20261214): the official statistics give the local rain total
+  // for this month and this year. The rain source switch picks the measured or
+  // the Rain Check value, the same way as for today's total. A total from an
+  // older month or year is null, so a stale response never looks current.
+  // The old lines are kept for history.
+  // double? get rainMonth => lightningStats?.rainMonth;
+  // double? get rainYear => lightningStats?.rainYear;
+  double? get rainMonth {
+    final stats = lightningStats;
+    final at = lightningStatsTime;
+    if (stats == null || at == null) {
+      return null;
+    }
+    final now = DateTime.now();
+    if (at.year != now.year || at.month != now.month) {
+      return null;
+    }
+    return profile.showNearcastRain ? stats.rainMonthFinal : stats.rainMonth;
+  }
+
+  double? get rainYear {
+    final stats = lightningStats;
+    final at = lightningStatsTime;
+    if (stats == null || at == null) {
+      return null;
+    }
+    final now = DateTime.now();
+    if (at.year != now.year) {
+      return null;
+    }
+    return profile.showNearcastRain ? stats.rainYearFinal : stats.rainYear;
+  }
 
   // FB Changed (20261214): the live station object has the official one hour
   // and three hour strike counts. The forecast current block is a fallback for
@@ -413,7 +449,10 @@ class AppController extends ChangeNotifier {
   void _registerHealth() {
     health.ensure('weatherflow', 'WeatherFlow');
     // FB Changed (20261214): the lightning statistics feed has its own entry.
-    health.ensure('lightning', 'Lightning');
+    // FB Changed (20261214): the same feed gives the rain month and year
+    // totals, so the label names the statistics, not only lightning.
+    // health.ensure('lightning', 'Lightning');
+    health.ensure('lightning', 'Station statistics');
     health.ensure('alerts', 'Alerts');
     health.ensure('radar', 'Radar');
     health.ensure('satellite', 'Satellite');
@@ -488,11 +527,20 @@ class AppController extends ChangeNotifier {
     notifyListeners();
     // FB Changed (20261214): a new layout may add or remove the lightning
     // tile, so start or stop the statistics worker now.
-    if (lightningWanted) {
+    // FB Changed (20261214): the rain tile reads the month and year rain
+    // totals from the same statistics, so the worker runs for either tile.
+    // The old block is kept for history.
+    // if (lightningWanted) {
+    //   unawaited(_loadLightningStats());
+    // } else {
+    //   health.ensure('lightning', 'Lightning');
+    //   health.markDisabled('lightning', 'No lightning tile');
+    // }
+    if (statsWanted) {
       unawaited(_loadLightningStats());
     } else {
-      health.ensure('lightning', 'Lightning');
-      health.markDisabled('lightning', 'No lightning tile');
+      health.ensure('lightning', 'Station statistics');
+      health.markDisabled('lightning', 'No lightning or rain tile');
     }
   }
 
@@ -856,6 +904,9 @@ class AppController extends ChangeNotifier {
       final stationId = int.tryParse(profile.stationId);
       if (stationId != null) {
         forecast = await _wf!.forecast(stationId);
+        // FB Changed (20261214): keep the time of the last good forecast for
+        // the tile frame.
+        forecastTime = DateTime.now();
         notifyListeners();
       }
     } on RateLimited catch (error) {
@@ -1209,6 +1260,52 @@ class AppController extends ChangeNotifier {
       }
     }
     return false;
+  }
+
+  /// FB Changed (20261214): true when the current layout has a rain tile. The
+  /// same station statistics carry the month and year rain totals.
+  bool get rainWanted {
+    final current = layout;
+    if (current == null) {
+      return false;
+    }
+    for (final page in current.pages) {
+      for (final tile in page.tiles) {
+        if (tile.type == 'rain') {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /// FB Changed (20261214): the statistics worker runs for a lightning tile or
+  /// a rain tile, because both read the same official stats response.
+  bool get statsWanted => lightningWanted || rainWanted;
+
+  /// FB Changed (20261214): the time of the data a tile holds. The tile frame
+  /// prints it as "Updated HH:MM". The image tiles already print their own
+  /// fetch time, and the clock has no data source, so those return null.
+  DateTime? updatedForTile(String type) {
+    switch (type) {
+      case 'radar':
+      case 'localRadar':
+      case 'satellite':
+      case 'clock':
+        return null;
+      case 'forecast':
+        return forecastTime ?? observation?.time;
+      case 'alerts':
+        return health.lastSuccessOf('alerts') ?? observation?.time;
+      case 'cyclone':
+        return health.lastSuccessOf('cyclone') ?? observation?.time;
+      case 'air':
+        return health.lastSuccessOf('air') ?? observation?.time;
+      case 'lightning':
+        return lightningStatsTime ?? observation?.time;
+      default:
+        return observation?.time;
+    }
   }
 
   /// True when the current layout has a local radar tile. The worker stays
@@ -1847,10 +1944,15 @@ class AppController extends ChangeNotifier {
           temperatureHistory.removeAt(0);
         }
       }
+      // FB Changed (20261214): the measured high and low come from the station
+      // rows only. A forecast hour is a prediction, not a measured extreme, and
+      // mixing it in made the tile show a higher number and a future time than
+      // the station saw. The old mix stays here for history.
+      // final points = <TemperatureSample>[...today];
+      // for (final hour in _todayHours()) {
+      //   points.add(TemperatureSample(hour.time.toUtc(), hour.temperature));
+      // }
       final points = <TemperatureSample>[...today];
-      for (final hour in _todayHours()) {
-        points.add(TemperatureSample(hour.time.toUtc(), hour.temperature));
-      }
       if (points.isNotEmpty) {
         var high = points.first;
         var low = points.first;
@@ -1883,9 +1985,19 @@ class AppController extends ChangeNotifier {
   Future<void> _loadLightningStats() async {
     final wf = _wf;
     final stationId = int.tryParse(profile.stationId);
+    // FB Changed (20261214): the rain tile needs the same statistics, so the
+    // worker no longer waits for a lightning tile. The old guard is kept for
+    // history.
+    // if (wf == null ||
+    //     stationId == null ||
+    //     !lightningWanted ||
+    //     _busyLightning ||
+    //     _isPaused('lightning')) {
+    //   return;
+    // }
     if (wf == null ||
         stationId == null ||
-        !lightningWanted ||
+        !statsWanted ||
         _busyLightning ||
         _isPaused('lightning')) {
       return;
@@ -1902,7 +2014,15 @@ class AppController extends ChangeNotifier {
         lightningStats = stats;
         lightningStatsTime = DateTime.now();
         lightningStatsMessage = null;
-        health.markOk('lightning', message: 'Daily, month and year counts');
+        // FB Changed (20261214): the statistics refresh every 30 minutes, so
+        // the 15 minute stale sweep called a healthy feed stale. The old line
+        // is kept for history.
+        // health.markOk('lightning', message: 'Daily, month and year counts');
+        health.markOk(
+          'lightning',
+          message: 'Rain totals and strike counts',
+          staleAfter: const Duration(minutes: 40),
+        );
       } else {
         lightningStatsMessage = 'Lightning statistics are not readable';
         health.markError('lightning', lightningStatsMessage!);

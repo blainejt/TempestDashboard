@@ -508,12 +508,25 @@ class LightningStats {
     this.monthCount,
     this.yearCount,
     this.lastDay,
+    // FB Changed (20261214): the same stats rows carry the local rain total
+    // for the period at index 28 (measured) and 29 (Rain Check final). The
+    // rain tile shows the month and year totals, so both values are kept.
+    this.rainMonth,
+    this.rainMonthFinal,
+    this.rainYear,
+    this.rainYearFinal,
   });
 
   final int? todayCount;
   final int? monthCount;
   final int? yearCount;
   final String? lastDay;
+  // FB Changed (20261214): the measured and the final rain total for this
+  // month and this year, in millimetres. A null total means no usable row.
+  final double? rainMonth;
+  final double? rainMonthFinal;
+  final double? rainYear;
+  final double? rainYearFinal;
 
   static LightningStats? fromJson(Map<String, dynamic> json, {DateTime? now}) {
     final clock = now ?? DateTime.now();
@@ -537,6 +550,20 @@ class LightningStats {
           : null,
       yearCount: yearDate == null || yearDate.startsWith(yearKey)
           ? _strikeCount(yearRow)
+          : null,
+      // FB Changed (20261214): read the month and year rain totals with the
+      // same period check, so a stale row never shows an old total.
+      rainMonth: monthDate == null || monthDate.startsWith(monthKey)
+          ? _rainTotal(monthRow)
+          : null,
+      rainMonthFinal: monthDate == null || monthDate.startsWith(monthKey)
+          ? _rainTotal(monthRow, finalValue: true)
+          : null,
+      rainYear: yearDate == null || yearDate.startsWith(yearKey)
+          ? _rainTotal(yearRow)
+          : null,
+      rainYearFinal: yearDate == null || yearDate.startsWith(yearKey)
+          ? _rainTotal(yearRow, finalValue: true)
           : null,
       lastDay: dayDate,
     );
@@ -577,6 +604,22 @@ class LightningStats {
     }
     final value = row[index];
     return value is num ? value.toInt() : null;
+  }
+
+  /// FB Changed (20261214): the local rain total for the period. The written
+  /// table puts the total at index 27 (measured) and 28 (final); a live row
+  /// starts with the local date, so both move one place to the right.
+  static double? _rainTotal(List<dynamic>? row, {bool finalValue = false}) {
+    if (row == null) {
+      return null;
+    }
+    final base = row.isNotEmpty && row.first is String ? 28 : 27;
+    final index = finalValue ? base + 1 : base;
+    if (row.length <= index) {
+      return null;
+    }
+    final value = row[index];
+    return value is num ? value.toDouble() : null;
   }
 
   static String _dateKey(DateTime time) {

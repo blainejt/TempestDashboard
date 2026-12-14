@@ -38,6 +38,19 @@ class Units {
     return '${value.toStringAsFixed(digits)}$suffix';
   }
 
+  // FB Changed (20261214): a temperature difference is not an absolute
+  // temperature. Fahrenheit adds 32 only to an absolute value, so a difference
+  // uses the 9/5 scale alone. The trend used temperatureLabel before and showed
+  // about +35°F for a +2°C change.
+  double temperatureDelta(double celsiusDelta) =>
+      temp == TempUnit.celsius ? celsiusDelta : celsiusDelta * 9 / 5;
+
+  String temperatureDeltaLabel(double celsiusDelta, {int digits = 1}) {
+    final value = temperatureDelta(celsiusDelta);
+    final suffix = temp == TempUnit.celsius ? '°C' : '°F';
+    return '${value.toStringAsFixed(digits)}$suffix';
+  }
+
   double windSpeed(double metersPerSecond) {
     switch (wind) {
       case WindUnit.mph:

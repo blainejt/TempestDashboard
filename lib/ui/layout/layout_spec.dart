@@ -214,7 +214,13 @@ class LayoutSpec {
         // type line is kept for history.
         // type: tileRead.requireString('type'),
         final type = tileRead.requireString('type');
-        if (type == 'uv') {
+        // FB Changed (20261214): the Now tile is retired too. Drop an old tile
+        // so the separate temperature and wind tiles are the only view. The
+        // old UV line is kept for history.
+        // if (type == 'uv') {
+        //   continue;
+        // }
+        if (type == 'uv' || type == 'current') {
           continue;
         }
         tiles.add(TileSpec(
