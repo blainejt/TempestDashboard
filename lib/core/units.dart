@@ -1,0 +1,140 @@
+// Tempest Console
+// FB Changed (20261212): created this file. It converts metric station values
+// to the units the owner picked, and formats them for the tiles.
+
+import 'dart:math' as math;
+
+enum TempUnit { celsius, fahrenheit }
+
+enum WindUnit { mph, kph, ms }
+
+enum RainUnit { inch, mm, cm }
+
+class Units {
+  const Units({
+    this.temp = TempUnit.fahrenheit,
+    this.wind = WindUnit.mph,
+    this.rain = RainUnit.inch,
+  });
+
+  final TempUnit temp;
+  final WindUnit wind;
+  final RainUnit rain;
+
+  Units copyWith({TempUnit? temp, WindUnit? wind, RainUnit? rain}) {
+    return Units(
+      temp: temp ?? this.temp,
+      wind: wind ?? this.wind,
+      rain: rain ?? this.rain,
+    );
+  }
+
+  double temperature(double celsius) =>
+      temp == TempUnit.celsius ? celsius : celsius * 9 / 5 + 32;
+
+  String temperatureLabel(double celsius, {int digits = 1}) {
+    final value = temperature(celsius);
+    final suffix = temp == TempUnit.celsius ? '°C' : '°F';
+    return '${value.toStringAsFixed(digits)}$suffix';
+  }
+
+  double windSpeed(double metersPerSecond) {
+    switch (wind) {
+      case WindUnit.mph:
+        return metersPerSecond * 2.2369362920544;
+      case WindUnit.kph:
+        return metersPerSecond * 3.6;
+      case WindUnit.ms:
+        return metersPerSecond;
+    }
+  }
+
+  String windLabel(double metersPerSecond, {int digits = 0}) {
+    final suffix = switch (wind) {
+      WindUnit.mph => 'mph',
+      WindUnit.kph => 'km/h',
+      WindUnit.ms => 'm/s',
+    };
+    return '${windSpeed(metersPerSecond).toStringAsFixed(digits)} $suffix';
+  }
+
+  double rainAmount(double millimeters) {
+    switch (rain) {
+      case RainUnit.inch:
+        return millimeters / 25.4;
+      case RainUnit.mm:
+        return millimeters;
+      case RainUnit.cm:
+        return millimeters / 10;
+    }
+  }
+
+  String rainLabel(double millimeters, {int digits = 2}) {
+    final suffix = switch (rain) {
+      RainUnit.inch => 'in',
+      RainUnit.mm => 'mm',
+      RainUnit.cm => 'cm',
+    };
+    return '${rainAmount(millimeters).toStringAsFixed(digits)} $suffix';
+  }
+
+  String pressureLabel(double hPa, {int digits = 1}) =>
+      '${hPa.toStringAsFixed(digits)} hPa';
+
+  /// Beaufort number from a wind speed in m/s.
+  int beaufort(double metersPerSecond) {
+    const limits = <double>[
+      0.3, 1.6, 3.4, 5.5, 8.0, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7,
+    ];
+    for (var i = 0; i < limits.length; i++) {
+      if (metersPerSecond < limits[i]) {
+        return i;
+      }
+    }
+    return 12;
+  }
+
+  static String compass(double degrees) {
+    const points = <String>[
+      'N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE',
+      'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW',
+    ];
+    final normalized = ((degrees % 360) + 360) % 360;
+    final index = (normalized / 22.5).round() % 16;
+    return points[index];
+  }
+
+  /// Wind chill in °C for temperatures at or below 10 °C.
+  static double windChill(double celsius, double metersPerSecond) {
+    final kph = metersPerSecond * 3.6;
+    if (celsius > 10 || kph < 4.8) {
+      return celsius;
+    }
+    return 13.12 +
+        0.6215 * celsius -
+        11.37 * math.pow(kph, 0.16) +
+        0.3965 * celsius * math.pow(kph, 0.16);
+  }
+
+  /// Heat index in °C. Uses the Rothfusz fit.
+  static double heatIndex(double celsius, double relativeHumidity) {
+    if (celsius < 27 || relativeHumidity < 40) {
+      return celsius;
+    }
+    final t = celsius * 9 / 5 + 32;
+    final r = relativeHumidity;
+    var index = -42.379 +
+        2.04901523 * t +
+        10.14333127 * r -
+        0.22475541 * t * r -
+        0.00683783 * t * t -
+        0.05481717 * r * r +
+        0.00122874 * t * t * r +
+        0.00085282 * t * r * r -
+        0.00000199 * t * t * r * r;
+    if (r < 13 && t >= 80 && t <= 112) {
+      index -= ((13 - r) / 4) * math.sqrt((17 - (t - 95).abs()) / 17);
+    }
+    return (index - 32) * 5 / 9;
+  }
+}

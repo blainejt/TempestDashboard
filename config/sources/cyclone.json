@@ -1,0 +1,28 @@
+{
+  "schema": "tempest.sources/1",
+  "kind": "cyclone",
+  "sources": [
+    {
+      "id": "gdacs",
+      "name": "GDACS active storms",
+      "adapter": "gdacs",
+      "enabled": true,
+      "urlTemplate": "https://www.gdacs.org/gdacsapi/api/Events/geteventlist/EVENTS4APP",
+      "attribution": "GDACS",
+      "licence": "CC BY 4.0",
+      "licenceUrl": "https://www.gdacs.org/Documents/GDACS_Terms_of_use.pdf",
+      "refreshSeconds": 1200
+    },
+    {
+      "id": "nhc",
+      "name": "NHC active storms",
+      "adapter": "nhc",
+      "enabled": true,
+      "urlTemplate": "https://www.nhc.noaa.gov/CurrentStorms.json",
+      "attribution": "NOAA/NHC",
+      "licence": "Public domain",
+      "licenceUrl": "https://www.weather.gov/disclaimer",
+      "refreshSeconds": 600
+    }
+  ]
+}

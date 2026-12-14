@@ -1,0 +1,169 @@
+// Tempest Console
+// FB Changed (20261213): table test for the rain tile sky icon. A forecast
+// that says possible rain must stay cloudy.
+// FB Changed (20261213): the drops and the icon now share one rule. Only
+// measured precipitation shows rain, so a rainy forecast with no measured rain
+// is cloudy. The old note is kept for history: only measured precipitation or
+// an actual rainy forecast showed drops.
+
+import 'package:flutter_test/flutter_test.dart';
+// FB Changed (20261213): the trace test reads the owner's rain unit.
+import 'package:tempest_console/core/units.dart';
+import 'package:tempest_console/ui/tiles/tiles.dart';
+
+void main() {
+  RainLook look(
+    String icon, {
+    bool night = false,
+    double rate = 0,
+    int precipType = 0,
+    double cloudCover = 0,
+  }) {
+    return rainLookFor(
+      night: night,
+      rate: rate,
+      precipType: precipType,
+      icon: icon,
+      cloudCover: cloudCover,
+    );
+  }
+
+  test('clear sky follows day and night', () {
+    expect(look('clear-day'), RainLook.clearDay);
+    expect(look('clear-night', night: true), RainLook.clearNight);
+  });
+
+  test('cloudy sky follows day and night', () {
+    expect(look('partly-cloudy-day'), RainLook.cloudyDay);
+    expect(look('partly-cloudy-night', night: true), RainLook.cloudyNight);
+    expect(look('cloudy'), RainLook.cloudyDay);
+    expect(look('', cloudCover: 80), RainLook.cloudyDay);
+  });
+
+  test('possible rain stays cloudy', () {
+    expect(look('possibly-rainy-day'), RainLook.cloudyDay);
+    expect(look('possibly-rainy-night', night: true), RainLook.cloudyNight);
+    expect(look('possibly-snow-day'), RainLook.cloudyDay);
+    expect(look('possibly-snow-night', night: true), RainLook.cloudyNight);
+  });
+
+  // FB Changed (20261213): the old test expected a rainy forecast to show
+  // rain with no measured rain. That was the bug: the icon kept raining after
+  // the drops stopped. The old test is kept for history.
+  // test('measured rain and an actual rainy forecast show rain', () {
+  //   expect(look('rainy'), RainLook.rain);
+  //   expect(look('clear-day', rate: 0.5), RainLook.rain);
+  //   expect(look('clear-night', night: true, precipType: 1), RainLook.rain);
+  // });
+  test('measured rain shows rain', () {
+    expect(look('rainy', rate: 0.5), RainLook.rain);
+    expect(look('clear-day', rate: 0.5), RainLook.rain);
+    expect(look('clear-night', night: true, precipType: 1), RainLook.rain);
+    // FB Changed (20261213): a rate below the measured limit is not rain, so
+    // the icon and the Today total agree. The old line expected rain.
+    // expect(look('rainy', rate: 0.01), RainLook.rain);
+    expect(look('rainy', rate: 0.01), RainLook.cloudyDay);
+  });
+
+  // FB Changed (20261213): a rainy forecast with no measured rain is a cloudy
+  // sky. The tile then shows no drops and no rain icon.
+  test('a rainy forecast with no measured rain stays cloudy', () {
+    expect(look('rainy'), RainLook.cloudyDay);
+    expect(look('rainy', night: true), RainLook.cloudyNight);
+    expect(look('thunderstorm'), RainLook.cloudyDay);
+  });
+
+  test('snow shows flakes instead of drops', () {
+    expect(look('snow'), RainLook.snow);
+    expect(look('snow', rate: 0.2), RainLook.snow);
+    expect(look('rain-snow'), RainLook.snow);
+  });
+
+  // FB Changed (20261213): the rain tile says Trace when rain fell but the
+  // day total is below the measurable limit.
+  test('a wet day below the measurable limit says Trace', () {
+    final units = const Units();
+    expect(
+      rainTotalLabel(
+        units,
+        dayRain: 0,
+        precipType: 0,
+        rate: 0,
+        sawRain: false,
+      ),
+      '0.00 in',
+    );
+    expect(
+      rainTotalLabel(
+        units,
+        dayRain: 0,
+        precipType: 0,
+        rate: 0.5,
+        sawRain: true,
+      ),
+      'Trace',
+    );
+    expect(
+      rainTotalLabel(
+        units,
+        dayRain: 0,
+        precipType: 1,
+        rate: 0,
+        sawRain: true,
+      ),
+      'Trace',
+    );
+    expect(
+      rainTotalLabel(
+        units,
+        dayRain: 0.1,
+        precipType: 0,
+        rate: 0,
+        sawRain: true,
+      ),
+      'Trace',
+    );
+    // FB Changed (20261213): a little rain earlier today keeps the word after
+    // the rain stops.
+    expect(
+      rainTotalLabel(
+        units,
+        dayRain: 0,
+        precipType: 0,
+        rate: 0,
+        sawRain: true,
+      ),
+      'Trace',
+    );
+    expect(
+      rainTotalLabel(
+        units,
+        dayRain: 0.254,
+        precipType: 0,
+        rate: 0,
+        sawRain: true,
+      ),
+      '0.01 in',
+    );
+    expect(
+      rainTotalLabel(
+        units,
+        dayRain: 3.81,
+        precipType: 0,
+        rate: 0,
+        sawRain: true,
+      ),
+      '0.15 in',
+    );
+    expect(
+      rainTotalLabel(
+        units,
+        dayRain: null,
+        precipType: 0,
+        rate: 0,
+        sawRain: false,
+      ),
+      '0.00 in',
+    );
+  });
+}

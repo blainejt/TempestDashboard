@@ -1,0 +1,25 @@
+{
+  "schema": "tempest.theme/1",
+  "id": "broadcast",
+  "name": "Broadcast",
+  "tokens": {
+    "background": "#07111f",
+    "surface": "#0e1e33",
+    "surfaceAlt": "#16304d",
+    "text": "#ffffff",
+    "textDim": "#9fc0dd",
+    "accent": "#ffcc33",
+    "accentAlt": "#3fe0c5",
+    "warning": "#ff9f1a",
+    "danger": "#ff4d4d",
+    "grid": "#24405e",
+    "radius": 4,
+    "titleSize": 15,
+    "valueSize": 58,
+    "letterSpacing": 1.6,
+    "glow": 0
+  },
+  "tiles": {
+    "current": { "valueSize": 64 }
+  }
+}

@@ -1,0 +1,704 @@
+// Tempest Console
+// FB Changed (20261212): created this file. It lets the owner set the station,
+// the token, the OpenAQ key, units, theme and layout. It also shows source
+// health and the theme share code. Secrets are written to disk, never printed.
+// FB Changed (20261213): the saved token and key are shown in their fields,
+// with show/hide and copy buttons. Time format, date style, loop speed, radar
+// source and satellite source are now choices. The layout editor opens here.
+
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
+// The SDK marks the material import path; the widgets still build.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/share_code.dart';
+import '../../core/time_format.dart';
+import '../../core/units.dart';
+import '../../data/sources/registry.dart';
+import '../../state/app_controller.dart';
+import '../../state/providers.dart';
+import '../layout/layout_editor.dart';
+import '../theme/theme_spec.dart';
+
+class SettingsScreen extends ConsumerStatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  late final TextEditingController _station;
+  late final TextEditingController _token;
+  late final TextEditingController _openAq;
+  late final TextEditingController _importCode;
+  String? _themeId;
+  String? _layoutId;
+  Units _units = const Units();
+  bool _hideToken = false;
+  bool _hideOpenAq = false;
+  bool _hour12 = false;
+  String _dateStyle = 'weekday';
+  int _loopMs = 900;
+  String _radarSource = '';
+  String _satelliteSource = '';
+
+  @override
+  void initState() {
+    super.initState();
+    final controller = ref.read(appControllerProvider);
+    _station = TextEditingController(text: controller.profile.stationId);
+    // FB Changed (20261213): show the saved values instead of two empty boxes.
+    _token = TextEditingController(text: controller.token ?? '');
+    _openAq = TextEditingController(text: controller.openAqKey ?? '');
+    _importCode = TextEditingController();
+    _themeId = controller.theme?.id;
+    _layoutId = controller.layout?.id;
+    _units = controller.profile.units;
+    _hour12 = controller.profile.hour12;
+    _dateStyle = controller.profile.dateStyle;
+    _loopMs = controller.profile.loopMs;
+    _radarSource = controller.profile.radarSource;
+    _satelliteSource = controller.profile.satelliteSource;
+  }
+
+  @override
+  void dispose() {
+    _station.dispose();
+    _token.dispose();
+    _openAq.dispose();
+    _importCode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = ref.watch(appControllerProvider);
+    final healthItems = controller.health.items;
+    final radars = controller.registries['radar']?.enabled ??
+        const <SourceSpec>[];
+    final satellites = controller.registries['satellite']?.enabled ??
+        const <SourceSpec>[];
+    return Dialog(
+      insetPadding: const EdgeInsets.all(24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760, maxHeight: 760),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  const Text('Settings',
+                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+                  const Spacer(),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const _Section('Station and credentials'),
+              _field(_station, 'Station number', TextInputType.number),
+              _keyField(
+                controller: _token,
+                label: 'WeatherFlow token (saved)',
+                hidden: _hideToken,
+                onToggle: () => setState(() => _hideToken = !_hideToken),
+                onCopy: () => _copyValue(_token.text, 'WeatherFlow token copied'),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => _forgetToken(controller),
+                  icon: const Icon(Icons.delete_outline, size: 16),
+                  label: const Text('Forget saved token'),
+                ),
+              ),
+              _keyField(
+                controller: _openAq,
+                label: 'OpenAQ key (optional, saved)',
+                hidden: _hideOpenAq,
+                onToggle: () => setState(() => _hideOpenAq = !_hideOpenAq),
+                onCopy: () => _copyValue(_openAq.text, 'OpenAQ key copied'),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => _forgetOpenAq(controller),
+                  icon: const Icon(Icons.delete_outline, size: 16),
+                  label: const Text('Forget saved OpenAQ key'),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'These are the only keys this app uses. They stay on this device '
+                'and are never written to the log.',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Colors.white.withValues(alpha: 0.5),
+                ),
+              ),
+              const SizedBox(height: 14),
+              const _Section('Units'),
+              Row(
+                children: [
+                  Expanded(
+                    child: _dropdown<String>(
+                      label: 'Temperature',
+                      value: _units.temp.name,
+                      items: TempUnit.values
+                          .map((value) => MapEntry(value.name, value.name))
+                          .toList(),
+                      onChanged: (value) => setState(() {
+                        _units = _units.copyWith(
+                          temp: TempUnit.values
+                              .firstWhere((item) => item.name == value),
+                        );
+                      }),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _dropdown<String>(
+                      label: 'Wind',
+                      value: _units.wind.name,
+                      items: WindUnit.values
+                          .map((value) => MapEntry(value.name, value.name))
+                          .toList(),
+                      onChanged: (value) => setState(() {
+                        _units = _units.copyWith(
+                          wind: WindUnit.values
+                              .firstWhere((item) => item.name == value),
+                        );
+                      }),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _dropdown<String>(
+                      label: 'Rain',
+                      value: _units.rain.name,
+                      items: RainUnit.values
+                          .map((value) => MapEntry(value.name, value.name))
+                          .toList(),
+                      onChanged: (value) => setState(() {
+                        _units = _units.copyWith(
+                          rain: RainUnit.values
+                              .firstWhere((item) => item.name == value),
+                        );
+                      }),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              const _Section('Time and date'),
+              Row(
+                children: [
+                  Expanded(
+                    child: _dropdown<String>(
+                      label: 'Clock',
+                      value: _hour12 ? '12' : '24',
+                      items: const <MapEntry<String, String>>[
+                        MapEntry<String, String>('24', '24-hour (13:05)'),
+                        MapEntry<String, String>('12', '12-hour (1:05 PM)'),
+                      ],
+                      onChanged: (value) =>
+                          setState(() => _hour12 = value == '12'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _dropdown<String>(
+                      label: 'Date',
+                      value: _dateStyle,
+                      items: dateStyleLabels.entries
+                          .map((entry) => MapEntry(entry.key, entry.value))
+                          .toList(),
+                      onChanged: (value) => setState(() => _dateStyle = value),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              const _Section('Look and layout'),
+              Row(
+                children: [
+                  Expanded(
+                    child: _dropdown<String>(
+                      label: 'Theme',
+                      value: _themeId ?? '',
+                      items: controller.themes
+                          .map((theme) => MapEntry(theme.id, theme.name))
+                          .toList(),
+                      onChanged: (value) => setState(() => _themeId = value),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _dropdown<String>(
+                      label: 'Layout',
+                      value: _layoutId ?? '',
+                      items: controller.layouts
+                          .map((layout) => MapEntry(layout.id, layout.name))
+                          .toList(),
+                      onChanged: (value) => setState(() => _layoutId = value),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => _openLayoutEditor(controller),
+                icon: const Icon(Icons.dashboard_customize_outlined, size: 16),
+                label: const Text('Open layout editor'),
+              ),
+              const SizedBox(height: 14),
+              const _Section('Loops and image sources'),
+              Row(
+                children: [
+                  Expanded(
+                    child: _dropdown<int>(
+                      label: 'Loop speed',
+                      value: _loopMs,
+                      items: const <MapEntry<int, String>>[
+                        MapEntry<int, String>(400, 'Fast (0.4 s per frame)'),
+                        MapEntry<int, String>(700, '0.7 s per frame'),
+                        MapEntry<int, String>(900, 'Normal (0.9 s per frame)'),
+                        MapEntry<int, String>(1400, 'Slow (1.4 s per frame)'),
+                        MapEntry<int, String>(2000, 'Very slow (2.0 s)'),
+                      ],
+                      onChanged: (value) => setState(() => _loopMs = value),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _dropdown<String>(
+                      label: 'Radar source',
+                      value: _radarSource,
+                      items: <MapEntry<String, String>>[
+                        const MapEntry<String, String>(
+                            '', 'Automatic (nearest coverage)'),
+                        for (final source in radars)
+                          MapEntry<String, String>(source.id, source.name),
+                      ],
+                      onChanged: (value) =>
+                          setState(() => _radarSource = value),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _dropdown<String>(
+                label: 'Satellite source',
+                value: _satelliteSource,
+                items: <MapEntry<String, String>>[
+                  const MapEntry<String, String>(
+                      '', 'Automatic (nearest coverage)'),
+                  for (final source in satellites)
+                    MapEntry<String, String>(source.id, source.name),
+                ],
+                onChanged: (value) => setState(() => _satelliteSource = value),
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () => _save(controller),
+                child: const Text('Save and close'),
+              ),
+              const Divider(height: 32),
+              const Text('Theme share',
+                  style: TextStyle(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => _copyTheme(controller),
+                    icon: const Icon(Icons.copy, size: 16),
+                    label: const Text('Copy WX1 code'),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => _importThemeFile(controller),
+                    icon: const Icon(Icons.upload_file, size: 16),
+                    label: const Text('Import JSON file'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _importCode,
+                decoration: const InputDecoration(
+                  labelText: 'Paste a WX1 code to add a theme',
+                  isDense: true,
+                ),
+                maxLines: 2,
+                style: const TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 6),
+              OutlinedButton(
+                onPressed: () => _importTheme(controller),
+                child: const Text('Import theme'),
+              ),
+              const Divider(height: 32),
+              const Text('Source health',
+                  style: TextStyle(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 6),
+              for (final item in healthItems)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Text(
+                    '${item.label}: ${item.state.name}'
+                    '${item.message == null ? '' : ' · ${item.message}'}',
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
+                ),
+              const SizedBox(height: 10),
+              const Text('Config folder',
+                  style: TextStyle(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              SelectableText(
+                controller.paths.supportDir.path,
+                style: const TextStyle(fontSize: 11.5),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Radar, satellite and storm sources are data-only JSON files in '
+                'that folder. Edit one, then wait five seconds.',
+                style: TextStyle(fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _field(
+    TextEditingController controller,
+    String label,
+    TextInputType keyboard, {
+    bool obscure = false,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: TextField(
+        controller: controller,
+        keyboardType: keyboard,
+        obscureText: obscure,
+        decoration: InputDecoration(labelText: label, isDense: true),
+      ),
+    );
+  }
+
+  Widget _keyField({
+    required TextEditingController controller,
+    required String label,
+    required bool hidden,
+    required VoidCallback onToggle,
+    required VoidCallback onCopy,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: TextField(
+        controller: controller,
+        obscureText: hidden,
+        autocorrect: false,
+        enableSuggestions: false,
+        style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+        decoration: InputDecoration(
+          labelText: label,
+          isDense: true,
+          suffixIconConstraints:
+              const BoxConstraints(minWidth: 74, minHeight: 36),
+          suffixIcon: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                onPressed: onToggle,
+                icon: Icon(
+                  hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                  size: 18,
+                ),
+                tooltip: hidden ? 'Show' : 'Hide',
+                visualDensity: VisualDensity.compact,
+              ),
+              IconButton(
+                onPressed: onCopy,
+                icon: const Icon(Icons.copy, size: 16),
+                tooltip: 'Copy',
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _dropdown<T>({
+    required String label,
+    required T value,
+    required List<MapEntry<T, String>> items,
+    required ValueChanged<T> onChanged,
+  }) {
+    final hasValue = items.any((item) => item.key == value);
+    return DropdownButtonFormField<T>(
+      initialValue: hasValue ? value : null,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: label, isDense: true),
+      items: <DropdownMenuItem<T>>[
+        for (final item in items)
+          DropdownMenuItem<T>(
+            value: item.key,
+            child: Text(item.value, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: (selected) {
+        if (selected != null) {
+          onChanged(selected);
+        }
+      },
+    );
+  }
+
+  Future<void> _save(AppController controller) async {
+    final token = _token.text.trim();
+    final openAq = _openAq.text.trim();
+    if (token.isNotEmpty && token != controller.token) {
+      await controller.setToken(token);
+    }
+    if (openAq.isNotEmpty && openAq != controller.openAqKey) {
+      await controller.setOpenAqKey(openAq);
+    }
+    await controller.updateProfile(
+      stationId: _station.text,
+      units: _units,
+      themeId: _themeId,
+      layoutId: _layoutId,
+      hour12: _hour12,
+      dateStyle: _dateStyle,
+      loopMs: _loopMs,
+      radarSource: _radarSource,
+      satelliteSource: _satelliteSource,
+    );
+    if (mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  Future<void> _openLayoutEditor(AppController controller) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => const LayoutEditorScreen(),
+    );
+    if (!mounted) {
+      return;
+    }
+    setState(() => _layoutId = controller.profile.layoutId);
+  }
+
+  Future<void> _forgetToken(AppController controller) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Forget the saved token?'),
+        content: const Text(
+          'The token is deleted from this device and live data stops. To revoke '
+          'it everywhere, remove it in your WeatherFlow account.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Forget'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) {
+      return;
+    }
+    await controller.forgetToken();
+    _token.clear();
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Saved token removed')),
+    );
+  }
+
+  Future<void> _forgetOpenAq(AppController controller) async {
+    await controller.forgetOpenAqKey();
+    _openAq.clear();
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Saved OpenAQ key removed')),
+    );
+  }
+
+  Future<void> _copyValue(String value, String message) async {
+    if (value.trim().isEmpty) {
+      _showError('There is no saved value to copy.');
+      return;
+    }
+    await Clipboard.setData(ClipboardData(text: value.trim()));
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> _importThemeFile(AppController controller) async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const <String>['json'],
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) {
+        return;
+      }
+      final bytes = result.files.first.bytes;
+      if (bytes == null) {
+        _showError('The theme file could not be read');
+        return;
+      }
+      if (bytes.length > 64 * 1024) {
+        _showError('Theme file is larger than 64 KB');
+        return;
+      }
+      final decoded = jsonDecode(utf8.decode(bytes));
+      if (decoded is! Map<String, dynamic>) {
+        _showError('Theme file must hold one JSON object');
+        return;
+      }
+      final imported = ThemeSpec.fromJson(decoded);
+      var id = imported.id;
+      var suffix = 1;
+      while (controller.themes.any((theme) => theme.id == id)) {
+        id = suffix == 1
+            ? '${imported.id}-copy'
+            : '${imported.id}-copy-$suffix';
+        suffix++;
+        if (suffix > 50) {
+          break;
+        }
+      }
+      await controller.saveTheme(
+        imported.copyWith(id: id, name: '${imported.name} (imported)'),
+      );
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Theme ${imported.name} added')),
+      );
+    } on PlatformException catch (error) {
+      _showError('File picker failed: ${error.message}');
+    } on FormatException catch (error) {
+      _showError(error.message);
+    } catch (error) {
+      _showError('Theme import failed: $error');
+    }
+  }
+
+  Future<void> _copyTheme(AppController controller) async {
+    final theme = controller.theme;
+    if (theme == null) {
+      return;
+    }
+    final code = ShareCode.encode(theme.toJson());
+    await Clipboard.setData(ClipboardData(text: code));
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Theme code copied')),
+    );
+  }
+
+  Future<void> _importTheme(AppController controller) async {
+    try {
+      final decoded = ShareCode.decode(_importCode.text);
+      final imported = ThemeSpec.fromJson(decoded);
+      final copy = ThemeSpec(
+        id: '${imported.id}-copy',
+        name: '${imported.name} (copy)',
+        background: imported.background,
+        surface: imported.surface,
+        surfaceAlt: imported.surfaceAlt,
+        text: imported.text,
+        textDim: imported.textDim,
+        accent: imported.accent,
+        accentAlt: imported.accentAlt,
+        warning: imported.warning,
+        danger: imported.danger,
+        grid: imported.grid,
+        radius: imported.radius,
+        titleSize: imported.titleSize,
+        valueSize: imported.valueSize,
+        letterSpacing: imported.letterSpacing,
+        glow: imported.glow,
+        tileOverrides: imported.tileOverrides,
+      );
+      await controller.saveTheme(copy);
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Theme added')),
+      );
+    } on ShareCodeException catch (error) {
+      _showError(error.message);
+    } on FormatException catch (error) {
+      _showError(error.message);
+    }
+  }
+
+  void _showError(String message) {
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+}
+
+class _Section extends StatelessWidget {
+  const _Section(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text(
+        title.toUpperCase(),
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 1,
+          color: Theme.of(context).colorScheme.primary,
+        ),
+      ),
+    );
+  }
+}

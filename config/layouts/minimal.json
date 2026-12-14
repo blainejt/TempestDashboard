@@ -1,0 +1,21 @@
+{
+  "schema": "tempest.layout/1",
+  "id": "minimal",
+  "name": "Minimal",
+  "grid": { "columns": 12, "rowHeight": 96, "gap": 10, "padding": 16 },
+  "pages": [
+    {
+      "id": "main",
+      "name": "Main",
+      "tiles": [
+        { "id": "current", "type": "current", "title": "Now", "x": 0, "y": 0, "w": 5, "h": 2, "options": {} },
+        { "id": "wind", "type": "wind", "title": "Wind", "x": 5, "y": 0, "w": 3, "h": 2, "options": {} },
+        { "id": "rain", "type": "rain", "title": "Rain", "x": 8, "y": 0, "w": 2, "h": 2, "options": {} },
+        { "id": "clock", "type": "clock", "title": "Local", "x": 10, "y": 0, "w": 2, "h": 2, "options": {} },
+        { "id": "forecast", "type": "forecast", "title": "Forecast", "x": 0, "y": 2, "w": 4, "h": 3, "options": {} },
+        { "id": "radar", "type": "radar", "title": "Radar", "x": 4, "y": 2, "w": 8, "h": 3, "options": {} },
+        { "id": "status", "type": "status", "title": "Sources", "x": 0, "y": 5, "w": 12, "h": 1, "options": {} }
+      ]
+    }
+  ]
+}

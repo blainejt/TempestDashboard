@@ -1,0 +1,135 @@
+// Tempest Console
+// FB Changed (20261213): created this file. It maps a wind speed to one of
+// seven wind sock shapes. The thresholds are in miles per hour because an
+// airport wind sock is fully extended near 17 mph. The tile still shows the
+// owner's chosen wind unit; only the icon decision uses mph.
+
+// FB Changed (20261213): the sock axis needs sin and cos.
+import 'dart:math' as math;
+
+/// The seven shapes drawn by the wind tile. Each shape has its own mouth size
+/// and extension, so the icon changes as the measured wind rises.
+enum WindSockStage { calm, light, gentle, moderate, fresh, strong, gale }
+
+/// One metre per second in miles per hour.
+const double metresPerSecondToMph = 2.2369362920544;
+
+/// The icon stage for a measured wind speed. A bad value (negative, NaN or
+/// infinite) is a calm sock, never a crash.
+WindSockStage windSockStageFor(double metresPerSecond) {
+  if (!metresPerSecond.isFinite || metresPerSecond <= 0) {
+    return WindSockStage.calm;
+  }
+  final mph = metresPerSecond * metresPerSecondToMph;
+  if (mph < 3) {
+    return WindSockStage.calm;
+  }
+  if (mph < 8) {
+    return WindSockStage.light;
+  }
+  if (mph < 13) {
+    return WindSockStage.gentle;
+  }
+  if (mph < 19) {
+    return WindSockStage.moderate;
+  }
+  if (mph < 25) {
+    return WindSockStage.fresh;
+  }
+  if (mph < 32) {
+    return WindSockStage.strong;
+  }
+  return WindSockStage.gale;
+}
+
+/// A short, spoken name for the stage. It is the hover text on the icon.
+String windSockStageLabel(WindSockStage stage) {
+  switch (stage) {
+    case WindSockStage.calm:
+      return 'Calm';
+    case WindSockStage.light:
+      return 'Light';
+    case WindSockStage.gentle:
+      return 'Gentle';
+    case WindSockStage.moderate:
+      return 'Moderate';
+    case WindSockStage.fresh:
+      return 'Fresh';
+    case WindSockStage.strong:
+      return 'Strong';
+    case WindSockStage.gale:
+      return 'Gale';
+  }
+}
+
+/// How far the sock points out. 0 hangs down; 1 is straight out. A real wind
+/// sock is fully out at about 15 knots, or 17 mph, so the high stages differ
+/// by their mouth size rather than by more extension.
+double windSockExtensionFor(WindSockStage stage) {
+  switch (stage) {
+    case WindSockStage.calm:
+      return 0;
+    case WindSockStage.light:
+      return 0.20;
+    case WindSockStage.gentle:
+      return 0.42;
+    case WindSockStage.moderate:
+      return 0.65;
+    case WindSockStage.fresh:
+      return 0.85;
+    case WindSockStage.strong:
+      return 1.0;
+    case WindSockStage.gale:
+      return 1.0;
+  }
+}
+
+/// FB Changed (20261213): the unit vector the sock points along, with x to
+/// the right and y down. The tile reports the direction the wind comes from,
+/// and the compass arrow points at that bearing, so the sock points there too.
+/// A calm sock hangs straight down. A bad direction is a hanging sock, never a
+/// crash. A droop toward the mast was tried and dropped, because then the sock
+/// no longer matched the direction the tile reports.
+(double, double) windSockAxisFor(WindSockStage stage, double direction) {
+  const downX = 0.0;
+  const downY = 1.0;
+  final extension = windSockExtensionFor(stage);
+  if (!extension.isFinite || extension <= 0 || !direction.isFinite) {
+    return (downX, downY);
+  }
+  final radians = direction * math.pi / 180;
+  // A compass bearing on a screen where y grows down.
+  final bearingX = math.sin(radians);
+  final bearingY = -math.cos(radians);
+  // FB Changed (20261213): the old lines blended a droop toward the mast,
+  // which pulled the sock away from the reported direction. Kept for history.
+  // final x = extension * bearingX + (1 - extension) * downX;
+  // final y = extension * bearingY + (1 - extension) * downY;
+  // final length = math.sqrt(x * x + y * y);
+  final length = math.sqrt(bearingX * bearingX + bearingY * bearingY);
+  if (!length.isFinite || length == 0) {
+    return (downX, downY);
+  }
+  return (bearingX / length, bearingY / length);
+}
+
+/// Half the width of the sock mouth, in drawing units. A strong wind fills a
+/// bigger sock, which keeps the two fully extended stages easy to tell apart.
+double windSockMouthFor(WindSockStage stage) {
+  switch (stage) {
+    case WindSockStage.calm:
+      return 6;
+    case WindSockStage.light:
+      return 7;
+    case WindSockStage.gentle:
+      return 8;
+    case WindSockStage.moderate:
+      return 9;
+    case WindSockStage.fresh:
+      return 10;
+    case WindSockStage.strong:
+      return 11;
+    case WindSockStage.gale:
+      return 12;
+  }
+}
