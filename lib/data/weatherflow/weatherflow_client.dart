@@ -148,11 +148,23 @@ class WeatherFlowClient {
   //   DateTime start,
   //   DateTime end,
   // ) async {
+  // FB Changed (20261214): the caller may also send a field list. Without
+  // one the station leaves station_pressure out, so the pressure trend could
+  // never seed from the history. The old signature is kept for history.
+  // Future<List<TemperatureSample>> temperaturesBetween(
+  //   int stationId,
+  //   DateTime start,
+  //   DateTime end, {
+  //   int bucket = 5,
+  // }) async {
   Future<List<TemperatureSample>> temperaturesBetween(
     int stationId,
     DateTime start,
     DateTime end, {
     int bucket = 5,
+    // FB Changed (20261214): the name does not clash with the response field
+    // list below. The old name was fields and the analyzer refused it.
+    List<String>? wantedFields,
   }) async {
     final from = start.toUtc().millisecondsSinceEpoch ~/ 1000;
     final to = end.toUtc().millisecondsSinceEpoch ~/ 1000;
@@ -165,6 +177,9 @@ class WeatherFlowClient {
         // fixed line is kept for history.
         // 'bucket': '5',
         'bucket': '$bucket',
+        // FB Changed (20261214): the optional field list uses the documented
+        // obs_fields parameter. No list means the station's default fields.
+        if (wantedFields != null) 'obs_fields': wantedFields.join(','),
       },
     );
     final fields = json['ob_fields'];

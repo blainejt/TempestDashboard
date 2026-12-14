@@ -57,6 +57,22 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
 
+    // FB Changed (20261214): the status sits at the left edge and the gauge
+    // runs the height of the tile on the right.
+    final gauge = find.byKey(const ValueKey('rain-gauge'));
+    expect(gauge, findsOneWidget);
+    expect(tester.getSize(gauge).height, greaterThan(120));
+    expect(
+      tester.getTopLeft(find.text('No rain')).dx,
+      lessThan(tester.getTopLeft(gauge).dx),
+    );
+    // FB Changed (20261214): the totals line sits on the bottom edge, level
+    // with the bottom of the gauge.
+    expect(
+      tester.getBottomLeft(find.textContaining('Yesterday —')).dy,
+      greaterThan(tester.getBottomLeft(gauge).dy - 20),
+    );
+
     // Today's total is unknown before the measured forecast arrives. It must
     // say so, not show a dry 0.00. The old expectation is kept in history.
     // expect(find.text('0.00 in'), findsOneWidget);

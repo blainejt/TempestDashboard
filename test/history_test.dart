@@ -82,4 +82,32 @@ void main() {
     );
     expect(rows.single.value, 10.0);
   });
+
+  // FB Changed (20261214): the station leaves station_pressure out unless the
+  // request sends a field list, so the pressure trend seed depends on it.
+  test('a field list is sent as obs_fields', () async {
+    final client = MockClient((request) async {
+      expect(
+        request.url.queryParameters['obs_fields'],
+        'timestamp,air_temp,station_pressure',
+      );
+      return http.Response(
+        jsonEncode(<String, dynamic>{
+          'ob_fields': <String>['timestamp', 'station_pressure', 'air_temp'],
+          'obs': <dynamic>[
+            <dynamic>[1797000000, 1012.3, 10.0],
+          ],
+        }),
+        200,
+      );
+    });
+    final wf = WeatherFlowClient(token: 'test-token', client: client);
+    final rows = await wf.temperaturesBetween(
+      134458,
+      DateTime.utc(2026, 12, 13, 9),
+      DateTime.utc(2026, 12, 13, 12),
+      wantedFields: const <String>['timestamp', 'air_temp', 'station_pressure'],
+    );
+    expect(rows.single.pressure, 1012.3);
+  });
 }

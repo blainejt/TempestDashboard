@@ -397,6 +397,10 @@ class _TemperatureTile extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // FB Changed (20261214): the big temperature keeps the left side
+          // and the changes move to a column on its right, under a Trends
+          // label. The old rows are kept, commented, for history.
+          /*
           // FB Changed (20261213): the 24h change moved from its own row to
           // the right of the current temperature. Feels like joined the list,
           // and the low now comes before the high.
@@ -409,27 +413,6 @@ class _TemperatureTile extends StatelessWidget {
                 _heavy(obs.temperature, controller),
                 style: _valueStyle(context, 46),
               ),
-              // FB Changed (20261214): the 24hr diff moved to its own line
-              // under the number. The longer label no longer shrinks the big
-              // number on a narrow tile. The old child is kept for history.
-              // if (showDelta) ...[
-              //   const SizedBox(width: 8),
-              //   Text(
-              //     delta == null
-              //         ? '24hr diff —'
-              //         : '24hr diff ${delta >= 0 ? '+' : '-'}'
-              //               '${units.temperatureDeltaLabel(delta.abs())}',
-              //     style: _labelStyle(context).copyWith(
-              //       fontSize: 14,
-              //       color: delta == null || delta.abs() < 0.2
-              //           ? null
-              //           : delta > 0
-              //           ? const Color(0xFFFFB347)
-              //           : const Color(0xFF7EC8FF),
-              //       fontWeight: FontWeight.w600,
-              //     ),
-              //   ),
-              // ],
             ],
           ),
           // FB Changed (20261214): the diff keeps its own line under the
@@ -450,9 +433,6 @@ class _TemperatureTile extends StatelessWidget {
                 fontWeight: FontWeight.w600,
               ),
             ),
-          // FB Changed (20261214): the 1h and 10m trend now sits under the
-          // 24hr diff, so the three changes read as one group. The old block
-          // below the humidity line is kept for history.
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -472,6 +452,64 @@ class _TemperatureTile extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                   color: _trendColour(change10m),
                 ),
+              ),
+            ],
+          ),
+          */
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Text(
+                _heavy(obs.temperature, controller),
+                style: _valueStyle(context, 46),
+              ),
+              const SizedBox(width: 12),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Trends',
+                    style: _labelStyle(context).copyWith(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                  if (showDelta)
+                    Text(
+                      delta == null
+                          ? '24hr diff —'
+                          : '24hr diff ${delta >= 0 ? '+' : '-'}'
+                                '${units.temperatureDeltaLabel(delta.abs())}',
+                      style: _labelStyle(context).copyWith(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: delta == null || delta.abs() < 0.2
+                            ? null
+                            : delta > 0
+                            ? const Color(0xFFFFB347)
+                            : const Color(0xFF7EC8FF),
+                      ),
+                    ),
+                  Text(
+                    _trendText('10m', change10m, units),
+                    style: _labelStyle(context).copyWith(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: _trendColour(change10m),
+                    ),
+                  ),
+                  Text(
+                    _trendText('1h', change1h, units),
+                    style: _labelStyle(context).copyWith(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: _trendColour(change1h),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -570,6 +608,9 @@ class _WindTile extends StatelessWidget {
       return const _Empty(message: 'No wind data yet');
     }
     final units = controller.profile.units;
+    // FB Changed (20261214): today's highest gust from the official station
+    // statistics. Null means no usable daily row, and the tile shows a dash.
+    final gustToday = controller.lightningStats?.windGustToday;
     final direction = Units.compass(obs.windDirection);
     // FB Changed (20261213): the lull and gust cover the report interval, not
     // always one minute. A station that reports every five minutes says so.
@@ -637,6 +678,18 @@ class _WindTile extends StatelessWidget {
                   child: Text(
                     'Lull ${units.windLabel(obs.windLull)}',
                     style: _labelStyle(context),
+                  ),
+                ),
+                // FB Changed (20261214): the highest gust today comes from the
+                // official daily statistics row, not from the last minute.
+                Tooltip(
+                  message: 'Highest gust today from the station statistics',
+                  child: Text(
+                    'Max gust '
+                    '${gustToday == null ? '—' : units.windLabel(gustToday)}',
+                    style: _labelStyle(context).copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ],
@@ -1238,6 +1291,10 @@ class _RainTileState extends State<_RainTile>
               ),
             ),
           ),
+        // FB Changed (20261214): the status now sits at the left edge and the
+        // gauge runs the full height of the tile on the right. The old column
+        // is kept, commented, for history.
+        /*
         // FB Changed (20261214): every part is flexible and scales down, so a
         // one row tile never overflows. The old fixed blocks are kept for
         // history.
@@ -1318,6 +1375,104 @@ class _RainTileState extends State<_RainTile>
                   maxLines: 1,
                   style: _labelStyle(context).copyWith(fontSize: 10),
                 ),
+              ),
+            ),
+          ],
+        ),
+        */
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // FB Changed (20261214): Expanded gives each part a tight
+                  // share of the tile height, so the totals line reaches the
+                  // bottom edge next to the full height gauge. Flexible left
+                  // the line floating above the bottom.
+                  // Flexible(
+                  //   flex: 5,
+                  Expanded(
+                    flex: 5,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (widget.showToday) ...[
+                            Text(
+                              todayText,
+                              style: _valueStyle(context, 40),
+                            ),
+                            Text(
+                              '${_rainUnit(units)} today',
+                              style: _labelStyle(context),
+                            ),
+                            if (widget.showNearcast)
+                              Text('Nearcast', style: _labelStyle(context)),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  // FB Changed (20261214): tight height, same reason as above.
+                  // Flexible(
+                  //   flex: 4,
+                  Expanded(
+                    flex: 4,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _RainConditionIcon(look: look),
+                          const SizedBox(width: 6),
+                          Text(
+                            conditionText,
+                            style: _labelStyle(context).copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  // FB Changed (20261214): the spacer is not needed now that
+                  // the totals block fills the rest of the height. The old
+                  // line is kept for history.
+                  // const Spacer(),
+                  Expanded(
+                    flex: 2,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.bottomLeft,
+                      child: Text(
+                        'Yesterday $yesterdayText   '
+                        'Month $monthText   Year $yearText',
+                        maxLines: 1,
+                        style: _labelStyle(context).copyWith(fontSize: 10),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            SizedBox(
+              width: 34,
+              child: _RainGauge(
+                key: const ValueKey('rain-gauge'),
+                fraction: (units.rainAmount(widget.controller.rainToday ?? 0) /
+                        _rainGaugeMax(units))
+                    .clamp(0.0, 1.0)
+                    .toDouble(),
+                colour: Theme.of(context).colorScheme.primary,
+                valueLabel: '$todayText today',
               ),
             ),
           ],
@@ -1575,6 +1730,7 @@ double _rainGaugeMax(Units units) {
 
 class _RainGauge extends StatelessWidget {
   const _RainGauge({
+    super.key,
     required this.fraction,
     required this.colour,
     required this.valueLabel,
@@ -1594,12 +1750,18 @@ class _RainGauge extends StatelessWidget {
       // in the owner's 2x2 rain tile. The old size was 22 by 56.
       // width: 22,
       // height: 56,
-      child: SizedBox(
-        width: 30,
-        height: 66,
-        child: CustomPaint(
-          painter: _RainGaugePainter(fraction: fraction, colour: colour),
-        ),
+      // FB Changed (20261214): the gauge fills the space its parent gives it,
+      // so the rain tile can run it from the top edge to the bottom edge. The
+      // old fixed box is kept for history.
+      // child: SizedBox(
+      //   width: 30,
+      //   height: 66,
+      //   child: CustomPaint(
+      //     painter: _RainGaugePainter(fraction: fraction, colour: colour),
+      //   ),
+      // ),
+      child: CustomPaint(
+        painter: _RainGaugePainter(fraction: fraction, colour: colour),
       ),
     );
   }
@@ -1613,6 +1775,11 @@ class _RainGaugePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // FB Changed (20261214): a very small box gets no tube instead of a
+    // rectangle with a negative height.
+    if (size.width < 10 || size.height < 10) {
+      return;
+    }
     final body = Rect.fromLTWH(4, 2, size.width - 8, size.height - 4);
     final radius = Radius.circular(body.width / 2);
     // FB Changed (20261213): the track alpha was 0.16. The higher value and
