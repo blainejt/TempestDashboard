@@ -206,6 +206,17 @@ class WeatherFlowClient {
     return Forecast.fromJson(json);
   }
 
+  /// FB Changed (20261214): official station statistics. The response gives a
+  /// daily, a monthly and a yearly row, so the lightning tile can show real
+  /// month and year totals. The call uses the same token as every other call.
+  Future<LightningStats?> stationStats(int stationId) async {
+    final json = await _get(
+      '/stats/station/$stationId',
+      const <String, String>{},
+    );
+    return LightningStats.fromJson(json);
+  }
+
   void close() {
     try {
       _client.close();

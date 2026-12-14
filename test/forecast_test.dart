@@ -20,6 +20,11 @@ void main() {
         'precip_accum_local_day': 0.32,
         'is_precip_local_day_rain_check': false,
         'precip_minutes_local_day': 88,
+        // FB Changed (20261214): the current lightning block.
+        'lightning_strike_count_last_1hr': 2,
+        'lightning_strike_count_last_3hr': 5,
+        'lightning_strike_last_distance': 7,
+        'lightning_strike_last_epoch': 1797000000,
       },
       'forecast': <String, dynamic>{
         'daily': <dynamic>[
@@ -62,6 +67,11 @@ void main() {
     expect(forecast.current!.precipToday, 0.32);
     expect(forecast.current!.precipTodayIsRainCheck, isFalse);
     expect(forecast.current!.precipMinutesToday, 88);
+    // FB Changed (20261214): the lightning fallback values are read.
+    expect(forecast.current!.lightningLast1h, 2);
+    expect(forecast.current!.lightningLast3h, 5);
+    expect(forecast.current!.lightningLastDistance, 7);
+    expect(forecast.current!.lightningLastTime, isNotNull);
   });
 
   // FB Changed (20261213): an old payload without yesterday's rain must not

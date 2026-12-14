@@ -78,6 +78,12 @@ class Observation {
     this.yesterdayRain,
     this.yesterdayRainFinal,
     this.precipAnalysisType = 0,
+    // FB Changed (20261214): the station object carries the strike counts for
+    // the last hour and the last three hours, plus the time of the last
+    // strike. The obs_st array has no such fields, so they stay optional.
+    this.strikesLast1h,
+    this.strikesLast3h,
+    this.lastStrikeTime,
   });
 
   final DateTime time;
@@ -106,6 +112,11 @@ class Observation {
   final double? yesterdayRain;
   final double? yesterdayRainFinal;
   final int precipAnalysisType;
+  // FB Changed (20261214): null means the payload did not send the lightning
+  // field. A zero is a real count of no strikes.
+  final int? strikesLast1h;
+  final int? strikesLast3h;
+  final DateTime? lastStrikeTime;
 
   double get dewPoint {
     const a = 17.27;
@@ -179,6 +190,17 @@ class Observation {
   static double? _optionalNum(Object? value) =>
       value is num ? value.toDouble() : null;
 
+  // FB Changed (20261214): optional lightning counts and the last strike time.
+  static int? _optionalInt(Object? value) =>
+      value is num ? value.toInt() : null;
+
+  static DateTime? _optionalTime(Object? value) {
+    if (value is! num || value <= 0) {
+      return null;
+    }
+    return DateTime.fromMillisecondsSinceEpoch(value.toInt() * 1000, isUtc: true);
+  }
+
   /// FB Changed (20261213): the station endpoint now returns one object per
   /// report instead of the obs_st array. Read the named fields it sends.
   static Observation? fromStationObs(Map<String, dynamic> obs) {
@@ -226,6 +248,11 @@ class Observation {
         obs['precip_accum_local_yesterday_final'],
       ),
       precipAnalysisType: atInt('precip_analysis_type'),
+      // FB Changed (20261214): the live station object has the official one
+      // hour and three hour strike counts and the last strike time.
+      strikesLast1h: _optionalInt(obs['lightning_strike_count_last_1hr']),
+      strikesLast3h: _optionalInt(obs['lightning_strike_count_last_3hr']),
+      lastStrikeTime: _optionalTime(obs['lightning_strike_last_epoch']),
     );
   }
 }
@@ -298,6 +325,12 @@ class CurrentConditions {
     this.precipMinutesToday,
     // FB Changed (20261214): yesterday has its own Rain Check flag.
     this.precipYesterdayIsRainCheck = false,
+    // FB Changed (20261214): the forecast current block repeats the lightning
+    // counts. They are a fallback when the station observation is old.
+    this.lightningLast1h,
+    this.lightningLast3h,
+    this.lightningLastDistance,
+    this.lightningLastTime,
   });
 
   final String icon;
@@ -312,6 +345,12 @@ class CurrentConditions {
   final int? precipMinutesToday;
   // FB Changed (20261214): true means the yesterday value is nearcast.
   final bool precipYesterdayIsRainCheck;
+  // FB Changed (20261214): the current lightning fields, kept optional so an
+  // older forecast payload still parses.
+  final int? lightningLast1h;
+  final int? lightningLast3h;
+  final double? lightningLastDistance;
+  final DateTime? lightningLastTime;
 
   static CurrentConditions? fromJson(Map<String, dynamic> json) {
     return CurrentConditions(
@@ -333,6 +372,13 @@ class CurrentConditions {
       // FB Changed (20261214): read yesterday's flag when the response has it.
       precipYesterdayIsRainCheck:
           json['is_precip_local_yesterday_rain_check'] == true,
+      // FB Changed (20261214): read the current lightning values.
+      lightningLast1h: _maybeInt(json['lightning_strike_count_last_1hr']),
+      lightningLast3h: _maybeInt(json['lightning_strike_count_last_3hr']),
+      lightningLastDistance: _maybeNum(
+        json['lightning_strike_last_distance'],
+      ),
+      lightningLastTime: _maybeTime(json['lightning_strike_last_epoch']),
     );
   }
 
@@ -344,6 +390,15 @@ class CurrentConditions {
 
   // FB Changed (20261214): optional whole number for rain minutes.
   static int? _maybeInt(Object? value) => value is num ? value.toInt() : null;
+
+  // FB Changed (20261214): epoch seconds to a UTC time. A zero or missing
+  // value stays null, so the tile never shows 1970 as a strike time.
+  static DateTime? _maybeTime(Object? value) {
+    if (value is! num || value <= 0) {
+      return null;
+    }
+    return DateTime.fromMillisecondsSinceEpoch(value.toInt() * 1000, isUtc: true);
+  }
 }
 
 class Forecast {
@@ -438,6 +493,97 @@ class Forecast {
       return null;
     }
     return DateTime.fromMillisecondsSinceEpoch(value.toInt() * 1000);
+  }
+}
+
+/// FB Changed (20261214): the official station statistics give a daily row, a
+/// monthly row and a yearly row. The row carries its local date first, then the
+/// documented stats_day values, so the strike count sits at index 24. A row
+/// without a date uses the documented index 23. The counts are null when the
+/// row is missing or belongs to an older month or year, so a stale offline
+/// response can never look like the current total.
+class LightningStats {
+  const LightningStats({
+    this.todayCount,
+    this.monthCount,
+    this.yearCount,
+    this.lastDay,
+  });
+
+  final int? todayCount;
+  final int? monthCount;
+  final int? yearCount;
+  final String? lastDay;
+
+  static LightningStats? fromJson(Map<String, dynamic> json, {DateTime? now}) {
+    final clock = now ?? DateTime.now();
+    final dayRow = _lastRow(json['stats_day']);
+    final monthRow = _lastRow(json['stats_month']);
+    final yearRow = _lastRow(json['stats_year']);
+    final todayKey = _dateKey(clock);
+    final monthKey = todayKey.substring(0, 7);
+    final yearKey = todayKey.substring(0, 4);
+    final dayDate = _rowDate(dayRow);
+    final monthDate = _rowDate(monthRow);
+    final yearDate = _rowDate(yearRow);
+    final result = LightningStats(
+      // A day row dated yesterday is not today's count. The tile shows a dash
+      // instead of a wrong total after midnight or while the feed is offline.
+      todayCount: dayDate == null || dayDate == todayKey
+          ? _strikeCount(dayRow)
+          : null,
+      monthCount: monthDate == null || monthDate.startsWith(monthKey)
+          ? _strikeCount(monthRow)
+          : null,
+      yearCount: yearDate == null || yearDate.startsWith(yearKey)
+          ? _strikeCount(yearRow)
+          : null,
+      lastDay: dayDate,
+    );
+    // FB Changed (20261214): a response with rows but stale dates is still a
+    // valid answer. The counts stay null and the tile shows a dash, so the
+    // health strip does not call a readable response an error. Only a response
+    // with no rows at all is refused.
+    if (dayRow == null && monthRow == null && yearRow == null) {
+      return null;
+    }
+    return result;
+  }
+
+  static List<dynamic>? _lastRow(Object? value) {
+    if (value is! List || value.isEmpty) {
+      return null;
+    }
+    final last = value.last;
+    return last is List ? last : null;
+  }
+
+  static String? _rowDate(List<dynamic>? row) {
+    if (row == null || row.isEmpty || row.first is! String) {
+      return null;
+    }
+    return row.first as String;
+  }
+
+  static int? _strikeCount(List<dynamic>? row) {
+    if (row == null) {
+      return null;
+    }
+    // The live response puts the local date at index 0. The written table
+    // starts with pressure, so a row without a date needs one index less.
+    final index = row.isNotEmpty && row.first is String ? 24 : 23;
+    if (row.length <= index) {
+      return null;
+    }
+    final value = row[index];
+    return value is num ? value.toInt() : null;
+  }
+
+  static String _dateKey(DateTime time) {
+    final local = time.toLocal();
+    return '${local.year.toString().padLeft(4, '0')}-'
+        '${local.month.toString().padLeft(2, '0')}-'
+        '${local.day.toString().padLeft(2, '0')}';
   }
 }
 

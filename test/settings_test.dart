@@ -92,6 +92,29 @@ void main() {
     expect(pagePixelHeight(page, grid), 0);
   });
 
+  // FB Changed (20261214): an old layout may still name the retired UV tile.
+  // The loader drops it, so the sun tile is the only UV view.
+  test('a retired UV tile is dropped when an old layout loads', () {
+    final raw = jsonDecode(
+      File('config/layouts/default.json').readAsStringSync(),
+    ) as Map<String, dynamic>;
+    final pages = raw['pages'] as List<dynamic>;
+    final first = pages.first as Map<String, dynamic>;
+    final tiles = first['tiles'] as List<dynamic>;
+    tiles.add(<String, dynamic>{
+      'id': 'old_uv',
+      'type': 'uv',
+      'title': 'UV',
+      'x': 0,
+      'y': 20,
+      'w': 2,
+      'h': 2,
+      'options': <String, dynamic>{},
+    });
+    final layout = LayoutSpec.fromJson(raw);
+    expect(layout.pages.first.tiles.any((tile) => tile.type == 'uv'), isFalse);
+  });
+
   test('a layout survives the editor save and load', () {
     final raw = jsonDecode(
       File('config/layouts/default.json').readAsStringSync(),

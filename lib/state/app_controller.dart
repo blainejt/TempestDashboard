@@ -71,12 +71,24 @@ class AppController extends ChangeNotifier {
   Forecast? forecast;
   RapidWind? rapidWind;
   Strike? lastStrike;
+  // FB Changed (20261214): the official daily, monthly and yearly strike
+  // totals, plus when they were read. The live counts come from the station.
+  LightningStats? lightningStats;
+  DateTime? lightningStatsTime;
+  String? lightningStatsMessage;
   double? rainRate;
   // FB Changed (20261213): a day that saw rain or snow keeps that fact, so a
   // wet day below the measurable amount can still say Trace when it is dry
   // again. The flag drops when the local date changes.
   bool _sawRainToday = false;
   DateTime? _sawRainDay;
+  // FB Changed (20261214): the live socket sends obs_st, which has no lightning
+  // fields. Keep the last values from the REST station report here, so a socket
+  // report cannot erase the last strike time, its distance or the 1h/3h counts.
+  int? _lastStrikes1h;
+  int? _lastStrikes3h;
+  DateTime? _lastStrikeAt;
+  double? _lastStrikeKm;
 
   /// FB Changed (20261213): true when the station saw rain or snow today,
   /// even if the day total is zero.
@@ -170,6 +182,90 @@ class AppController extends ChangeNotifier {
   double? get rainYesterday =>
       profile.showNearcastRain ? nearcastRainYesterday : measuredRainYesterday;
 
+  // FB Changed (20261214): the live station object has the official one hour
+  // and three hour strike counts. The forecast current block is a fallback for
+  // an older station payload. A zero is a real count of no strikes.
+  int? get strikesLastHour =>
+      _lastStrikes1h ??
+      observation?.strikesLast1h ??
+      forecast?.current?.lightningLast1h;
+
+  int? get strikesLastThreeHours =>
+      _lastStrikes3h ??
+      observation?.strikesLast3h ??
+      forecast?.current?.lightningLast3h;
+
+  // FB Changed (20261214): the official statistics totals. A total is null
+  // when the stats are missing or were read in an older day, month or year, so
+  // a total from before midnight cannot pass as today's count. The next poll
+  // fills the new period.
+  int? get lightningToday {
+    final stats = lightningStats;
+    final at = lightningStatsTime;
+    if (stats == null || at == null) {
+      return null;
+    }
+    final now = DateTime.now();
+    if (at.year != now.year || at.month != now.month || at.day != now.day) {
+      return null;
+    }
+    return stats.todayCount;
+  }
+
+  int? get lightningMonth {
+    final stats = lightningStats;
+    final at = lightningStatsTime;
+    if (stats == null || at == null) {
+      return null;
+    }
+    final now = DateTime.now();
+    if (at.year != now.year || at.month != now.month) {
+      return null;
+    }
+    return stats.monthCount;
+  }
+
+  int? get lightningYear {
+    final stats = lightningStats;
+    final at = lightningStatsTime;
+    if (stats == null || at == null) {
+      return null;
+    }
+    final now = DateTime.now();
+    if (at.year != now.year) {
+      return null;
+    }
+    return stats.yearCount;
+  }
+
+  /// FB Changed (20261214): the latest strike time from the live socket event
+  /// or the station report, whichever is newer.
+  DateTime? get lastLightningTime {
+    final socket = lastStrike?.time;
+    final observed = _lastStrikeAt ?? observation?.lastStrikeTime;
+    if (socket == null) {
+      return observed;
+    }
+    if (observed == null) {
+      return socket;
+    }
+    return socket.isAfter(observed) ? socket : observed;
+  }
+
+  /// FB Changed (20261214): the distance of the latest strike, in km. A zero
+  /// from the station means a strike at or very near the station.
+  double? get lastLightningDistance {
+    final time = lastLightningTime;
+    if (time == null) {
+      return null;
+    }
+    final socket = lastStrike;
+    if (socket != null && socket.time == time) {
+      return socket.distanceKm;
+    }
+    return _lastStrikeKm ?? observation?.strikeDistance;
+  }
+
   List<WeatherAlert> alerts = <WeatherAlert>[];
   List<Storm> storms = <Storm>[];
   final Map<String, StormTrack> stormTracks = <String, StormTrack>{};
@@ -198,6 +294,15 @@ class AppController extends ChangeNotifier {
   DayExtreme? todayHighMeasured;
   DayExtreme? todayLowMeasured;
 
+  // FB Changed (20261214): each image tile shows the last successful fetch and
+  // warns when the newest image has not changed. A small hash of the newest
+  // frame tells a real new scan from a repeated copy.
+  ImageFreshness radarFreshness = const ImageFreshness();
+  ImageFreshness localRadarFreshness = const ImageFreshness();
+  ImageFreshness satelliteFreshness = const ImageFreshness();
+  int? _radarImageHash;
+  int? _localRadarImageHash;
+  int? _satelliteImageHash;
   String? radarMessage;
   String? satelliteMessage;
   // FB Changed (20261213): a message just for the local radar tile.
@@ -234,6 +339,8 @@ class AppController extends ChangeNotifier {
   bool _busyAlerts = false;
   bool _busyRadar = false;
   bool _busySatellite = false;
+  // FB Changed (20261214): guard for the station statistics call.
+  bool _busyLightning = false;
   bool _busyStorms = false;
   bool _busyAir = false;
   // FB Changed (20261213): a source change invalidates an in-flight image
@@ -305,6 +412,8 @@ class AppController extends ChangeNotifier {
 
   void _registerHealth() {
     health.ensure('weatherflow', 'WeatherFlow');
+    // FB Changed (20261214): the lightning statistics feed has its own entry.
+    health.ensure('lightning', 'Lightning');
     health.ensure('alerts', 'Alerts');
     health.ensure('radar', 'Radar');
     health.ensure('satellite', 'Satellite');
@@ -377,6 +486,14 @@ class AppController extends ChangeNotifier {
       unawaited(pollLocalRadar());
     }
     notifyListeners();
+    // FB Changed (20261214): a new layout may add or remove the lightning
+    // tile, so start or stop the statistics worker now.
+    if (lightningWanted) {
+      unawaited(_loadLightningStats());
+    } else {
+      health.ensure('lightning', 'Lightning');
+      health.markDisabled('lightning', 'No lightning tile');
+    }
   }
 
   LayoutSpec _pickLayout(List<LayoutSpec> list, String id) {
@@ -469,6 +586,9 @@ class AppController extends ChangeNotifier {
       unawaited(pollWeather());
       unawaited(pollForecast());
       unawaited(_loadTemperatureHistory());
+      // FB Changed (20261214): read the official strike totals for today, this
+      // month and this year.
+      unawaited(_loadLightningStats());
     } on WeatherFlowException catch (error) {
       AppLog.instance.warn('Station lookup failed: $error');
       health.markError('weatherflow', error.message);
@@ -511,6 +631,18 @@ class AppController extends ChangeNotifier {
   }
 
   void _applyObservation(Observation observation) {
+    // FB Changed (20261214): keep the station lightning values when a socket
+    // obs_st (which has no lightning fields) replaces the REST observation.
+    if (observation.strikesLast1h != null) {
+      _lastStrikes1h = observation.strikesLast1h;
+    }
+    if (observation.strikesLast3h != null) {
+      _lastStrikes3h = observation.strikesLast3h;
+    }
+    if (observation.lastStrikeTime != null) {
+      _lastStrikeAt = observation.lastStrikeTime;
+      _lastStrikeKm = observation.strikeDistance;
+    }
     this.observation = observation;
     rainRate = _rain.add(observation.time, observation.rainAccumulated);
     // FB Changed (20261213): a measured rate or a precipitation type marks
@@ -570,6 +702,35 @@ class AppController extends ChangeNotifier {
       return current.temperature - first.value;
     }
     return null;
+  }
+
+  /// FB Changed (20261214): the measured change over the last hour and the
+  /// last ten minutes. The history is filled from the station and from each
+  /// live report, so the value is real station data, not a forecast estimate.
+  double? get temperatureChange1h => _temperatureChangeOver(
+    const Duration(hours: 1),
+    // A five minute history bucket sits within a few minutes of the target. A
+    // 10 minute window no longer calls a 40 minute old sample a one hour trend.
+    const Duration(minutes: 10),
+  );
+
+  double? get temperatureChange10m => _temperatureChangeOver(
+    const Duration(minutes: 10),
+    const Duration(minutes: 6),
+  );
+
+  double? _temperatureChangeOver(Duration span, Duration tolerance) {
+    final current = observation;
+    if (current == null) {
+      return null;
+    }
+    return temperatureChangeFromHistory(
+      temperatureHistory,
+      current.time,
+      current.temperature,
+      span,
+      tolerance,
+    );
   }
 
   /// Today's high. The station history covers the hours before now and the
@@ -934,6 +1095,9 @@ class AppController extends ChangeNotifier {
     final source = _sourceFor('radar', wanted: _layoutSourceOf('radar'));
     if (source == null) {
       radarFrames = <ImageFrame>[];
+      // FB Changed (20261214): no source means no fetch state to show.
+      radarFreshness = const ImageFreshness();
+      _radarImageHash = null;
       radarMessage = 'Not available in this region';
       health.markDisabled('radar', radarMessage!);
       notifyListeners();
@@ -941,6 +1105,9 @@ class AppController extends ChangeNotifier {
     }
     if (source.adapter == 'edr-geotiff') {
       radarFrames = <ImageFrame>[];
+      // FB Changed (20261214): a disabled source has no fetch state.
+      radarFreshness = const ImageFreshness();
+      _radarImageHash = null;
       radarMessage = 'OPERA composite needs a free MeteoGate key';
       health.markDisabled('radar', radarMessage!);
       notifyListeners();
@@ -992,6 +1159,17 @@ class AppController extends ChangeNotifier {
       // draw the land layer over it; only a geo-referenced WMS frame gets one.
       radarBounds = source.adapter == 'image' ? null : bounds;
       radarMessage = null;
+      // FB Changed (20261214): record when the poll succeeded and when the
+      // newest image last changed. The same bytes mean the source has no new
+      // scan, even if the requested frame time moved forward.
+      final freshness = _freshnessAfterFetch(
+        radarFreshness,
+        _radarImageHash,
+        frames.last,
+        source.refreshSeconds,
+      );
+      radarFreshness = freshness.$1;
+      _radarImageHash = freshness.$2;
       health.markOk('radar', message: source.name);
       notifyListeners();
     } on RateLimited catch (error) {
@@ -1000,6 +1178,9 @@ class AppController extends ChangeNotifier {
       }
     } catch (error) {
       if (run == _radarRun) {
+        // FB Changed (20261214): keep the last image but mark the failed
+        // fetch, so the tile does not look live.
+        radarFreshness = radarFreshness.copyWith(fetchFailed: true);
         radarMessage = '$error';
         health.markError('radar', radarMessage!);
         notifyListeners();
@@ -1011,6 +1192,23 @@ class AppController extends ChangeNotifier {
         unawaited(pollRadar());
       }
     }
+  }
+
+  /// FB Changed (20261214): true when the current layout has a lightning tile.
+  /// The statistics worker stays idle for an owner who does not show one.
+  bool get lightningWanted {
+    final current = layout;
+    if (current == null) {
+      return false;
+    }
+    for (final page in current.pages) {
+      for (final tile in page.tiles) {
+        if (tile.type == 'lightning') {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /// True when the current layout has a local radar tile. The worker stays
@@ -1093,6 +1291,9 @@ class AppController extends ChangeNotifier {
         localRadarRoads = null;
         localRadarBounds = null;
         localRadarLabel = null;
+        // FB Changed (20261214): no source means no fetch state to show.
+        localRadarFreshness = const ImageFreshness();
+        _localRadarImageHash = null;
         localRadarMessage = 'No local radar covers this station';
         health.ensure('localRadar', 'Local radar');
         health.markDisabled('localRadar', localRadarMessage!);
@@ -1207,6 +1408,16 @@ class AppController extends ChangeNotifier {
       localRadarBounds = chosen.adapter == 'image' ? null : bounds;
       localRadarMessage = null;
       localRadarLabel = labels[chosen.id] ?? chosen.name;
+      // FB Changed (20261214): record the fetch and the newest image for the
+      // local radar tile, with the same no-new-image rule as the radar tile.
+      final freshness = _freshnessAfterFetch(
+        localRadarFreshness,
+        _localRadarImageHash,
+        frames.last,
+        chosen.refreshSeconds,
+      );
+      localRadarFreshness = freshness.$1;
+      _localRadarImageHash = freshness.$2;
       health.ensure('localRadar', 'Local radar');
       health.markOk('localRadar', message: localRadarLabel);
       // FB Changed (20261213): show the radar loop before the optional road
@@ -1253,6 +1464,10 @@ class AppController extends ChangeNotifier {
         localRadarRoads = null;
         localRadarBounds = null;
         localRadarLabel = null;
+        // FB Changed (20261214): keep the last successful fetch time and mark
+        // the fetch as failed, so the tile still says when it last worked.
+        localRadarFreshness = localRadarFreshness.copyWith(fetchFailed: true);
+        _localRadarImageHash = null;
         localRadarMessage = 'Local radar is not available';
         health.ensure('localRadar', 'Local radar');
         health.markError('localRadar', localRadarMessage!);
@@ -1428,6 +1643,9 @@ class AppController extends ChangeNotifier {
     );
     if (source == null) {
       satelliteFrames = <ImageFrame>[];
+      // FB Changed (20261214): no source means no fetch state to show.
+      satelliteFreshness = const ImageFreshness();
+      _satelliteImageHash = null;
       satelliteMessage = 'No satellite view covers this station';
       health.markDisabled('satellite', satelliteMessage!);
       notifyListeners();
@@ -1489,6 +1707,16 @@ class AppController extends ChangeNotifier {
       satelliteFrames = frames;
       satelliteBounds = bounds;
       satelliteMessage = null;
+      // FB Changed (20261214): record the fetch and whether the newest image
+      // changed. A repeated satellite image says the source has nothing new.
+      final freshness = _freshnessAfterFetch(
+        satelliteFreshness,
+        _satelliteImageHash,
+        frames.last,
+        source.refreshSeconds,
+      );
+      satelliteFreshness = freshness.$1;
+      _satelliteImageHash = freshness.$2;
       health.markOk('satellite', message: source.name);
       notifyListeners();
     } on RateLimited catch (error) {
@@ -1497,6 +1725,8 @@ class AppController extends ChangeNotifier {
       }
     } catch (error) {
       if (run == _satelliteRun) {
+        // FB Changed (20261214): keep the last image but mark the failure.
+        satelliteFreshness = satelliteFreshness.copyWith(fetchFailed: true);
         satelliteMessage = '$error';
         health.markError('satellite', satelliteMessage!);
         notifyListeners();
@@ -1527,6 +1757,11 @@ class AppController extends ChangeNotifier {
         now.toUtc().subtract(const Duration(hours: 24, minutes: 15)),
         now.toUtc().subtract(const Duration(hours: 23, minutes: 45)),
       );
+      // FB Changed (20261214): a station change during the request must not
+      // write the old station's history over the new one.
+      if (profile.stationId != '$stationId') {
+        return;
+      }
       if (yesterday.isNotEmpty) {
         final target = now.toUtc().subtract(const Duration(hours: 24));
         var closest = yesterday.first;
@@ -1539,21 +1774,39 @@ class AppController extends ChangeNotifier {
         temperature24hAgo = closest.value;
       }
       final startOfDay = DateTime(now.year, now.month, now.day);
-      final today = await wf.temperaturesBetween(
+      // FB Changed (20261214): read the three hours before midnight too, so the
+      // one hour trend has a sample just after midnight. The daily high and low
+      // still use only today's rows below. The old call is kept for history.
+      // final today = await wf.temperaturesBetween(
+      //   stationId,
+      //   startOfDay.toUtc(),
+      //   now.toUtc().add(const Duration(minutes: 5)),
+      // );
+      final window = await wf.temperaturesBetween(
         stationId,
-        startOfDay.toUtc(),
+        startOfDay.toUtc().subtract(const Duration(hours: 3)),
         now.toUtc().add(const Duration(minutes: 5)),
       );
+      // FB Changed (20261214): the same station guard as above.
+      if (profile.stationId != '$stationId') {
+        return;
+      }
+      final today = <TemperatureSample>[
+        for (final sample in window)
+          if (!sample.time.toUtc().isBefore(startOfDay.toUtc())) sample,
+      ];
       // FB Changed (20261213): seed the pressure history from the same station
       // history. The trend is then visible at startup instead of after the
       // first 15 minutes of live reports. A live report may already be in the
       // list, so replace the buffer with the denser history rows.
-      if (today.length >= 2) {
+      // FB Changed (20261214): use the wider window, so the pressure trend also
+      // works just after midnight.
+      if (window.length >= 2) {
         final cutoff = now.toUtc().subtract(
           const Duration(hours: 3, minutes: 30),
         );
         final seeded = <PressurePoint>[
-          for (final sample in today)
+          for (final sample in window)
             if (sample.pressure != null &&
                 sample.pressure! > 0 &&
                 sample.time.toUtc().isAfter(cutoff))
@@ -1566,6 +1819,32 @@ class AppController extends ChangeNotifier {
           while (pressureHistory.length > 120) {
             pressureHistory.removeAt(0);
           }
+        }
+      }
+      // FB Changed (20261214): seed the measured temperature history from the
+      // station rows. The window starts before midnight, so the 1h trend works
+      // just after midnight. The 1h and 10m trend is then ready at startup, not
+      // only after the app has watched the station for an hour. A live report
+      // that is not in the history yet is kept and the list is sorted.
+      if (window.length >= 2) {
+        final live = temperatureHistory
+            .where(
+              (point) =>
+                  (now.toUtc().difference(point.time.toUtc())).abs() <
+                  const Duration(minutes: 15),
+            )
+            .toList(growable: false);
+        temperatureHistory
+          ..clear()
+          ..addAll(
+            window.map(
+              (sample) => PressurePoint(sample.time, sample.value),
+            ),
+          )
+          ..addAll(live)
+          ..sort((a, b) => a.time.compareTo(b.time));
+        while (temperatureHistory.length > 2000) {
+          temperatureHistory.removeAt(0);
         }
       }
       final points = <TemperatureSample>[...today];
@@ -1593,6 +1872,55 @@ class AppController extends ChangeNotifier {
       AppLog.instance.warn(
         'Temperature history lookup failed (${error.runtimeType})',
       );
+    }
+  }
+
+  /// FB Changed (20261214): reads the official station statistics. The stats
+  /// response has one daily row, one row for each month and one row for each
+  /// year. The tile reads today's count, this month's count and this year's
+  /// count from the newest rows. A failure keeps the last good totals and says
+  /// so in the health strip.
+  Future<void> _loadLightningStats() async {
+    final wf = _wf;
+    final stationId = int.tryParse(profile.stationId);
+    if (wf == null ||
+        stationId == null ||
+        !lightningWanted ||
+        _busyLightning ||
+        _isPaused('lightning')) {
+      return;
+    }
+    _busyLightning = true;
+    try {
+      final stats = await wf.stationStats(stationId);
+      // FB Changed (20261214): a station change during the request must not
+      // write the old station's totals over the new one.
+      if (profile.stationId != '$stationId') {
+        return;
+      }
+      if (stats != null) {
+        lightningStats = stats;
+        lightningStatsTime = DateTime.now();
+        lightningStatsMessage = null;
+        health.markOk('lightning', message: 'Daily, month and year counts');
+      } else {
+        lightningStatsMessage = 'Lightning statistics are not readable';
+        health.markError('lightning', lightningStatsMessage!);
+      }
+      notifyListeners();
+    } on RateLimited catch (error) {
+      _pauseFor('lightning', error);
+    } catch (error) {
+      // The error text may hold the request URL with the token, so log the
+      // type only.
+      AppLog.instance.warn(
+        'Lightning statistics failed (${error.runtimeType})',
+      );
+      lightningStatsMessage = 'Lightning statistics are not available';
+      health.markError('lightning', lightningStatsMessage!);
+      notifyListeners();
+    } finally {
+      _busyLightning = false;
     }
   }
 
@@ -1626,6 +1954,13 @@ class AppController extends ChangeNotifier {
     _timers.add(
       Timer.periodic(const Duration(minutes: 30), (_) {
         unawaited(_loadTemperatureHistory());
+      }),
+    );
+    // FB Changed (20261214): the statistics change slowly, so one read every
+    // half hour is enough. A failure keeps the last good totals.
+    _timers.add(
+      Timer.periodic(const Duration(minutes: 30), (_) {
+        unawaited(_loadLightningStats());
       }),
     );
     _timers.add(
@@ -1781,15 +2116,21 @@ class AppController extends ChangeNotifier {
     switch (key) {
       case 'radar':
         radarMessage = message;
+        // FB Changed (20261214): a paused fetch is not a live update.
+        radarFreshness = radarFreshness.copyWith(fetchFailed: true);
         health.markError('radar', message);
         break;
       // FB Changed (20261213): the local radar worker has its own pause.
       case 'localRadar':
         localRadarMessage = message;
+        // FB Changed (20261214): a paused fetch is not a live update.
+        localRadarFreshness = localRadarFreshness.copyWith(fetchFailed: true);
         health.markError('localRadar', message);
         break;
       case 'satellite':
         satelliteMessage = message;
+        // FB Changed (20261214): a paused fetch is not a live update.
+        satelliteFreshness = satelliteFreshness.copyWith(fetchFailed: true);
         health.markError('satellite', message);
         break;
       case 'alerts':
@@ -1806,6 +2147,11 @@ class AppController extends ChangeNotifier {
         break;
       case 'weatherflow':
         health.markError('weatherflow', message);
+        break;
+      // FB Changed (20261214): the statistics feed has its own pause message.
+      case 'lightning':
+        lightningStatsMessage = message;
+        health.markError('lightning', message);
         break;
       default:
         AppLog.instance.warn(message);
@@ -1869,11 +2215,25 @@ class AppController extends ChangeNotifier {
     forecast = null;
     rapidWind = null;
     lastStrike = null;
+    // FB Changed (20261214): drop the saved station lightning values too.
+    _lastStrikes1h = null;
+    _lastStrikes3h = null;
+    _lastStrikeAt = null;
+    _lastStrikeKm = null;
+    // FB Changed (20261214): drop the strike totals with the other live data.
+    lightningStats = null;
+    lightningStatsTime = null;
+    lightningStatsMessage = null;
     pressureHistory.clear();
     radarFrames = <ImageFrame>[];
     satelliteFrames = <ImageFrame>[];
     radarBounds = null;
     satelliteBounds = null;
+    // FB Changed (20261214): clear the fetch state and the image hashes.
+    radarFreshness = const ImageFreshness();
+    satelliteFreshness = const ImageFreshness();
+    _radarImageHash = null;
+    _satelliteImageHash = null;
     // FB Changed (20261213): clear the local radar with the other live data.
     localRadarFrames = <ImageFrame>[];
     localRadarBorder = null;
@@ -1881,6 +2241,9 @@ class AppController extends ChangeNotifier {
     localRadarBounds = null;
     localRadarLabel = null;
     localRadarMessage = null;
+    // FB Changed (20261214): the local radar fetch state goes too.
+    localRadarFreshness = const ImageFreshness();
+    _localRadarImageHash = null;
     temperature24hAgo = null;
     todayHighMeasured = null;
     todayLowMeasured = null;
@@ -1890,6 +2253,8 @@ class AppController extends ChangeNotifier {
     socketMessage = null;
     setupMessage = 'Add your station number and WeatherFlow token in Settings.';
     health.markDisabled('weatherflow', 'No token');
+    // FB Changed (20261214): the statistics feed needs the same token.
+    health.markDisabled('lightning', 'No token');
     notifyListeners();
   }
 
@@ -1966,8 +2331,24 @@ class AppController extends ChangeNotifier {
       todayHighMeasured = null;
       todayLowMeasured = null;
       temperatureHistory.clear();
+      // FB Changed (20261214): the saved lightning values belong to the old
+      // station too.
+      _lastStrikes1h = null;
+      _lastStrikes3h = null;
+      _lastStrikeAt = null;
+      _lastStrikeKm = null;
+      // FB Changed (20261214): the strike totals belong to the old station.
+      lightningStats = null;
+      lightningStatsTime = null;
+      lightningStatsMessage = null;
       radarFrames = <ImageFrame>[];
       satelliteFrames = <ImageFrame>[];
+      // FB Changed (20261214): the image fetch state belongs to the old
+      // station and its old map box.
+      radarFreshness = const ImageFreshness();
+      satelliteFreshness = const ImageFreshness();
+      _radarImageHash = null;
+      _satelliteImageHash = null;
       // FB Changed (20261213): the nearest radar station changes with the
       // station, so drop the old local frame and label.
       localRadarFrames = <ImageFrame>[];
@@ -1977,6 +2358,9 @@ class AppController extends ChangeNotifier {
       localRadarBounds = null;
       localRadarLabel = null;
       localRadarMessage = null;
+      // FB Changed (20261214): the local fetch state goes too.
+      localRadarFreshness = const ImageFreshness();
+      _localRadarImageHash = null;
       await _startWeather();
       // FB Changed (20261212): a new station changes the radar and satellite
       // source, so rebuild the timers from the new refreshSeconds.
@@ -1990,11 +2374,17 @@ class AppController extends ChangeNotifier {
     if (radarChanged) {
       radarFrames = <ImageFrame>[];
       radarMessage = null;
+      // FB Changed (20261214): a new source has no fetch history yet.
+      radarFreshness = const ImageFreshness();
+      _radarImageHash = null;
       unawaited(pollRadar());
     }
     if (satelliteChanged) {
       satelliteFrames = <ImageFrame>[];
       satelliteMessage = null;
+      // FB Changed (20261214): a new source has no fetch history yet.
+      satelliteFreshness = const ImageFreshness();
+      _satelliteImageHash = null;
       unawaited(pollSatellite());
     }
     if (radarChanged || satelliteChanged) {
@@ -2069,6 +2459,43 @@ class AppController extends ChangeNotifier {
     return dLat + dLon;
   }
 
+  /// FB Changed (20261214): a small 32 bit FNV-1a hash of an image. It lets the
+  /// controller tell a new radar or satellite scan from a repeated image
+  /// without keeping a second copy of the bytes.
+  static int _imageHash(List<int> bytes) {
+    var hash = 0x811C9DC5 ^ bytes.length;
+    for (final byte in bytes) {
+      hash ^= byte;
+      hash = (hash * 0x01000193) & 0xFFFFFFFF;
+    }
+    return hash;
+  }
+
+  /// FB Changed (20261214): one fetch update for the national radar, the local
+  /// radar and the satellite. The newest image changes only when its bytes
+  /// change, so a source that repeats an old picture is marked stale.
+  (ImageFreshness, int) _freshnessAfterFetch(
+    ImageFreshness old,
+    int? oldHash,
+    ImageFrame newest,
+    int refreshSeconds,
+  ) {
+    final now = DateTime.now();
+    final hash = _imageHash(newest.bytes);
+    final changed = oldHash == null || oldHash != hash;
+    final seconds = refreshSeconds * 3;
+    var next = old.copyWith(
+      lastFetch: now,
+      newestFrame: newest.time,
+      staleAfter: Duration(seconds: seconds < 600 ? 600 : seconds),
+      fetchFailed: false,
+    );
+    if (changed) {
+      next = next.copyWith(lastNew: now);
+    }
+    return (next, hash);
+  }
+
   @override
   void dispose() {
     for (final timer in _timers) {
@@ -2084,6 +2511,34 @@ class AppController extends ChangeNotifier {
     _nwsRadar?.close();
     super.dispose();
   }
+}
+
+/// FB Changed (20261214): the measured temperature change over a span. The
+/// sample nearest to the target time wins, but only when it is inside the
+/// tolerance. An app that was asleep, or a history with a gap, gives null
+/// instead of a misleading trend. Public so the test can check the maths.
+double? temperatureChangeFromHistory(
+  List<PressurePoint> history,
+  DateTime now,
+  double currentTemperature,
+  Duration span,
+  Duration tolerance,
+) {
+  final target = now.subtract(span);
+  PressurePoint? closest;
+  var best = tolerance;
+  for (final point in history) {
+    final gap = point.time.difference(target).abs();
+    if (gap <= best) {
+      best = gap;
+      closest = point;
+    }
+  }
+  if (closest == null ||
+      closest.time.isAfter(now.add(const Duration(minutes: 1)))) {
+    return null;
+  }
+  return currentTemperature - closest.value;
 }
 
 class PressurePoint {
