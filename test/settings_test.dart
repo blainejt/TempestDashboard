@@ -12,6 +12,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tempest_console/core/paths.dart';
 import 'package:tempest_console/core/profile.dart';
 import 'package:tempest_console/core/time_format.dart';
+// FB Changed (20261214): the pressure unit and the tile unit options.
+import 'package:tempest_console/core/units.dart';
 // FB Changed (20261214): the retired Now tile test checks the validator.
 import 'package:tempest_console/core/validate.dart';
 import 'package:tempest_console/state/app_controller.dart';
@@ -142,6 +144,64 @@ void main() {
       layout.pages.first.tiles.any((tile) => tile.type == 'current'),
       isFalse,
     );
+  });
+
+  // FB Changed (20261214): the pressure unit is a profile field now.
+  test('the pressure unit survives a JSON round trip', () {
+    final profile = Profile()
+      ..units = const Units(pressureUnit: PressureUnit.mmhg);
+    final copy = Profile.fromJson(
+      jsonDecode(jsonEncode(profile.toJson())) as Map<String, dynamic>,
+    );
+    expect(copy.units.pressureUnit, PressureUnit.mmhg);
+    // An old profile has no pressure key and keeps millibar.
+    final old = Profile.fromJson(<String, dynamic>{
+      'units': <String, dynamic>{'temperature': 'celsius'},
+    });
+    expect(old.units.pressureUnit, PressureUnit.mbar);
+  });
+
+  // FB Changed (20261214): a tile can pick its own unit, so two tiles can show
+  // the same weather in different units.
+  test('a tile unit option overrides the profile default', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_tile_units');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    const tile = TileSpec(
+      id: 'warm',
+      type: 'temperature',
+      title: 'Warm',
+      x: 0,
+      y: 0,
+      w: 2,
+      h: 2,
+      options: <String, dynamic>{
+        'tempUnit': 'c',
+        'windUnit': 'kph',
+        'rainUnit': 'mm',
+        'pressureUnit': 'inhg',
+      },
+    );
+    final units = controller.unitsFor(tile);
+    expect(units.temp, TempUnit.celsius);
+    expect(units.wind, WindUnit.kph);
+    expect(units.rain, RainUnit.mm);
+    expect(units.pressureUnit, PressureUnit.inhg);
+    // An empty option keeps the profile value.
+    const plain = TileSpec(
+      id: 'plain',
+      type: 'temperature',
+      title: 'Plain',
+      x: 0,
+      y: 0,
+      w: 1,
+      h: 1,
+    );
+    expect(controller.unitsFor(plain).temp, controller.profile.units.temp);
   });
 
   test('a layout survives the editor save and load', () {

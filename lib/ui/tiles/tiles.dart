@@ -56,6 +56,8 @@ class TileBuilder extends StatelessWidget {
         // the same on and off switch as the current tile.
         return _TemperatureTile(
           controller: controller,
+          // FB Changed (20261214): the tile can show its own temperature unit.
+          units: controller.unitsFor(tile),
           showDewPoint: tile.optionBool('showDewPoint', true),
           showHighLow: tile.optionBool('showHighLow', true),
           showDelta: tile.optionBool('showDelta', true),
@@ -64,11 +66,15 @@ class TileBuilder extends StatelessWidget {
       case 'wind':
         return _WindTile(
           controller: controller,
+          // FB Changed (20261214): the tile can show its own wind unit.
+          units: controller.unitsFor(tile),
           showRose: tile.optionBool('showRose', true),
         );
       case 'rain':
         return _RainTile(
           controller: controller,
+          // FB Changed (20261214): the tile can show its own rain unit.
+          units: controller.unitsFor(tile),
           showToday: tile.optionBool('showToday', true),
           // FB Changed (20261214): the rain source is a profile setting, so
           // every rain tile follows the same choice.
@@ -79,6 +85,8 @@ class TileBuilder extends StatelessWidget {
       case 'pressure':
         return _PressureTile(
           controller: controller,
+          // FB Changed (20261214): the tile can show its own pressure unit.
+          units: controller.unitsFor(tile),
           // FB Changed (20261213): line is the old look; gauge is new.
           style: tile.optionString('style', 'line'),
         );
@@ -211,8 +219,12 @@ TextStyle _labelStyle(BuildContext context) {
 // stays 46.6 and does not become 47. The old line rounded to a whole degree.
 // String _heavy(double value, AppController controller) =>
 //     controller.profile.units.temperatureLabel(value, digits: 0);
-String _heavy(double value, AppController controller) =>
-    controller.profile.units.temperatureLabel(value, digits: 1);
+// FB Changed (20261214): the big number follows the tile's units too. The old
+// line always read the profile units.
+// String _heavy(double value, AppController controller) =>
+//     controller.profile.units.temperatureLabel(value, digits: 1);
+String _heavy(double value, Units units) =>
+    units.temperatureLabel(value, digits: 1);
 
 // FB Changed (20261214): the short temperature trend line. A missing history
 // sample shows a dash, never a guessed value.
@@ -326,6 +338,9 @@ class _CurrentTile extends StatelessWidget {
 class _TemperatureTile extends StatelessWidget {
   const _TemperatureTile({
     required this.controller,
+    // FB Changed (20261214): the units come from the tile options, with the
+    // profile choice as the fallback.
+    required this.units,
     required this.showDewPoint,
     required this.showHighLow,
     required this.showDelta,
@@ -334,6 +349,7 @@ class _TemperatureTile extends StatelessWidget {
   });
 
   final AppController controller;
+  final Units units;
   final bool showDewPoint;
   final bool showHighLow;
   final bool showDelta;
@@ -345,7 +361,10 @@ class _TemperatureTile extends StatelessWidget {
     if (obs == null) {
       return const _Empty(message: 'No observation yet');
     }
-    final units = controller.profile.units;
+    // FB Changed (20261214): the tile's own units. The old line read the
+    // profile only.
+    // final units = controller.profile.units;
+    final units = this.units;
     final hour12 = controller.profile.hour12;
     final high = controller.todayHigh;
     final low = controller.todayLow;
@@ -461,7 +480,10 @@ class _TemperatureTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Text(
-                _heavy(obs.temperature, controller),
+                // FB Changed (20261214): the tile units, not the profile
+                // units, so a Celsius tile shows Celsius here as well.
+                // _heavy(obs.temperature, controller),
+                _heavy(obs.temperature, units),
                 style: _valueStyle(context, 46),
               ),
               const SizedBox(width: 12),
@@ -596,9 +618,15 @@ class _TemperatureTile extends StatelessWidget {
 }
 
 class _WindTile extends StatelessWidget {
-  const _WindTile({required this.controller, required this.showRose});
+  const _WindTile({
+    required this.controller,
+    // FB Changed (20261214): the tile can show its own wind unit.
+    required this.units,
+    required this.showRose,
+  });
 
   final AppController controller;
+  final Units units;
   final bool showRose;
 
   @override
@@ -607,7 +635,10 @@ class _WindTile extends StatelessWidget {
     if (obs == null) {
       return const _Empty(message: 'No wind data yet');
     }
-    final units = controller.profile.units;
+    // FB Changed (20261214): the tile's own units. The old line read the
+    // profile only.
+    // final units = controller.profile.units;
+    final units = this.units;
     // FB Changed (20261214): today's highest gust from the official station
     // statistics. Null means no usable daily row, and the tile shows a dash.
     final gustToday = controller.lightningStats?.windGustToday;
@@ -1098,12 +1129,15 @@ class _RainTile extends StatefulWidget {
   // final bool showToday;
   const _RainTile({
     required this.controller,
+    // FB Changed (20261214): the tile can show its own rain unit.
+    required this.units,
     required this.showToday,
     // FB Changed (20261214): true shows the nearcast total and says so.
     required this.showNearcast,
   });
 
   final AppController controller;
+  final Units units;
   final bool showToday;
   final bool showNearcast;
 
@@ -1128,7 +1162,10 @@ class _RainTileState extends State<_RainTile>
   Widget build(BuildContext context) {
     final obs = widget.controller.observation;
     final rate = widget.controller.rainRate ?? 0;
-    final units = widget.controller.profile.units;
+    // FB Changed (20261214): the tile's own units. The old line read the
+    // profile only.
+    // final units = widget.controller.profile.units;
+    final units = widget.units;
     final intensity = (rate / 10).clamp(0.0, 1.0);
     // FB Changed (20261213): the drops and the sky icon now read the same
     // look, so they can never disagree. The old drops test was rate > 0.05
@@ -1276,6 +1313,13 @@ class _RainTileState extends State<_RainTile>
     final yearText = widget.controller.rainYear == null
         ? '—'
         : units.rainLabel(widget.controller.rainYear!);
+    // FB Changed (20261214): the gauge starts at 2 inches, 50 mm or 5 cm and
+    // grows with a wetter day, so a big storm never fills it to the top.
+    final gaugeMax = _rainGaugeMax(
+      units,
+      todayMm: widget.controller.rainToday ?? 0,
+    );
+    final gaugeLabels = _rainGaugeLabels(units, gaugeMax);
     return Stack(
       children: [
         if (raining)
@@ -1463,16 +1507,20 @@ class _RainTileState extends State<_RainTile>
               ),
             ),
             const SizedBox(width: 10),
+            // FB Changed (20261214): the gauge is wider, because it now prints
+            // a scale beside the tube. The old width is kept for history.
+            // width: 34,
             SizedBox(
-              width: 34,
+              width: 60,
               child: _RainGauge(
                 key: const ValueKey('rain-gauge'),
                 fraction: (units.rainAmount(widget.controller.rainToday ?? 0) /
-                        _rainGaugeMax(units))
+                        gaugeMax)
                     .clamp(0.0, 1.0)
                     .toDouble(),
                 colour: Theme.of(context).colorScheme.primary,
                 valueLabel: '$todayText today',
+                labels: gaugeLabels,
               ),
             ),
           ],
@@ -1717,15 +1765,49 @@ bool _isNight(AppController controller) {
   return now.hour < 6 || now.hour >= 20;
 }
 
-double _rainGaugeMax(Units units) {
-  switch (units.rain) {
-    case RainUnit.inch:
-      return 2.5;
-    case RainUnit.mm:
-      return 50;
-    case RainUnit.cm:
-      return 5;
+// FB Changed (20261214): the gauge starts at 2 inches, 50 mm or 5 cm, and
+// grows with a wetter day. The old fixed maximum is kept for history.
+// double _rainGaugeMax(Units units) {
+//   switch (units.rain) {
+//     case RainUnit.inch:
+//       return 2.5;
+//     case RainUnit.mm:
+//       return 50;
+//     case RainUnit.cm:
+//       return 5;
+//   }
+// }
+double _rainGaugeMax(Units units, {double todayMm = 0}) {
+  final base = switch (units.rain) {
+    RainUnit.inch => 2.0,
+    RainUnit.mm => 50.0,
+    RainUnit.cm => 5.0,
+  };
+  final value = units.rainAmount(todayMm);
+  if (value <= base) {
+    return base;
   }
+  final step = switch (units.rain) {
+    RainUnit.inch => 0.5,
+    RainUnit.mm => 10.0,
+    RainUnit.cm => 0.5,
+  };
+  return (value / step).ceil() * step;
+}
+
+/// FB Changed (20261214): five scale labels from the bottom to the top of the
+/// tube, in the tile's rain unit.
+List<String> _rainGaugeLabels(Units units, double max) {
+  final labels = <String>[];
+  for (var i = 0; i <= 4; i++) {
+    final value = max * i / 4;
+    labels.add(
+      (value - value.roundToDouble()).abs() < 0.05
+          ? value.toStringAsFixed(0)
+          : value.toStringAsFixed(1),
+    );
+  }
+  return labels;
 }
 
 class _RainGauge extends StatelessWidget {
@@ -1734,11 +1816,14 @@ class _RainGauge extends StatelessWidget {
     required this.fraction,
     required this.colour,
     required this.valueLabel,
+    // FB Changed (20261214): the number scale from the bottom to the top.
+    this.labels = const <String>[],
   });
 
   final double fraction;
   final Color colour;
   final String valueLabel;
+  final List<String> labels;
 
   @override
   Widget build(BuildContext context) {
@@ -1761,17 +1846,27 @@ class _RainGauge extends StatelessWidget {
       //   ),
       // ),
       child: CustomPaint(
-        painter: _RainGaugePainter(fraction: fraction, colour: colour),
+        painter: _RainGaugePainter(
+          fraction: fraction,
+          colour: colour,
+          labels: labels,
+        ),
       ),
     );
   }
 }
 
 class _RainGaugePainter extends CustomPainter {
-  _RainGaugePainter({required this.fraction, required this.colour});
+  _RainGaugePainter({
+    required this.fraction,
+    required this.colour,
+    // FB Changed (20261214): five scale labels, bottom to top.
+    this.labels = const <String>[],
+  });
 
   final double fraction;
   final Color colour;
+  final List<String> labels;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1780,17 +1875,30 @@ class _RainGaugePainter extends CustomPainter {
     if (size.width < 10 || size.height < 10) {
       return;
     }
-    final body = Rect.fromLTWH(4, 2, size.width - 8, size.height - 4);
-    final radius = Radius.circular(body.width / 2);
-    // FB Changed (20261213): the track alpha was 0.16. The higher value and
-    // outline make the empty tube visible.
-    // final track = Paint()..color = colour.withValues(alpha: 0.16);
+    // FB Changed (20261214): a straight tube with a flat top and a flat
+    // bottom, like a real rain gauge. The old rounded tube is kept for
+    // history.
+    // final body = Rect.fromLTWH(4, 2, size.width - 8, size.height - 4);
+    // final radius = Radius.circular(body.width / 2);
+    // canvas.drawRRect(RRect.fromRectAndRadius(body, radius), track);
+    // canvas.drawRRect(
+    //   RRect.fromRectAndRadius(body, radius),
+    //   Paint()
+    //     ..style = PaintingStyle.stroke
+    //     ..strokeWidth = 1
+    //     ..color = colour.withValues(alpha: 0.55),
+    // );
+    // canvas.drawRRect(
+    //   RRect.fromRectAndRadius(fill, radius),
+    //   Paint()..color = colour,
+    // );
+    final labelWidth = labels.isEmpty ? 0.0 : 24.0;
+    final tubeWidth = math.max(10.0, size.width - labelWidth - 6);
+    final body = Rect.fromLTWH(3, 2, tubeWidth, size.height - 4);
     final track = Paint()..color = colour.withValues(alpha: 0.22);
-    canvas.drawRRect(RRect.fromRectAndRadius(body, radius), track);
-    // FB Changed (20261213): the outline makes the empty tube visible on a
-    // dark tile.
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(body, radius),
+    canvas.drawRect(body, track);
+    canvas.drawRect(
+      body,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1
@@ -1798,33 +1906,43 @@ class _RainGaugePainter extends CustomPainter {
     );
     final height = body.height * fraction.clamp(0.0, 1.0);
     if (height > 0) {
-      final fill = Rect.fromLTWH(
-        body.left,
-        body.bottom - height,
-        body.width,
-        height,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(fill, radius),
+      canvas.drawRect(
+        Rect.fromLTWH(body.left, body.bottom - height, body.width, height),
         Paint()..color = colour,
       );
     }
     final tick = Paint()
       ..color = colour.withValues(alpha: 0.45)
       ..strokeWidth = 1;
+    final style = TextStyle(
+      fontSize: 6.5,
+      color: colour.withValues(alpha: 0.8),
+    );
     for (var i = 0; i <= 4; i++) {
       final y = body.bottom - body.height * i / 4;
       canvas.drawLine(
         Offset(body.right + 1, y),
-        Offset(body.right + 4, y),
+        Offset(body.right + 3, y),
         tick,
       );
+      if (labels.length == 5) {
+        final painter = TextPainter(
+          text: TextSpan(text: labels[i], style: style),
+          textDirection: TextDirection.ltr,
+        )..layout(maxWidth: labelWidth);
+        final top = (y - painter.height / 2)
+            .clamp(0.0, size.height - painter.height)
+            .toDouble();
+        painter.paint(canvas, Offset(body.right + 4, top));
+      }
     }
   }
 
   @override
   bool shouldRepaint(covariant _RainGaugePainter oldDelegate) =>
-      oldDelegate.fraction != fraction || oldDelegate.colour != colour;
+      oldDelegate.fraction != fraction ||
+      oldDelegate.colour != colour ||
+      oldDelegate.labels.join('|') != labels.join('|');
 }
 
 class _RainConditionIcon extends StatefulWidget {
@@ -2244,9 +2362,15 @@ String _lightningLastLine(
 }
 
 class _PressureTile extends StatelessWidget {
-  const _PressureTile({required this.controller, required this.style});
+  const _PressureTile({
+    required this.controller,
+    // FB Changed (20261214): the tile can show its own pressure unit.
+    required this.units,
+    required this.style,
+  });
 
   final AppController controller;
+  final Units units;
   final String style;
 
   @override
@@ -2279,6 +2403,13 @@ class _PressureTile extends StatelessWidget {
       PressureTendency.falling => const Color(0xFFFFB347),
       _ => Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
     };
+    // FB Changed (20261214): the three hour rate is a pressure difference, so
+    // it follows the tile's unit instead of always saying hPa.
+    final rateText = trend == null
+        ? ''
+        : '${trend.changePer3h >= 0 ? '+' : '-'}'
+              '${units.pressure(trend.changePer3h.abs()).toStringAsFixed(1)} '
+              '${units.pressureSuffix} / 3h';
     final gauge = style == 'gauge';
     return Row(
       children: [
@@ -2290,11 +2421,20 @@ class _PressureTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
+                // FB Changed (20261214): the number and the suffix follow the
+                // tile's pressure unit. The old lines always showed whole hPa.
+                // Text(
+                //   obs.pressure.toStringAsFixed(0),
+                //   style: _valueStyle(context, 38),
+                // ),
+                // Text('hPa', style: _labelStyle(context)),
                 Text(
-                  obs.pressure.toStringAsFixed(0),
+                  units.pressure(obs.pressure).toStringAsFixed(
+                    units.pressureDigits,
+                  ),
                   style: _valueStyle(context, 38),
                 ),
-                Text('hPa', style: _labelStyle(context)),
+                Text(units.pressureSuffix, style: _labelStyle(context)),
                 // FB Changed (20261213): name the tendency and show its rate.
                 if (trend == null)
                   Text('Trend collecting', style: _labelStyle(context))
@@ -2322,8 +2462,14 @@ class _PressureTile extends StatelessWidget {
                       ),
                     ],
                   ),
+                  // FB Changed (20261214): the old line hard coded hPa. The
+                  // new line follows the tile's pressure unit.
+                  // Text(
+                  //   trend.rateLabel,
+                  //   style: _labelStyle(context).copyWith(fontSize: 10),
+                  // ),
                   Text(
-                    trend.rateLabel,
+                    rateText,
                     style: _labelStyle(context).copyWith(fontSize: 10),
                   ),
                 ],
@@ -2331,27 +2477,44 @@ class _PressureTile extends StatelessWidget {
             ),
           ),
         ),
+        // FB Changed (20261214): the gauge and the line print the top and the
+        // bottom of their scale in the tile's unit, so the picture has a real
+        // scale. The old blocks had no labels.
         if (gauge)
           SizedBox(
-            width: 92,
-            height: 54,
+            width: 96,
+            height: 58,
             child: CustomPaint(
               painter: _GaugePainter(
                 value: obs.pressure,
                 min: 960,
                 max: 1040,
                 colour: Theme.of(context).colorScheme.primary,
+                minLabel: _pressureScale(units, 960),
+                maxLabel: _pressureScale(units, 1040),
               ),
             ),
           )
         else if (history.length > 3)
           SizedBox(
-            width: 90,
+            width: 96,
             height: 44,
             child: CustomPaint(
               painter: _SparkPainter(
                 values: history.map((point) => point.value).toList(),
                 colour: Theme.of(context).colorScheme.primary,
+                minLabel: _pressureScale(
+                  units,
+                  history
+                      .map((point) => point.value)
+                      .reduce(math.min),
+                ),
+                maxLabel: _pressureScale(
+                  units,
+                  history
+                      .map((point) => point.value)
+                      .reduce(math.max),
+                ),
               ),
             ),
           ),
@@ -2360,23 +2523,40 @@ class _PressureTile extends StatelessWidget {
   }
 }
 
+/// FB Changed (20261214): a short scale label in the tile's pressure unit.
+/// Whole numbers for millibar, hectopascal and millimetres of mercury; one
+/// place for inches of mercury, where 29.9 would hide a real change.
+String _pressureScale(Units units, double mbar) {
+  final digits = units.pressureUnit == PressureUnit.inhg ? 1 : 0;
+  return units.pressure(mbar).toStringAsFixed(digits);
+}
+
 class _GaugePainter extends CustomPainter {
   _GaugePainter({
     required this.value,
     required this.min,
     required this.max,
     required this.colour,
+    // FB Changed (20261214): the scale end labels.
+    this.minLabel = '',
+    this.maxLabel = '',
   });
 
   final double value;
   final double min;
   final double max;
   final Color colour;
+  final String minLabel;
+  final String maxLabel;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final centre = Offset(size.width / 2, size.height * 0.86);
-    final radius = math.min(size.width * 0.46, size.height * 0.78);
+    // FB Changed (20261214): a smaller dial keeps the full arc and the two
+    // scale labels inside the box. The old lines are kept for history.
+    // final centre = Offset(size.width / 2, size.height * 0.86);
+    // final radius = math.min(size.width * 0.46, size.height * 0.78);
+    final centre = Offset(size.width / 2, size.height * 0.62);
+    final radius = math.min(size.width * 0.42, size.height * 0.50);
     const start = math.pi * 0.8;
     const sweep = math.pi * 1.4;
     final track = Paint()
@@ -2417,18 +2597,64 @@ class _GaugePainter extends CustomPainter {
         ..strokeWidth = 2,
     );
     canvas.drawCircle(centre, 2.5, Paint()..color = colour);
+    // FB Changed (20261214): print the two ends of the scale.
+    final style = TextStyle(
+      fontSize: 7.5,
+      color: colour.withValues(alpha: 0.8),
+    );
+    _drawLabel(canvas, minLabel, style, Offset(1, size.height - 9));
+    final wide = _measure(maxLabel, style);
+    _drawLabel(
+      canvas,
+      maxLabel,
+      style,
+      Offset(size.width - wide - 1, size.height - 9),
+    );
+  }
+
+  void _drawLabel(Canvas canvas, String text, TextStyle style, Offset at) {
+    if (text.isEmpty) {
+      return;
+    }
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    painter.paint(canvas, at);
+  }
+
+  double _measure(String text, TextStyle style) {
+    if (text.isEmpty) {
+      return 0;
+    }
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    return painter.width;
   }
 
   @override
   bool shouldRepaint(covariant _GaugePainter oldDelegate) =>
-      oldDelegate.value != value || oldDelegate.colour != colour;
+      oldDelegate.value != value ||
+      oldDelegate.colour != colour ||
+      oldDelegate.minLabel != minLabel ||
+      oldDelegate.maxLabel != maxLabel;
 }
 
 class _SparkPainter extends CustomPainter {
-  _SparkPainter({required this.values, required this.colour});
+  _SparkPainter({
+    required this.values,
+    required this.colour,
+    // FB Changed (20261214): the scale ends in the tile's unit.
+    this.minLabel = '',
+    this.maxLabel = '',
+  });
 
   final List<double> values;
   final Color colour;
+  final String minLabel;
+  final String maxLabel;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -2438,9 +2664,13 @@ class _SparkPainter extends CustomPainter {
     final min = values.reduce(math.min);
     final max = values.reduce(math.max);
     final span = (max - min).abs() < 0.1 ? 1.0 : max - min;
+    // FB Changed (20261214): keep a strip on the right for the scale labels.
+    // The old line used the full width and left no room.
+    // final path = Path();
+    final plotWidth = size.width - (maxLabel.isEmpty ? 0.0 : 26.0);
     final path = Path();
     for (var i = 0; i < values.length; i++) {
-      final x = i / (values.length - 1) * size.width;
+      final x = i / (values.length - 1) * plotWidth;
       final y = size.height - ((values[i] - min) / span) * size.height;
       if (i == 0) {
         path.moveTo(x, y);
@@ -2455,6 +2685,29 @@ class _SparkPainter extends CustomPainter {
         ..strokeWidth = 1.6
         ..color = colour,
     );
+    // FB Changed (20261214): the top and bottom of the line, in the unit.
+    final style = TextStyle(
+      fontSize: 6.5,
+      color: colour.withValues(alpha: 0.8),
+    );
+    _drawLabel(canvas, maxLabel, style, Offset(plotWidth + 2, 0));
+    _drawLabel(
+      canvas,
+      minLabel,
+      style,
+      Offset(plotWidth + 2, size.height - 8),
+    );
+  }
+
+  void _drawLabel(Canvas canvas, String text, TextStyle style, Offset at) {
+    if (text.isEmpty) {
+      return;
+    }
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    painter.paint(canvas, at);
   }
 
   @override

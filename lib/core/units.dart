@@ -10,22 +10,40 @@ enum WindUnit { mph, kph, ms }
 
 enum RainUnit { inch, mm, cm }
 
+// FB Changed (20261214): the owner can pick the pressure unit too. Millibar
+// and hectopascal are the same size. Inches and millimetres of mercury show
+// the same station pressure in another unit.
+enum PressureUnit { mbar, hpa, inhg, mmhg }
+
 class Units {
   const Units({
     this.temp = TempUnit.fahrenheit,
     this.wind = WindUnit.mph,
     this.rain = RainUnit.inch,
+    // FB Changed (20261214): millibar is the default, because the station
+    // sends millibar.
+    this.pressureUnit = PressureUnit.mbar,
   });
 
   final TempUnit temp;
   final WindUnit wind;
   final RainUnit rain;
+  final PressureUnit pressureUnit;
 
-  Units copyWith({TempUnit? temp, WindUnit? wind, RainUnit? rain}) {
+  // FB Changed (20261214): the pressure unit joins the copy. The old call is
+  // kept for history.
+  // Units copyWith({TempUnit? temp, WindUnit? wind, RainUnit? rain}) {
+  Units copyWith({
+    TempUnit? temp,
+    WindUnit? wind,
+    RainUnit? rain,
+    PressureUnit? pressureUnit,
+  }) {
     return Units(
       temp: temp ?? this.temp,
       wind: wind ?? this.wind,
       rain: rain ?? this.rain,
+      pressureUnit: pressureUnit ?? this.pressureUnit,
     );
   }
 
@@ -91,8 +109,43 @@ class Units {
     return '${rainAmount(millimeters).toStringAsFixed(digits)} $suffix';
   }
 
-  String pressureLabel(double hPa, {int digits = 1}) =>
-      '${hPa.toStringAsFixed(digits)} hPa';
+  // FB Changed (20261214): the old label always said hPa. The new one follows
+  // the owner's choice. One millibar is one hectopascal.
+  // String pressureLabel(double hPa, {int digits = 1}) =>
+  //     '${hPa.toStringAsFixed(digits)} hPa';
+
+  /// The station value in millibar, converted to the chosen unit.
+  double pressure(double mbar) {
+    switch (pressureUnit) {
+      case PressureUnit.mbar:
+      case PressureUnit.hpa:
+        return mbar;
+      case PressureUnit.inhg:
+        return mbar * 0.029529983071445;
+      case PressureUnit.mmhg:
+        return mbar * 0.75006168270417;
+    }
+  }
+
+  String get pressureSuffix {
+    switch (pressureUnit) {
+      case PressureUnit.mbar:
+        return 'mbar';
+      case PressureUnit.hpa:
+        return 'hPa';
+      case PressureUnit.inhg:
+        return 'inHg';
+      case PressureUnit.mmhg:
+        return 'mmHg';
+    }
+  }
+
+  /// Inches of mercury need two places to tell 29.92 from 29.93.
+  int get pressureDigits => pressureUnit == PressureUnit.inhg ? 2 : 1;
+
+  String pressureLabel(double mbar, {int? digits}) =>
+      '${pressure(mbar).toStringAsFixed(digits ?? pressureDigits)} '
+      '$pressureSuffix';
 
   /// Beaufort number from a wind speed in m/s.
   int beaufort(double metersPerSecond) {
