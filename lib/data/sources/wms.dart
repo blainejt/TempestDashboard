@@ -53,9 +53,18 @@ class WmsUrl {
                 step.inMilliseconds) *
             step.inMilliseconds;
     final latest = DateTime.fromMillisecondsSinceEpoch(latestMs, isUtc: true);
+    // FB Changed (20261213): the list is oldest first, so every loop plays in
+    // time order from the oldest frame to the newest. The old lines are kept
+    // for history. They put the newest frame first, so the satellite and the
+    // local radar loops played backwards.
+    // return List<DateTime>.generate(
+    //   count,
+    //   (index) => latest.subtract(step * index),
+    //   growable: false,
+    // );
     return List<DateTime>.generate(
       count,
-      (index) => latest.subtract(step * index),
+      (index) => latest.subtract(step * (count - 1 - index)),
       growable: false,
     );
   }

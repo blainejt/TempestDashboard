@@ -26,6 +26,9 @@ class Profile {
     this.loopMs = 900,
     this.radarSource = '',
     this.satelliteSource = '',
+    // FB Changed (20261214): the rain tile uses measured rain by default.
+    // Nearcast (Rain Check) is a choice, not the default.
+    this.showNearcastRain = false,
   });
 
   String stationId;
@@ -50,26 +53,33 @@ class Profile {
   String radarSource;
   String satelliteSource;
 
+  /// FB Changed (20261214): true shows the WeatherFlow nearcast (Rain Check)
+  /// rain totals. False shows the measured station rain. The default is false,
+  /// because this console exists to show the actual rain.
+  bool showNearcastRain;
+
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'schema': 'tempest.profile/1',
-        'stationId': stationId,
-        'stationName': stationName,
-        'latitude': latitude,
-        'longitude': longitude,
-        'timezone': timezone,
-        'units': <String, String>{
-          'temperature': units.temp.name,
-          'wind': units.wind.name,
-          'rain': units.rain.name,
-        },
-        'layoutId': layoutId,
-        'themeId': themeId,
-        'hour12': hour12,
-        'dateStyle': dateStyle,
-        'loopMs': loopMs,
-        'radarSource': radarSource,
-        'satelliteSource': satelliteSource,
-      };
+    'schema': 'tempest.profile/1',
+    'stationId': stationId,
+    'stationName': stationName,
+    'latitude': latitude,
+    'longitude': longitude,
+    'timezone': timezone,
+    'units': <String, String>{
+      'temperature': units.temp.name,
+      'wind': units.wind.name,
+      'rain': units.rain.name,
+    },
+    'layoutId': layoutId,
+    'themeId': themeId,
+    'hour12': hour12,
+    'dateStyle': dateStyle,
+    'loopMs': loopMs,
+    'radarSource': radarSource,
+    'satelliteSource': satelliteSource,
+    // FB Changed (20261214): save the rain source choice.
+    'showNearcastRain': showNearcastRain,
+  };
 
   static Profile fromJson(Map<String, dynamic> json) {
     final units = json['units'];
@@ -90,19 +100,30 @@ class Profile {
         ),
       );
     }
-    final dateStyle =
-        json['dateStyle'] is String ? json['dateStyle'] as String : 'weekday';
+    final dateStyle = json['dateStyle'] is String
+        ? json['dateStyle'] as String
+        : 'weekday';
     return Profile(
       stationId: json['stationId'] is String ? json['stationId'] as String : '',
-      stationName:
-          json['stationName'] is String ? json['stationName'] as String : '',
-      latitude: json['latitude'] is num ? (json['latitude'] as num).toDouble() : null,
-      longitude:
-          json['longitude'] is num ? (json['longitude'] as num).toDouble() : null,
-      timezone: json['timezone'] is String ? json['timezone'] as String : 'auto',
+      stationName: json['stationName'] is String
+          ? json['stationName'] as String
+          : '',
+      latitude: json['latitude'] is num
+          ? (json['latitude'] as num).toDouble()
+          : null,
+      longitude: json['longitude'] is num
+          ? (json['longitude'] as num).toDouble()
+          : null,
+      timezone: json['timezone'] is String
+          ? json['timezone'] as String
+          : 'auto',
       units: parsed,
-      layoutId: json['layoutId'] is String ? json['layoutId'] as String : 'default',
-      themeId: json['themeId'] is String ? json['themeId'] as String : 'cockpit',
+      layoutId: json['layoutId'] is String
+          ? json['layoutId'] as String
+          : 'default',
+      themeId: json['themeId'] is String
+          ? json['themeId'] as String
+          : 'cockpit',
       hour12: json['hour12'] is bool ? json['hour12'] as bool : false,
       dateStyle: dateStyleLabels.containsKey(dateStyle) ? dateStyle : 'weekday',
       loopMs: json['loopMs'] is num
@@ -114,6 +135,11 @@ class Profile {
       satelliteSource: json['satelliteSource'] is String
           ? json['satelliteSource'] as String
           : '',
+      // FB Changed (20261214): an old profile has no rain choice, so it keeps
+      // the measured rain that this app is for.
+      showNearcastRain: json['showNearcastRain'] is bool
+          ? json['showNearcastRain'] as bool
+          : false,
     );
   }
 

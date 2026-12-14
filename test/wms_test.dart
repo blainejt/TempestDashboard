@@ -22,7 +22,23 @@ void main() {
     expect(url, contains('radar%3Aone'));
   });
 
-  test('frame times step back from the latest frame', () {
+  // FB Changed (20261213): the old test is kept for history. It expected the
+  // newest frame first, which made every loop play backwards.
+  // test('frame times step back from the latest frame', () {
+  //   final frames = WmsUrl.frames(
+  //     count: 3,
+  //     stepMinutes: 10,
+  //     latency: const Duration(minutes: 45),
+  //     now: DateTime.utc(2026, 12, 12, 18, 47),
+  //   );
+  //   expect(frames.length, 3);
+  //   expect(frames.first, DateTime.utc(2026, 12, 12, 18, 0));
+  //   expect(frames[1], DateTime.utc(2026, 12, 12, 17, 50));
+  //   expect(frames[2], DateTime.utc(2026, 12, 12, 17, 40));
+  // });
+  // FB Changed (20261213): the frames now run from the oldest to the newest,
+  // so a loop plays in time order.
+  test('frame times run from the oldest frame to the latest', () {
     final frames = WmsUrl.frames(
       count: 3,
       stepMinutes: 10,
@@ -30,9 +46,12 @@ void main() {
       now: DateTime.utc(2026, 12, 12, 18, 47),
     );
     expect(frames.length, 3);
-    expect(frames.first, DateTime.utc(2026, 12, 12, 18, 0));
+    expect(frames.first, DateTime.utc(2026, 12, 12, 17, 40));
     expect(frames[1], DateTime.utc(2026, 12, 12, 17, 50));
-    expect(frames[2], DateTime.utc(2026, 12, 12, 17, 40));
+    expect(frames[2], DateTime.utc(2026, 12, 12, 18, 0));
+    for (var i = 1; i < frames.length; i++) {
+      expect(frames[i].isAfter(frames[i - 1]), isTrue);
+    }
   });
 
   test('a bounds check uses west south east north', () {

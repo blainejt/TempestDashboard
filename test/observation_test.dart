@@ -7,29 +7,29 @@ import 'package:tempest_console/data/weatherflow/models.dart';
 
 void main() {
   List<dynamic> sample() => <dynamic>[
-        1700000000, // 0 time
-        1.0, // 1 wind lull
-        2.0, // 2 wind average
-        3.0, // 3 wind gust
-        180.0, // 4 wind direction
-        0.0, // 5 wind sample interval
-        1013.2, // 6 pressure
-        21.5, // 7 temperature
-        55.0, // 8 humidity
-        40000.0, // 9 illuminance
-        2.5, // 10 UV
-        300.0, // 11 solar radiation
-        1.27, // 12 rain accumulated
-        1, // 13 precipitation type
-        12.4, // 14 strike distance
-        3, // 15 strike count
-        2.6, // 16 battery
-        0, // 17 report interval
-        3.81, // 18 rain today
-        3.81, // 19 rain final
-        null, // 20 rain today final (may be null)
-        null, // 21 local day rain final
-      ];
+    1700000000, // 0 time
+    1.0, // 1 wind lull
+    2.0, // 2 wind average
+    3.0, // 3 wind gust
+    180.0, // 4 wind direction
+    0.0, // 5 wind sample interval
+    1013.2, // 6 pressure
+    21.5, // 7 temperature
+    55.0, // 8 humidity
+    40000.0, // 9 illuminance
+    2.5, // 10 UV
+    300.0, // 11 solar radiation
+    1.27, // 12 rain accumulated
+    1, // 13 precipitation type
+    12.4, // 14 strike distance
+    3, // 15 strike count
+    2.6, // 16 battery
+    0, // 17 report interval
+    3.81, // 18 rain today
+    3.81, // 19 rain final
+    null, // 20 rain today final (may be null)
+    null, // 21 local day rain final
+  ];
 
   test('obs_st fields land in the documented order', () {
     final observation = Observation.fromObsSt(sample());
@@ -84,6 +84,10 @@ void main() {
       'lightning_strike_count': 3,
       'precip_accum_local_day': 3.81,
       'precip_accum_local_day_final': 4.0,
+      // FB Changed (20261214): yesterday's rain and the analysis type.
+      'precip_accum_local_yesterday': 1.2,
+      'precip_accum_local_yesterday_final': 2.4,
+      'precip_analysis_type': 1,
     });
     expect(obs, isNotNull);
     expect(obs!.windAvg, 2.0);
@@ -96,5 +100,20 @@ void main() {
     expect(obs.dayRain, 3.81);
     expect(obs.dayRainFinal, 4.0);
     expect(obs.reportIntervalMinutes, 1);
+    // FB Changed (20261214): the extra station fields are read, not guessed.
+    expect(obs.yesterdayRain, 1.2);
+    expect(obs.yesterdayRainFinal, 2.4);
+    expect(obs.precipAnalysisType, 1);
+  });
+
+  // FB Changed (20261214): the analysis type is index 21 when the socket sends
+  // the longer obs_st array.
+  test('the analysis type is read from index 21', () {
+    final payload = sample()..[21] = 2;
+    final obs = Observation.fromObsSt(payload);
+    expect(obs, isNotNull);
+    expect(obs!.precipAnalysisType, 2);
+    expect(obs.yesterdayRain, isNull);
+    expect(obs.yesterdayRainFinal, isNull);
   });
 }

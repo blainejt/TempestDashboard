@@ -73,6 +73,11 @@ class Observation {
     required this.dayRain,
     required this.rainFinal,
     required this.dayRainFinal,
+    // FB Changed (20261214): the station object also carries yesterday's rain
+    // and the analysis type. They are optional so an old payload still parses.
+    this.yesterdayRain,
+    this.yesterdayRainFinal,
+    this.precipAnalysisType = 0,
   });
 
   final DateTime time;
@@ -95,6 +100,12 @@ class Observation {
   final double dayRain;
   final double? rainFinal;
   final double? dayRainFinal;
+  // FB Changed (20261214): yesterday's measured and nearcast totals, plus the
+  // official precipitation analysis type. Type 0 means no nearcast value;
+  // 1 and 2 mean a nearcast value with display on or off.
+  final double? yesterdayRain;
+  final double? yesterdayRainFinal;
+  final int precipAnalysisType;
 
   double get dewPoint {
     const a = 17.27;
@@ -155,8 +166,18 @@ class Observation {
       dayRain: at(18),
       rainFinal: obs[19] is num ? (obs[19] as num).toDouble() : null,
       dayRainFinal: obs[20] is num ? (obs[20] as num).toDouble() : null,
+      // FB Changed (20261214): index 21 is the precipitation analysis type.
+      // The obs_st array has no yesterday field.
+      yesterdayRain: null,
+      yesterdayRainFinal: null,
+      precipAnalysisType: obs.length > 21 ? atInt(21) : 0,
     );
   }
+
+  // FB Changed (20261214): an optional number keeps its null. The station
+  // object may omit yesterday's rain fields.
+  static double? _optionalNum(Object? value) =>
+      value is num ? value.toDouble() : null;
 
   /// FB Changed (20261213): the station endpoint now returns one object per
   /// report instead of the obs_st array. Read the named fields it sends.
@@ -198,6 +219,13 @@ class Observation {
       dayRain: at('precip_accum_local_day'),
       rainFinal: null,
       dayRainFinal: dayFinal is num ? dayFinal.toDouble() : null,
+      // FB Changed (20261214): read yesterday's measured and nearcast totals,
+      // and the analysis type, when the station object sends them.
+      yesterdayRain: _optionalNum(obs['precip_accum_local_yesterday']),
+      yesterdayRainFinal: _optionalNum(
+        obs['precip_accum_local_yesterday_final'],
+      ),
+      precipAnalysisType: atInt('precip_analysis_type'),
     );
   }
 }
@@ -260,12 +288,30 @@ class CurrentConditions {
     required this.conditions,
     required this.uv,
     required this.solarRadiation,
+    // FB Changed (20261213): yesterday's rain total is optional, because an
+    // old cached forecast does not have it.
+    this.yesterdayRain,
+    // FB Changed (20261214): the current block also gives the measured local
+    // day total and tells us if WeatherFlow replaced it with a nearcast value.
+    this.precipToday,
+    this.precipTodayIsRainCheck = false,
+    this.precipMinutesToday,
+    // FB Changed (20261214): yesterday has its own Rain Check flag.
+    this.precipYesterdayIsRainCheck = false,
   });
 
   final String icon;
   final String conditions;
   final double uv;
   final double solarRadiation;
+  final double? yesterdayRain;
+  // FB Changed (20261214): the measured daily total and the official flag.
+  // When the flag is true, the value is nearcast, not measured rain.
+  final double? precipToday;
+  final bool precipTodayIsRainCheck;
+  final int? precipMinutesToday;
+  // FB Changed (20261214): true means the yesterday value is nearcast.
+  final bool precipYesterdayIsRainCheck;
 
   static CurrentConditions? fromJson(Map<String, dynamic> json) {
     return CurrentConditions(
@@ -275,10 +321,29 @@ class CurrentConditions {
           : '',
       uv: _num(json['uv']),
       solarRadiation: _num(json['solar_radiation']),
+      // FB Changed (20261213): the official current conditions carry
+      // yesterday's local rain total. A missing value stays null.
+      // yesterdayRain: null,
+      yesterdayRain: _maybeNum(json['precip_accum_local_yesterday']),
+      // FB Changed (20261214): read the measured daily total, its flag and the
+      // rain minutes. A missing value stays null instead of a false zero.
+      precipToday: _maybeNum(json['precip_accum_local_day']),
+      precipTodayIsRainCheck: json['is_precip_local_day_rain_check'] == true,
+      precipMinutesToday: _maybeInt(json['precip_minutes_local_day']),
+      // FB Changed (20261214): read yesterday's flag when the response has it.
+      precipYesterdayIsRainCheck:
+          json['is_precip_local_yesterday_rain_check'] == true,
     );
   }
 
   static double _num(Object? value) => value is num ? value.toDouble() : 0;
+
+  // FB Changed (20261213): an optional number keeps its null.
+  static double? _maybeNum(Object? value) =>
+      value is num ? value.toDouble() : null;
+
+  // FB Changed (20261214): optional whole number for rain minutes.
+  static int? _maybeInt(Object? value) => value is num ? value.toInt() : null;
 }
 
 class Forecast {

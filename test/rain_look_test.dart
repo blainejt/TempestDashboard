@@ -155,6 +155,9 @@ void main() {
       ),
       '0.15 in',
     );
+    // FB Changed (20261214): an unknown total is a dash, not a false zero.
+    // The old expectation is kept for history.
+    // '0.00 in',
     expect(
       rainTotalLabel(
         units,
@@ -163,7 +166,7 @@ void main() {
         rate: 0,
         sawRain: false,
       ),
-      '0.00 in',
+      '—',
     );
   });
 }
