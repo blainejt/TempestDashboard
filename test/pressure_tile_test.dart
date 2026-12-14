@@ -116,6 +116,9 @@ void main() {
     // the picture, and the day high and low follow them.
     final graph = find.byKey(const ValueKey('pressure-graph'));
     expect(graph, findsOneWidget);
+    // FB Changed (20261214): the graph reaches the right edge of the tile.
+    final tileRight = tester.getTopRight(find.byType(TileBuilder)).dx;
+    expect(tester.getTopRight(graph).dx, greaterThan(tileRight - 20));
     expect(find.text('1h'), findsOneWidget);
     expect(find.text('3h'), findsOneWidget);
     expect(find.text('Rising'), findsNWidgets(2));
@@ -136,6 +139,11 @@ void main() {
     expect(find.text('760.0'), findsOneWidget);
     expect(find.text('mmHg'), findsOneWidget);
     expect(find.text('Rising'), findsNWidgets(2));
+    // FB Changed (20261214): the line reaches the right edge too.
+    expect(
+      tester.getTopRight(graph).dx,
+      greaterThan(tester.getTopRight(find.byType(TileBuilder)).dx - 20),
+    );
     expect(find.textContaining('H 761.0 '), findsOneWidget);
 
     // FB Changed (20261214): a one row tile must scale the block, not overflow

@@ -2598,160 +2598,211 @@ class _PressureTile extends StatelessWidget {
       );
     }
 
-    // FB Changed (20261214): the block has a fixed design width and shrinks to
-    // fit, so a short tile scales the whole block instead of overflowing it.
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      alignment: Alignment.centerLeft,
-      child: SizedBox(
-        width: 264,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // FB Changed (20261214): the number and the suffix follow
-                    // the tile's pressure unit. The old lines always showed
-                    // whole hPa.
-                    // Text(
-                    //   obs.pressure.toStringAsFixed(0),
-                    //   style: _valueStyle(context, 38),
-                    // ),
-                    // Text('hPa', style: _labelStyle(context)),
-                    Text(
-                      units.pressure(obs.pressure).toStringAsFixed(
-                        units.pressureDigits,
-                      ),
-                      style: _valueStyle(context, 38),
-                    ),
-                    Text(units.pressureSuffix, style: _labelStyle(context)),
-                    // FB Changed (20261214): both trends sit under the current
-                    // value, and the day's high and low follow them.
-                    const SizedBox(height: 2),
-                    trendLine('1h', trend1),
-                    trendLine('3h', trend),
-                    if (dayHigh != null || dayLow != null)
-                      const SizedBox(height: 2),
-                    if (dayHigh != null) hiloLine('H', dayHigh),
-                    if (dayLow != null) hiloLine('L', dayLow),
-                  ],
+    // FB Changed (20261214): the block fills the tile width, so the graph
+    // reaches the right edge. A short tile still scales the block down.
+    final body = Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        // FB Changed (20261214): the value side keeps five parts of the row
+        // and the picture takes the other four.
+        Expanded(
+          flex: 5,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // FB Changed (20261214): the number and the suffix follow
+                // the tile's pressure unit. The old lines always showed
+                // whole hPa.
+                // Text(
+                //   obs.pressure.toStringAsFixed(0),
+                //   style: _valueStyle(context, 38),
+                // ),
+                // Text('hPa', style: _labelStyle(context)),
+                Text(
+                  units.pressure(obs.pressure).toStringAsFixed(
+                    units.pressureDigits,
+                  ),
+                  style: _valueStyle(context, 38),
                 ),
-              ),
-            ),
-            // FB Changed (20261214): only the picture stays on this side. The
-            // trend block that sat above it is kept, commented, for history.
-            /*
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                if (trend == null)
-                  Text(
-                    'Trend collecting',
-                    style: _labelStyle(context).copyWith(fontSize: 10),
-                  )
-                else
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        trend.tendency == PressureTendency.rising
-                            ? Icons.arrow_upward
-                            : trend.tendency == PressureTendency.falling
-                            ? Icons.arrow_downward
-                            : Icons.trending_flat,
-                        size: 12,
-                        color: trendColour,
-                      ),
-                      const SizedBox(width: 2),
-                      Text(
-                        trend.label,
-                        style: _labelStyle(context).copyWith(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: trendColour,
-                        ),
-                      ),
-                    ],
-                  ),
-                if (trend != null)
-                  Text(
-                    rateText,
-                    style: _labelStyle(context).copyWith(fontSize: 9.5),
-                  ),
+                Text(units.pressureSuffix, style: _labelStyle(context)),
+                // FB Changed (20261214): both trends sit under the current
+                // value, and the day's high and low follow them.
                 const SizedBox(height: 2),
-                */
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                if (gauge)
-                  SizedBox(
-                    // FB Changed (20261214): a key lets the test find the
-                    // picture and prove the trend sits above it.
-                    key: const ValueKey('pressure-graph'),
-                    width: 104,
-                    height: 58,
-                    child: CustomPaint(
-                      painter: _GaugePainter(
-                        value: obs.pressure,
-                        min: 960,
-                        max: 1040,
-                        colour: Theme.of(context).colorScheme.primary,
-                        minLabel: _pressureScale(units, 960),
-                        // FB Changed (20261214): the middle of the dial.
-                        midLabel: _pressureScale(units, 1000),
-                        maxLabel: _pressureScale(units, 1040),
-                      ),
-                    ),
-                  )
-                else if (history.length > 3)
-                  SizedBox(
-                    key: const ValueKey('pressure-graph'),
-                    width: 104,
-                    height: 52,
-                    child: CustomPaint(
-                      painter: _SparkPainter(
-                        values: graphValues,
-                        colour: Theme.of(context).colorScheme.primary,
-                        minLabel: _pressureScale(units, graphLow),
-                        midLabel: _pressureScale(
-                          units,
-                          (graphLow + graphHigh) / 2,
-                        ),
-                        maxLabel: _pressureScale(units, graphHigh),
-                        // FB Changed (20261214): the axis times, so the line
-                        // shows when its samples were taken.
-                        axisStart: clock(
-                          history.first.time,
-                          hour12: hour12,
-                        ),
-                        axisMid: clock(
-                          history.first.time.add(
-                            history.last.time
-                                    .difference(history.first.time) ~/
-                                2,
-                          ),
-                          hour12: hour12,
-                        ),
-                        axisEnd: clock(history.last.time, hour12: hour12),
-                      ),
-                    ),
-                  )
-                else
-                  const SizedBox.shrink(),
+                trendLine('1h', trend1),
+                trendLine('3h', trend),
+                if (dayHigh != null || dayLow != null)
+                  const SizedBox(height: 2),
+                if (dayHigh != null) hiloLine('H', dayHigh),
+                if (dayLow != null) hiloLine('L', dayLow),
               ],
             ),
+          ),
+        ),
+        // FB Changed (20261214): only the picture stays on this side. The
+        // trend block that sat above it is kept, commented, for history.
+        /*
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            if (trend == null)
+              Text(
+                'Trend collecting',
+                style: _labelStyle(context).copyWith(fontSize: 10),
+              )
+            else
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    trend.tendency == PressureTendency.rising
+                        ? Icons.arrow_upward
+                        : trend.tendency == PressureTendency.falling
+                        ? Icons.arrow_downward
+                        : Icons.trending_flat,
+                    size: 12,
+                    color: trendColour,
+                  ),
+                  const SizedBox(width: 2),
+                  Text(
+                    trend.label,
+                    style: _labelStyle(context).copyWith(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: trendColour,
+                    ),
+                  ),
+                ],
+              ),
+            if (trend != null)
+              Text(
+                rateText,
+                style: _labelStyle(context).copyWith(fontSize: 9.5),
+              ),
+            const SizedBox(height: 2),
+            */
+        // FB Changed (20261214): the picture takes the rest of the row, so it
+        // reaches the right edge of the tile. The old fixed width block is
+        // kept, commented, for history.
+        /*
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            if (gauge)
+              SizedBox(
+                key: const ValueKey('pressure-graph'),
+                width: 104,
+                height: 58,
+                child: CustomPaint(
+                  painter: _GaugePainter(
+                    value: obs.pressure,
+                    min: 960,
+                    max: 1040,
+                    colour: Theme.of(context).colorScheme.primary,
+                    minLabel: _pressureScale(units, 960),
+                    midLabel: _pressureScale(units, 1000),
+                    maxLabel: _pressureScale(units, 1040),
+                  ),
+                ),
+              )
+            else if (history.length > 3)
+              SizedBox(
+                key: const ValueKey('pressure-graph'),
+                width: 104,
+                height: 52,
+                child: CustomPaint(
+                  painter: _SparkPainter(
+                    values: graphValues,
+                    colour: Theme.of(context).colorScheme.primary,
+                    minLabel: _pressureScale(units, graphLow),
+                    midLabel: _pressureScale(
+                      units,
+                      (graphLow + graphHigh) / 2,
+                    ),
+                    maxLabel: _pressureScale(units, graphHigh),
+                    axisStart: clock(history.first.time, hour12: hour12),
+                    axisMid: clock(
+                      history.first.time.add(
+                        history.last.time.difference(history.first.time) ~/ 2,
+                      ),
+                      hour12: hour12,
+                    ),
+                    axisEnd: clock(history.last.time, hour12: hour12),
+                  ),
+                ),
+              )
+            else
+              const SizedBox.shrink(),
           ],
         ),
-      ),
+        */
+        Expanded(
+          flex: 4,
+          child: SizedBox(
+            height: gauge ? 58 : 52,
+            child: gauge
+                ? CustomPaint(
+                    key: const ValueKey('pressure-graph'),
+                    painter: _GaugePainter(
+                      value: obs.pressure,
+                      min: 960,
+                      max: 1040,
+                      colour: Theme.of(context).colorScheme.primary,
+                      minLabel: _pressureScale(units, 960),
+                      // FB Changed (20261214): the middle of the dial.
+                      midLabel: _pressureScale(units, 1000),
+                      maxLabel: _pressureScale(units, 1040),
+                    ),
+                  )
+                : history.length > 3
+                ? CustomPaint(
+                    key: const ValueKey('pressure-graph'),
+                    painter: _SparkPainter(
+                      values: graphValues,
+                      colour: Theme.of(context).colorScheme.primary,
+                      minLabel: _pressureScale(units, graphLow),
+                      midLabel: _pressureScale(
+                        units,
+                        (graphLow + graphHigh) / 2,
+                      ),
+                      maxLabel: _pressureScale(units, graphHigh),
+                      // FB Changed (20261214): the axis times, so the line
+                      // shows when its samples were taken.
+                      axisStart: clock(history.first.time, hour12: hour12),
+                      axisMid: clock(
+                        history.first.time.add(
+                          history.last.time.difference(history.first.time) ~/
+                              2,
+                        ),
+                        hour12: hour12,
+                      ),
+                      axisEnd: clock(history.last.time, hour12: hour12),
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ),
+      ],
     );
+    // FB Changed (20261214): the row itself is returned, so the picture keeps
+    // the full width even in a short tile. The value column scales inside its
+    // own FittedBox. The old wrapper is kept for history.
+    // return LayoutBuilder(
+    //   builder: (context, box) {
+    //     final width = box.maxWidth.isFinite ? box.maxWidth : 264.0;
+    //     return FittedBox(
+    //       fit: BoxFit.scaleDown,
+    //       alignment: Alignment.centerLeft,
+    //       child: SizedBox(width: width, child: body),
+    //     );
+    //   },
+    // );
+    return body;
   }
 }
 
@@ -2789,8 +2840,12 @@ class _GaugePainter extends CustomPainter {
     // scale labels inside the box. The old lines are kept for history.
     // final centre = Offset(size.width / 2, size.height * 0.86);
     // final radius = math.min(size.width * 0.46, size.height * 0.78);
-    final centre = Offset(size.width / 2, size.height * 0.62);
-    final radius = math.min(size.width * 0.42, size.height * 0.50);
+    // FB Changed (20261214): the dial fits its box, so the arc no longer runs
+    // below the bottom edge. The old lines are kept for history.
+    // final centre = Offset(size.width / 2, size.height * 0.62);
+    // final radius = math.min(size.width * 0.42, size.height * 0.50);
+    final centre = Offset(size.width / 2, size.height * 0.56);
+    final radius = math.min(size.width * 0.42, size.height * 0.42);
     const start = math.pi * 0.8;
     const sweep = math.pi * 1.4;
     final track = Paint()
