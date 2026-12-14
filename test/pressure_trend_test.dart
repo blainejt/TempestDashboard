@@ -18,7 +18,7 @@ void main() {
     expect(trend, isNotNull);
     expect(trend!.tendency, PressureTendency.rising);
     expect(trend.label, 'Rising');
-    expect(trend.changePer3h, closeTo(2, 0.01));
+    expect(trend.changePer, closeTo(2, 0.01));
     expect(trend.rateLabel, '+2.0 hPa / 3h');
   });
 
@@ -30,7 +30,7 @@ void main() {
     expect(trend, isNotNull);
     expect(trend!.tendency, PressureTendency.falling);
     expect(trend.label, 'Falling');
-    expect(trend.changePer3h, closeTo(-1.5, 0.01));
+    expect(trend.changePer, closeTo(-1.5, 0.01));
     expect(trend.rateLabel, '-1.5 hPa / 3h');
   });
 
@@ -52,7 +52,7 @@ void main() {
     ]);
     expect(trend, isNotNull);
     expect(trend!.tendency, PressureTendency.rising);
-    expect(trend.changePer3h, closeTo(3, 0.01));
+    expect(trend.changePer, closeTo(3, 0.01));
   });
 
   test('less than fifteen minutes gives no trend yet', () {
@@ -71,10 +71,23 @@ void main() {
     ]);
     expect(trend, isNotNull);
     // 1011 to 1014 over three hours, not 1000 to 1014 over six hours.
-    expect(trend!.changePer3h, closeTo(3, 0.01));
+    expect(trend!.changePer, closeTo(3, 0.01));
   });
 
   test('one sample gives no trend', () {
     expect(pressureTrendFor(<PressureSample>[sample(0, 1013)]), isNull);
+  });
+
+  test('a one hour span reports a one hour change', () {
+    final trend = pressureTrendFor(
+      <PressureSample>[sample(0, 1010), sample(60, 1010.3)],
+      window: const Duration(hours: 1),
+      steadyBand: 0.2,
+      per: const Duration(hours: 1),
+    );
+    expect(trend, isNotNull);
+    // A 0.3 hPa rise in the hour is 0.3, not the 0.9 a three hour scale gives.
+    expect(trend!.changePer, closeTo(0.3, 0.01));
+    expect(trend.tendency, PressureTendency.rising);
   });
 }

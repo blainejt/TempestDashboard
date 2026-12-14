@@ -2393,25 +2393,34 @@ class _PressureTile extends StatelessWidget {
     //     trend = (last - first) / hours * 3;
     //   }
     // }
-    final trend = pressureTrendFor(
-      history
-          .map((point) => PressureSample(point.time, point.value))
-          .toList(growable: false),
+    // FB Changed (20261214): a one hour trend sits beside the three hour
+    // trend. Both use the same samples and the tile's unit.
+    final samples = history
+        .map((point) => PressureSample(point.time, point.value))
+        .toList(growable: false);
+    final trend = pressureTrendFor(samples);
+    // FB Changed (20261214): the one hour row reports a one hour change, with
+    // a tighter steady band than the three hour row.
+    final trend1 = pressureTrendFor(
+      samples,
+      window: const Duration(hours: 1),
+      steadyBand: 0.2,
+      per: const Duration(hours: 1),
     );
-    final trendColour = switch (trend?.tendency) {
-      PressureTendency.rising => const Color(0xFF8BE28B),
-      PressureTendency.falling => const Color(0xFFFFB347),
-      _ => Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-    };
-    // FB Changed (20261214): the three hour rate is a pressure difference, so
-    // it follows the tile's unit instead of always saying hPa.
-    final rateText = trend == null
-        ? ''
-        : '${trend.changePer3h >= 0 ? '+' : '-'}'
-              // FB Changed (20261214): two places for inches of mercury, so a
-              // small change does not read as 0.0.
-              '${units.pressure(trend.changePer3h.abs()).toStringAsFixed(units.pressureDigits)} '
-              '${units.pressureSuffix} / 3h';
+    // FB Changed (20261214): the old colour and rate strings are not used by
+    // the picture side any more; the trend lines below build their own.
+    // final trendColour = switch (trend?.tendency) {
+    //   PressureTendency.rising => const Color(0xFF8BE28B),
+    //   PressureTendency.falling => const Color(0xFFFFB347),
+    //   _ => Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+    // };
+    // // FB Changed (20261214): the three hour rate is a pressure difference, so
+    // // it follows the tile's unit instead of always saying hPa.
+    // final rateText = trend == null
+    //     ? ''
+    //     : '${trend.changePer3h >= 0 ? '+' : '-'}'
+    //           '${units.pressure(trend.changePer3h.abs()).toStringAsFixed(units.pressureDigits)} '
+    //           '${units.pressureSuffix} / 3h';
     final gauge = style == 'gauge';
     // FB Changed (20261214): the trend words and the rate moved above the
     // gauge or line, so the right side reads trend, rate, picture. The old row
@@ -2515,6 +2524,80 @@ class _PressureTile extends StatelessWidget {
     final graphHigh = graphValues.isEmpty
         ? obs.pressure
         : graphValues.reduce(math.max);
+    // FB Changed (20261214): today's high and low, with the time each one
+    // happened, from the day rows the controller keeps.
+    PressurePoint? dayHigh;
+    PressurePoint? dayLow;
+    for (final point in controller.pressureDayHistory) {
+      if (dayHigh == null || point.value > dayHigh.value) {
+        dayHigh = point;
+      }
+      if (dayLow == null || point.value < dayLow.value) {
+        dayLow = point;
+      }
+    }
+    final hour12 = controller.profile.hour12;
+    // FB Changed (20261214): one compact line per trend.
+    Widget trendLine(String window, PressureTrend? value) {
+      if (value == null) {
+        return Text(
+          '$window collecting',
+          style: _labelStyle(context).copyWith(fontSize: 9.5),
+        );
+      }
+      final colour = switch (value.tendency) {
+        PressureTendency.rising => const Color(0xFF8BE28B),
+        PressureTendency.falling => const Color(0xFFFFB347),
+        _ => Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+      };
+      // FB Changed (20261214): convert the change to the tile's unit before
+      // the digits, or an inch row would show the millibar number.
+      final rate = units
+          .pressure(value.changePer.abs())
+          .toStringAsFixed(units.pressureDigits);
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(window, style: _labelStyle(context).copyWith(fontSize: 9.5)),
+          const SizedBox(width: 4),
+          Icon(
+            value.tendency == PressureTendency.rising
+                ? Icons.arrow_upward
+                : value.tendency == PressureTendency.falling
+                ? Icons.arrow_downward
+                : Icons.trending_flat,
+            size: 11,
+            color: colour,
+          ),
+          Text(
+            value.label,
+            style: _labelStyle(context).copyWith(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: colour,
+            ),
+          ),
+          Text(
+            // FB Changed (20261214): the row names its unit.
+            ' ${value.changePer >= 0 ? '+' : '-'}$rate '
+            '${units.pressureSuffix}',
+            style: _labelStyle(context).copyWith(fontSize: 10),
+          ),
+        ],
+      );
+    }
+
+    // FB Changed (20261214): the day's high or low and its time.
+    Widget hiloLine(String tag, PressurePoint point) {
+      final text =
+          '$tag ${units.pressure(point.value).toStringAsFixed(units.pressureDigits)} '
+          '${clock(point.time, hour12: hour12)}';
+      return Text(
+        text,
+        style: _labelStyle(context).copyWith(fontSize: 10),
+      );
+    }
+
     // FB Changed (20261214): the block has a fixed design width and shrinks to
     // fit, so a short tile scales the whole block instead of overflowing it.
     return FittedBox(
@@ -2548,11 +2631,22 @@ class _PressureTile extends StatelessWidget {
                       style: _valueStyle(context, 38),
                     ),
                     Text(units.pressureSuffix, style: _labelStyle(context)),
+                    // FB Changed (20261214): both trends sit under the current
+                    // value, and the day's high and low follow them.
+                    const SizedBox(height: 2),
+                    trendLine('1h', trend1),
+                    trendLine('3h', trend),
+                    if (dayHigh != null || dayLow != null)
+                      const SizedBox(height: 2),
+                    if (dayHigh != null) hiloLine('H', dayHigh),
+                    if (dayLow != null) hiloLine('L', dayLow),
                   ],
                 ),
               ),
             ),
-            // FB Changed (20261214): trend above the picture.
+            // FB Changed (20261214): only the picture stays on this side. The
+            // trend block that sat above it is kept, commented, for history.
+            /*
             Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -2592,6 +2686,11 @@ class _PressureTile extends StatelessWidget {
                     style: _labelStyle(context).copyWith(fontSize: 9.5),
                   ),
                 const SizedBox(height: 2),
+                */
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
                 if (gauge)
                   SizedBox(
                     // FB Changed (20261214): a key lets the test find the
@@ -2627,6 +2726,21 @@ class _PressureTile extends StatelessWidget {
                           (graphLow + graphHigh) / 2,
                         ),
                         maxLabel: _pressureScale(units, graphHigh),
+                        // FB Changed (20261214): the axis times, so the line
+                        // shows when its samples were taken.
+                        axisStart: clock(
+                          history.first.time,
+                          hour12: hour12,
+                        ),
+                        axisMid: clock(
+                          history.first.time.add(
+                            history.last.time
+                                    .difference(history.first.time) ~/
+                                2,
+                          ),
+                          hour12: hour12,
+                        ),
+                        axisEnd: clock(history.last.time, hour12: hour12),
                       ),
                     ),
                   )
@@ -2800,6 +2914,10 @@ class _SparkPainter extends CustomPainter {
     this.minLabel = '',
     this.midLabel = '',
     this.maxLabel = '',
+    // FB Changed (20261214): the times along the bottom axis.
+    this.axisStart = '',
+    this.axisMid = '',
+    this.axisEnd = '',
   });
 
   final List<double> values;
@@ -2807,6 +2925,9 @@ class _SparkPainter extends CustomPainter {
   final String minLabel;
   final String midLabel;
   final String maxLabel;
+  final String axisStart;
+  final String axisMid;
+  final String axisEnd;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -2823,21 +2944,29 @@ class _SparkPainter extends CustomPainter {
     // The old line used the full width and left no room.
     // final path = Path();
     final plotWidth = size.width - (maxLabel.isEmpty ? 0.0 : 30.0);
+    // FB Changed (20261214): a strip along the bottom holds the axis times.
+    final plotHeight = size.height - (axisStart.isEmpty ? 0.0 : 11.0);
     // FB Changed (20261214): horizontal graph lines behind the trace, so the
     // eye can read a level.
     final grid = Paint()
       ..color = colour.withValues(alpha: 0.12)
       ..strokeWidth = 0.8;
     for (var i = 0; i <= 4; i++) {
-      final y = size.height * i / 4;
+      final y = plotHeight * i / 4;
       canvas.drawLine(Offset(0, y), Offset(plotWidth, y), grid);
+    }
+    // FB Changed (20261214): vertical graph lines at the start, middle and end
+    // of the time axis.
+    for (var i = 0; i <= 2; i++) {
+      final x = plotWidth * i / 2;
+      canvas.drawLine(Offset(x, 0), Offset(x, plotHeight), grid);
     }
     final path = Path();
     for (var i = 0; i < values.length; i++) {
       final x = i / (values.length - 1) * plotWidth;
       final y = flat
-          ? size.height / 2
-          : size.height - ((values[i] - min) / span) * size.height;
+          ? plotHeight / 2
+          : plotHeight - ((values[i] - min) / span) * plotHeight;
       if (i == 0) {
         path.moveTo(x, y);
       } else {
@@ -2863,14 +2992,41 @@ class _SparkPainter extends CustomPainter {
       canvas,
       midLabel,
       style,
-      Offset(plotWidth + 2, size.height / 2 - 4),
+      Offset(plotWidth + 2, plotHeight / 2 - 4),
     );
     _drawLabel(
       canvas,
       minLabel,
       style,
-      Offset(plotWidth + 2, size.height - 8),
+      Offset(plotWidth + 2, plotHeight - 8),
     );
+    // FB Changed (20261214): the times under the graph, left, middle and right.
+    if (axisStart.isNotEmpty) {
+      final timeStyle = TextStyle(
+        fontSize: 6.5,
+        color: colour.withValues(alpha: 0.75),
+      );
+      final startWide = _measure(axisStart, timeStyle);
+      final midWide = _measure(axisMid, timeStyle);
+      final endWide = _measure(axisEnd, timeStyle);
+      _drawLabel(canvas, axisStart, timeStyle, Offset(0, plotHeight + 1));
+      // FB Changed (20261214): the middle time only when it cannot touch the
+      // other two. Twelve hour times are wide, so a narrow graph drops it.
+      if (startWide + midWide + endWide + 10 <= plotWidth) {
+        _drawLabel(
+          canvas,
+          axisMid,
+          timeStyle,
+          Offset(plotWidth / 2 - midWide / 2, plotHeight + 1),
+        );
+      }
+      _drawLabel(
+        canvas,
+        axisEnd,
+        timeStyle,
+        Offset(plotWidth - endWide, plotHeight + 1),
+      );
+    }
   }
 
   void _drawLabel(Canvas canvas, String text, TextStyle style, Offset at) {
@@ -2882,6 +3038,18 @@ class _SparkPainter extends CustomPainter {
       textDirection: TextDirection.ltr,
     )..layout();
     painter.paint(canvas, at);
+  }
+
+  // FB Changed (20261214): the time labels need a width.
+  double _measure(String text, TextStyle style) {
+    if (text.isEmpty) {
+      return 0;
+    }
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    return painter.width;
   }
 
   @override
