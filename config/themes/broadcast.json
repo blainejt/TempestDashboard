@@ -18,8 +18,5 @@
     "valueSize": 58,
     "letterSpacing": 1.6,
     "glow": 0
-  },
-  "tiles": {
-    "current": { "valueSize": 64 }
   }
 }

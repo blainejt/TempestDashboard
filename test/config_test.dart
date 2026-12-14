@@ -31,6 +31,21 @@ void main() {
       ),
       isFalse,
     );
+    // FB Changed (20261214): the Now tile is retired. The temperature and
+    // wind tiles show the same data, so no built-in page offers it.
+    expect(
+      layout.pages.expand((page) => page.tiles).any(
+        (tile) => tile.type == 'current',
+      ),
+      isFalse,
+    );
+  });
+
+  // FB Changed (20261214): the Now tile is retired and must not be offered in
+  // the editor. The type stays valid only for an old saved layout.
+  test('the retired Now tile is not in the picker', () {
+    expect(tileTypeLabels.containsKey('current'), isFalse);
+    expect(tileTypes.contains('current'), isTrue);
   });
 
   test('minimal layout validates', () {

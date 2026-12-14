@@ -5,6 +5,9 @@
 // FB Changed (20261213): added the separate sun, moon and UV tiles. The old
 // astronomy tile stays, so saved layouts keep working.
 const Set<String> tileTypes = <String>{
+  // FB Changed (20261214): current is the retired Now tile. It duplicated the
+  // temperature and wind tiles. It stays in this set only so an old layout
+  // still validates; LayoutSpec drops the tile. The editor has no entry.
   'current',
   'temperature',
   'wind',
@@ -32,7 +35,10 @@ const Set<String> tileTypes = <String>{
 
 /// Names shown in the layout editor's tile type menu.
 const Map<String, String> tileTypeLabels = <String, String>{
-  'current': 'Now (temperature and wind)',
+  // FB Changed (20261214): the Now tile is gone from the picker. Its data is
+  // shown by the separate temperature and wind tiles. The old label is kept
+  // for history.
+  // 'current': 'Now (temperature and wind)',
   'temperature': 'Temperature',
   'wind': 'Wind',
   // FB Changed (20261213): the labels now name the added data, so the owner

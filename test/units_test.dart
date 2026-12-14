@@ -12,6 +12,18 @@ void main() {
     expect(units.temperatureLabel(20, digits: 1), '68.0°F');
   });
 
+  // FB Changed (20261214): a temperature change has no 32 degree offset. A
+  // 2°C change is 3.6°F, not 35.6°F. This keeps the trend and 24 hour change
+  // from showing an absolute Fahrenheit value.
+  test('temperature differences use the scale only', () {
+    const fahrenheit = Units(temp: TempUnit.fahrenheit);
+    const celsius = Units(temp: TempUnit.celsius);
+    expect(fahrenheit.temperatureDelta(2), closeTo(3.6, 0.001));
+    expect(fahrenheit.temperatureDeltaLabel(2), '3.6°F');
+    expect(fahrenheit.temperatureDeltaLabel(-2), '-3.6°F');
+    expect(celsius.temperatureDeltaLabel(2), '2.0°C');
+  });
+
   test('wind converts m/s to mph and km/h', () {
     const mph = Units(wind: WindUnit.mph);
     const kph = Units(wind: WindUnit.kph);

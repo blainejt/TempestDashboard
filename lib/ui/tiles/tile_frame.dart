@@ -7,6 +7,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+// FB Changed (20261214): the frame writes the data time with the same clock
+// and date form as the tiles.
+import '../../core/time_format.dart';
 import '../../state/providers.dart';
 
 class TileFrame extends ConsumerWidget {
@@ -14,14 +17,22 @@ class TileFrame extends ConsumerWidget {
     super.key,
     required this.title,
     required this.child,
+    // FB Changed (20261214): the time of the data inside the tile. A null
+    // time hides the line; an image tile already prints its own fetch time.
+    this.updatedAt,
   });
 
   final String title;
   final Widget child;
+  final DateTime? updatedAt;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = ref.watch(appControllerProvider).theme;
+    // FB Changed (20261214): the frame needs the whole controller for the
+    // 12/24 hour choice. The old line is kept for history.
+    // final theme = ref.watch(appControllerProvider).theme;
+    final controller = ref.watch(appControllerProvider);
+    final theme = controller.theme;
     final radius = theme?.radius ?? 10;
     return Container(
       decoration: BoxDecoration(
@@ -35,17 +46,55 @@ class TileFrame extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // FB Changed (20261214): the title row now holds the update time at
+          // the right, so every tile shows when its data is from. The old
+          // title-only line is kept for history.
+          // Padding(
+          //   padding: const EdgeInsets.fromLTRB(10, 8, 10, 2),
+          //   child: Text(
+          //     title.toUpperCase(),
+          //     overflow: TextOverflow.ellipsis,
+          //     style: TextStyle(
+          //       fontSize: theme?.titleSize ?? 13,
+          //       letterSpacing: (theme?.letterSpacing ?? 1) * 0.8,
+          //       color: theme?.textDim ?? const Color(0xFF8AA4BD),
+          //       fontWeight: FontWeight.w600,
+          //     ),
+          //   ),
+          // ),
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 8, 10, 2),
-            child: Text(
-              title.toUpperCase(),
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: theme?.titleSize ?? 13,
-                letterSpacing: (theme?.letterSpacing ?? 1) * 0.8,
-                color: theme?.textDim ?? const Color(0xFF8AA4BD),
-                fontWeight: FontWeight.w600,
-              ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Expanded(
+                  child: Text(
+                    title.toUpperCase(),
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: theme?.titleSize ?? 13,
+                      letterSpacing: (theme?.letterSpacing ?? 1) * 0.8,
+                      color: theme?.textDim ?? const Color(0xFF8AA4BD),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                if (updatedAt != null) ...[
+                  const SizedBox(width: 6),
+                  Text(
+                    _updatedLabel(updatedAt!, controller.profile.hour12),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      color: (theme?.textDim ?? const Color(0xFF8AA4BD))
+                          .withValues(alpha: 0.85),
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
           Expanded(
@@ -58,6 +107,21 @@ class TileFrame extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// FB Changed (20261214): "Updated 13:25" for today's data, with a short date
+/// in front when the data is older. The owner's 12/24 hour choice is used.
+String _updatedLabel(DateTime time, bool hour12) {
+  final local = time.toLocal();
+  final now = DateTime.now();
+  final sameDay =
+      local.year == now.year &&
+      local.month == now.month &&
+      local.day == now.day;
+  final stamp = sameDay
+      ? clock(time, hour12: hour12)
+      : '${dayMonth(time)} ${clock(time, hour12: hour12)}';
+  return 'Updated $stamp';
 }
 
 class _TileBoundary extends StatefulWidget {
