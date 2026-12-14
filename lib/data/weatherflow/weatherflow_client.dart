@@ -1,0 +1,216 @@
+// Tempest Console
+// FB Changed (20261212): created this file. It calls the documented WeatherFlow
+// REST endpoints and turns HTTP failures into typed errors. A 401 or 403 is
+// marked fatal so the app does not retry a rejected token.
+
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import '../../core/log.dart';
+import '../../core/rate_limit.dart';
+import 'models.dart';
+
+class WeatherFlowException implements Exception {
+  WeatherFlowException(this.message, {this.status, this.fatal = false});
+
+  final String message;
+  final int? status;
+  final bool fatal;
+
+  @override
+  String toString() => message;
+}
+
+/// One station temperature at a known time, in °C.
+class TemperatureSample {
+  // FB Changed (20261213): old line kept for history.
+  // const TemperatureSample(this.time, this.value);
+  const TemperatureSample(this.time, this.value, {this.pressure});
+
+  final DateTime time;
+  final double value;
+  // FB Changed (20261213): the same station history row can carry pressure, so
+  // the pressure trend has data as soon as the app starts.
+  final double? pressure;
+}
+
+class WeatherFlowClient {
+  WeatherFlowClient({
+    required this.token,
+    http.Client? client,
+  }) : _client = client ?? http.Client();
+
+  final String token;
+  final http.Client _client;
+
+  static const String baseUrl = 'https://swd.weatherflow.com/swd/rest';
+  static const String _userAgent = 'TempestConsole/1.0';
+
+  Future<Map<String, dynamic>> _get(String path, Map<String, String> query) async {
+    final uri = Uri.parse('$baseUrl$path').replace(queryParameters: <String, String>{
+      ...query,
+      'token': token,
+    });
+    final response = await _client
+        .get(uri, headers: const <String, String>{'User-Agent': _userAgent})
+        .timeout(const Duration(seconds: 20));
+    final status = response.statusCode;
+    if (status == 401 || status == 403) {
+      throw WeatherFlowException(
+        'WeatherFlow rejected the token. Add a current token in Settings.',
+        status: status,
+        fatal: true,
+      );
+    }
+    // FB Changed (20261212): old line kept for history.
+    // if (status == 429) {
+    //   throw WeatherFlowException('WeatherFlow asked us to slow down.',
+    //       status: status);
+    // }
+    if (status == 429) {
+      throw RateLimited(
+        'WeatherFlow asked us to slow down',
+        retryAfterFrom(response),
+      );
+    }
+    if (status != 200) {
+      throw WeatherFlowException('WeatherFlow returned HTTP $status',
+          status: status);
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic>) {
+      throw WeatherFlowException('WeatherFlow sent an unexpected document');
+    }
+    return decoded;
+  }
+
+  Future<List<Station>> stations() async {
+    final json = await _get('/stations', const <String, String>{});
+    final raw = json['stations'];
+    final source = raw is List ? raw : (json.containsKey('station_id') ? <dynamic>[json] : const <dynamic>[]);
+    final result = <Station>[];
+    for (final item in source) {
+      if (item is Map<String, dynamic>) {
+        final station = Station.fromJson(item);
+        if (station != null) {
+          result.add(station);
+        }
+      }
+    }
+    return result;
+  }
+
+  Future<Observation?> latestObservation(int stationId) async {
+    final json = await _get(
+      '/observations/station/$stationId',
+      const <String, String>{},
+    );
+    // FB Changed (20261213): old lines kept for history. The station endpoint
+    // now sends objects, so the array cast threw and the poll failed.
+    // final obs = json['obs'];
+    // if (obs is! List || obs.isEmpty) {
+    //   return null;
+    // }
+    // return Observation.fromObsSt(obs.first as List<dynamic>);
+    final obs = json['obs'];
+    if (obs == null) {
+      return null;
+    }
+    if (obs is Map<String, dynamic>) {
+      return Observation.fromStationObs(obs);
+    }
+    if (obs is! List || obs.isEmpty) {
+      return null;
+    }
+    final first = obs.first;
+    if (first is List) {
+      return Observation.fromObsSt(first);
+    }
+    if (first is Map<String, dynamic>) {
+      return Observation.fromStationObs(first);
+    }
+    return null;
+  }
+
+  /// FB Changed (20261213): read station temperatures between two times. The
+  /// history endpoint uses the short `stn` path and returns an `ob_fields`
+  /// list plus one row per bucket. The token stays in the query string as the
+  /// API requires, and it is never logged.
+  Future<List<TemperatureSample>> temperaturesBetween(
+    int stationId,
+    DateTime start,
+    DateTime end,
+  ) async {
+    final from = start.toUtc().millisecondsSinceEpoch ~/ 1000;
+    final to = end.toUtc().millisecondsSinceEpoch ~/ 1000;
+    final json = await _get(
+      '/observations/stn/$stationId',
+      <String, String>{
+        'time_start': '$from',
+        'time_end': '$to',
+        'bucket': '5',
+      },
+    );
+    final fields = json['ob_fields'];
+    final obs = json['obs'];
+    if (fields is! List || obs is! List || obs.isEmpty) {
+      return const <TemperatureSample>[];
+    }
+    final timeIndex = fields.indexOf('timestamp');
+    final tempIndex = fields.indexOf('air_temp');
+    if (timeIndex < 0 || tempIndex < 0) {
+      return const <TemperatureSample>[];
+    }
+    // FB Changed (20261213): use the same row for the pressure history. The
+    // documented field is station_pressure; accept the other pressure names
+    // when a station or an older bucket uses them.
+    var pressureIndex = fields.indexOf('station_pressure');
+    if (pressureIndex < 0) {
+      pressureIndex = fields.indexOf('sea_level_pressure');
+    }
+    if (pressureIndex < 0) {
+      pressureIndex = fields.indexOf('pressure');
+    }
+    final result = <TemperatureSample>[];
+    for (final row in obs) {
+      if (row is! List || row.length <= timeIndex || row.length <= tempIndex) {
+        continue;
+      }
+      final seconds = row[timeIndex];
+      final value = row[tempIndex];
+      if (seconds is num && value is num) {
+        final pressureValue =
+            pressureIndex >= 0 &&
+                row.length > pressureIndex &&
+                row[pressureIndex] is num
+            ? (row[pressureIndex] as num).toDouble()
+            : null;
+        result.add(TemperatureSample(
+          DateTime.fromMillisecondsSinceEpoch(seconds.toInt() * 1000,
+              isUtc: true),
+          value.toDouble(),
+          pressure: pressureValue,
+        ));
+      }
+    }
+    return result;
+  }
+
+  Future<Forecast?> forecast(int stationId) async {
+    final json = await _get(
+      '/better_forecast',
+      <String, String>{'station_id': '$stationId'},
+    );
+    return Forecast.fromJson(json);
+  }
+
+  void close() {
+    try {
+      _client.close();
+    } catch (error) {
+      AppLog.instance.warn('WeatherFlow client close failed: $error');
+    }
+  }
+}

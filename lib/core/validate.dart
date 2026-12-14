@@ -1,0 +1,227 @@
+// Tempest Console
+// FB Changed (20261212): created this file. It validates every user file
+// before the app uses it. A bad file is rejected as a whole.
+
+// FB Changed (20261213): added the separate sun, moon and UV tiles. The old
+// astronomy tile stays, so saved layouts keep working.
+const Set<String> tileTypes = <String>{
+  'current',
+  'temperature',
+  'wind',
+  'rain',
+  'lightning',
+  'pressure',
+  'astronomy',
+  'sun',
+  'moon',
+  'uv',
+  'forecast',
+  'alerts',
+  'radar',
+  // FB Changed (20261213): a separate local radar tile type.
+  'localRadar',
+  'satellite',
+  'cyclone',
+  'air',
+  'clock',
+  'status',
+};
+
+/// Names shown in the layout editor's tile type menu.
+const Map<String, String> tileTypeLabels = <String, String>{
+  'current': 'Now (temperature and wind)',
+  'temperature': 'Temperature',
+  'wind': 'Wind',
+  // FB Changed (20261213): the labels now name the added data, so the owner
+  // can find the moon and solar tiles in the picker.
+  // 'rain': 'Rain',
+  'rain': 'Rain (gauge and sky icon)',
+  'lightning': 'Lightning',
+  'pressure': 'Pressure',
+  'astronomy': 'Sun and moon (combined)',
+  'sun': 'Sun (rise and set)',
+  // 'moon': 'Moon phase',
+  'moon': 'Moon (rise, set and next phases)',
+  // 'uv': 'UV index',
+  'uv': 'Solar and UV (index, radiation, day length)',
+  'forecast': 'Forecast',
+  'alerts': 'Alerts',
+  // FB Changed (20261213): the old Radar entry is the national or regional
+  // view. The new local radar tile picks the nearest NWS station.
+  // 'radar': 'Radar',
+  'radar': 'Radar (national or regional view)',
+  'localRadar': 'Local radar (nearest station)',
+  'satellite': 'Satellite',
+  'cyclone': 'Tropical storms',
+  'air': 'Air quality',
+  'clock': 'Clock',
+  'status': 'Source status',
+};
+
+const Set<String> sourceAdapters = <String>{
+  'wms',
+  'xyz',
+  'image',
+  'edr-geotiff',
+  'gdacs',
+  'nhc',
+  'nws',
+  'eccc',
+  'meteoalarm',
+  'openaq',
+};
+
+// FB Changed (20261212): added the ECCC and MeteoAlarm alert adapters. Both
+// remain data-only names; an unknown adapter is still rejected.
+
+List<String> validateLayout(Map<String, dynamic> json) {
+  final errors = <String>[];
+  if (json['schema'] != 'tempest.layout/1') {
+    errors.add('schema must be tempest.layout/1');
+  }
+  if (json['id'] is! String || (json['id'] as String).isEmpty) {
+    errors.add('id is missing');
+  }
+  final grid = json['grid'];
+  if (grid is! Map<String, dynamic>) {
+    errors.add('grid is missing');
+  } else {
+    final columns = grid['columns'];
+    final rowHeight = grid['rowHeight'];
+    if (columns is! int || columns < 1 || columns > 48) {
+      errors.add('grid.columns must be 1 to 48');
+    }
+    if (rowHeight is! num || rowHeight < 24) {
+      errors.add('grid.rowHeight must be at least 24');
+    }
+  }
+  final pages = json['pages'];
+  if (pages is! List || pages.isEmpty) {
+    errors.add('pages must be a non-empty list');
+    return errors;
+  }
+  final seenTileIds = <String>{};
+  for (var p = 0; p < pages.length; p++) {
+    final page = pages[p];
+    if (page is! Map<String, dynamic>) {
+      errors.add('page $p is not an object');
+      continue;
+    }
+    final tiles = page['tiles'];
+    if (tiles is! List) {
+      errors.add('page $p has no tiles list');
+      continue;
+    }
+    for (var t = 0; t < tiles.length; t++) {
+      final tile = tiles[t];
+      if (tile is! Map<String, dynamic>) {
+        errors.add('page $p tile $t is not an object');
+        continue;
+      }
+      final id = tile['id'];
+      final type = tile['type'];
+      if (id is! String || id.isEmpty) {
+        errors.add('page $p tile $t has no id');
+      } else if (!seenTileIds.add(id)) {
+        errors.add('tile id $id is used twice');
+      }
+      if (type is! String || !tileTypes.contains(type)) {
+        errors.add('tile ${id ?? t} has unknown type $type');
+      }
+      for (final key in <String>['x', 'y', 'w', 'h']) {
+        final value = tile[key];
+        if (value is! int || value < 0) {
+          errors.add('tile ${id ?? t} field $key must be zero or more');
+        }
+      }
+      final w = tile['w'];
+      final h = tile['h'];
+      if (w is int && w < 1) {
+        errors.add('tile ${id ?? t} width must be at least 1');
+      }
+      if (h is int && h < 1) {
+        errors.add('tile ${id ?? t} height must be at least 1');
+      }
+    }
+  }
+  return errors;
+}
+
+List<String> validateTheme(Map<String, dynamic> json) {
+  final errors = <String>[];
+  if (json['schema'] != 'tempest.theme/1') {
+    errors.add('schema must be tempest.theme/1');
+  }
+  if (json['id'] is! String || (json['id'] as String).isEmpty) {
+    errors.add('id is missing');
+  }
+  final tokens = json['tokens'];
+  if (tokens is! Map<String, dynamic>) {
+    errors.add('tokens are missing');
+    return errors;
+  }
+  if (tokens.length > 64) {
+    errors.add('too many tokens');
+  }
+  const colourKeys = <String>{
+    'background',
+    'surface',
+    'surfaceAlt',
+    'text',
+    'textDim',
+    'accent',
+    'accentAlt',
+    'warning',
+    'danger',
+    'grid',
+  };
+  for (final entry in tokens.entries) {
+    if (colourKeys.contains(entry.key) || entry.key.endsWith('Color')) {
+      final value = entry.value;
+      if (value is! String || !RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(value)) {
+        errors.add('${entry.key} must be a #RRGGBB colour');
+      }
+    }
+  }
+  final overrides = json['tiles'];
+  if (overrides is Map && overrides.length > 32) {
+    errors.add('too many tile overrides');
+  }
+  return errors;
+}
+
+List<String> validateSources(Map<String, dynamic> json) {
+  final errors = <String>[];
+  if (json['schema'] != 'tempest.sources/1') {
+    errors.add('schema must be tempest.sources/1');
+  }
+  if (json['kind'] is! String) {
+    errors.add('kind is missing');
+  }
+  final sources = json['sources'];
+  if (sources is! List) {
+    errors.add('sources must be a list');
+    return errors;
+  }
+  for (var i = 0; i < sources.length; i++) {
+    final source = sources[i];
+    if (source is! Map<String, dynamic>) {
+      errors.add('source $i is not an object');
+      continue;
+    }
+    final id = source['id'];
+    final adapter = source['adapter'];
+    if (id is! String || id.isEmpty) {
+      errors.add('source $i has no id');
+    }
+    if (adapter is! String || !sourceAdapters.contains(adapter)) {
+      errors.add('source ${id ?? i} has unknown adapter $adapter');
+    }
+    if (source['enabled'] == true &&
+        source['disabledReason'] is String &&
+        (source['disabledReason'] as String).isNotEmpty) {
+      errors.add('source ${id ?? i} is enabled but has a disabled reason');
+    }
+  }
+  return errors;
+}

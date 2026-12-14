@@ -1,0 +1,459 @@
+// Tempest Console
+// FB Changed (20261212): created this file. It draws pages and tiles from the
+// loaded layout, with a status strip that shows source health. A tile that
+// fails shows a readable panel, never a red screen.
+
+import 'dart:async';
+
+// The SDK marks the material import path; the widgets still build.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app/app.dart';
+import '../../core/health.dart';
+import '../../core/profile.dart';
+import '../../core/time_format.dart';
+import '../../state/app_controller.dart';
+import '../../state/providers.dart';
+import '../layout/layout_spec.dart';
+import '../tiles/tiles.dart';
+import '../tiles/tile_frame.dart';
+
+class DashboardScreen extends ConsumerStatefulWidget {
+  const DashboardScreen({super.key});
+
+  @override
+  ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends ConsumerState<DashboardScreen> {
+  int _page = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = ref.watch(appControllerProvider);
+    final layout = controller.layout;
+    final theme = controller.theme;
+    if (layout == null || theme == null) {
+      return _ConfigError(onSettings: _openSettings);
+    }
+    final pages = layout.pages;
+    if (_page >= pages.length) {
+      _page = 0;
+    }
+    return Scaffold(
+      backgroundColor: theme.background,
+      body: SafeArea(
+        child: Column(
+          children: [
+            _TopBar(
+              station: controller.profile.stationName.isEmpty
+                  ? 'Tempest Console'
+                  : controller.profile.stationName,
+              profile: controller.profile,
+              pages: pages,
+              page: _page,
+              onPage: (index) => setState(() => _page = index),
+              onSettings: _openSettings,
+              onLayout: _openLayoutEditor,
+            ),
+            if (controller.setupMessage != null)
+              _SetupBanner(message: controller.setupMessage!),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.all(layout.grid.padding),
+                child: _GridPage(
+                  page: pages[_page],
+                  grid: layout.grid,
+                  controller: controller,
+                ),
+              ),
+            ),
+            _StatusStrip(health: controller.health),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openSettings() {
+    SettingsScope.maybeOf(context)?.openSettings();
+  }
+
+  // FB Changed (20261213): the owner can open the layout editor from the top
+  // bar instead of hunting through Settings.
+  void _openLayoutEditor() {
+    SettingsScope.maybeOf(context)?.openLayoutEditor();
+  }
+}
+
+class _TopBar extends StatelessWidget {
+  const _TopBar({
+    required this.station,
+    required this.profile,
+    required this.pages,
+    required this.page,
+    required this.onPage,
+    required this.onSettings,
+    required this.onLayout,
+  });
+
+  final String station;
+  final Profile profile;
+  final List<PageSpec> pages;
+  final int page;
+  final ValueChanged<int> onPage;
+  final VoidCallback onSettings;
+  final VoidCallback onLayout;
+
+  @override
+  Widget build(BuildContext context) {
+    // FB Changed (20261213): the clock now sits in the top caption, centered.
+    // The station and page buttons stay left; the two action buttons stay
+    // right. The clock follows the saved 12/24-hour and date choices.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return SizedBox(
+            height: 44,
+            child: Stack(
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: SizedBox(
+                    width: constraints.maxWidth * 0.44,
+                    child: Row(
+                      children: [
+                        const Icon(Icons.cyclone, size: 22),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            station,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 1.1,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: [
+                                for (var i = 0; i < pages.length; i++)
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 4),
+                                    child: TextButton(
+                                      onPressed: () => onPage(i),
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: i == page
+                                            ? null
+                                            : Theme.of(context)
+                                                .colorScheme
+                                                .onSurface,
+                                        backgroundColor: i == page
+                                            ? Theme.of(context)
+                                                .colorScheme
+                                                .primary
+                                                .withValues(alpha: 0.15)
+                                            : null,
+                                      ),
+                                      child: Text(pages[i].name),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Center(child: _TopClock(profile: profile)),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        onPressed: onLayout,
+                        icon: const Icon(Icons.dashboard_customize_outlined),
+                        tooltip: 'Edit layout',
+                      ),
+                      IconButton(
+                        onPressed: onSettings,
+                        icon: const Icon(Icons.settings_outlined),
+                        tooltip: 'Settings',
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _TopClock extends StatefulWidget {
+  const _TopClock({required this.profile});
+
+  final Profile profile;
+
+  @override
+  State<_TopClock> createState() => _TopClockState();
+}
+
+class _TopClockState extends State<_TopClock> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) {
+        setState(() {});
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          clock(now, hour12: widget.profile.hour12),
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.6,
+            fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+          ),
+        ),
+        Text(
+          dateLabel(now, widget.profile.dateStyle),
+          style: TextStyle(
+            fontSize: 9.5,
+            color: Colors.white.withValues(alpha: 0.55),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _GridPage extends StatelessWidget {
+  const _GridPage({
+    required this.page,
+    required this.grid,
+    required this.controller,
+  });
+
+  final PageSpec page;
+  final GridSpec grid;
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final cell = (width - grid.gap * (grid.columns - 1)) / grid.columns;
+        // FB Changed (20261213): old lines kept for history. An empty page
+        // made maxY 0 and the height negative, which asserts in debug.
+        // final maxY = page.tiles.fold<int>(
+        //   0,
+        //   (value, tile) => tile.y + tile.h > value ? tile.y + tile.h : value,
+        // );
+        // final height = maxY * grid.rowHeight + (maxY - 1) * grid.gap;
+        final height = pagePixelHeight(page, grid);
+        return SingleChildScrollView(
+          child: SizedBox(
+            height: height,
+            child: Stack(
+              children: [
+                for (final tile in page.tiles)
+                  Positioned(
+                    left: tile.x * (cell + grid.gap),
+                    top: tile.y * (grid.rowHeight + grid.gap),
+                    width: tile.w * cell + (tile.w - 1) * grid.gap,
+                    height: tile.h * grid.rowHeight + (tile.h - 1) * grid.gap,
+                    child: TileFrame(
+                      title: tile.title,
+                      child: TileBuilder(tile: tile, controller: controller),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _StatusStrip extends StatelessWidget {
+  const _StatusStrip({required this.health});
+
+  final HealthRegistry health;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: health,
+      builder: (context, _) {
+        final items = health.items;
+        return Container(
+          height: 30,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+            ),
+          ),
+          child: Row(
+            children: [
+              for (final item in items)
+                Padding(
+                  padding: const EdgeInsets.only(right: 14),
+                  child: Row(
+                    children: [
+                      Icon(
+                        _icon(item.state),
+                        size: 11,
+                        color: _colour(item.state),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${item.label} ${_stateLabel(item)}',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          color: Colors.white.withValues(alpha: 0.65),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              const Spacer(),
+              Text(
+                'age ${age(items.isEmpty ? null : items.first.lastSuccess)}',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: Colors.white.withValues(alpha: 0.5),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  static IconData _icon(HealthState state) {
+    switch (state) {
+      case HealthState.ok:
+        return Icons.circle;
+      case HealthState.stale:
+        return Icons.schedule;
+      case HealthState.error:
+        return Icons.error_outline;
+      case HealthState.disabled:
+        return Icons.block;
+      case HealthState.unknown:
+        return Icons.help_outline;
+    }
+  }
+
+  static Color _colour(HealthState state) {
+    switch (state) {
+      case HealthState.ok:
+        return const Color(0xFF58D68D);
+      case HealthState.stale:
+        return const Color(0xFFFFB347);
+      case HealthState.error:
+        return const Color(0xFFFF5A5A);
+      case HealthState.disabled:
+        return const Color(0xFF8AA4BD);
+      case HealthState.unknown:
+        return const Color(0xFF8AA4BD);
+    }
+  }
+
+  static String _stateLabel(SourceHealth item) {
+    switch (item.state) {
+      case HealthState.ok:
+        return age(item.lastSuccess);
+      case HealthState.stale:
+        return 'stale';
+      case HealthState.error:
+        return 'error';
+      case HealthState.disabled:
+        return 'off';
+      case HealthState.unknown:
+        return 'waiting';
+    }
+  }
+}
+
+class _SetupBanner extends StatelessWidget {
+  const _SetupBanner({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFB347).withValues(alpha: 0.12),
+        border: Border.all(color: const Color(0xFFFFB347).withValues(alpha: 0.4)),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        message,
+        style: const TextStyle(color: Color(0xFFFFD08A), fontSize: 12.5),
+      ),
+    );
+  }
+}
+
+class _ConfigError extends StatelessWidget {
+  const _ConfigError({required this.onSettings});
+
+  final VoidCallback onSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.description_outlined, size: 40),
+            const SizedBox(height: 12),
+            const Text('No layout or theme loaded.'),
+            const SizedBox(height: 12),
+            FilledButton(onPressed: onSettings, child: const Text('Open settings')),
+          ],
+        ),
+      ),
+    );
+  }
+}

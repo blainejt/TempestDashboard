@@ -1,0 +1,982 @@
+// Tempest Console
+// FB Changed (20261213): created this file. It is the visible layout editor.
+// The owner can add or remove tiles, pick what each tile shows, resize it and
+// save the result as a normal layout JSON file. All tiles are packed in their
+// listed order, so the page has no holes.
+
+import 'dart:math' as math;
+
+// The SDK marks the material import path; the widgets still build.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/validate.dart';
+import '../../state/providers.dart';
+import 'layout_spec.dart';
+
+class LayoutEditorScreen extends ConsumerStatefulWidget {
+  const LayoutEditorScreen({super.key});
+
+  @override
+  ConsumerState<LayoutEditorScreen> createState() => _LayoutEditorScreenState();
+}
+
+class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
+  late LayoutSpec _layout;
+  late final TextEditingController _name;
+  late final TextEditingController _pageName;
+  final Map<String, TextEditingController> _titles =
+      <String, TextEditingController>{};
+  int _page = 0;
+  int _nextId = 1;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final current = ref.read(appControllerProvider).layout;
+    _layout = _copy(current) ?? _emptyLayout();
+    // A saved custom layout keeps its name; a built-in copy gets a clear name
+    // so the Settings list does not show two identical entries.
+    _name = TextEditingController(
+      text: _layout.id == 'custom'
+          ? _layout.name
+          : '${_layout.name} (my layout)',
+    );
+    _pageName = TextEditingController(text: _layout.pages.first.name);
+    for (final page in _layout.pages) {
+      for (final tile in page.tiles) {
+        _titles[tile.id] = TextEditingController(text: tile.title);
+        _nextId++;
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _pageName.dispose();
+    for (final controller in _titles.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  static LayoutSpec? _copy(LayoutSpec? value) {
+    if (value == null) {
+      return null;
+    }
+    try {
+      return LayoutSpec.fromJson(value.toJson());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static LayoutSpec _emptyLayout() {
+    return const LayoutSpec(
+      id: 'custom',
+      name: 'My layout',
+      grid: GridSpec(columns: 12, rowHeight: 82, gap: 8, padding: 12),
+      pages: <PageSpec>[
+        PageSpec(id: 'main', name: 'Main', tiles: <TileSpec>[]),
+      ],
+    );
+  }
+
+  PageSpec get _currentPage {
+    if (_page < 0 || _page >= _layout.pages.length) {
+      _page = 0;
+    }
+    return _layout.pages[_page];
+  }
+
+  void _setPage(PageSpec page) {
+    final pages = List<PageSpec>.from(_layout.pages);
+    pages[_page] = page;
+    setState(() => _layout = _layout.copyWith(pages: pages));
+  }
+
+  void _selectPage(int index) {
+    setState(() {
+      _page = index;
+      _pageName.text = _layout.pages[index].name;
+    });
+  }
+
+  void _setTiles(List<TileSpec> tiles) {
+    _setPage(_currentPage.copyWith(tiles: _pack(tiles)));
+  }
+
+  /// Pack tiles in their list order. Each tile goes as far left as possible,
+  /// under the shortest column span. This removes holes after add, remove and
+  /// resize, without a drag-and-drop layer.
+  List<TileSpec> _pack(List<TileSpec> tiles) {
+    final columns = _layout.grid.columns;
+    final heights = List<int>.filled(columns, 0);
+    final result = <TileSpec>[];
+    for (final tile in tiles) {
+      final w = tile.w.clamp(1, columns);
+      var bestX = 0;
+      var bestY = 1 << 30;
+      for (var x = 0; x <= columns - w; x++) {
+        var y = 0;
+        for (var i = x; i < x + w; i++) {
+          y = math.max(y, heights[i]);
+        }
+        if (y < bestY) {
+          bestY = y;
+          bestX = x;
+        }
+      }
+      final placed = tile.copyWith(x: bestX, y: bestY, w: w);
+      result.add(placed);
+      for (var i = bestX; i < bestX + w; i++) {
+        heights[i] = bestY + placed.h;
+      }
+    }
+    return result;
+  }
+
+  void _addTile(String type) {
+    var id = '${type}_$_nextId';
+    final used = _layout.pages
+        .expand((page) => page.tiles)
+        .map((t) => t.id)
+        .toSet();
+    while (used.contains(id)) {
+      _nextId++;
+      id = '${type}_$_nextId';
+    }
+    final size = _defaultSize(type);
+    final label = tileTypeLabels[type] ?? type;
+    final tile = TileSpec(
+      id: id,
+      type: type,
+      title: _shortTitle(label),
+      x: 0,
+      y: 0,
+      w: size.$1,
+      h: size.$2,
+      options: _defaultOptions(type),
+    );
+    _nextId++;
+    _titles[id] = TextEditingController(text: tile.title);
+    _setTiles(<TileSpec>[..._currentPage.tiles, tile]);
+  }
+
+  void _removeTile(String id) {
+    _titles.remove(id)?.dispose();
+    _setTiles(_currentPage.tiles.where((tile) => tile.id != id).toList());
+  }
+
+  void _moveTile(int index, int delta) {
+    final tiles = List<TileSpec>.from(_currentPage.tiles);
+    final next = index + delta;
+    if (next < 0 || next >= tiles.length) {
+      return;
+    }
+    final tile = tiles.removeAt(index);
+    tiles.insert(next, tile);
+    _setTiles(tiles);
+  }
+
+  void _changeType(TileSpec tile, String type) {
+    final size = _defaultSize(type);
+    final label = tileTypeLabels[type] ?? type;
+    final title = _shortTitle(label);
+    _titles[tile.id]?.text = title;
+    _setTiles(
+      _currentPage.tiles.map((item) {
+        if (item.id != tile.id) {
+          return item;
+        }
+        return item.copyWith(
+          type: type,
+          title: title,
+          w: size.$1,
+          h: size.$2,
+          options: _defaultOptions(type),
+        );
+      }).toList(),
+    );
+  }
+
+  void _setOption(TileSpec tile, String key, Object? value) {
+    final options = Map<String, dynamic>.from(tile.options);
+    if (value == null) {
+      options.remove(key);
+    } else {
+      options[key] = value;
+    }
+    _setTiles(
+      _currentPage.tiles.map((item) {
+        return item.id == tile.id ? item.copyWith(options: options) : item;
+      }).toList(),
+    );
+  }
+
+  void _addPage() {
+    final number = _layout.pages.length + 1;
+    final pages = List<PageSpec>.from(_layout.pages)
+      ..add(
+        PageSpec(id: 'page$number', name: 'Page $number', tiles: <TileSpec>[]),
+      );
+    setState(() {
+      _layout = _layout.copyWith(pages: pages);
+      _page = pages.length - 1;
+      _pageName.text = pages.last.name;
+    });
+  }
+
+  void _removePage() {
+    if (_layout.pages.length <= 1) {
+      return;
+    }
+    final pages = List<PageSpec>.from(_layout.pages)..removeAt(_page);
+    setState(() {
+      _layout = _layout.copyWith(pages: pages);
+      if (_page >= pages.length) {
+        _page = pages.length - 1;
+      }
+      _pageName.text = pages[_page].name;
+    });
+  }
+
+  Future<void> _save() async {
+    if (_currentPage.tiles.isEmpty) {
+      _showError('Add at least one tile to this page.');
+      return;
+    }
+    final name = _name.text.trim().isEmpty ? 'My layout' : _name.text.trim();
+    final saved = _layout.copyWith(
+      id: 'custom',
+      name: name,
+      pages: _layout.pages
+          .map((page) => page.copyWith(tiles: _pack(page.tiles)))
+          .toList(growable: false),
+    );
+    // FB Changed (20261213): every page needs a tile. An empty page used to
+    // save and then gave the dashboard a negative height.
+    final emptyPage = saved.pages.indexWhere((page) => page.tiles.isEmpty);
+    if (emptyPage >= 0) {
+      _showError(
+        'Page "${saved.pages[emptyPage].name}" has no tiles. Add one or remove '
+        'the page.',
+      );
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await ref.read(appControllerProvider).saveLayout(saved);
+      if (!mounted) {
+        return;
+      }
+      Navigator.of(context).pop();
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _saving = false);
+      _showError('Layout did not save: $error');
+    }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  static (int, int) _defaultSize(String type) {
+    switch (type) {
+      case 'current':
+        return (4, 2);
+      case 'forecast':
+      case 'alerts':
+      case 'cyclone':
+        return (4, 3);
+      case 'radar':
+      case 'localRadar':
+      case 'satellite':
+        return (6, 4);
+      case 'status':
+        return (12, 1);
+      case 'temperature':
+      case 'wind':
+      case 'pressure':
+      // FB Changed (20261213): sun, moon and solar tiles need more room for
+      // the added lines. The old cases are kept as a record.
+      // case 'sun':
+      // case 'moon':
+      // case 'uv':
+      case 'clock':
+        return (3, 2);
+      // FB Changed (20261213): a new rain tile gets room for the gauge and the
+      // animated sky icon.
+      case 'rain':
+        return (4, 2);
+      // FB Changed (20261213): larger default for the moon and solar tiles.
+      case 'sun':
+      case 'moon':
+      case 'uv':
+        return (4, 3);
+      default:
+        return (2, 2);
+    }
+  }
+
+  static String _shortTitle(String label) {
+    final cut = label.indexOf(' (');
+    return cut < 0 ? label : label.substring(0, cut);
+  }
+
+  static Map<String, dynamic> _defaultOptions(String type) {
+    switch (type) {
+      case 'pressure':
+        return <String, dynamic>{'style': 'line'};
+      case 'clock':
+        return <String, dynamic>{'showSeconds': false};
+      default:
+        return <String, dynamic>{};
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final page = _currentPage;
+    return Dialog(
+      insetPadding: const EdgeInsets.all(20),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1040, maxHeight: 800),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 8, 6),
+              child: Row(
+                children: [
+                  const Icon(Icons.dashboard_customize_outlined),
+                  const SizedBox(width: 8),
+                  const Text(
+                    'Layout editor',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                    tooltip: 'Close without saving',
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: TextField(
+                      controller: _name,
+                      decoration: const InputDecoration(
+                        labelText: 'Layout name',
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: DropdownButtonFormField<int>(
+                      key: ValueKey<int>(_page),
+                      initialValue: _page.clamp(0, _layout.pages.length - 1),
+                      decoration: const InputDecoration(
+                        labelText: 'Page',
+                        isDense: true,
+                      ),
+                      items: <DropdownMenuItem<int>>[
+                        for (var i = 0; i < _layout.pages.length; i++)
+                          DropdownMenuItem<int>(
+                            value: i,
+                            child: Text(_layout.pages[i].name),
+                          ),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) {
+                          _selectPage(value);
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  IconButton(
+                    onPressed: _addPage,
+                    icon: const Icon(Icons.add_box_outlined),
+                    tooltip: 'Add page',
+                  ),
+                  IconButton(
+                    onPressed: _layout.pages.length > 1 ? _removePage : null,
+                    icon: const Icon(Icons.delete_outline),
+                    tooltip: 'Remove page',
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      key: ValueKey<String>('page-name-${page.id}'),
+                      controller: _pageName,
+                      decoration: const InputDecoration(
+                        labelText: 'Page name',
+                        isDense: true,
+                      ),
+                      onChanged: (value) =>
+                          _setPage(page.copyWith(name: value)),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    '${page.tiles.length} tile${page.tiles.length == 1 ? '' : 's'}',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.6),
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 16),
+            Expanded(
+              child: page.tiles.isEmpty
+                  ? Center(
+                      child: Text(
+                        'This page has no tiles.\nUse Add tile below.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.55),
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      itemCount: page.tiles.length,
+                      itemBuilder: (context, index) {
+                        final tile = page.tiles[index];
+                        return _TileRow(
+                          key: ValueKey<String>(tile.id),
+                          tile: tile,
+                          title: _titles.putIfAbsent(
+                            tile.id,
+                            () => TextEditingController(text: tile.title),
+                          ),
+                          first: index == 0,
+                          last: index == page.tiles.length - 1,
+                          onTitle: (value) {
+                            final tiles = page.tiles.map((item) {
+                              return item.id == tile.id
+                                  ? item.copyWith(title: value)
+                                  : item;
+                            }).toList();
+                            _setTiles(tiles);
+                          },
+                          onType: (type) => _changeType(tile, type),
+                          onWidth: (value) => _setTiles(
+                            _resize(page.tiles, tile, width: value),
+                          ),
+                          onHeight: (value) => _setTiles(
+                            _resize(page.tiles, tile, height: value),
+                          ),
+                          onUp: () => _moveTile(index, -1),
+                          onDown: () => _moveTile(index, 1),
+                          onRemove: () => _removeTile(tile.id),
+                          onOption: (key, value) =>
+                              _setOption(tile, key, value),
+                        );
+                      },
+                    ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 14),
+              child: Row(
+                children: [
+                  PopupMenuButton<String>(
+                    onSelected: _addTile,
+                    itemBuilder: (context) => <PopupMenuEntry<String>>[
+                      for (final entry in tileTypeLabels.entries)
+                        PopupMenuItem<String>(
+                          value: entry.key,
+                          child: Text(entry.value),
+                        ),
+                    ],
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.add, size: 18),
+                          SizedBox(width: 6),
+                          Text('Add tile'),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Tiles fill the page in this order. Use the arrows to move one.',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Colors.white.withValues(alpha: 0.5),
+                      ),
+                    ),
+                  ),
+                  FilledButton.icon(
+                    onPressed: _saving ? null : _save,
+                    icon: _saving
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.save_outlined, size: 16),
+                    label: const Text('Save layout'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<TileSpec> _resize(
+    List<TileSpec> tiles,
+    TileSpec tile, {
+    int? width,
+    int? height,
+  }) {
+    return tiles.map((item) {
+      if (item.id != tile.id) {
+        return item;
+      }
+      return item.copyWith(
+        w: (width ?? item.w).clamp(1, _layout.grid.columns),
+        h: (height ?? item.h).clamp(1, 8),
+      );
+    }).toList();
+  }
+}
+
+class _TileRow extends StatelessWidget {
+  const _TileRow({
+    super.key,
+    required this.tile,
+    required this.title,
+    required this.first,
+    required this.last,
+    required this.onTitle,
+    required this.onType,
+    required this.onWidth,
+    required this.onHeight,
+    required this.onUp,
+    required this.onDown,
+    required this.onRemove,
+    required this.onOption,
+  });
+
+  final TileSpec tile;
+  final TextEditingController title;
+  final bool first;
+  final bool last;
+  final ValueChanged<String> onTitle;
+  final ValueChanged<String> onType;
+  final ValueChanged<int> onWidth;
+  final ValueChanged<int> onHeight;
+  final VoidCallback onUp;
+  final VoidCallback onDown;
+  final VoidCallback onRemove;
+  final void Function(String key, Object? value) onOption;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(8);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.03),
+        borderRadius: radius,
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _smallIcon(
+                    Icons.keyboard_arrow_up,
+                    first ? null : onUp,
+                    'Move up',
+                  ),
+                  _smallIcon(
+                    Icons.keyboard_arrow_down,
+                    last ? null : onDown,
+                    'Move down',
+                  ),
+                ],
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                flex: 3,
+                child: DropdownButtonFormField<String>(
+                  key: ValueKey<String>('type-${tile.id}-${tile.type}'),
+                  initialValue: tile.type,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Tile shows',
+                    isDense: true,
+                  ),
+                  items: <DropdownMenuItem<String>>[
+                    for (final entry in tileTypeLabels.entries)
+                      DropdownMenuItem<String>(
+                        value: entry.key,
+                        child: Text(
+                          entry.value,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      onType(value);
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 3,
+                child: TextField(
+                  controller: title,
+                  decoration: const InputDecoration(
+                    labelText: 'Title',
+                    isDense: true,
+                  ),
+                  onChanged: onTitle,
+                ),
+              ),
+              const SizedBox(width: 8),
+              _sizeControl('W', tile.w, onWidth),
+              const SizedBox(width: 4),
+              _sizeControl('H', tile.h, onHeight),
+              const SizedBox(width: 2),
+              IconButton(
+                onPressed: onRemove,
+                icon: const Icon(Icons.delete_outline, size: 18),
+                tooltip: 'Remove tile',
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
+          ),
+          if (_hasOptions(tile.type)) ...[
+            const SizedBox(height: 4),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 2,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: _options(context),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _smallIcon(IconData icon, VoidCallback? onPressed, String tooltip) {
+    return IconButton(
+      onPressed: onPressed,
+      icon: Icon(icon, size: 16),
+      tooltip: tooltip,
+      visualDensity: VisualDensity.compact,
+      constraints: const BoxConstraints(minWidth: 26, minHeight: 22),
+      padding: EdgeInsets.zero,
+    );
+  }
+
+  Widget _sizeControl(String label, int value, ValueChanged<int> onChanged) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 10, color: Colors.white54),
+        ),
+        IconButton(
+          onPressed: value > 1 ? () => onChanged(value - 1) : null,
+          icon: const Icon(Icons.remove, size: 14),
+          visualDensity: VisualDensity.compact,
+          constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
+          padding: EdgeInsets.zero,
+        ),
+        SizedBox(
+          width: 14,
+          child: Text(
+            '$value',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 12),
+          ),
+        ),
+        IconButton(
+          onPressed: value < 12 ? () => onChanged(value + 1) : null,
+          icon: const Icon(Icons.add, size: 14),
+          visualDensity: VisualDensity.compact,
+          constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
+          padding: EdgeInsets.zero,
+        ),
+      ],
+    );
+  }
+
+  static bool _hasOptions(String type) => const <String>{
+    'current',
+    'temperature',
+    'wind',
+    'rain',
+    'pressure',
+    'forecast',
+    'alerts',
+    'radar',
+    // FB Changed (20261213): the local radar tile has the same loop controls.
+    'localRadar',
+    'satellite',
+    'clock',
+  }.contains(type);
+
+  List<Widget> _options(BuildContext context) {
+    switch (tile.type) {
+      case 'current':
+        return <Widget>[
+          _check(
+            'Feels like',
+            tile.optionBool('showFeelsLike', true),
+            (value) => onOption('showFeelsLike', value),
+          ),
+        ];
+      case 'temperature':
+        return <Widget>[
+          _check(
+            'High and low',
+            tile.optionBool('showHighLow', true),
+            (value) => onOption('showHighLow', value),
+          ),
+          _check(
+            '24h change',
+            tile.optionBool('showDelta', true),
+            (value) => onOption('showDelta', value),
+          ),
+          // FB Changed (20261213): the temperature tile has a feels like line
+          // now, with the same switch as the current tile.
+          _check(
+            'Feels like',
+            tile.optionBool('showFeelsLike', true),
+            (value) => onOption('showFeelsLike', value),
+          ),
+          _check(
+            'Dew point',
+            tile.optionBool('showDewPoint', true),
+            (value) => onOption('showDewPoint', value),
+          ),
+          // FB Changed (20261213): the old list is kept for history. It had no
+          // feels like switch.
+          // _check(
+          //   'Dew point',
+          //   tile.optionBool('showDewPoint', true),
+          //   (value) => onOption('showDewPoint', value),
+          // ),
+        ];
+      case 'wind':
+        return <Widget>[
+          _check(
+            'Compass rose',
+            tile.optionBool('showRose', true),
+            (value) => onOption('showRose', value),
+          ),
+        ];
+      case 'rain':
+        return <Widget>[
+          _check(
+            'Today total',
+            tile.optionBool('showToday', true),
+            (value) => onOption('showToday', value),
+          ),
+        ];
+      case 'pressure':
+        return <Widget>[
+          SizedBox(
+            width: 130,
+            child: DropdownButtonFormField<String>(
+              key: ValueKey<String>(
+                'pressure-${tile.id}-${tile.optionString('style', 'line')}',
+              ),
+              initialValue: tile.optionString('style', 'line'),
+              decoration: const InputDecoration(
+                labelText: 'Display',
+                isDense: true,
+              ),
+              items: const <DropdownMenuItem<String>>[
+                DropdownMenuItem<String>(
+                  value: 'line',
+                  child: Text('Line graph'),
+                ),
+                DropdownMenuItem<String>(value: 'gauge', child: Text('Gauge')),
+              ],
+              onChanged: (value) => onOption('style', value),
+            ),
+          ),
+        ];
+      case 'forecast':
+        return <Widget>[
+          _number(
+            'Days',
+            tile.optionInt('count', 4),
+            1,
+            7,
+            (value) => onOption('count', value),
+          ),
+        ];
+      case 'alerts':
+        return <Widget>[
+          _number(
+            'Items',
+            tile.optionInt('maxItems', 4),
+            1,
+            6,
+            (value) => onOption('maxItems', value),
+          ),
+        ];
+      case 'radar':
+      // FB Changed (20261213): the local radar tile uses the same frame and
+      // loop speed controls as the national radar tile.
+      case 'localRadar':
+      case 'satellite':
+        return <Widget>[
+          _number(
+            'Frames (0 = all)',
+            tile.optionInt('frames', 0),
+            0,
+            12,
+            (value) => onOption('frames', value),
+          ),
+          SizedBox(
+            width: 150,
+            child: DropdownButtonFormField<int>(
+              key: ValueKey<String>(
+                'loop-${tile.id}-${tile.optionInt('loopMs', 0)}',
+              ),
+              initialValue: tile.optionInt('loopMs', 0),
+              decoration: const InputDecoration(
+                labelText: 'Loop speed',
+                isDense: true,
+              ),
+              items: const <DropdownMenuItem<int>>[
+                DropdownMenuItem<int>(value: 0, child: Text('Use Settings')),
+                DropdownMenuItem<int>(value: 400, child: Text('Fast (0.4 s)')),
+                DropdownMenuItem<int>(value: 700, child: Text('0.7 s')),
+                DropdownMenuItem<int>(
+                  value: 900,
+                  child: Text('Normal (0.9 s)'),
+                ),
+                DropdownMenuItem<int>(value: 1400, child: Text('Slow (1.4 s)')),
+                DropdownMenuItem<int>(value: 2000, child: Text('2.0 s')),
+              ],
+              onChanged: (value) {
+                if (value == null || value == 0) {
+                  onOption('loopMs', null);
+                } else {
+                  onOption('loopMs', value);
+                }
+              },
+            ),
+          ),
+        ];
+      case 'clock':
+        return <Widget>[
+          _check(
+            'Seconds',
+            tile.optionBool('showSeconds', false),
+            (value) => onOption('showSeconds', value),
+          ),
+          Text(
+            '12/24 hour and date style: Settings',
+            style: TextStyle(
+              fontSize: 10,
+              color: Colors.white.withValues(alpha: 0.45),
+            ),
+          ),
+        ];
+      default:
+        return const <Widget>[];
+    }
+  }
+
+  Widget _check(String label, bool value, ValueChanged<bool> onChanged) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Checkbox(
+          value: value,
+          onChanged: (next) => onChanged(next ?? false),
+          visualDensity: VisualDensity.compact,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        Text(label, style: const TextStyle(fontSize: 11)),
+      ],
+    );
+  }
+
+  Widget _number(
+    String label,
+    int value,
+    int min,
+    int max,
+    ValueChanged<int> onChanged,
+  ) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 11, color: Colors.white70),
+        ),
+        IconButton(
+          onPressed: value > min ? () => onChanged(value - 1) : null,
+          icon: const Icon(Icons.remove, size: 14),
+          visualDensity: VisualDensity.compact,
+          constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
+          padding: EdgeInsets.zero,
+        ),
+        Text('$value', style: const TextStyle(fontSize: 12)),
+        IconButton(
+          onPressed: value < max ? () => onChanged(value + 1) : null,
+          icon: const Icon(Icons.add, size: 14),
+          visualDensity: VisualDensity.compact,
+          constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
+          padding: EdgeInsets.zero,
+        ),
+      ],
+    );
+  }
+}

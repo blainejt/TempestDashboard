@@ -1,0 +1,4 @@
+# FB Changed (20261213): created this file. It sets one line-ending rule for
+# every machine that clones the repository. Windows and the Raspberry Pi then
+# store the same bytes, and Git keeps LF in the repository.
+* text=auto

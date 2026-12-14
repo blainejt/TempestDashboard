@@ -1,0 +1,70 @@
+// Tempest Console
+// FB Changed (20261212): added tests that every built-in config file parses.
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tempest_console/core/validate.dart';
+import 'package:tempest_console/ui/layout/layout_spec.dart';
+import 'package:tempest_console/ui/theme/theme_spec.dart';
+
+Map<String, dynamic> _read(String path) {
+  final decoded = jsonDecode(File(path).readAsStringSync());
+  return decoded as Map<String, dynamic>;
+}
+
+void main() {
+  test('default layout validates and parses', () {
+    final json = _read('config/layouts/default.json');
+    expect(validateLayout(json), isEmpty);
+    final layout = LayoutSpec.fromJson(json);
+    // FB Changed (20261213): the default layout now has Main, Storms and Sky.
+    expect(layout.pages.length, 3);
+    expect(layout.pages.first.tiles, isNotEmpty);
+    expect(layout.pages.last.tiles.any((tile) => tile.type == 'moon'), isTrue);
+  });
+
+  test('minimal layout validates', () {
+    final json = _read('config/layouts/minimal.json');
+    expect(validateLayout(json), isEmpty);
+    expect(LayoutSpec.fromJson(json).pages.first.tiles.length, greaterThan(3));
+  });
+
+  test('all themes validate', () {
+    for (final path in <String>[
+      'config/themes/cockpit.json',
+      'config/themes/broadcast.json',
+      'config/themes/minimal.json',
+    ]) {
+      final json = _read(path);
+      expect(validateTheme(json), isEmpty, reason: path);
+      final theme = ThemeSpec.fromJson(json);
+      expect(theme.accent, isNot(equals(theme.background)));
+    }
+  });
+
+  test('a duplicate tile id is rejected', () {
+    final json = _read('config/layouts/default.json');
+    final pages = json['pages'] as List<dynamic>;
+    final first = pages.first as Map<String, dynamic>;
+    final tiles = first['tiles'] as List<dynamic>;
+    (tiles[1] as Map<String, dynamic>)['id'] =
+        (tiles[0] as Map<String, dynamic>)['id'];
+    expect(validateLayout(json), isNotEmpty);
+  });
+
+  test('an unknown tile type is rejected', () {
+    final json = _read('config/layouts/default.json');
+    final pages = json['pages'] as List<dynamic>;
+    final tiles = (pages.first as Map<String, dynamic>)['tiles'] as List<dynamic>;
+    (tiles.first as Map<String, dynamic>)['type'] = 'laser';
+    expect(validateLayout(json), isNotEmpty);
+  });
+
+  test('a broken theme colour is rejected', () {
+    final json = _read('config/themes/cockpit.json');
+    (json['tokens'] as Map<String, dynamic>)['accent'] = 'blue';
+    expect(validateTheme(json), isNotEmpty);
+  });
+}

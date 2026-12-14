@@ -1,0 +1,23 @@
+{
+  "schema": "tempest.theme/1",
+  "id": "cockpit",
+  "name": "Cockpit",
+  "tokens": {
+    "background": "#050b12",
+    "surface": "#0b1826",
+    "surfaceAlt": "#122437",
+    "text": "#e6f1ff",
+    "textDim": "#8aa4bd",
+    "accent": "#36c5f0",
+    "accentAlt": "#7ef0c0",
+    "warning": "#ffb347",
+    "danger": "#ff5a5a",
+    "grid": "#1c3047",
+    "radius": 10,
+    "titleSize": 13,
+    "valueSize": 44,
+    "letterSpacing": 1.2,
+    "glow": 0
+  },
+  "tiles": {}
+}

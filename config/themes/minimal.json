@@ -1,0 +1,23 @@
+{
+  "schema": "tempest.theme/1",
+  "id": "minimal",
+  "name": "Minimal",
+  "tokens": {
+    "background": "#0d0f11",
+    "surface": "#15181b",
+    "surfaceAlt": "#1d2125",
+    "text": "#e8e8e8",
+    "textDim": "#8b9096",
+    "accent": "#9ecbff",
+    "accentAlt": "#a8e6cf",
+    "warning": "#e6c07b",
+    "danger": "#e07a7a",
+    "grid": "#272b30",
+    "radius": 6,
+    "titleSize": 11,
+    "valueSize": 38,
+    "letterSpacing": 0.6,
+    "glow": 0
+  },
+  "tiles": {}
+}

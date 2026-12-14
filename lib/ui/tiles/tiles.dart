@@ -1,0 +1,3731 @@
+// Tempest Console
+// FB Changed (20261212): created this file. It holds the tile catalog. Every
+// tile reads the controller snapshot and never starts its own network call.
+
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:url_launcher/url_launcher.dart';
+
+// The SDK marks the material import path; the widgets still build.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+
+import '../../core/log.dart';
+// FB Changed (20261213): the moon tile now uses the local moon calculation.
+import '../../core/lunar.dart';
+// FB Changed (20261213): pressure tendency helper for the pressure tile.
+import '../../core/pressure_trend.dart';
+// FB Changed (20261213): the wind tile draws a sock that follows the speed.
+import '../../core/wind_sock.dart';
+import '../../core/solar.dart';
+import '../../core/time_format.dart';
+import '../../core/units.dart';
+import '../../data/map/mercator.dart';
+// FB Changed (20261213): the rain look helper names Observation directly.
+import '../../data/weatherflow/models.dart';
+import '../../data/sources/alerts.dart';
+import '../../data/sources/cyclone.dart';
+import '../../data/sources/image_source.dart';
+import '../../data/sources/registry.dart';
+import '../../state/app_controller.dart';
+import '../layout/layout_spec.dart';
+
+class TileBuilder extends StatelessWidget {
+  const TileBuilder({super.key, required this.tile, required this.controller});
+
+  final TileSpec tile;
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    switch (tile.type) {
+      // FB Changed (20261212): pass the tile's own JSON options to the widget.
+      // The options were parsed but unused before this change.
+      case 'current':
+        return _CurrentTile(
+          controller: controller,
+          showFeelsLike: tile.optionBool('showFeelsLike', true),
+        );
+      case 'temperature':
+        // FB Changed (20261213): the tile has a feels like line, so it has
+        // the same on and off switch as the current tile.
+        return _TemperatureTile(
+          controller: controller,
+          showDewPoint: tile.optionBool('showDewPoint', true),
+          showHighLow: tile.optionBool('showHighLow', true),
+          showDelta: tile.optionBool('showDelta', true),
+          showFeelsLike: tile.optionBool('showFeelsLike', true),
+        );
+      case 'wind':
+        return _WindTile(
+          controller: controller,
+          showRose: tile.optionBool('showRose', true),
+        );
+      case 'rain':
+        return _RainTile(
+          controller: controller,
+          showToday: tile.optionBool('showToday', true),
+        );
+      case 'lightning':
+        return _LightningTile(controller: controller);
+      case 'pressure':
+        return _PressureTile(
+          controller: controller,
+          // FB Changed (20261213): line is the old look; gauge is new.
+          style: tile.optionString('style', 'line'),
+        );
+      case 'astronomy':
+        return _AstronomyTile(controller: controller);
+      case 'sun':
+        return _SunTile(controller: controller);
+      case 'moon':
+        return _MoonTile(controller: controller);
+      case 'uv':
+        return _UvTile(controller: controller);
+      case 'forecast':
+        return _ForecastTile(
+          controller: controller,
+          count: tile.optionInt('count', 4).clamp(1, 7),
+        );
+      case 'alerts':
+        return _AlertsTile(
+          controller: controller,
+          maxItems: tile.optionInt('maxItems', 4).clamp(1, 6),
+        );
+      // FB Changed (20261212): the image tiles take their source, frame count,
+      // opacity and zoom from the tile options. The controller reads the same
+      // source option, so the frames match the chosen entry.
+      case 'radar':
+        return _ImageTile(
+          controller: controller,
+          // FB Changed (20261213): the title and kind let a click open the
+          // large live view. The small tile looks the same as before.
+          title: tile.title,
+          overlayKind: _ImageOverlayKind.radar,
+          frames: controller.radarFrames,
+          bounds: controller.radarBounds,
+          message: controller.radarMessage,
+          framesLimit: tile.optionInt('frames', 0),
+          opacity: tile.optionDouble('opacity', 1).clamp(0.2, 1.0).toDouble(),
+          zoom: tile.optionDouble('zoom', 1).clamp(1.0, 4.0).toDouble(),
+          loopMs: tile.optionInt('loopMs', controller.profile.loopMs),
+        );
+      // FB Changed (20261213): a separate tile for the nearest local radar
+      // station. It does not replace the national mosaic tile.
+      case 'localRadar':
+        return _ImageTile(
+          controller: controller,
+          title: tile.title,
+          overlayKind: _ImageOverlayKind.localRadar,
+          frames: controller.localRadarFrames,
+          // FB Changed (20261213): the white state lines sit over the
+          // super-resolution radar, which has no map of its own.
+          border: controller.localRadarBorder,
+          // FB Changed (20261213): major roads sit under the state lines.
+          roads: controller.localRadarRoads,
+          bounds: controller.localRadarBounds,
+          message: controller.localRadarMessage,
+          framesLimit: tile.optionInt('frames', 0),
+          opacity: tile.optionDouble('opacity', 1).clamp(0.2, 1.0).toDouble(),
+          zoom: tile.optionDouble('zoom', 1).clamp(1.0, 4.0).toDouble(),
+          loopMs: tile.optionInt('loopMs', controller.profile.loopMs),
+        );
+      case 'satellite':
+        return _ImageTile(
+          controller: controller,
+          title: tile.title,
+          overlayKind: _ImageOverlayKind.satellite,
+          // FB Changed (20261213): the bundled country lines are drawn over
+          // the satellite image, so no extra map request is needed.
+          borders: controller.borders,
+          // FB Changed (20261213): state and province lines sit under the
+          // country lines at a lower strength.
+          stateLines: controller.stateBorders,
+          frames: controller.satelliteFrames,
+          bounds: controller.satelliteBounds,
+          message: controller.satelliteMessage,
+          framesLimit: tile.optionInt('frames', 0),
+          opacity: tile.optionDouble('opacity', 1).clamp(0.2, 1.0).toDouble(),
+          zoom: tile.optionDouble('zoom', 1).clamp(1.0, 4.0).toDouble(),
+          loopMs: tile.optionInt('loopMs', controller.profile.loopMs),
+        );
+      case 'cyclone':
+        return _CycloneTile(controller: controller);
+      case 'air':
+        return _AirTile(controller: controller);
+      case 'clock':
+        return _ClockTile(
+          controller: controller,
+          seconds: tile.optionBool('showSeconds', false),
+        );
+      case 'status':
+        return _StatusTile(controller: controller);
+      default:
+        return const Center(child: Text('Unknown tile type'));
+    }
+  }
+}
+
+TextStyle _valueStyle(BuildContext context, double size, {Color? color}) {
+  return TextStyle(
+    fontSize: size,
+    fontWeight: FontWeight.w300,
+    height: 1.05,
+    color: color ?? Theme.of(context).colorScheme.onSurface,
+    fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+  );
+}
+
+TextStyle _labelStyle(BuildContext context) {
+  return TextStyle(
+    fontSize: 11,
+    color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+  );
+}
+
+String _windText(AppController controller, double mps) =>
+    controller.profile.units.windLabel(mps);
+
+String _heavy(double value, AppController controller) =>
+    controller.profile.units.temperatureLabel(value, digits: 0);
+
+class _CurrentTile extends StatelessWidget {
+  const _CurrentTile({required this.controller, required this.showFeelsLike});
+
+  final AppController controller;
+  final bool showFeelsLike;
+
+  @override
+  Widget build(BuildContext context) {
+    final obs = controller.observation;
+    if (obs == null) {
+      return _Empty(
+        message: controller.setupMessage ?? 'Waiting for the station',
+      );
+    }
+    final units = controller.profile.units;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text(
+          _heavy(obs.temperature, controller),
+          style: _valueStyle(context, 54),
+        ),
+        const SizedBox(height: 2),
+        if (showFeelsLike)
+          Text(
+            'Feels like ${units.temperatureLabel(obs.feelsLike)}',
+            style: _labelStyle(context),
+          ),
+        const Spacer(),
+        Row(
+          children: [
+            Text(
+              '${obs.humidity.toStringAsFixed(0)}% RH',
+              style: _labelStyle(context),
+            ),
+            const SizedBox(width: 12),
+            Flexible(
+              child: Text(
+                '${_windText(controller, obs.windAvg)} ${Units.compass(obs.windDirection)}',
+                style: _labelStyle(context),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _TemperatureTile extends StatelessWidget {
+  const _TemperatureTile({
+    required this.controller,
+    required this.showDewPoint,
+    required this.showHighLow,
+    required this.showDelta,
+    // FB Changed (20261213): new switch for the feels like line.
+    required this.showFeelsLike,
+  });
+
+  final AppController controller;
+  final bool showDewPoint;
+  final bool showHighLow;
+  final bool showDelta;
+  final bool showFeelsLike;
+
+  @override
+  Widget build(BuildContext context) {
+    final obs = controller.observation;
+    if (obs == null) {
+      return const _Empty(message: 'No observation yet');
+    }
+    final units = controller.profile.units;
+    final hour12 = controller.profile.hour12;
+    final high = controller.todayHigh;
+    final low = controller.todayLow;
+    final today = controller.forecast?.days.isNotEmpty == true
+        ? controller.forecast!.days.first
+        : null;
+    final delta = controller.temperatureChange24h;
+    final highText = high != null
+        ? 'H ${units.temperatureLabel(high.value, digits: 0)} '
+              '${clock(high.time, hour12: hour12)}'
+        : today != null
+        ? 'H ${units.temperatureLabel(today.max, digits: 0)}'
+        : null;
+    final lowText = low != null
+        ? 'L ${units.temperatureLabel(low.value, digits: 0)} '
+              '${clock(low.time, hour12: hour12)}'
+        : today != null
+        ? 'L ${units.temperatureLabel(today.min, digits: 0)}'
+        : null;
+    // FB Changed (20261213): the tile shows today's low before the high, each
+    // with its hour, the change from 24 hours ago beside the number, and the
+    // feels like line. FittedBox keeps the extra lines inside a small tile.
+    // Old note: the tile can now show today's high and low with
+    // their hour, plus the change from 24 hours ago. FittedBox keeps the extra
+    // lines inside a small tile.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // FB Changed (20261213): the 24h change moved from its own row to
+          // the right of the current temperature. Feels like joined the list,
+          // and the low now comes before the high.
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                _heavy(obs.temperature, controller),
+                style: _valueStyle(context, 46),
+              ),
+              if (showDelta) ...[
+                const SizedBox(width: 8),
+                Text(
+                  delta == null
+                      ? '24h —'
+                      : '24h ${delta >= 0 ? '+' : '-'}'
+                            '${units.temperatureLabel(delta.abs())}',
+                  style: _labelStyle(context).copyWith(
+                    fontSize: 14,
+                    color: delta == null || delta.abs() < 0.2
+                        ? null
+                        : delta > 0
+                        ? const Color(0xFFFFB347)
+                        : const Color(0xFF7EC8FF),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (showFeelsLike)
+            Text(
+              'Feels like ${units.temperatureLabel(obs.feelsLike)}',
+              style: _labelStyle(context),
+            ),
+          if (showDewPoint)
+            Text(
+              'Dew ${units.temperatureLabel(obs.dewPoint)}',
+              style: _labelStyle(context),
+            ),
+          if (showHighLow && highText != null && lowText != null)
+            Text('$lowText  ·  $highText', style: _labelStyle(context)),
+          // FB Changed (20261213): the old rows are kept for history. The
+          // change had its own line under the number, the high came first, and
+          // there was no feels like line.
+          // Text(
+          //   _heavy(obs.temperature, controller),
+          //   style: _valueStyle(context, 46),
+          // ),
+          // if (showDewPoint)
+          //   Text(
+          //     'Dew ${units.temperatureLabel(obs.dewPoint)}',
+          //     style: _labelStyle(context),
+          //   ),
+          // if (showHighLow && highText != null && lowText != null)
+          //   Text('$highText  ·  $lowText', style: _labelStyle(context)),
+          // if (showDelta)
+          //   Text(
+          //     delta == null
+          //         ? '24h change —'
+          //         : '24h ${delta >= 0 ? '+' : '-'}'
+          //               '${units.temperatureLabel(delta.abs())}',
+          //     style: _labelStyle(context).copyWith(
+          //       color: delta == null || delta.abs() < 0.2
+          //           ? null
+          //           : delta > 0
+          //           ? const Color(0xFFFFB347)
+          //           : const Color(0xFF7EC8FF),
+          //       fontWeight: FontWeight.w600,
+          //     ),
+          //   ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WindTile extends StatelessWidget {
+  const _WindTile({required this.controller, required this.showRose});
+
+  final AppController controller;
+  final bool showRose;
+
+  @override
+  Widget build(BuildContext context) {
+    final obs = controller.observation;
+    if (obs == null) {
+      return const _Empty(message: 'No wind data yet');
+    }
+    final units = controller.profile.units;
+    final direction = Units.compass(obs.windDirection);
+    // FB Changed (20261213): the lull and gust cover the report interval, not
+    // always one minute. A station that reports every five minutes says so.
+    final window = obs.reportIntervalMinutes <= 1
+        ? 'the last minute'
+        : 'the last ${obs.reportIntervalMinutes} minutes';
+    // FB Changed (20261213): direction got its own labels. The rose now shows
+    // N, E, S and W, and the text gives the compass point and the degrees.
+    return Row(
+      children: [
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  units.windSpeed(obs.windAvg).toStringAsFixed(0),
+                  style: _valueStyle(context, 44),
+                ),
+                Text(
+                  units.windLabel(obs.windAvg).split(' ').last,
+                  style: _labelStyle(context),
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // FB Changed (20261213): old line kept for history. It
+                    // pointed downwind while the label and the rose point at
+                    // the source, so the two arrows disagreed.
+                    // angle: (obs.windDirection + 180) * math.pi / 180,
+                    Transform.rotate(
+                      angle: obs.windDirection * math.pi / 180,
+                      child: const Icon(
+                        Icons.navigation,
+                        size: 12,
+                        color: Colors.white70,
+                      ),
+                    ),
+                    const SizedBox(width: 3),
+                    Text(
+                      'From $direction · ${obs.windDirection.toStringAsFixed(0)}°',
+                      style: _labelStyle(context)
+                          .copyWith(fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                // FB Changed (20261213): the hover text explains the two
+                // short samples. Gust is the highest and lull the lowest
+                // 3-second reading in the report interval.
+                Tooltip(
+                  message:
+                      'Gust is the highest 3-second wind sample in $window',
+                  child: Text(
+                    'Gust ${units.windLabel(obs.windGust)}',
+                    style: _labelStyle(context),
+                  ),
+                ),
+                Tooltip(
+                  message:
+                      'Lull is the lowest 3-second wind sample in $window',
+                  child: Text(
+                    'Lull ${units.windLabel(obs.windLull)}',
+                    style: _labelStyle(context),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        // FB Changed (20261213): old block kept for history. It showed only
+        // the compass rose. The new block adds a wind sock that changes shape
+        // with the measured speed, above the rose.
+        // if (showRose)
+        //   SizedBox(
+        //     width: 74,
+        //     height: 74,
+        //     child: CustomPaint(
+        //       painter: _CompassPainter(
+        //         direction: obs.windDirection,
+        //         colour: Theme.of(context).colorScheme.primary,
+        //       ),
+        //     ),
+        //   ),
+        // FB Changed (20261213): the sock turns to the wind direction and is
+        // bigger, so the pair scales down inside a short tile instead of
+        // overflowing. The old block is kept for history.
+        // Column(
+        //   mainAxisSize: MainAxisSize.min,
+        //   children: [
+        //     _WindSock(
+        //       speedMps: obs.windAvg,
+        //       speedLabel: units.windLabel(obs.windAvg),
+        //       colour: Theme.of(context).colorScheme.primary,
+        //     ),
+        //     if (showRose) ...[
+        //       const SizedBox(height: 2),
+        //       SizedBox(
+        //         width: 64,
+        //         height: 64,
+        //         child: CustomPaint(
+        //           painter: _CompassPainter(
+        //             direction: obs.windDirection,
+        //             colour: Theme.of(context).colorScheme.primary,
+        //           ),
+        //         ),
+        //       ),
+        //     ],
+        //   ],
+        // ),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _WindSock(
+                speedMps: obs.windAvg,
+                speedLabel: units.windLabel(obs.windAvg),
+                colour: Theme.of(context).colorScheme.primary,
+                // FB Changed (20261213): the sock needs the direction.
+                direction: obs.windDirection,
+              ),
+              if (showRose) ...[
+                const SizedBox(height: 2),
+                SizedBox(
+                  width: 64,
+                  height: 64,
+                  child: CustomPaint(
+                    painter: _CompassPainter(
+                      direction: obs.windDirection,
+                      colour: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// FB Changed (20261213): a wind sock with seven shapes. The sock hangs down
+/// when calm and points out as the wind rises. The stage is picked from the
+/// measured speed, so the icon and the number always agree. The sock also
+/// turns to the wind direction, like a real one on a mast.
+class _WindSock extends StatefulWidget {
+  const _WindSock({
+    required this.speedMps,
+    required this.speedLabel,
+    required this.colour,
+    // FB Changed (20261213): the direction the wind comes from, in degrees.
+    required this.direction,
+  });
+
+  final double speedMps;
+  final String speedLabel;
+  final Color colour;
+  final double direction;
+
+  @override
+  State<_WindSock> createState() => _WindSockState();
+}
+
+class _WindSockState extends State<_WindSock>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _wave = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2200),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    // FB Changed (20261213): a calm or light sock is still. Only a moderate
+    // or stronger sock animates, so the tile does not tick for nothing.
+    _syncWave();
+  }
+
+  void _syncWave() {
+    final stage = windSockStageFor(widget.speedMps);
+    if (stage.index >= WindSockStage.moderate.index) {
+      if (!_wave.isAnimating) {
+        _wave.repeat();
+      }
+      return;
+    }
+    _wave.stop();
+    _wave.value = 0;
+  }
+
+  @override
+  void didUpdateWidget(covariant _WindSock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.speedMps != widget.speedMps) {
+      _syncWave();
+    }
+  }
+
+  @override
+  void dispose() {
+    _wave.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final stage = windSockStageFor(widget.speedMps);
+    final label = windSockStageLabel(stage);
+    return Tooltip(
+      message: 'Wind sock: $label · ${widget.speedLabel}',
+      child: Semantics(
+        label: 'Wind sock',
+        value: '$label, ${widget.speedLabel}',
+        // FB Changed (20261213): the box is square and bigger, so the sock
+        // fits at every compass point. The old size is kept for history.
+        // width: 64,
+        // height: 60,
+        child: SizedBox(
+          width: 88,
+          height: 88,
+          child: AnimatedBuilder(
+            animation: _wave,
+            builder: (context, _) => CustomPaint(
+              // FB Changed (20261213): the painter needs the direction. The
+              // old call is kept for history.
+              // painter: _WindSockPainter(
+              //   stage: stage,
+              //   progress: _wave.value,
+              //   colour: widget.colour,
+              // ),
+              painter: _WindSockPainter(
+                stage: stage,
+                progress: _wave.value,
+                colour: widget.colour,
+                direction: widget.direction,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WindSockPainter extends CustomPainter {
+  _WindSockPainter({
+    required this.stage,
+    required this.progress,
+    required this.colour,
+    // FB Changed (20261213): the source direction, in degrees.
+    required this.direction,
+  });
+
+  final WindSockStage stage;
+  final double progress;
+  final Color colour;
+  final double direction;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // FB Changed (20261213): the sock turns to the wind, so the pole stands in
+    // the middle of the box and the cloth can swing all round. The old lines
+    // are kept for history.
+    // final poleX = size.width * 0.15;
+    final pole = Paint()
+      ..color = Colors.white.withValues(alpha: 0.55)
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round;
+    // canvas.drawLine(
+    //   Offset(poleX, size.height * 0.08),
+    //   Offset(poleX, size.height * 0.94),
+    //   pole,
+    // );
+    // canvas.drawLine(
+    //   Offset(poleX - 4, size.height * 0.94),
+    //   Offset(poleX + 4, size.height * 0.94),
+    //   pole,
+    // );
+    final pivot = Offset(size.width / 2, size.height * 0.5);
+    canvas.drawLine(pivot, Offset(pivot.dx, size.height - 3), pole);
+    canvas.drawLine(
+      Offset(pivot.dx - 4, size.height - 3),
+      Offset(pivot.dx + 4, size.height - 3),
+      pole,
+    );
+
+    final extension = windSockExtensionFor(stage);
+    // A stronger wind makes the cloth flutter more. A calm sock is still.
+    final swing = stage.index >= 3
+        ? math.sin(progress * 2 * math.pi) * (0.02 + 0.012 * (stage.index - 2))
+        : 0.0;
+    // FB Changed (20261213): the sock points the way the compass arrow does,
+    // so the two cues on the tile agree. The old lines are kept for history.
+    // The first ignored the direction; the second pointed downwind, which
+    // read as backwards beside the arrow and the "From" text.
+    // final angle = extension * math.pi / 2 + swing;
+    // final angle = extension * (-direction * math.pi / 180) + swing;
+    // final start = Offset(poleX, size.height * 0.2);
+    // final axis = Offset(math.sin(angle), math.cos(angle));
+    // final side = Offset(math.cos(angle), -math.sin(angle));
+    final start = pivot;
+    final axisBase = windSockAxisFor(stage, direction);
+    final swingSin = math.sin(swing);
+    final swingCos = math.cos(swing);
+    final axis = Offset(
+      axisBase.$1 * swingCos - axisBase.$2 * swingSin,
+      axisBase.$1 * swingSin + axisBase.$2 * swingCos,
+    );
+    final side = Offset(-axis.dy, axis.dx);
+    // FB Changed (20261213): cap the length so the sock stays inside the box
+    // at every compass point.
+    // final length = size.height - start.dy - 4;
+    final length = math.min(size.height - start.dy - 4, size.width / 2 - 8);
+    // FB Changed (20261213): a shorter sock, so the mouth is scaled to keep
+    // the shape of a sock.
+    // final mouth = windSockMouthFor(stage);
+    final mouth = windSockMouthFor(stage) * 0.62;
+    final tipHalf = 1.8 + extension * 3.4;
+    final tip = start + axis * length;
+    final mouthA = start + side * mouth;
+    final mouthB = start - side * mouth;
+    final tipA = tip + side * tipHalf;
+    final tipB = tip - side * tipHalf;
+    final sock = Path()
+      ..moveTo(mouthA.dx, mouthA.dy)
+      ..lineTo(tipA.dx, tipA.dy)
+      ..lineTo(tipB.dx, tipB.dy)
+      ..lineTo(mouthB.dx, mouthB.dy)
+      ..close();
+    canvas.drawPath(sock, Paint()..color = const Color(0xFFFF8A3D));
+    canvas.save();
+    canvas.clipPath(sock);
+    final stripe = Paint()..color = Colors.white.withValues(alpha: 0.85);
+    for (var i = 1; i <= 3; i++) {
+      final fraction = i / 4.0;
+      final centre = Offset.lerp(start, tip, fraction)!;
+      final half = mouth + (tipHalf - mouth) * fraction;
+      final depth = length * 0.045;
+      final a = centre + axis * depth + side * half;
+      final b = centre + axis * depth - side * half;
+      final c = centre - axis * depth - side * half;
+      final d = centre - axis * depth + side * half;
+      canvas.drawPath(
+        Path()
+          ..moveTo(a.dx, a.dy)
+          ..lineTo(b.dx, b.dy)
+          ..lineTo(c.dx, c.dy)
+          ..lineTo(d.dx, d.dy)
+          ..close(),
+        stripe,
+      );
+    }
+    canvas.restore();
+    final outline = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.8
+      ..color = colour.withValues(alpha: 0.9);
+    canvas.drawPath(sock, outline);
+    // The ring at the mouth makes the shape read as a sock, not a flag.
+    canvas.drawLine(mouthA, mouthB, outline);
+  }
+
+  @override
+  bool shouldRepaint(covariant _WindSockPainter oldDelegate) =>
+      oldDelegate.stage != stage ||
+      oldDelegate.progress != progress ||
+      oldDelegate.colour != colour ||
+      // FB Changed (20261213): repaint when the wind turns.
+      oldDelegate.direction != direction;
+}
+
+class _CompassPainter extends CustomPainter {
+  _CompassPainter({required this.direction, required this.colour});
+
+  final double direction;
+  final Color colour;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final centre = Offset(size.width / 2, size.height / 2);
+    final radius = math.min(size.width, size.height) / 2 - 4;
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = colour.withValues(alpha: 0.25);
+    canvas.drawCircle(centre, radius, ring);
+    final tick = Paint()
+      ..strokeWidth = 1
+      ..color = colour.withValues(alpha: 0.5);
+    for (var i = 0; i < 8; i++) {
+      final angle = i * math.pi / 4;
+      final start = Offset(
+        centre.dx + math.sin(angle) * radius * 0.85,
+        centre.dy - math.cos(angle) * radius * 0.85,
+      );
+      final end = Offset(
+        centre.dx + math.sin(angle) * radius,
+        centre.dy - math.cos(angle) * radius,
+      );
+      canvas.drawLine(start, end, tick);
+    }
+    // FB Changed (20261213): cardinals make the rose readable without a
+    // legend. They sit just inside the ring.
+    void label(String text, double dx, double dy) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: TextStyle(
+            color: colour.withValues(alpha: 0.85),
+            fontSize: 8,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      painter.paint(
+        canvas,
+        Offset(
+          centre.dx + dx - painter.width / 2,
+          centre.dy + dy - painter.height / 2,
+        ),
+      );
+    }
+
+    label('N', 0, -radius * 0.78);
+    label('E', radius * 0.78, 0);
+    label('S', 0, radius * 0.78);
+    label('W', -radius * 0.78, 0);
+    final radians = direction * math.pi / 180;
+    final tip = Offset(
+      centre.dx + math.sin(radians) * radius * 0.7,
+      centre.dy - math.cos(radians) * radius * 0.7,
+    );
+    final arrow = Paint()..color = colour;
+    canvas.drawLine(centre, tip, arrow..strokeWidth = 2.5);
+    // A small arrow head shows the direction the wind blows toward.
+    final head = Path()
+      ..moveTo(tip.dx, tip.dy)
+      ..lineTo(
+        tip.dx - math.sin(radians + 0.5) * 6,
+        tip.dy + math.cos(radians + 0.5) * 6,
+      )
+      ..lineTo(
+        tip.dx - math.sin(radians - 0.5) * 6,
+        tip.dy + math.cos(radians - 0.5) * 6,
+      )
+      ..close();
+    canvas.drawPath(head, arrow);
+    canvas.drawCircle(centre, 3, arrow);
+  }
+
+  @override
+  bool shouldRepaint(covariant _CompassPainter oldDelegate) =>
+      oldDelegate.direction != direction || oldDelegate.colour != colour;
+}
+
+class _RainTile extends StatefulWidget {
+  const _RainTile({required this.controller, required this.showToday});
+
+  final AppController controller;
+  final bool showToday;
+
+  @override
+  State<_RainTile> createState() => _RainTileState();
+}
+
+class _RainTileState extends State<_RainTile>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _drops = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _drops.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final obs = widget.controller.observation;
+    final rate = widget.controller.rainRate ?? 0;
+    final units = widget.controller.profile.units;
+    final intensity = (rate / 10).clamp(0.0, 1.0);
+    // FB Changed (20261213): the drops and the sky icon now read the same
+    // look, so they can never disagree. The old drops test was rate > 0.05
+    // while the icon used a wider test, which left the icon raining with no
+    // drops on screen.
+    final look = rainLookFor(
+      night: _isNight(widget.controller),
+      rate: rate,
+      precipType: obs?.precipType ?? 0,
+      icon: widget.controller.forecast?.current?.icon ?? '',
+      cloudCover: widget.controller.forecast?.days.isNotEmpty == true
+          ? (widget.controller.forecast!.days.first.cloudCover ?? 0)
+          : 0,
+    );
+    final raining = look == RainLook.rain;
+    // FB Changed (20261213): today's total says Trace when it rained but the
+    // amount is below the measurable limit.
+    final todayText = rainTotalLabel(
+      units,
+      dayRain: obs?.dayRain,
+      precipType: obs?.precipType ?? 0,
+      rate: rate,
+      // FB Changed (20261213): the station remembers a little rain today.
+      sawRain: widget.controller.sawRainToday,
+    );
+    return Stack(
+      children: [
+        // FB Changed (20261213): old test kept for history.
+        // if (rate > 0.05)
+        if (raining)
+          Positioned.fill(
+            child: AnimatedBuilder(
+              animation: _drops,
+              builder: (context, _) => CustomPaint(
+                painter: _RainPainter(
+                  progress: _drops.value,
+                  intensity: intensity,
+                  colour: Theme.of(context).colorScheme.primary,
+                ),
+              ),
+            ),
+          ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              units.rainAmount(rate).toStringAsFixed(2),
+              style: _valueStyle(context, 40),
+            ),
+            Text('${_rainUnit(units)}/h', style: _labelStyle(context)),
+            const SizedBox(height: 4),
+            if (widget.showToday)
+              Text(
+                // FB Changed (20261213): a wet day below the measurable
+                // amount says Trace, not 0. The old line is kept for history.
+                // 'Today ${units.rainLabel(obs?.dayRain ?? 0)}',
+                'Today $todayText',
+                style: _labelStyle(context),
+              ),
+          ],
+        ),
+        // FB Changed (20261213): an animated sky icon and a visual rain gauge.
+        // The icon follows the live rate and the forecast sky; the gauge uses
+        // the owner's rain unit with a 2.5 in / 50 mm scale.
+        Positioned(
+          top: 0,
+          right: 0,
+          child: _RainConditionIcon(
+            // FB Changed (20261213): the pure look table owns the decision.
+            // The icon now uses the same look as the drops. The old call is
+            // kept for history.
+            // look: rainLookFor(
+            //   night: _isNight(widget.controller),
+            //   rate: rate,
+            //   precipType: obs?.precipType ?? 0,
+            //   icon: widget.controller.forecast?.current?.icon ?? '',
+            //   cloudCover:
+            //       widget.controller.forecast?.days.isNotEmpty == true
+            //       ? (widget.controller.forecast!.days.first.cloudCover ?? 0)
+            //       : 0,
+            // ),
+            look: look,
+          ),
+        ),
+        Positioned(
+          right: 0,
+          bottom: 0,
+          child: _RainGauge(
+            fraction:
+                (units.rainAmount(obs?.dayRain ?? 0) / _rainGaugeMax(units))
+                    .clamp(0.0, 1.0)
+                    .toDouble(),
+            colour: Theme.of(context).colorScheme.primary,
+            // FB Changed (20261213): give a screen reader the actual total,
+            // with the same Trace word as the tile. The old line is kept for
+            // history.
+            // valueLabel: units.rainLabel(obs?.dayRain ?? 0),
+            valueLabel: todayText,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+String _rainUnit(Units units) {
+  switch (units.rain) {
+    case RainUnit.inch:
+      return 'in';
+    case RainUnit.mm:
+      return 'mm';
+    case RainUnit.cm:
+      return 'cm';
+  }
+}
+
+// FB Changed (20261213): the rainfall limit below which the National Weather
+// Service calls the day a trace, as 0.01 inch in millimetres. The old public
+// name is kept for history.
+// const double rainTraceLimitMm = 0.254;
+const double _rainTraceLimitMm = 0.254;
+
+/// FB Changed (20261213): the words for today's rain total. A day below the
+/// measurable limit says Trace. A day at zero says Trace while rain falls, or
+/// after a little fell earlier today. A dry day says 0.00. Public so the table
+/// test can read it.
+String rainTotalLabel(
+  Units units, {
+  required double? dayRain,
+  required int precipType,
+  required double rate,
+  // FB Changed (20261213): a little rain earlier today keeps the Trace word
+  // after the rain stops.
+  required bool sawRain,
+}) {
+  if (dayRain == null) {
+    return units.rainLabel(0);
+  }
+  final fellToday = dayRain > 0;
+  // FB Changed (20261213): the shared test replaces the old line.
+  // final fallingNow = rate > 0.02 || precipType != 0;
+  final fallingNow = rainIsMeasured(rate, precipType);
+  if (fellToday && dayRain < _rainTraceLimitMm) {
+    return 'Trace';
+  }
+  if (!fellToday && (fallingNow || sawRain)) {
+    return 'Trace';
+  }
+  return units.rainLabel(dayRain);
+}
+
+class _RainPainter extends CustomPainter {
+  _RainPainter({
+    required this.progress,
+    required this.intensity,
+    required this.colour,
+  });
+
+  final double progress;
+  final double intensity;
+  final Color colour;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final random = math.Random(7);
+    final count = (8 + intensity * 26).round();
+    final paint = Paint()
+      ..color = colour.withValues(alpha: 0.35)
+      ..strokeWidth = 1;
+    for (var i = 0; i < count; i++) {
+      final x = random.nextDouble() * size.width;
+      final offset = random.nextDouble();
+      final y = ((offset + progress) % 1.0) * size.height;
+      canvas.drawLine(Offset(x, y), Offset(x - 1.5, y + 7), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RainPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.intensity != intensity;
+}
+
+// FB Changed (20261213): rain tile sky icon, gauge and their helpers. No new
+// network call is made; the look uses the live rate and the loaded forecast.
+// The old private enum is kept as a record.
+// enum _RainLook { clearDay, clearNight, cloudyDay, cloudyNight, rain }
+// FB Changed (20261213): snow now has its own look. Public so the table test
+// can check every state without building a widget.
+enum RainLook { clearDay, clearNight, cloudyDay, cloudyNight, rain, snow }
+
+// FB Changed (20261213): a possible-rain or possible-snow forecast is not
+// measured rain. Only the live rate, the precipitation type, or an actual
+// rainy/snowy forecast icon can show drops or flakes.
+// _RainLook _rainLook(AppController controller, Observation? obs, double rate) {
+//   final icon = controller.forecast?.current?.icon ?? '';
+//   final night = _isNight(controller);
+//   final raining =
+//       rate > 0.02 ||
+//       (obs?.precipType ?? 0) != 0 ||
+//       icon.contains('rain') ||
+//       icon.contains('snow');
+//   if (raining) {
+//     return _RainLook.rain;
+//   }
+//   final cloudy = icon.contains('cloudy') || icon.contains('partly');
+//   if (cloudy) {
+//     return night ? _RainLook.cloudyNight : _RainLook.cloudyDay;
+//   }
+//   return night ? _RainLook.clearNight : _RainLook.clearDay;
+// }
+// FB Changed (20261213): one test for "the station measures precipitation
+// now". The icon, the drops and the Trace word all call it, so they cannot
+// disagree.
+bool rainIsMeasured(double rate, int precipType) =>
+    rate > 0.02 || precipType != 0;
+
+RainLook rainLookFor({
+  required bool night,
+  required double rate,
+  required int precipType,
+  required String icon,
+  // FB Changed (20261213): daily cloud cover helps when the icon is missing.
+  double cloudCover = 0,
+}) {
+  final possible = icon.contains('possibly');
+  // FB Changed (20261213): the shared test replaces the old line, which is
+  // kept for history.
+  // final measured = rate > 0.02 || precipType != 0;
+  final measured = rainIsMeasured(rate, precipType);
+  final snowIcon = icon.contains('snow');
+  if (snowIcon && (measured || !possible)) {
+    return RainLook.snow;
+  }
+  if (measured) {
+    return RainLook.rain;
+  }
+  // FB Changed (20261213): the forecast icon alone no longer shows rain. The
+  // tile said rain while the station measured none and the drops stopped, so
+  // the two disagreed. The old lines are kept for history.
+  // final actualRain =
+  //     !possible && (icon.contains('rain') || icon.contains('thunder'));
+  // final actualRain =
+  //     !possible &&
+  //     rate > 0 &&
+  //     (icon.contains('rain') || icon.contains('thunder'));
+  // if (actualRain) {
+  //   return RainLook.rain;
+  // }
+  final cloudy =
+      icon.contains('cloudy') ||
+      icon.contains('partly') ||
+      // FB Changed (20261213): a forecast that says rain but measures none is
+      // a cloudy sky, not a clear one.
+      (!possible && (icon.contains('rain') || icon.contains('thunder'))) ||
+      possible ||
+      snowIcon ||
+      // FB Changed (20261213): a mostly covered sky is cloudy even if the
+      // icon is missing.
+      (icon.isEmpty && cloudCover >= 60);
+  if (cloudy) {
+    return night ? RainLook.cloudyNight : RainLook.cloudyDay;
+  }
+  return night ? RainLook.clearNight : RainLook.clearDay;
+}
+
+// FB Changed (20261213): spoken names for the six sky states.
+String _rainLookLabel(RainLook look) {
+  switch (look) {
+    case RainLook.clearDay:
+      return 'Clear day';
+    case RainLook.clearNight:
+      return 'Clear night';
+    case RainLook.cloudyDay:
+      return 'Cloudy day';
+    case RainLook.cloudyNight:
+      return 'Cloudy night';
+    case RainLook.rain:
+      return 'Rain';
+    case RainLook.snow:
+      return 'Snow';
+  }
+}
+
+bool _isNight(AppController controller) {
+  final point = controller.stationPoint;
+  final now = DateTime.now();
+  if (point != null) {
+    final times = Solar.times(now, point.latitude, point.longitude);
+    // FB Changed (20261213): prefer the official daily sun times when loaded.
+    final day = controller.forecast?.days.isNotEmpty == true
+        ? controller.forecast!.days.first
+        : null;
+    final sunrise = day?.sunrise ?? times.sunrise;
+    final sunset = day?.sunset ?? times.sunset;
+    if (sunrise == null && times.polarDay) {
+      return false;
+    }
+    if (sunrise == null && times.polarNight) {
+      return true;
+    }
+    if (sunrise != null && sunset != null) {
+      final utc = now.toUtc();
+      return utc.isBefore(sunrise) || utc.isAfter(sunset);
+    }
+  }
+  return now.hour < 6 || now.hour >= 20;
+}
+
+double _rainGaugeMax(Units units) {
+  switch (units.rain) {
+    case RainUnit.inch:
+      return 2.5;
+    case RainUnit.mm:
+      return 50;
+    case RainUnit.cm:
+      return 5;
+  }
+}
+
+class _RainGauge extends StatelessWidget {
+  const _RainGauge({
+    required this.fraction,
+    required this.colour,
+    required this.valueLabel,
+  });
+
+  final double fraction;
+  final Color colour;
+  final String valueLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Rain gauge',
+      // FB Changed (20261213): the total is spoken, not just the word gauge.
+      value: valueLabel,
+      // FB Changed (20261213): a wider tube with a clear outline is readable
+      // in the owner's 2x2 rain tile. The old size was 22 by 56.
+      // width: 22,
+      // height: 56,
+      child: SizedBox(
+        width: 30,
+        height: 66,
+        child: CustomPaint(
+          painter: _RainGaugePainter(fraction: fraction, colour: colour),
+        ),
+      ),
+    );
+  }
+}
+
+class _RainGaugePainter extends CustomPainter {
+  _RainGaugePainter({required this.fraction, required this.colour});
+
+  final double fraction;
+  final Color colour;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final body = Rect.fromLTWH(4, 2, size.width - 8, size.height - 4);
+    final radius = Radius.circular(body.width / 2);
+    // FB Changed (20261213): the track alpha was 0.16. The higher value and
+    // outline make the empty tube visible.
+    // final track = Paint()..color = colour.withValues(alpha: 0.16);
+    final track = Paint()..color = colour.withValues(alpha: 0.22);
+    canvas.drawRRect(RRect.fromRectAndRadius(body, radius), track);
+    // FB Changed (20261213): the outline makes the empty tube visible on a
+    // dark tile.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(body, radius),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = colour.withValues(alpha: 0.55),
+    );
+    final height = body.height * fraction.clamp(0.0, 1.0);
+    if (height > 0) {
+      final fill = Rect.fromLTWH(
+        body.left,
+        body.bottom - height,
+        body.width,
+        height,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(fill, radius),
+        Paint()..color = colour,
+      );
+    }
+    final tick = Paint()
+      ..color = colour.withValues(alpha: 0.45)
+      ..strokeWidth = 1;
+    for (var i = 0; i <= 4; i++) {
+      final y = body.bottom - body.height * i / 4;
+      canvas.drawLine(
+        Offset(body.right + 1, y),
+        Offset(body.right + 4, y),
+        tick,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RainGaugePainter oldDelegate) =>
+      oldDelegate.fraction != fraction || oldDelegate.colour != colour;
+}
+
+class _RainConditionIcon extends StatefulWidget {
+  const _RainConditionIcon({required this.look});
+
+  final RainLook look;
+
+  @override
+  State<_RainConditionIcon> createState() => _RainConditionIconState();
+}
+
+class _RainConditionIconState extends State<_RainConditionIcon>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _motion = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 3200),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _motion.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Sky condition',
+      // FB Changed (20261213): speak the actual sky, not a generic label.
+      value: _rainLookLabel(widget.look),
+      child: SizedBox(
+        width: 46,
+        height: 46,
+        child: AnimatedBuilder(
+          animation: _motion,
+          builder: (context, _) => CustomPaint(
+            painter: _WeatherIconPainter(
+              look: widget.look,
+              progress: _motion.value,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WeatherIconPainter extends CustomPainter {
+  _WeatherIconPainter({required this.look, required this.progress});
+
+  final RainLook look;
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final drift = math.sin(progress * 2 * math.pi) * 1.5;
+    switch (look) {
+      case RainLook.clearDay:
+        _sun(canvas, Offset(w / 2, h / 2), w * 0.32);
+        break;
+      case RainLook.clearNight:
+        _moon(canvas, Offset(w / 2, h / 2), w * 0.3);
+        _stars(canvas, w, h);
+        break;
+      case RainLook.cloudyDay:
+        _sun(canvas, Offset(w * 0.34, h * 0.35), w * 0.24);
+        _cloud(
+          canvas,
+          Offset(w * 0.55 + drift, h * 0.64),
+          w * 0.72,
+          const Color(0xFFE3EDF7),
+        );
+        break;
+      case RainLook.cloudyNight:
+        _moon(canvas, Offset(w * 0.32, h * 0.34), w * 0.2);
+        _cloud(
+          canvas,
+          Offset(w * 0.55 + drift, h * 0.64),
+          w * 0.72,
+          const Color(0xFFE3EDF7),
+        );
+        _stars(canvas, w, h);
+        break;
+      case RainLook.rain:
+        _cloud(
+          canvas,
+          Offset(w * 0.5 + drift, h * 0.38),
+          w * 0.78,
+          const Color(0xFFB9CBDD),
+        );
+        final drop = Paint()
+          ..color = const Color(0xFF7EC8FF)
+          ..strokeWidth = 1.8
+          ..strokeCap = StrokeCap.round;
+        for (var i = 0; i < 3; i++) {
+          final phase = (progress + i / 3) % 1.0;
+          final x = w * (0.34 + 0.16 * i);
+          final y = h * 0.62 + phase * h * 0.28;
+          canvas.drawLine(Offset(x, y), Offset(x - 1.5, y + 4.5), drop);
+        }
+        break;
+      case RainLook.snow:
+        _cloud(
+          canvas,
+          Offset(w * 0.5 + drift, h * 0.38),
+          w * 0.78,
+          const Color(0xFFD7E6F2),
+        );
+        // FB Changed (20261213): snow shows slow flakes, not rain drops.
+        final flake = Paint()..color = Colors.white.withValues(alpha: 0.9);
+        for (var i = 0; i < 3; i++) {
+          final phase = (progress + i / 3) % 1.0;
+          final x = w * (0.34 + 0.16 * i);
+          final y = h * 0.62 + phase * h * 0.28;
+          canvas.drawCircle(Offset(x, y), 1.6, flake);
+        }
+        break;
+    }
+  }
+
+  void _sun(Canvas canvas, Offset centre, double radius) {
+    final ray = Paint()
+      ..color = const Color(0xFFFFC857)
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round;
+    final rotation = progress * 2 * math.pi;
+    for (var i = 0; i < 8; i++) {
+      final angle = rotation + i * math.pi / 4;
+      final start =
+          centre + Offset(math.cos(angle), math.sin(angle)) * (radius * 1.05);
+      final end =
+          centre + Offset(math.cos(angle), math.sin(angle)) * (radius * 1.38);
+      canvas.drawLine(start, end, ray);
+    }
+    canvas.drawCircle(centre, radius, Paint()..color = const Color(0xFFFFC857));
+  }
+
+  void _moon(Canvas canvas, Offset centre, double radius) {
+    final disc = Path()
+      ..addOval(Rect.fromCircle(center: centre, radius: radius));
+    final cut = Path()
+      ..addOval(
+        Rect.fromCircle(
+          center: centre.translate(radius * 0.42, -radius * 0.12),
+          radius: radius * 0.92,
+        ),
+      );
+    canvas.drawPath(
+      Path.combine(PathOperation.difference, disc, cut),
+      Paint()..color = const Color(0xFFEAF4FF),
+    );
+  }
+
+  void _cloud(Canvas canvas, Offset centre, double width, Color colour) {
+    final paint = Paint()..color = colour;
+    canvas.drawCircle(
+      centre.translate(-width * 0.22, -width * 0.12),
+      width * 0.2,
+      paint,
+    );
+    canvas.drawCircle(
+      centre.translate(width * 0.02, -width * 0.22),
+      width * 0.27,
+      paint,
+    );
+    canvas.drawCircle(
+      centre.translate(width * 0.26, -width * 0.08),
+      width * 0.18,
+      paint,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: centre.translate(0, width * 0.08),
+          width: width,
+          height: width * 0.34,
+        ),
+        Radius.circular(width * 0.16),
+      ),
+      paint,
+    );
+  }
+
+  void _stars(Canvas canvas, double width, double height) {
+    final alpha = 0.35 + 0.35 * ((math.sin(progress * 2 * math.pi) + 1) / 2);
+    final paint = Paint()..color = Colors.white.withValues(alpha: alpha);
+    canvas.drawCircle(Offset(width * 0.78, height * 0.2), 1.1, paint);
+    canvas.drawCircle(Offset(width * 0.86, height * 0.42), 0.8, paint);
+    canvas.drawCircle(Offset(width * 0.7, height * 0.08), 0.7, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _WeatherIconPainter oldDelegate) =>
+      oldDelegate.look != look || oldDelegate.progress != progress;
+}
+
+class _LightningTile extends StatefulWidget {
+  const _LightningTile({required this.controller});
+
+  final AppController controller;
+
+  @override
+  State<_LightningTile> createState() => _LightningTileState();
+}
+
+class _LightningTileState extends State<_LightningTile>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _flash = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 650),
+  );
+  DateTime? _seen;
+
+  @override
+  void didUpdateWidget(covariant _LightningTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final strike = widget.controller.lastStrike;
+    if (strike != null && strike.time != _seen) {
+      _seen = strike.time;
+      _flash.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _flash.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final obs = widget.controller.observation;
+    return AnimatedBuilder(
+      animation: _flash,
+      builder: (context, _) {
+        final glow = (1 - _flash.value) * 0.5;
+        return Container(
+          decoration: BoxDecoration(
+            color: glow > 0
+                ? const Color(0xFFFFF3C4).withValues(alpha: glow * 0.25)
+                : null,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                '${obs?.strikeCount ?? 0}',
+                style: _valueStyle(
+                  context,
+                  40,
+                  color: glow > 0 ? const Color(0xFFFFE082) : null,
+                ),
+              ),
+              Text('strikes today', style: _labelStyle(context)),
+              Text(
+                obs == null || obs.strikeDistance <= 0
+                    ? 'No strike data'
+                    : 'Last ${obs.strikeDistance.toStringAsFixed(1)} km',
+                style: _labelStyle(context),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _PressureTile extends StatelessWidget {
+  const _PressureTile({required this.controller, required this.style});
+
+  final AppController controller;
+  final String style;
+
+  @override
+  Widget build(BuildContext context) {
+    final obs = controller.observation;
+    if (obs == null) {
+      return const _Empty(message: 'No pressure yet');
+    }
+    final history = controller.pressureHistory;
+    // FB Changed (20261213): old block kept for history. It only showed a
+    // signed rate and never named the tendency. The new helper uses the
+    // sample nearest to three hours ago, not the oldest buffered sample.
+    // double? trend;
+    // if (history.length > 2) {
+    //   final first = history.first.value;
+    //   final last = history.last.value;
+    //   final hours =
+    //       history.last.time.difference(history.first.time).inMinutes / 60.0;
+    //   if (hours > 0.2) {
+    //     trend = (last - first) / hours * 3;
+    //   }
+    // }
+    final trend = pressureTrendFor(
+      history
+          .map((point) => PressureSample(point.time, point.value))
+          .toList(growable: false),
+    );
+    final trendColour = switch (trend?.tendency) {
+      PressureTendency.rising => const Color(0xFF8BE28B),
+      PressureTendency.falling => const Color(0xFFFFB347),
+      _ => Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+    };
+    final gauge = style == 'gauge';
+    return Row(
+      children: [
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  obs.pressure.toStringAsFixed(0),
+                  style: _valueStyle(context, 38),
+                ),
+                Text('hPa', style: _labelStyle(context)),
+                // FB Changed (20261213): name the tendency and show its rate.
+                if (trend == null)
+                  Text('Trend collecting', style: _labelStyle(context))
+                else ...[
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        trend.tendency == PressureTendency.rising
+                            ? Icons.arrow_upward
+                            : trend.tendency == PressureTendency.falling
+                            ? Icons.arrow_downward
+                            : Icons.trending_flat,
+                        size: 13,
+                        color: trendColour,
+                      ),
+                      const SizedBox(width: 2),
+                      Text(
+                        trend.label,
+                        style: _labelStyle(context).copyWith(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: trendColour,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    trend.rateLabel,
+                    style: _labelStyle(context).copyWith(fontSize: 10),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        if (gauge)
+          SizedBox(
+            width: 92,
+            height: 54,
+            child: CustomPaint(
+              painter: _GaugePainter(
+                value: obs.pressure,
+                min: 960,
+                max: 1040,
+                colour: Theme.of(context).colorScheme.primary,
+              ),
+            ),
+          )
+        else if (history.length > 3)
+          SizedBox(
+            width: 90,
+            height: 44,
+            child: CustomPaint(
+              painter: _SparkPainter(
+                values: history.map((point) => point.value).toList(),
+                colour: Theme.of(context).colorScheme.primary,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _GaugePainter extends CustomPainter {
+  _GaugePainter({
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.colour,
+  });
+
+  final double value;
+  final double min;
+  final double max;
+  final Color colour;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final centre = Offset(size.width / 2, size.height * 0.86);
+    final radius = math.min(size.width * 0.46, size.height * 0.78);
+    const start = math.pi * 0.8;
+    const sweep = math.pi * 1.4;
+    final track = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round
+      ..color = colour.withValues(alpha: 0.18);
+    final arc = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round
+      ..color = colour;
+    canvas.drawArc(
+      Rect.fromCircle(center: centre, radius: radius),
+      start,
+      sweep,
+      false,
+      track,
+    );
+    final fraction = ((value - min) / (max - min)).clamp(0.0, 1.0);
+    canvas.drawArc(
+      Rect.fromCircle(center: centre, radius: radius),
+      start,
+      sweep * fraction,
+      false,
+      arc,
+    );
+    final angle = start + sweep * fraction;
+    final tip = Offset(
+      centre.dx + math.cos(angle) * radius * 0.82,
+      centre.dy + math.sin(angle) * radius * 0.82,
+    );
+    canvas.drawLine(
+      centre,
+      tip,
+      Paint()
+        ..color = colour
+        ..strokeWidth = 2,
+    );
+    canvas.drawCircle(centre, 2.5, Paint()..color = colour);
+  }
+
+  @override
+  bool shouldRepaint(covariant _GaugePainter oldDelegate) =>
+      oldDelegate.value != value || oldDelegate.colour != colour;
+}
+
+class _SparkPainter extends CustomPainter {
+  _SparkPainter({required this.values, required this.colour});
+
+  final List<double> values;
+  final Color colour;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (values.length < 2) {
+      return;
+    }
+    final min = values.reduce(math.min);
+    final max = values.reduce(math.max);
+    final span = (max - min).abs() < 0.1 ? 1.0 : max - min;
+    final path = Path();
+    for (var i = 0; i < values.length; i++) {
+      final x = i / (values.length - 1) * size.width;
+      final y = size.height - ((values[i] - min) / span) * size.height;
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6
+        ..color = colour,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _SparkPainter oldDelegate) => true;
+}
+
+class _AstronomyTile extends StatelessWidget {
+  const _AstronomyTile({required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final point = controller.stationPoint;
+    if (point == null) {
+      return const _Empty(message: 'No station position');
+    }
+    final times = Solar.times(DateTime.now(), point.latitude, point.longitude);
+    final phase = Solar.moonPhase(DateTime.now());
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text(
+          times.polarDay
+              ? 'Sun up all day'
+              : times.polarNight
+              ? 'Sun down all day'
+              : 'Rise ${_time(times.sunrise)}  Set ${_time(times.sunset)}',
+          style: _labelStyle(context),
+        ),
+        const SizedBox(height: 6),
+        Text(Solar.moonName(phase), style: _labelStyle(context)),
+        Text(
+          '${(phase * 100).toStringAsFixed(0)}% through the cycle',
+          style: _labelStyle(context).copyWith(fontSize: 10),
+        ),
+      ],
+    );
+  }
+
+  String _time(DateTime? value) =>
+      value == null ? '--:--' : clock(value, hour12: controller.profile.hour12);
+}
+
+/// FB Changed (20261213): separate sun tile. The old astronomy tile still
+/// exists, but the owner asked for a sun tile of its own.
+class _SunTile extends StatelessWidget {
+  const _SunTile({required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final point = controller.stationPoint;
+    if (point == null) {
+      return const _Empty(
+        message: 'No station position',
+        icon: Icons.wb_sunny_outlined,
+      );
+    }
+    final times = Solar.times(DateTime.now(), point.latitude, point.longitude);
+    final hour12 = controller.profile.hour12;
+    final length = times.sunrise != null && times.sunset != null
+        ? times.sunset!.difference(times.sunrise!)
+        : null;
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.wb_sunny_outlined,
+                size: 18,
+                color: Color(0xFFFFC857),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                times.polarDay
+                    ? 'Sun up all day'
+                    : times.polarNight
+                    ? 'Sun down all day'
+                    : 'Daylight',
+                style: _labelStyle(context)
+                    .copyWith(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (!times.polarDay && !times.polarNight) ...[
+            Text(
+              'Rise ${_time(times.sunrise, hour12)}',
+              style: _labelStyle(context),
+            ),
+            Text(
+              'Set  ${_time(times.sunset, hour12)}',
+              style: _labelStyle(context),
+            ),
+            if (length != null)
+              Text(
+                'Length ${durationLabel(length)}',
+                style: _labelStyle(context)
+                    .copyWith(fontWeight: FontWeight.w600),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  static String _time(DateTime? value, bool hour12) =>
+      value == null ? '--:--' : clock(value, hour12: hour12);
+}
+
+/// FB Changed (20261213): separate moon tile with a drawn phase disc.
+class _MoonTile extends StatelessWidget {
+  const _MoonTile({required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final phase = Solar.moonPhase(now);
+    final lit = ((1 - math.cos(phase * 2 * math.pi)) / 2 * 100).clamp(0, 100);
+    final toFull = phase < 0.5
+        ? (0.5 - phase) * 29.530588853
+        : (1.5 - phase) * 29.530588853;
+    // FB Changed (20261213): rise, set and the next two phase dates. The moon
+    // positions are computed on the device; WeatherFlow does not send them.
+    final point = controller.stationPoint;
+    final moonTimes = point == null
+        ? null
+        : Lunar.riseSet(now, point.latitude, point.longitude);
+    final nextFull = Lunar.nextFullMoon(now);
+    final nextNew = Lunar.nextNewMoon(now);
+    final hour12 = controller.profile.hour12;
+    // FB Changed (20261213): the owner's saved date style applies here too.
+    final dateStyle = controller.profile.dateStyle;
+    // FB Changed (20261213): old row layout kept for history. The owner asked
+    // for the moon in the centre, next new at the top left, next full at the
+    // top right, and rise and set at the bottom left and right.
+    // return Row(
+    //   children: [
+    //     SizedBox(
+    //       width: 56,
+    //       height: 56,
+    //       child: CustomPaint(painter: _MoonPainter(phase: phase)),
+    //     ),
+    //     const SizedBox(width: 10),
+    //     Expanded(
+    //       child: FittedBox(
+    //         fit: BoxFit.scaleDown,
+    //         alignment: Alignment.centerLeft,
+    //         child: Column(
+    //           mainAxisSize: MainAxisSize.min,
+    //           crossAxisAlignment: CrossAxisAlignment.start,
+    //           children: [
+    //             Text(
+    //               Solar.moonName(phase),
+    //               style: _labelStyle(context)
+    //                   .copyWith(fontSize: 13, fontWeight: FontWeight.w600),
+    //             ),
+    //             Text(
+    //               '${lit.toStringAsFixed(0)}% lit',
+    //               style: _labelStyle(context),
+    //             ),
+    //             Text(
+    //               'Full in ${toFull.toStringAsFixed(0)} days',
+    //               style: _labelStyle(context).copyWith(fontSize: 10),
+    //             ),
+    //             if (moonTimes != null)
+    //               Text(
+    //                 'Rise ${_moonClock(moonTimes.rise, hour12)}  '
+    //                 'Set ${_moonClock(moonTimes.set, hour12)}',
+    //                 style: _labelStyle(context).copyWith(fontSize: 10),
+    //               ),
+    //             Text(
+    //               'Full ${dateLabel(nextFull, dateStyle)} '
+    //               '${clock(nextFull, hour12: hour12)}',
+    //               style: _labelStyle(context).copyWith(fontSize: 10),
+    //             ),
+    //             Text(
+    //               'New ${dateLabel(nextNew, dateStyle)} '
+    //               '${clock(nextNew, hour12: hour12)}',
+    //               style: _labelStyle(context).copyWith(fontSize: 10),
+    //             ),
+    //           ],
+    //         ),
+    //       ),
+    //     ),
+    //   ],
+    // );
+    final newText =
+        '${dateLabel(nextNew, dateStyle)} ${clock(nextNew, hour12: hour12)}';
+    final fullText =
+        '${dateLabel(nextFull, dateStyle)} ${clock(nextFull, hour12: hour12)}';
+    final riseText = moonTimes == null
+        ? '--:--'
+        : _moonClock(moonTimes.rise, hour12);
+    final setText = moonTimes == null
+        ? '--:--'
+        : _moonClock(moonTimes.set, hour12);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: _MoonPhaseCell(label: 'NEW', value: newText)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _MoonPhaseCell(
+                label: 'FULL',
+                value: fullText,
+                alignEnd: true,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Expanded(
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 64,
+                    height: 64,
+                    child: CustomPaint(painter: _MoonPainter(phase: phase)),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    Solar.moonName(phase),
+                    textAlign: TextAlign.center,
+                    style: _labelStyle(context)
+                        .copyWith(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                  Text(
+                    '${lit.toStringAsFixed(0)}% lit · full in '
+                    '${toFull.toStringAsFixed(0)} days',
+                    textAlign: TextAlign.center,
+                    style: _labelStyle(context).copyWith(fontSize: 10),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            Expanded(child: _MoonEventCell(label: 'RISE', value: riseText)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _MoonEventCell(
+                label: 'SET',
+                value: setText,
+                alignEnd: true,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  static String _moonClock(DateTime? value, bool hour12) =>
+      value == null ? '--:--' : clock(value, hour12: hour12);
+}
+
+/// FB Changed (20261213): one next phase, new on the left and full on the
+/// right. The date uses the owner's saved date style and hour setting.
+class _MoonPhaseCell extends StatelessWidget {
+  const _MoonPhaseCell({
+    required this.label,
+    required this.value,
+    this.alignEnd = false,
+  });
+
+  final String label;
+  final String value;
+  final bool alignEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    // FB Changed (20261213): the shared cell removes the duplicate layout code.
+    return _moonCell(
+      context,
+      label: label,
+      value: value,
+      alignEnd: alignEnd,
+      valueSize: 10,
+    );
+  }
+}
+
+/// FB Changed (20261213): moonrise on the left and moonset on the right.
+class _MoonEventCell extends StatelessWidget {
+  const _MoonEventCell({
+    required this.label,
+    required this.value,
+    this.alignEnd = false,
+  });
+
+  final String label;
+  final String value;
+  final bool alignEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    // FB Changed (20261213): the shared cell removes the duplicate layout code.
+    return _moonCell(
+      context,
+      label: label,
+      value: value,
+      alignEnd: alignEnd,
+      valueSize: 12,
+    );
+  }
+}
+
+/// FB Changed (20261213): one label and value layout for the four moon
+/// positions. The labels share the same size and the values differ slightly.
+Widget _moonCell(
+  BuildContext context, {
+  required String label,
+  required String value,
+  required bool alignEnd,
+  required double valueSize,
+}) {
+  return Column(
+    crossAxisAlignment:
+        alignEnd ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(
+        label,
+        style: _labelStyle(context).copyWith(
+          fontSize: 9,
+          letterSpacing: 1.1,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      const SizedBox(height: 1),
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: alignEnd ? Alignment.centerRight : Alignment.centerLeft,
+        child: Text(
+          value,
+          textAlign: alignEnd ? TextAlign.right : TextAlign.left,
+          style: _labelStyle(context).copyWith(
+            fontSize: valueSize,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+class _MoonPainter extends CustomPainter {
+  _MoonPainter({required this.phase});
+
+  final double phase;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final centre = Offset(size.width / 2, size.height / 2);
+    final radius = math.min(size.width, size.height) / 2 - 2;
+    canvas.drawCircle(centre, radius, Paint()..color = const Color(0xFF16273A));
+    // FB Changed (20261213): two overlapping circles give a believable
+    // crescent. Waxing light grows on the right, waning on the left.
+    final illumination = (1 - math.cos(phase * 2 * math.pi)) / 2;
+    final shift = (phase <= 0.5 ? -1 : 1) * 2 * radius * illumination;
+    final lit = Path()
+      ..addOval(Rect.fromCircle(center: centre, radius: radius))
+      ..close();
+    canvas.save();
+    canvas.clipPath(lit);
+    canvas.drawCircle(centre, radius, Paint()..color = const Color(0xFFEAF4FF));
+    canvas.drawCircle(
+      centre.translate(shift, 0),
+      radius,
+      Paint()..color = const Color(0xFF16273A),
+    );
+    canvas.restore();
+    canvas.drawCircle(
+      centre,
+      radius,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = Colors.white.withValues(alpha: 0.25),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _MoonPainter oldDelegate) =>
+      oldDelegate.phase != phase;
+}
+
+/// FB Changed (20261213): UV tile with the official five bands.
+class _UvTile extends StatelessWidget {
+  const _UvTile({required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final obs = controller.observation;
+    // FB Changed (20261213): the forecast current sky can fill the UV and
+    // radiation values while the next station observation is on its way.
+    final fallback = controller.forecast?.current;
+    final today = controller.forecast?.days.isNotEmpty == true
+        ? controller.forecast!.days.first
+        : null;
+    // if (obs == null) {
+    //   return const _Empty(
+    //     message: 'No UV data yet',
+    //     icon: Icons.wb_sunny_outlined,
+    //   );
+    // }
+    if (obs == null && fallback == null) {
+      return const _Empty(
+        message: 'No UV data yet',
+        icon: Icons.wb_sunny_outlined,
+      );
+    }
+    // final uv = obs.uv.clamp(0, 20).toDouble();
+    final uv = (obs?.uv ?? fallback?.uv ?? today?.uv ?? 0)
+        .clamp(0, 20)
+        .toDouble();
+    final band = _band(uv);
+    final colour = _bandColour(uv);
+    // FB Changed (20261213): add the sun and solar details the owner asked
+    // for: radiation, daylight and night lengths, and the next sun event.
+    final solar = _solarInfo(controller);
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(uv.toStringAsFixed(1), style: _valueStyle(context, 38)),
+              const SizedBox(width: 6),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  band,
+                  style: _labelStyle(context)
+                      .copyWith(color: colour, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          SizedBox(
+            width: 120,
+            height: 7,
+            child: Stack(
+              children: [
+                Container(
+                  decoration: BoxDecoration(
+                    color: colour.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+                FractionallySizedBox(
+                  widthFactor: (uv / 12).clamp(0.02, 1.0),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: colour,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            'Index 0 to 11+',
+            style: _labelStyle(context).copyWith(fontSize: 10),
+          ),
+          // FB Changed (20261213): solar radiation and day/night length. The
+          // values come from the live station observation and NOAA equations.
+          Text(
+            'Radiation '
+            '${(obs?.solarRadiation ?? fallback?.solarRadiation ?? today?.solarRadiation ?? 0).toStringAsFixed(0)}'
+            ' W/m²',
+            style: _labelStyle(context),
+          ),
+          if (solar.daylight != null && solar.night != null)
+            Text(
+              'Day ${durationLabel(solar.daylight!)}  '
+              'Night ${durationLabel(solar.night!)}',
+              style: _labelStyle(context),
+            ),
+          if (solar.nextLabel != null && solar.until != null)
+            Text(
+              '${solar.nextLabel} in ${durationLabel(solar.until!)}',
+              style: _labelStyle(context).copyWith(fontWeight: FontWeight.w600),
+            ),
+        ],
+      ),
+    );
+  }
+
+  static String _band(double uv) {
+    if (uv < 3) {
+      return 'Low';
+    }
+    if (uv < 6) {
+      return 'Moderate';
+    }
+    if (uv < 8) {
+      return 'High';
+    }
+    if (uv < 11) {
+      return 'Very high';
+    }
+    return 'Extreme';
+  }
+
+  static Color _bandColour(double uv) {
+    if (uv < 3) {
+      return const Color(0xFF58D68D);
+    }
+    if (uv < 6) {
+      return const Color(0xFFFFD166);
+    }
+    if (uv < 8) {
+      return const Color(0xFFFF9F43);
+    }
+    if (uv < 11) {
+      return const Color(0xFFFF5A5A);
+    }
+    return const Color(0xFFB06AB3);
+  }
+}
+
+// FB Changed (20261213): one shared sun summary for the solar tile. It gives
+// daylight and night length plus the time to sunrise or sunset. All times are
+// computed from the station position and are for display only.
+class _SolarInfo {
+  const _SolarInfo({this.daylight, this.night, this.nextLabel, this.until});
+
+  final Duration? daylight;
+  final Duration? night;
+  final String? nextLabel;
+  final Duration? until;
+}
+
+_SolarInfo _solarInfo(AppController controller) {
+  final point = controller.stationPoint;
+  if (point == null) {
+    return const _SolarInfo();
+  }
+  final now = DateTime.now();
+  final times = Solar.times(now, point.latitude, point.longitude);
+  final tomorrow = Solar.times(
+    now.add(const Duration(days: 1)),
+    point.latitude,
+    point.longitude,
+  );
+  // FB Changed (20261213): use the official WeatherFlow daily sun times when
+  // they are present, and the NOAA calculation only as a fallback.
+  final forecastDays = controller.forecast?.days ?? const <ForecastDay>[];
+  final today = forecastDays.isNotEmpty ? forecastDays.first : null;
+  final tomorrowDay = forecastDays.length > 1 ? forecastDays[1] : null;
+  final sunrise = today?.sunrise ?? times.sunrise;
+  final sunset = today?.sunset ?? times.sunset;
+  final tomorrowSunrise = tomorrowDay?.sunrise ?? tomorrow.sunrise;
+  Duration? daylight;
+  Duration? night;
+  if (sunrise == null && times.polarDay) {
+    daylight = const Duration(hours: 24);
+    night = Duration.zero;
+  } else if (sunrise == null && times.polarNight) {
+    daylight = Duration.zero;
+    night = const Duration(hours: 24);
+  } else if (sunrise != null && sunset != null) {
+    daylight = sunset.difference(sunrise);
+    night = const Duration(hours: 24) - daylight;
+  }
+  final utc = now.toUtc();
+  DateTime? next;
+  String? label;
+  if (sunrise == null && times.polarDay) {
+    label = 'Sun up all day';
+  } else if (sunrise == null && times.polarNight) {
+    label = 'Sun down all day';
+  } else if (sunrise != null && utc.isBefore(sunrise)) {
+    next = sunrise;
+    label = 'Dawn';
+  } else if (sunset != null && utc.isBefore(sunset)) {
+    next = sunset;
+    label = 'Sunset';
+  } else if (tomorrowSunrise != null) {
+    next = tomorrowSunrise;
+    label = 'Dawn';
+  }
+  return _SolarInfo(
+    daylight: daylight,
+    night: night,
+    nextLabel: label,
+    until: next?.difference(utc),
+  );
+}
+
+class _ForecastTile extends StatelessWidget {
+  const _ForecastTile({required this.controller, required this.count});
+
+  final AppController controller;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final days = controller.forecast?.days ?? const [];
+    if (days.isEmpty) {
+      return const _Empty(message: 'Forecast not loaded');
+    }
+    final units = controller.profile.units;
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        for (final day in days.take(count))
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 52,
+                  child: Text(dayShort(day.time), style: _labelStyle(context)),
+                ),
+                Expanded(
+                  child: Text(
+                    '${day.precipProbability}% ${units.rainLabel(day.precipMm, digits: 1)}',
+                    style: _labelStyle(context),
+                  ),
+                ),
+                Text(
+                  '${units.temperatureLabel(day.max, digits: 0)} / '
+                  '${units.temperatureLabel(day.min, digits: 0)}',
+                  style: _labelStyle(context).copyWith(fontSize: 11.5),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _AlertsTile extends StatelessWidget {
+  const _AlertsTile({required this.controller, required this.maxItems});
+
+  final AppController controller;
+  final int maxItems;
+
+  @override
+  Widget build(BuildContext context) {
+    final alerts = controller.alerts;
+    if (alerts.isEmpty) {
+      return _Empty(
+        message: controller.alertsMessage ?? 'No active alerts',
+        icon: Icons.verified_outlined,
+      );
+    }
+    return ListView.builder(
+      padding: EdgeInsets.zero,
+      itemCount: alerts.length.clamp(0, maxItems),
+      itemBuilder: (context, index) {
+        final alert = alerts[index];
+        final severe = alert.severity.toLowerCase();
+        final colour = severe.contains('severe') || severe.contains('extreme')
+            ? const Color(0xFFFF5A5A)
+            : severe.contains('moderate')
+            ? const Color(0xFFFFB347)
+            : const Color(0xFF58D68D);
+        // FB Changed (20261212): show the issue time, the source and a tap
+        // target that opens the official alert page when the feed gives one.
+        return InkWell(
+          onTap: alert.url == null ? null : () => _openAlert(alert.url!),
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 4,
+                  height: 34,
+                  margin: const EdgeInsets.only(right: 8, top: 2),
+                  color: colour,
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        alert.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: _labelStyle(context).copyWith(fontSize: 11),
+                      ),
+                      Text(
+                        _alertMeta(alert),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _labelStyle(context).copyWith(fontSize: 9),
+                      ),
+                    ],
+                  ),
+                ),
+                if (alert.url != null)
+                  const Icon(
+                    Icons.open_in_new,
+                    size: 11,
+                    color: Colors.white54,
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // FB Changed (20261213): alert times follow the 12/24-hour choice too.
+  String _alertMeta(WeatherAlert alert) {
+    // FB Changed (20261212): the label says issued, so use the sent time when
+    // the feed has one. Fall back to onset only when sent is missing.
+    final issued = alert.sent ?? alert.onset;
+    if (issued == null) {
+      return alert.source;
+    }
+    return '${alert.source} · issued '
+        '${clock(issued.toLocal(), hour12: controller.profile.hour12)}';
+  }
+
+  static Future<void> _openAlert(String value) async {
+    final uri = Uri.tryParse(value);
+    if (uri == null || !uri.isScheme('https')) {
+      return;
+    }
+    try {
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened) {
+        AppLog.instance.warn('Alert link did not open');
+      }
+    } catch (error) {
+      AppLog.instance.warn('Alert link failed: $error');
+    }
+  }
+}
+
+class _ImageTile extends StatefulWidget {
+  const _ImageTile({
+    required this.controller,
+    required this.frames,
+    required this.bounds,
+    required this.message,
+    this.framesLimit = 0,
+    this.opacity = 1,
+    this.zoom = 1,
+    this.loopMs = 900,
+    // FB Changed (20261213): a radar or satellite tile opens a large view.
+    // The dialog's own copy is read only, so it cannot open another dialog.
+    this.title = 'Radar',
+    this.overlayKind,
+    this.readOnly = false,
+    // FB Changed (20261213): an optional line overlay for the local radar.
+    this.border,
+    // FB Changed (20261213): the white road image for the local radar.
+    this.roads,
+    // FB Changed (20261213): bundled country lines for the satellite tile.
+    this.borders = const <List<LatLng>>[],
+    // FB Changed (20261213): bundled state and province lines.
+    this.stateLines = const <List<LatLng>>[],
+  });
+
+  final AppController controller;
+  final List<ImageFrame> frames;
+  final LatLngBounds? bounds;
+  final String? message;
+  // FB Changed (20261212): 0 means every frame. Opacity and zoom come from
+  // the tile's JSON options and are clamped by the caller.
+  final int framesLimit;
+  final double opacity;
+  final double zoom;
+  // FB Changed (20261213): how long each frame stays on screen.
+  final int loopMs;
+  final String title;
+  final _ImageOverlayKind? overlayKind;
+  final bool readOnly;
+  final ImageFrame? border;
+  final ImageFrame? roads;
+  final List<List<LatLng>> borders;
+  final List<List<LatLng>> stateLines;
+
+  int get visibleCount {
+    if (framesLimit <= 0) {
+      return frames.length;
+    }
+    return math.min(framesLimit, frames.length);
+  }
+
+  @override
+  State<_ImageTile> createState() => _ImageTileState();
+}
+
+class _ImageTileState extends State<_ImageTile> {
+  // FB Changed (20261213): a timer replaces the fixed 900 ms animation, so
+  // the loop speed follows the owner's setting. Animated NOAA GIFs use the
+  // same speed in _AnimatedGif below.
+  Timer? _timer;
+  int _frame = 0;
+  // FB Changed (20261213): the expand button is brighter on hover.
+  bool _hovering = false;
+
+  // FB Changed (20261213): opens the radar or satellite frame in a large
+  // dialog. The dialog listens to the controller, so new frames show up while
+  // it is open.
+  void _openLarge() {
+    final kind = widget.overlayKind;
+    if (kind == null) {
+      return;
+    }
+    showDialog<void>(
+      context: context,
+      builder: (context) => _ImageOverlay(
+        controller: widget.controller,
+        kind: kind,
+        title: widget.title,
+        framesLimit: widget.framesLimit,
+        opacity: widget.opacity,
+        loopMs: widget.loopMs,
+      ),
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _startTimer();
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
+    if (widget.visibleCount < 2) {
+      return;
+    }
+    _timer = Timer.periodic(
+      Duration(milliseconds: widget.loopMs.clamp(200, 5000)),
+      (_) {
+        if (!mounted) {
+          return;
+        }
+        setState(() {
+          _frame = (_frame + 1) % widget.visibleCount;
+        });
+      },
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _ImageTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.frames.length != oldWidget.frames.length ||
+        widget.loopMs != oldWidget.loopMs ||
+        widget.framesLimit != oldWidget.framesLimit) {
+      _frame = 0;
+      _startTimer();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final frames = widget.frames;
+    if (frames.isEmpty) {
+      return _Empty(
+        message: widget.message ?? 'Waiting for the first image',
+        icon: Icons.map_outlined,
+      );
+    }
+    // FB Changed (20261212): old line kept for history.
+    // final frame = frames[_frame.clamp(0, frames.length - 1)];
+    final visible = widget.framesLimit <= 0
+        ? frames
+        : frames.take(widget.framesLimit).toList(growable: false);
+    final frame = visible[_frame.clamp(0, visible.length - 1)];
+    final animatedGif = _isGif(frame.bytes);
+    // FB Changed (20261213): a WMS frame is drawn into the bounds box, so it
+    // must fill that box. A self-mapped GIF is contained in the tile as before.
+    final fit = widget.bounds == null ? BoxFit.contain : BoxFit.fill;
+    // FB Changed (20261213): the NWS state lines are black on transparent.
+    // This copy is tinted white so they show on the dark radar tile.
+    final borderImage = widget.border == null
+        ? null
+        : Opacity(
+            opacity: 0.55,
+            child: ColorFiltered(
+              colorFilter: const ColorFilter.mode(
+                Colors.white,
+                BlendMode.srcIn,
+              ),
+              child: Image.memory(
+                widget.border!.bytes,
+                fit: BoxFit.fill,
+                gaplessPlayback: true,
+                errorBuilder: (context, error, stack) =>
+                    const SizedBox.shrink(),
+              ),
+            ),
+          );
+    // FB Changed (20261213): the US Census road lines, tinted white so they
+    // read on the dark radar. Roads sit under the state lines.
+    final roadImage = widget.roads == null
+        ? null
+        : Opacity(
+            opacity: 0.38,
+            child: ColorFiltered(
+              colorFilter: const ColorFilter.mode(
+                Colors.white,
+                BlendMode.srcIn,
+              ),
+              child: Image.memory(
+                widget.roads!.bytes,
+                key: const ValueKey<String>('local-radar-roads'),
+                fit: BoxFit.fill,
+                gaplessPlayback: true,
+                errorBuilder: (context, error, stack) =>
+                    const SizedBox.shrink(),
+              ),
+            ),
+          );
+    // FB Changed (20261213): roads first, then the state lines on top.
+    final overlay = (roadImage == null && borderImage == null)
+        ? null
+        : Stack(
+            fit: StackFit.expand,
+            children: [
+              if (roadImage != null) roadImage,
+              if (borderImage != null) borderImage,
+            ],
+          );
+    final image = animatedGif
+        // A NOAA RIDGE loop is one animated GIF. The decoder honours the
+        // owner's loop speed.
+        ? _AnimatedGif(
+            key: ValueKey<String>(
+              'gif-${frame.sourceId}-${frame.time.millisecondsSinceEpoch}',
+            ),
+            bytes: frame.bytes,
+            frameMs: widget.loopMs,
+            fit: fit,
+          )
+        : Image.memory(
+            frame.bytes,
+            fit: fit,
+            gaplessPlayback: true,
+            errorBuilder: (context, error, stack) =>
+                const _Empty(message: 'Image could not be read'),
+          );
+    // FB Changed (20261213): old inner layer block kept for history. It gave
+    // the land and the image different sizes, so a WMS frame with bounds did
+    // not line up with the coastline.
+    // if (widget.bounds != null)
+    //   CustomPaint(
+    //     painter: _LandPainter(
+    //       rings: widget.controller.land.rings,
+    //       bounds: widget.bounds!,
+    //       colour: Colors.white.withValues(alpha: 0.25),
+    //     ),
+    //   ),
+    // if (animatedGif)
+    //   _AnimatedGif(
+    //     key: ValueKey<String>(
+    //       'gif-${frame.sourceId}-${frame.time.millisecondsSinceEpoch}',
+    //     ),
+    //     bytes: frame.bytes,
+    //     frameMs: widget.loopMs,
+    //   )
+    // else
+    //   Image.memory(
+    //     frame.bytes,
+    //     fit: BoxFit.contain,
+    //     gaplessPlayback: true,
+    //     errorBuilder: (context, error, stack) =>
+    //         const _Empty(message: 'Image could not be read'),
+    //   ),
+    // FB Changed (20261213): old line kept for history. The map and the image
+    // had different sizes inside this Stack.
+    // return Stack(
+    final content = Stack(
+      fit: StackFit.expand,
+      children: [
+        Positioned.fill(
+          child: Opacity(
+            opacity: widget.opacity,
+            child: ClipRect(
+              child: Transform.scale(
+                scale: widget.zoom,
+                child: _FrameImage(
+                  bounds: widget.bounds,
+                  rings: widget.controller.land.rings,
+                  colour: Colors.white.withValues(alpha: 0.25),
+                  overlay: overlay,
+                  lines: widget.borders,
+                  stateLines: widget.stateLines,
+                  child: image,
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+            color: Colors.black.withValues(alpha: 0.45),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    frame.attribution,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 9, color: Colors.white70),
+                  ),
+                ),
+                Text(
+                  clock(frame.time, hour12: widget.controller.profile.hour12),
+                  style: const TextStyle(fontSize: 9, color: Colors.white70),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+    // FB Changed (20261213): a radar or satellite tile now opens a large live
+    // view on a click. The dialog's read-only copy returns the content above.
+    if (widget.readOnly || widget.overlayKind == null) {
+      return content;
+    }
+    return Semantics(
+      button: true,
+      label: 'Open large ${widget.title} view',
+      child: Tooltip(
+        message: 'Open large ${widget.title} view',
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: _openLarge,
+            onHover: (value) {
+              if (mounted && value != _hovering) {
+                setState(() => _hovering = value);
+              }
+            },
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                content,
+                Positioned(
+                  top: 6,
+                  right: 6,
+                  child: IgnorePointer(
+                    child: AnimatedOpacity(
+                      opacity: _hovering ? 1 : 0.72,
+                      duration: const Duration(milliseconds: 120),
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.25),
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.open_in_full,
+                          size: 13,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// FB Changed (20261213): keeps a WMS frame and its land outline in the same
+/// box. The frame is in EPSG:4326, so the outline uses the same linear
+/// longitude and latitude scale as the image. Without this the coastline and
+/// the radar echoes would not line up in a wide tile.
+class _FrameImage extends StatelessWidget {
+  const _FrameImage({
+    required this.bounds,
+    required this.rings,
+    required this.colour,
+    required this.child,
+    this.overlay,
+    // FB Changed (20261213): open country boundary lines drawn over the image.
+    this.lines = const <List<LatLng>>[],
+    // FB Changed (20261213): state and province lines, drawn under the country
+    // lines.
+    this.stateLines = const <List<LatLng>>[],
+  });
+
+  final LatLngBounds? bounds;
+  final List<List<LatLng>> rings;
+  final Color colour;
+  final Widget child;
+  final Widget? overlay;
+  final List<List<LatLng>> lines;
+  final List<List<LatLng>> stateLines;
+
+  @override
+  Widget build(BuildContext context) {
+    final box = bounds;
+    if (box == null) {
+      return child;
+    }
+    final spanX = (box.east - box.west).abs();
+    final spanY = (box.north - box.south).abs();
+    if (spanX < 0.0001 || spanY < 0.0001) {
+      return child;
+    }
+    return Center(
+      child: AspectRatio(
+        aspectRatio: spanX / spanY,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            CustomPaint(
+              painter: _LandPainter(
+                rings: rings,
+                bounds: box,
+                colour: colour,
+                plateCarree: true,
+              ),
+            ),
+            child,
+            // FB Changed (20261213): the state lines go under the country
+            // lines, and both sit over the image so clouds cannot hide them.
+            if (stateLines.isNotEmpty)
+              Positioned.fill(
+                child: CustomPaint(
+                  key: const ValueKey<String>('state-lines'),
+                  painter: _LandPainter(
+                    rings: stateLines,
+                    bounds: box,
+                    colour: Colors.white.withValues(alpha: 0.28),
+                    plateCarree: true,
+                    strokeWidth: 0.6,
+                  ),
+                ),
+              ),
+            if (lines.isNotEmpty)
+              Positioned.fill(
+                child: CustomPaint(
+                  key: const ValueKey<String>('country-lines'),
+                  painter: _LandPainter(
+                    rings: lines,
+                    bounds: box,
+                    colour: Colors.white.withValues(alpha: 0.5),
+                    plateCarree: true,
+                    strokeWidth: 0.9,
+                  ),
+                ),
+              ),
+            if (overlay != null) Positioned.fill(child: overlay!),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// FB Changed (20261213): which live frames the large view should show.
+enum _ImageOverlayKind { radar, localRadar, satellite }
+
+/// FB Changed (20261213): the large radar or satellite view. It rebuilds from
+/// the controller, so the frame, the time and the attribution stay current.
+class _ImageOverlay extends StatelessWidget {
+  const _ImageOverlay({
+    required this.controller,
+    required this.kind,
+    required this.title,
+    required this.framesLimit,
+    required this.opacity,
+    required this.loopMs,
+  });
+
+  final AppController controller;
+  final _ImageOverlayKind kind;
+  final String title;
+  final int framesLimit;
+  final double opacity;
+  final int loopMs;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.sizeOf(context);
+    final width = math.min(media.width * 0.94, 1400.0);
+    final height = math.min(media.height * 0.9, 980.0);
+    final surface = controller.theme?.surface ?? const Color(0xFF0B1826);
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+    return Dialog(
+      insetPadding: const EdgeInsets.all(12),
+      backgroundColor: surface,
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: AnimatedBuilder(
+          animation: controller,
+          builder: (context, _) {
+            final frames = switch (kind) {
+              _ImageOverlayKind.radar => controller.radarFrames,
+              _ImageOverlayKind.localRadar => controller.localRadarFrames,
+              _ImageOverlayKind.satellite => controller.satelliteFrames,
+            };
+            final bounds = switch (kind) {
+              _ImageOverlayKind.radar => controller.radarBounds,
+              _ImageOverlayKind.localRadar => controller.localRadarBounds,
+              _ImageOverlayKind.satellite => controller.satelliteBounds,
+            };
+            final message = switch (kind) {
+              _ImageOverlayKind.radar => controller.radarMessage,
+              _ImageOverlayKind.localRadar => controller.localRadarMessage,
+              _ImageOverlayKind.satellite => controller.satelliteMessage,
+            };
+            final border = kind == _ImageOverlayKind.localRadar
+                ? controller.localRadarBorder
+                : null;
+            return Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 4, 6),
+                  child: Row(
+                    children: [
+                      Icon(
+                        kind == _ImageOverlayKind.satellite
+                            ? Icons.satellite_alt
+                            : Icons.radar,
+                        size: 18,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: onSurface,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.close),
+                        tooltip: 'Close',
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: _ImageTile(
+                      controller: controller,
+                      title: title,
+                      frames: frames,
+                      border: border,
+                      roads: kind == _ImageOverlayKind.localRadar
+                          ? controller.localRadarRoads
+                          : null,
+                      borders: kind == _ImageOverlayKind.satellite
+                          ? controller.borders
+                          : const <List<LatLng>>[],
+                      stateLines: kind == _ImageOverlayKind.satellite
+                          ? controller.stateBorders
+                          : const <List<LatLng>>[],
+                      bounds: bounds,
+                      message: message,
+                      framesLimit: framesLimit,
+                      opacity: opacity,
+                      // The large view shows the whole frame, not the tile crop.
+                      zoom: 1,
+                      loopMs: loopMs,
+                      readOnly: true,
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Live view. Press Esc or click outside to close.',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            color: onSurface.withValues(alpha: 0.55),
+                          ),
+                        ),
+                      ),
+                      Text(
+                        clock(
+                          DateTime.now(),
+                          hour12: controller.profile.hour12,
+                        ),
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          color: onSurface.withValues(alpha: 0.55),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+bool _isGif(List<int> bytes) =>
+    bytes.length > 3 &&
+    bytes[0] == 0x47 &&
+    bytes[1] == 0x49 &&
+    bytes[2] == 0x46;
+
+/// Draws each frame of an animated GIF at the owner's loop speed. Flutter's
+/// Image widget plays a GIF at the speed inside the file; this widget lets the
+/// loop speed setting win.
+class _AnimatedGif extends StatefulWidget {
+  const _AnimatedGif({
+    super.key,
+    required this.bytes,
+    required this.frameMs,
+    // FB Changed (20261213): a GIF inside a map box fills that box.
+    this.fit = BoxFit.contain,
+  });
+
+  final List<int> bytes;
+  final int frameMs;
+  final BoxFit fit;
+
+  @override
+  State<_AnimatedGif> createState() => _AnimatedGifState();
+}
+
+class _AnimatedGifState extends State<_AnimatedGif> {
+  final List<ui.Image> _images = <ui.Image>[];
+  Timer? _timer;
+  int _index = 0;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_decode());
+  }
+
+  Future<void> _decode() async {
+    try {
+      final codec = await ui.instantiateImageCodec(
+        widget.bytes is Uint8List
+            ? widget.bytes as Uint8List
+            : Uint8List.fromList(widget.bytes),
+      );
+      final images = <ui.Image>[];
+      for (var i = 0; i < codec.frameCount; i++) {
+        final frame = await codec.getNextFrame();
+        images.add(frame.image);
+      }
+      codec.dispose();
+      if (!mounted) {
+        for (final image in images) {
+          image.dispose();
+        }
+        return;
+      }
+      setState(() => _images.addAll(images));
+      _startTimer();
+    } catch (_) {
+      if (mounted) {
+        setState(() => _failed = true);
+      }
+    }
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
+    if (_images.length < 2) {
+      return;
+    }
+    _timer = Timer.periodic(
+      Duration(milliseconds: widget.frameMs.clamp(200, 5000)),
+      (_) {
+        if (!mounted) {
+          return;
+        }
+        setState(() => _index = (_index + 1) % _images.length);
+      },
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _AnimatedGif oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.frameMs != widget.frameMs) {
+      _startTimer();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    for (final image in _images) {
+      image.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_failed) {
+      return const _Empty(message: 'Image could not be read');
+    }
+    if (_images.isEmpty) {
+      return const _Empty(message: 'Loading radar loop');
+    }
+    return RawImage(
+      image: _images[_index.clamp(0, _images.length - 1)],
+      // FB Changed (20261213): old line kept for history.
+      // fit: BoxFit.contain,
+      fit: widget.fit,
+    );
+  }
+}
+
+// FB Changed (20261213): old painter kept for history. _LandPainter already
+// draws open lines and supports plateCarree, so it now draws the borders too.
+/*
+class _LinePainter extends CustomPainter {
+  _LinePainter({
+    required this.rings,
+    required this.bounds,
+    required this.colour,
+  });
+
+  final List<List<LatLng>> rings;
+  final LatLngBounds bounds;
+  final Color colour;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (rings.isEmpty) {
+      return;
+    }
+    final spanX = bounds.east - bounds.west;
+    final spanY = bounds.north - bounds.south;
+    if (spanX.abs() < 0.0001 || spanY.abs() < 0.0001) {
+      return;
+    }
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.8
+      ..color = colour;
+    for (final ring in rings) {
+      final path = Path();
+      var started = false;
+      for (final point in ring) {
+        if (point.longitude < bounds.west ||
+            point.longitude > bounds.east ||
+            point.latitude < bounds.south ||
+            point.latitude > bounds.north) {
+          started = false;
+          continue;
+        }
+        final offset = Offset(
+          (point.longitude - bounds.west) / spanX * size.width,
+          (bounds.north - point.latitude) / spanY * size.height,
+        );
+        if (!started) {
+          path.moveTo(offset.dx, offset.dy);
+          started = true;
+        } else {
+          path.lineTo(offset.dx, offset.dy);
+        }
+      }
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _LinePainter oldDelegate) =>
+      oldDelegate.rings != rings ||
+      oldDelegate.bounds.west != bounds.west ||
+      oldDelegate.bounds.south != bounds.south ||
+      oldDelegate.bounds.east != bounds.east ||
+      oldDelegate.bounds.north != bounds.north ||
+      oldDelegate.colour != colour;
+}
+*/
+
+class _LandPainter extends CustomPainter {
+  _LandPainter({
+    required this.rings,
+    required this.bounds,
+    required this.colour,
+    // FB Changed (20261213): a WMS frame in EPSG:4326 is not Mercator, so its
+    // outline must use the same linear scale as the image.
+    this.plateCarree = false,
+    // FB Changed (20261213): country lines need a heavier stroke than the land
+    // outline, so the width is a parameter.
+    this.strokeWidth = 0.7,
+  });
+
+  final List<List<LatLng>> rings;
+  final LatLngBounds bounds;
+  final Color colour;
+  final bool plateCarree;
+  final double strokeWidth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (rings.isEmpty) {
+      return;
+    }
+    final rect = Offset.zero & size;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..color = colour;
+    for (final ring in rings) {
+      final path = Path();
+      var started = false;
+      for (final point in ring) {
+        if (point.longitude < bounds.west ||
+            point.longitude > bounds.east ||
+            point.latitude < bounds.south ||
+            point.latitude > bounds.north) {
+          started = false;
+          continue;
+        }
+        // FB Changed (20261213): old line kept for history. It always used
+        // Mercator, which did not match an EPSG:4326 WMS image.
+        // final offset = Mercator.projectInBox(point, bounds, rect);
+        final Offset offset;
+        if (plateCarree) {
+          final spanX = bounds.east - bounds.west;
+          final spanY = bounds.north - bounds.south;
+          offset = Offset(
+            (point.longitude - bounds.west) /
+                (spanX == 0 ? 1 : spanX) *
+                size.width,
+            (bounds.north - point.latitude) /
+                (spanY == 0 ? 1 : spanY) *
+                size.height,
+          );
+        } else {
+          offset = Mercator.projectInBox(point, bounds, rect);
+        }
+        if (!started) {
+          path.moveTo(offset.dx, offset.dy);
+          started = true;
+        } else {
+          path.lineTo(offset.dx, offset.dy);
+        }
+      }
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _LandPainter oldDelegate) =>
+      oldDelegate.rings != rings ||
+      oldDelegate.bounds.west != bounds.west ||
+      oldDelegate.bounds.south != bounds.south ||
+      oldDelegate.bounds.east != bounds.east ||
+      oldDelegate.bounds.north != bounds.north ||
+      oldDelegate.colour != colour ||
+      oldDelegate.plateCarree != plateCarree ||
+      oldDelegate.strokeWidth != strokeWidth;
+}
+
+class _CycloneTile extends StatelessWidget {
+  const _CycloneTile({required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final storms = controller.storms;
+    if (storms.isEmpty) {
+      return _Empty(
+        message: controller.stormMessage ?? 'No active tropical storms',
+        icon: Icons.cyclone,
+      );
+    }
+    final point = controller.stationPoint;
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final storm in storms.take(3))
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.cyclone,
+                  size: 14,
+                  color: storm.windKph > 119
+                      ? const Color(0xFFFF5A5A)
+                      : const Color(0xFFFFB347),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        storm.name,
+                        overflow: TextOverflow.ellipsis,
+                        style: _labelStyle(
+                          context,
+                        ).copyWith(fontSize: 12, fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        // FB Changed (20261212): Saffir-Simpson categories are
+                        // only correct for NHC basins. GDACS storms show the
+                        // agency's own terms.
+                        '${storm.windKph.toStringAsFixed(0)} km/h · '
+                        '${storm.source == 'NHC' ? storm.category : (storm.classification ?? storm.alertLevel)}',
+                        style: _labelStyle(context).copyWith(fontSize: 10),
+                      ),
+                    ],
+                  ),
+                ),
+                if (point != null)
+                  Text(
+                    _distanceLabel(point, storm),
+                    style: _labelStyle(context).copyWith(fontSize: 10),
+                  ),
+              ],
+            ),
+          ),
+        if (storms.any((storm) => controller.stormTracks.containsKey(storm.id)))
+          Expanded(
+            child: CustomPaint(
+              painter: _TrackPainter(
+                storms: storms,
+                tracks: controller.stormTracks,
+                point: point,
+                colour: Theme.of(context).colorScheme.primary,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  static String _distanceLabel(LatLng point, Storm storm) {
+    final dLat = storm.latitude - point.latitude;
+    // FB Changed (20261212): scale longitude by latitude. A raw degree delta
+    // was up to about twice too wide near the poles.
+    final scale = math.cos(
+      (storm.latitude + point.latitude) / 2 * math.pi / 180,
+    );
+    final dLon = (storm.longitude - point.longitude) * scale;
+    final km = math.sqrt(dLat * dLat + dLon * dLon) * 111;
+    return '${km.toStringAsFixed(0)} km';
+  }
+}
+
+class _TrackPainter extends CustomPainter {
+  _TrackPainter({
+    required this.storms,
+    required this.tracks,
+    required this.point,
+    required this.colour,
+  });
+
+  final List<Storm> storms;
+  final Map<String, StormTrack> tracks;
+  final LatLng? point;
+  final Color colour;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final points = <LatLng>[
+      for (final storm in storms) LatLng(storm.latitude, storm.longitude),
+      for (final track in tracks.values) ...track.lines.expand((line) => line),
+      if (point != null) point!,
+    ];
+    if (points.length < 2) {
+      return;
+    }
+    var south = points.first.latitude;
+    var north = points.first.latitude;
+    var west = points.first.longitude;
+    var east = points.first.longitude;
+    for (final item in points) {
+      south = math.min(south, item.latitude);
+      north = math.max(north, item.latitude);
+      west = math.min(west, item.longitude);
+      east = math.max(east, item.longitude);
+    }
+    final bounds = LatLngBounds(
+      south: south - 1,
+      west: west - 1,
+      north: north + 1,
+      east: east + 1,
+    );
+    final rect = Offset.zero & size;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..color = colour;
+    for (final track in tracks.values) {
+      for (final line in track.lines) {
+        final path = Path();
+        for (var i = 0; i < line.length; i++) {
+          final offset = Mercator.projectInBox(line[i], bounds, rect);
+          if (i == 0) {
+            path.moveTo(offset.dx, offset.dy);
+          } else {
+            path.lineTo(offset.dx, offset.dy);
+          }
+        }
+        canvas.drawPath(path, paint);
+      }
+    }
+    for (final storm in storms) {
+      final offset = Mercator.projectInBox(
+        LatLng(storm.latitude, storm.longitude),
+        bounds,
+        rect,
+      );
+      canvas.drawCircle(offset, 3.5, Paint()..color = colour);
+    }
+    if (point != null) {
+      final offset = Mercator.projectInBox(point!, bounds, rect);
+      canvas.drawCircle(offset, 4, Paint()..color = Colors.white);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _TrackPainter oldDelegate) =>
+      oldDelegate.storms != storms ||
+      oldDelegate.tracks != tracks ||
+      oldDelegate.point != point ||
+      oldDelegate.colour != colour;
+}
+
+class _AirTile extends StatelessWidget {
+  const _AirTile({required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final air = controller.air;
+    if (air == null) {
+      return _Empty(
+        message: controller.airMessage ?? 'No air quality data',
+        icon: Icons.air,
+      );
+    }
+    // FB Changed (20261213): old block kept for history. A one-row Air tile
+    // overflowed when data arrived.
+    // return Column(
+    //   crossAxisAlignment: CrossAxisAlignment.start,
+    //   mainAxisAlignment: MainAxisAlignment.center,
+    //   children: [
+    //     Text(
+    //       air.pm25?.toStringAsFixed(0) ?? '--',
+    //       style: _valueStyle(context, 36),
+    //     ),
+    //     Text('PM2.5 ${air.pm25Unit}', style: _labelStyle(context)),
+    //     Text(air.band, style: _labelStyle(context)),
+    //     Text(
+    //       '${air.stationName} · ${air.distanceKm.toStringAsFixed(1)} km',
+    //       maxLines: 1,
+    //       overflow: TextOverflow.ellipsis,
+    //       style: _labelStyle(context).copyWith(fontSize: 10),
+    //     ),
+    //   ],
+    // );
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            air.pm25?.toStringAsFixed(0) ?? '--',
+            style: _valueStyle(context, 36),
+          ),
+          Text('PM2.5 ${air.pm25Unit}', style: _labelStyle(context)),
+          Text(air.band, style: _labelStyle(context)),
+          Text(
+            '${air.stationName} · ${air.distanceKm.toStringAsFixed(1)} km',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: _labelStyle(context).copyWith(fontSize: 10),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ClockTile extends StatelessWidget {
+  const _ClockTile({required this.controller, required this.seconds});
+
+  final AppController controller;
+  final bool seconds;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    // FB Changed (20261213): old block kept for history. A one-row clock
+    // overflowed by 20 pixels.
+    // return Column(
+    //   crossAxisAlignment: CrossAxisAlignment.start,
+    //   mainAxisAlignment: MainAxisAlignment.center,
+    //   children: [
+    //     Text(clock(now, seconds: seconds), style: _valueStyle(context, 30)),
+    //     Text(dayShort(now), style: _labelStyle(context)),
+    //     Text(
+    //       controller.profile.timezone,
+    //       style: _labelStyle(context).copyWith(fontSize: 10),
+    //     ),
+    //   ],
+    // );
+    // FB Changed (20261213): the time is centered and follows the saved
+    // 12/24-hour and date style choices.
+    return Center(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Text(
+              clock(now, seconds: seconds, hour12: controller.profile.hour12),
+              textAlign: TextAlign.center,
+              style: _valueStyle(context, 30),
+            ),
+            Text(
+              dateLabel(now, controller.profile.dateStyle),
+              textAlign: TextAlign.center,
+              style: _labelStyle(context),
+            ),
+            Text(
+              controller.profile.timezone,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: _labelStyle(context).copyWith(fontSize: 10),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusTile extends StatelessWidget {
+  const _StatusTile({required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: controller.health,
+      builder: (context, _) {
+        final items = controller.health.items;
+        return Wrap(
+          spacing: 12,
+          runSpacing: 4,
+          children: [
+            for (final item in items)
+              Text(
+                '${item.label}: ${item.state.name}'
+                '${item.message == null ? '' : ' · ${item.message}'}',
+                style: _labelStyle(context).copyWith(fontSize: 10),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _Empty extends StatelessWidget {
+  const _Empty({required this.message, this.icon = Icons.hourglass_empty});
+
+  final String message;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 20, color: Colors.white.withValues(alpha: 0.3)),
+          const SizedBox(height: 6),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 10.5,
+              color: Colors.white.withValues(alpha: 0.5),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

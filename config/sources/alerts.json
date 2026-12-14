@@ -1,0 +1,40 @@
+{
+  "schema": "tempest.sources/1",
+  "kind": "alerts",
+  "sources": [
+    {
+      "id": "nws_us",
+      "name": "NWS alerts (US)",
+      "adapter": "nws",
+      "enabled": true,
+      "bounds": [-180.0, 15.0, -60.0, 72.0],
+      "attribution": "NOAA/NWS",
+      "licence": "Public domain",
+      "licenceUrl": "https://www.weather.gov/disclaimer",
+      "refreshSeconds": 300
+    },
+    {
+      "id": "eccc_ca",
+      "name": "ECCC alerts (Canada)",
+      "adapter": "eccc",
+      "enabled": true,
+      "bounds": [-141.0, 40.0, -52.0, 84.0],
+      "attribution": "ECCC",
+      "licence": "Open Government Licence – Canada",
+      "licenceUrl": "https://eccc-msc.github.io/open-data/licence/readme_en/",
+      "refreshSeconds": 300
+    },
+    {
+      "id": "meteoalarm_eu",
+      "name": "MeteoAlarm (Europe)",
+      "adapter": "meteoalarm",
+      "enabled": false,
+      "disabledReason": "Per-country Atom feed URL must be added in this file",
+      "bounds": [-25.0, 30.0, 45.0, 72.0],
+      "attribution": "EUMETNET – MeteoAlarm",
+      "licence": "CC BY 4.0",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "refreshSeconds": 300
+    }
+  ]
+}

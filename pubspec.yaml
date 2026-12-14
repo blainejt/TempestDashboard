@@ -1,0 +1,42 @@
+# Tempest Console
+# FB Changed (20261212): created the package file. It declares the app name,
+# dependencies from the approved plan and the bundled config and map assets.
+
+name: tempest_console
+description: "WeatherFlow Tempest dashboard for Windows, Linux, Raspberry Pi and Android."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.14.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^2.5.1
+  http: ^1.2.2
+  web_socket_channel: ^3.0.1
+  window_manager: ^0.4.3
+  path_provider: ^2.1.4
+  archive: ^3.6.1
+  xml: ^6.5.0
+  # FB Changed (20261212): added the file picker for theme JSON import and
+  # url_launcher so an alert can open its official page.
+  file_picker: ^8.1.2
+  url_launcher: ^6.3.1
+  # FB Changed (20261212): removed intl, crypto and uuid. No code imports
+  # them; date formatting is local and theme codes need no uuid.
+  cupertino_icons: ^1.0.8
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/map/
+    - config/layouts/
+    - config/themes/
+    - config/sources/

@@ -1,0 +1,149 @@
+// Tempest Console
+// FB Changed (20261212): created this file. It holds the owner's settings and
+// saves them as JSON in the config folder. No secret is stored here.
+// FB Changed (20261213): added time format, date style, loop speed and the
+// chosen radar and satellite sources. Old profiles keep the old defaults.
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'log.dart';
+import 'time_format.dart';
+import 'units.dart';
+
+class Profile {
+  Profile({
+    this.stationId = '',
+    this.stationName = '',
+    this.latitude,
+    this.longitude,
+    this.timezone = 'auto',
+    this.units = const Units(),
+    this.layoutId = 'default',
+    this.themeId = 'cockpit',
+    this.hour12 = false,
+    this.dateStyle = 'weekday',
+    this.loopMs = 900,
+    this.radarSource = '',
+    this.satelliteSource = '',
+  });
+
+  String stationId;
+  String stationName;
+  double? latitude;
+  double? longitude;
+  String timezone;
+  Units units;
+  String layoutId;
+  String themeId;
+
+  /// True shows 1:05 PM. False shows 13:05.
+  bool hour12;
+
+  /// One of the keys in [dateStyleLabels].
+  String dateStyle;
+
+  /// Time each radar or satellite frame is shown, in milliseconds.
+  int loopMs;
+
+  /// Empty means pick the first source that covers the station.
+  String radarSource;
+  String satelliteSource;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'schema': 'tempest.profile/1',
+        'stationId': stationId,
+        'stationName': stationName,
+        'latitude': latitude,
+        'longitude': longitude,
+        'timezone': timezone,
+        'units': <String, String>{
+          'temperature': units.temp.name,
+          'wind': units.wind.name,
+          'rain': units.rain.name,
+        },
+        'layoutId': layoutId,
+        'themeId': themeId,
+        'hour12': hour12,
+        'dateStyle': dateStyle,
+        'loopMs': loopMs,
+        'radarSource': radarSource,
+        'satelliteSource': satelliteSource,
+      };
+
+  static Profile fromJson(Map<String, dynamic> json) {
+    final units = json['units'];
+    var parsed = const Units();
+    if (units is Map<String, dynamic>) {
+      parsed = Units(
+        temp: TempUnit.values.firstWhere(
+          (value) => value.name == units['temperature'],
+          orElse: () => TempUnit.fahrenheit,
+        ),
+        wind: WindUnit.values.firstWhere(
+          (value) => value.name == units['wind'],
+          orElse: () => WindUnit.mph,
+        ),
+        rain: RainUnit.values.firstWhere(
+          (value) => value.name == units['rain'],
+          orElse: () => RainUnit.inch,
+        ),
+      );
+    }
+    final dateStyle =
+        json['dateStyle'] is String ? json['dateStyle'] as String : 'weekday';
+    return Profile(
+      stationId: json['stationId'] is String ? json['stationId'] as String : '',
+      stationName:
+          json['stationName'] is String ? json['stationName'] as String : '',
+      latitude: json['latitude'] is num ? (json['latitude'] as num).toDouble() : null,
+      longitude:
+          json['longitude'] is num ? (json['longitude'] as num).toDouble() : null,
+      timezone: json['timezone'] is String ? json['timezone'] as String : 'auto',
+      units: parsed,
+      layoutId: json['layoutId'] is String ? json['layoutId'] as String : 'default',
+      themeId: json['themeId'] is String ? json['themeId'] as String : 'cockpit',
+      hour12: json['hour12'] is bool ? json['hour12'] as bool : false,
+      dateStyle: dateStyleLabels.containsKey(dateStyle) ? dateStyle : 'weekday',
+      loopMs: json['loopMs'] is num
+          ? (json['loopMs'] as num).toInt().clamp(200, 5000)
+          : 900,
+      radarSource: json['radarSource'] is String
+          ? json['radarSource'] as String
+          : '',
+      satelliteSource: json['satelliteSource'] is String
+          ? json['satelliteSource'] as String
+          : '',
+    );
+  }
+
+  static Future<Profile> load(File file) async {
+    try {
+      if (!await file.exists()) {
+        return Profile();
+      }
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is Map<String, dynamic>) {
+        return Profile.fromJson(decoded);
+      }
+      return Profile();
+    } on FileSystemException catch (error) {
+      AppLog.instance.warn('Profile read failed: ${error.message}');
+      return Profile();
+    } on FormatException catch (error) {
+      AppLog.instance.warn('Profile is damaged: ${error.message}');
+      return Profile();
+    }
+  }
+
+  Future<void> save(File file) async {
+    try {
+      await file.writeAsString(
+        const JsonEncoder.withIndent('  ').convert(toJson()),
+        flush: true,
+      );
+    } on FileSystemException catch (error) {
+      AppLog.instance.error('Profile save failed', error);
+    }
+  }
+}
