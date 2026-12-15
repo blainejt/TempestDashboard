@@ -765,18 +765,33 @@ class _TileRow extends StatelessWidget {
               ),
             ],
           ),
-          if (_hasOptions(tile.type)) ...[
-            const SizedBox(height: 4),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Wrap(
-                spacing: 12,
-                runSpacing: 2,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: _options(context),
-              ),
+          // FB Changed (20261214): every tile has a text size menu, so the row
+          // shows for all types. The old conditional is kept for history.
+          // if (_hasOptions(tile.type)) ...[
+          const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 2,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: <Widget>[
+                // FB Changed (20261214): size steppers replace the choices
+                // drop down, and the big reading gets its own stepper on the
+                // tiles that show one. The old line is kept for history.
+                // _textSizeMenu(),
+                _sizeControl('Text', _textStep('textSize'), (value) {
+                  onOption('textSize', value);
+                }),
+                if (_showsValueSize(tile.type))
+                  _sizeControl('Value', _textStep('valueSize'), (value) {
+                    onOption('valueSize', value);
+                  }),
+                if (_hasOptions(tile.type)) ..._options(context),
+              ],
             ),
-          ],
+          ),
+          // ],
         ],
       ),
     );
@@ -858,6 +873,66 @@ class _TileRow extends StatelessWidget {
       ),
     );
   }
+
+  // FB Changed (20261214): the drop down choices are replaced by the two
+  // size steppers below. The old method is kept, commented, for history.
+  /*
+  /// FB Changed (20261214): the text size for this tile alone. Normal is the
+  /// default, so an old layout reads the same until the owner picks a size.
+  Widget _textSizeMenu() {
+    final current = tile.optionString('textScale', 'normal');
+    return SizedBox(
+      width: 150,
+      child: DropdownButtonFormField<String>(
+        key: ValueKey<String>('textScale-${tile.id}-$current'),
+        initialValue: current,
+        isExpanded: true,
+        decoration: const InputDecoration(
+          labelText: 'Text size',
+          isDense: true,
+        ),
+        items: const <DropdownMenuItem<String>>[
+          DropdownMenuItem<String>(value: 'small', child: Text('Small')),
+          DropdownMenuItem<String>(value: 'normal', child: Text('Normal')),
+          DropdownMenuItem<String>(value: 'large', child: Text('Large')),
+          DropdownMenuItem<String>(
+            value: 'xlarge',
+            child: Text('Extra large'),
+          ),
+        ],
+        onChanged: (value) => onOption('textScale', value ?? 'normal'),
+      ),
+    );
+  }
+  */
+
+  /// FB Changed (20261214): the saved size step for a tile. Step 4 is normal.
+  /// A value saved by the old textScale menu still sets the label step.
+  int _textStep(String key) {
+    if (key == 'textSize' && tile.optionInt('textSize', 0) == 0) {
+      switch (tile.optionString('textScale', '')) {
+        case 'small':
+          return 3;
+        case 'large':
+          return 5;
+        case 'xlarge':
+          return 6;
+        default:
+          return 4;
+      }
+    }
+    final step = tile.optionInt(key, 4);
+    return step < 1 ? 1 : (step > 12 ? 12 : step);
+  }
+
+  /// FB Changed (20261214): only the tiles with a big reading get the value
+  /// size stepper.
+  static bool _showsValueSize(String type) => const <String>{
+    'temperature',
+    'wind',
+    'rain',
+    'pressure',
+  }.contains(type);
 
   static bool _hasOptions(String type) => const <String>{
     // FB Changed (20261214): the Now tile is retired.
