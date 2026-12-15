@@ -7,6 +7,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+// FB Changed (20261215): the sea level pressure reduction uses powers.
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -94,6 +96,10 @@ class AppController extends ChangeNotifier {
   int? _lastStrikes3h;
   DateTime? _lastStrikeAt;
   double? _lastStrikeKm;
+  // FB Changed (20261215): the last sea level pressure from the station
+  // endpoint. A socket obs_st has only station pressure, so this value stays
+  // in use until the next station report gives a new one.
+  double? _lastSeaLevelPressure;
 
   /// FB Changed (20261213): true when the station saw rain or snow today,
   /// even if the day total is zero.
@@ -371,6 +377,12 @@ class AppController extends ChangeNotifier {
   DateTime? _radarSitesTime;
 
   final List<Timer> _timers = <Timer>[];
+  // FB Changed (20261215): a retry for the one minute history rows when a
+  // five minute fallback row took their place. Three retries at most, five
+  // minutes apart, so the tile returns to one minute rows sooner than the
+  // half hour refresh.
+  Timer? _historyRetry;
+  int _historyRetryCount = 0;
   // FB Changed (20261212): a source that answers 429 is not called again
   // before the time it gave in Retry-After.
   final Map<String, DateTime> _pauseUntil = <String, DateTime>{};
@@ -687,6 +699,34 @@ class AppController extends ChangeNotifier {
   }
 
   void _applyObservation(Observation observation) {
+    // FB Changed (20261215): the station endpoint gives sea level pressure.
+    // The socket obs_st has only station pressure. Keep the last sea level
+    // pressure and use it on a socket report, so the tile never flips between
+    // the two numbers. With no sea level value yet, the station pressure is
+    // the fallback.
+    var shown = observation;
+    final seaLevel = observation.seaLevelPressure;
+    if (seaLevel != null && seaLevel > 0) {
+      _lastSeaLevelPressure = seaLevel;
+    } else if (observation.pressure > 0) {
+      // FB Changed (20261215): a socket obs_st has only station pressure.
+      // Derive sea level pressure from it with the station elevation and the
+      // device height, the way PiConsole does. Keep the last station sea
+      // level value when the station list has no elevation. Station pressure
+      // is the last fallback.
+      final derived = seaLevelPressureFrom(
+        observation.pressure,
+        station?.elevation,
+        station?.deviceAgl,
+      );
+      if (derived != null) {
+        _lastSeaLevelPressure = derived;
+      }
+      final kept = derived ?? _lastSeaLevelPressure;
+      if (kept != null && kept > 0) {
+        shown = observation.withPressure(kept, seaLevelPressure: kept);
+      }
+    }
     // FB Changed (20261214): keep the station lightning values when a socket
     // obs_st (which has no lightning fields) replaces the REST observation.
     if (observation.strikesLast1h != null) {
@@ -699,7 +739,10 @@ class AppController extends ChangeNotifier {
       _lastStrikeAt = observation.lastStrikeTime;
       _lastStrikeKm = observation.strikeDistance;
     }
-    this.observation = observation;
+    // FB Changed (20261215): the shown copy may carry the kept sea level
+    // pressure. The old line is kept, commented, for history.
+    // this.observation = observation;
+    this.observation = shown;
     rainRate = _rain.add(observation.time, observation.rainAccumulated);
     // FB Changed (20261213): a measured rate or a precipitation type marks
     // the day as wet, so the tile can say Trace after the rain stops.
@@ -707,19 +750,35 @@ class AppController extends ChangeNotifier {
       _sawRainToday = true;
       _sawRainDay = observation.time;
     }
-    pressureHistory.add(PressurePoint(observation.time, observation.pressure));
-    while (pressureHistory.length > 120) {
-      pressureHistory.removeAt(0);
-    }
+    // FB Changed (20261215): keep one minute pressure rows for the three hour
+    // trend and the line graph. The old 120 row cap is kept, commented, for
+    // history.
+    // pressureHistory.add(PressurePoint(observation.time, observation.pressure));
+    // while (pressureHistory.length > 120) {
+    //   pressureHistory.removeAt(0);
+    // }
+    addPressurePoint(pressureHistory, shown.time, shown.pressure);
     // FB Changed (20261214): add the live report to today's rows. A row from
     // an earlier day clears the list, so the day starts clean.
     if (pressureDayHistory.isNotEmpty &&
         !_isToday(pressureDayHistory.last.time)) {
       pressureDayHistory.clear();
     }
-    if (_isToday(observation.time)) {
-      pressureDayHistory.add(
-        PressurePoint(observation.time, observation.pressure),
+    // FB Changed (20261215): the day check uses the shown report. The old
+    // line is kept, commented, for history.
+    // if (_isToday(observation.time)) {
+    if (_isToday(shown.time)) {
+      // FB Changed (20261215): a second reading in the same minute replaces
+      // the first, so the day rows stay one per minute. The old line is
+      // kept, commented, for history.
+      // pressureDayHistory.add(
+      //   PressurePoint(observation.time, observation.pressure),
+      // );
+      addPressurePoint(
+        pressureDayHistory,
+        shown.time,
+        shown.pressure,
+        keep: const Duration(hours: 26),
       );
     }
     temperatureHistory.add(
@@ -733,8 +792,12 @@ class AppController extends ChangeNotifier {
   }
 
   /// The difference from the same time yesterday, as a signed value in °C.
-  /// The forecast hour nearest to 24 hours ago is used first. A measured
-  /// value is used when this run has watched the station for 23 hours.
+  /// FB Changed (20261215): the station history value from one minute rows
+  /// wins, then the five minute fallback from that fetch, then a measured
+  /// value from this session. The nearest forecast hour is the last fallback.
+  /// The old doc lines are kept, commented, for history.
+  // The forecast hour nearest to 24 hours ago is used first. A measured
+  // value is used when this run has watched the station for 23 hours.
   double? get temperatureChange24h {
     final current = observation;
     if (current == null) {
@@ -745,6 +808,9 @@ class AppController extends ChangeNotifier {
     if (temperature24hAgo != null) {
       return current.temperature - temperature24hAgo!;
     }
+    // FB Changed (20261215): a measured value from this session comes before
+    // the forecast estimate. The old order is kept, commented, for history.
+    /*
     final hours = forecast?.hours ?? const <ForecastHour>[];
     if (hours.isNotEmpty) {
       final target = current.time.subtract(const Duration(hours: 24));
@@ -769,11 +835,41 @@ class AppController extends ChangeNotifier {
       return current.temperature - first.value;
     }
     return null;
+    */
+    final measured = temperatureChangeFromHistory(
+      temperatureHistory,
+      current.time,
+      current.temperature,
+      const Duration(hours: 24),
+      const Duration(minutes: 20),
+    );
+    if (measured != null) {
+      return measured;
+    }
+    final hours = forecast?.hours ?? const <ForecastHour>[];
+    if (hours.isNotEmpty) {
+      final target = current.time.subtract(const Duration(hours: 24));
+      ForecastHour? closest;
+      var best = Duration(days: 2);
+      for (final hour in hours) {
+        final gap = (hour.time.difference(target)).abs();
+        if (gap < best) {
+          best = gap;
+          closest = hour;
+        }
+      }
+      if (closest != null && best <= const Duration(hours: 3)) {
+        return current.temperature - closest.temperature;
+      }
+    }
+    return null;
   }
 
   /// FB Changed (20261214): the measured change over the last hour and the
   /// last ten minutes. The history is filled from the station and from each
   /// live report, so the value is real station data, not a forecast estimate.
+  // FB Changed (20261215): the history uses the station's one minute rows, so
+  // the trend has the most granular data the station offers.
   double? get temperatureChange1h => _temperatureChangeOver(
     const Duration(hours: 1),
     // A five minute history bucket sits within a few minutes of the target. A
@@ -1959,16 +2055,74 @@ class AppController extends ChangeNotifier {
       return;
     }
     final now = DateTime.now();
+    // FB Changed (20261215): a new load replaces any pending five minute
+    // retry.
+    _historyRetry?.cancel();
+    _historyRetry = null;
+    // FB Changed (20261215): set when a one minute read was missing and a
+    // less granular row or nothing took its place. The end of the load
+    // schedules a retry in five minutes.
+    var needOneMinuteRetry = false;
     try {
-      final yesterday = await wf.temperaturesBetween(
-        stationId,
-        now.toUtc().subtract(const Duration(hours: 24, minutes: 15)),
-        now.toUtc().subtract(const Duration(hours: 23, minutes: 45)),
+      // FB Changed (20261215): read the same time yesterday at one minute
+      // first, so the 24 hour difference uses the one minute rows. When the
+      // one minute rows are not available, the old five minute request is the
+      // fallback. The old call is kept, commented, for history.
+      // final yesterday = await wf.temperaturesBetween(
+      //   stationId,
+      //   now.toUtc().subtract(const Duration(hours: 24, minutes: 15)),
+      //   now.toUtc().subtract(const Duration(hours: 23, minutes: 45)),
+      // );
+      final yesterdayStart = now.toUtc().subtract(
+        const Duration(hours: 24, minutes: 15),
       );
+      final yesterdayEnd = now.toUtc().subtract(
+        const Duration(hours: 23, minutes: 45),
+      );
+      var yesterday = const <TemperatureSample>[];
+      try {
+        yesterday = await wf.temperaturesBetween(
+          stationId,
+          yesterdayStart,
+          yesterdayEnd,
+          bucket: 1,
+          wantedFields: const <String>['timestamp', 'air_temp'],
+        );
+      } catch (error) {
+        // No request URL or token in the log line, only the error type.
+        AppLog.instance.warn(
+          'One minute 24 hour temperature lookup failed '
+          '(${error.runtimeType})',
+        );
+        // FB Changed (20261215): the five minute fallback is about to run, so
+        // ask for the one minute rows again in a few minutes.
+        needOneMinuteRetry = true;
+      }
       // FB Changed (20261214): a station change during the request must not
       // write the old station's history over the new one.
       if (profile.stationId != '$stationId') {
         return;
+      }
+      if (yesterday.isEmpty) {
+        // FB Changed (20261215): the one minute rows were empty or failed.
+        // The five minute fallback runs below and a retry is scheduled.
+        needOneMinuteRetry = true;
+        try {
+          yesterday = await wf.temperaturesBetween(
+            stationId,
+            yesterdayStart,
+            yesterdayEnd,
+          );
+        } catch (error) {
+          // No request URL or token in the log line, only the error type.
+          AppLog.instance.warn(
+            'Five minute 24 hour temperature lookup failed '
+            '(${error.runtimeType})',
+          );
+        }
+        if (profile.stationId != '$stationId') {
+          return;
+        }
       }
       if (yesterday.isNotEmpty) {
         final target = now.toUtc().subtract(const Duration(hours: 24));
@@ -1982,6 +2136,9 @@ class AppController extends ChangeNotifier {
         temperature24hAgo = closest.value;
       }
       final startOfDay = DateTime(now.year, now.month, now.day);
+      // FB Changed (20261215): one UTC midnight value is shared by the trend
+      // reads below.
+      final midnightUtc = startOfDay.toUtc();
       // FB Changed (20261214): read the three hours before midnight too, so the
       // one hour trend has a sample just after midnight. The daily high and low
       // still use only today's rows below. The old call is kept for history.
@@ -1998,16 +2155,49 @@ class AppController extends ChangeNotifier {
       //   startOfDay.toUtc().subtract(const Duration(hours: 3)),
       //   now.toUtc().add(const Duration(minutes: 5)),
       // );
-      final window = await wf.temperaturesBetween(
-        stationId,
-        startOfDay.toUtc().subtract(const Duration(hours: 3)),
-        now.toUtc().add(const Duration(minutes: 5)),
-        wantedFields: const <String>[
-          'timestamp',
-          'air_temp',
-          'station_pressure',
-        ],
-      );
+      // FB Changed (20261215): a failed five minute read must not stop the
+      // one minute reads below. It leaves an empty fallback list and logs
+      // only the error type. The old direct call is kept, commented, for
+      // history.
+      // final window = await wf.temperaturesBetween(
+      //   stationId,
+      //   startOfDay.toUtc().subtract(const Duration(hours: 3)),
+      //   now.toUtc().add(const Duration(minutes: 5)),
+      //   // FB Changed (20261215): sea level pressure is the shown pressure, so
+      //   // ask for it first and keep station pressure as the fallback. The old
+      //   // list is kept, commented, for history.
+      //   // wantedFields: const <String>[
+      //   //   'timestamp',
+      //   //   'air_temp',
+      //   //   'station_pressure',
+      //   // ],
+      //   wantedFields: const <String>[
+      //     'timestamp',
+      //     'air_temp',
+      //     'sea_level_pressure',
+      //     'station_pressure',
+      //   ],
+      // );
+      var window = const <TemperatureSample>[];
+      try {
+        window = await wf.temperaturesBetween(
+          stationId,
+          startOfDay.toUtc().subtract(const Duration(hours: 3)),
+          now.toUtc().add(const Duration(minutes: 5)),
+          wantedFields: const <String>[
+            'timestamp',
+            'air_temp',
+            'sea_level_pressure',
+            'station_pressure',
+          ],
+        );
+      } catch (error) {
+        // No request URL or token in the log line, only the error type.
+        AppLog.instance.warn(
+          'Five minute station history lookup failed '
+          '(${error.runtimeType})',
+        );
+      }
       // FB Changed (20261214): the same station guard as above.
       if (profile.stationId != '$stationId') {
         return;
@@ -2022,6 +2212,9 @@ class AppController extends ChangeNotifier {
       // request. Read today again at one minute, so the tile shows the exact
       // minute of the low and the high. A failure keeps the five minute rows.
       var measuredToday = today;
+      // FB Changed (20261215): today's one minute rows are kept in their own
+      // list, so the trend history uses them before the five minute rows.
+      var exactToday = const <TemperatureSample>[];
       try {
         final dayEnd = startOfDay.add(const Duration(days: 1));
         final wantedEnd = now.toUtc().add(const Duration(minutes: 5));
@@ -2030,11 +2223,18 @@ class AppController extends ChangeNotifier {
           startOfDay.toUtc(),
           wantedEnd.isBefore(dayEnd) ? wantedEnd : dayEnd,
           bucket: 1,
-          // FB Changed (20261214): ask for the pressure too, so the day high
-          // and low get the real minute, not the five minute bucket end.
+          // FB Changed (20261215): ask for sea level pressure too, with
+          // station pressure as the fallback. The old list is kept,
+          // commented, for history.
+          // wantedFields: const <String>[
+          //   'timestamp',
+          //   'air_temp',
+          //   'station_pressure',
+          // ],
           wantedFields: const <String>[
             'timestamp',
             'air_temp',
+            'sea_level_pressure',
             'station_pressure',
           ],
         );
@@ -2049,17 +2249,88 @@ class AppController extends ChangeNotifier {
             if (_isToday(sample.time)) sample,
         ];
         if (rows.isNotEmpty) {
+          // FB Changed (20261215): keep the one minute rows for the trend
+          // history too.
+          exactToday = rows;
           // FB Changed (20261214): merge the two lists, so a long clock change
           // day keeps the rows the one day request could not reach. Both lists
           // hold today only. Sorting by time keeps the earliest row first.
           measuredToday = <TemperatureSample>[...rows, ...today]
             ..sort((a, b) => a.time.compareTo(b.time));
         }
+        // FB Changed (20261215): empty one minute rows use the five minute
+        // fallback and ask for a retry.
+        if (rows.isEmpty) {
+          needOneMinuteRetry = true;
+        }
       } catch (error) {
         // No request URL or token in the log line, only the error type.
         AppLog.instance.warn(
           'One minute temperature lookup failed (${error.runtimeType})',
         );
+        // FB Changed (20261215): the five minute rows stay for now and the
+        // one minute rows are tried again in five minutes.
+        needOneMinuteRetry = true;
+      }
+      // FB Changed (20261215): just after local midnight the last hour still
+      // sits on yesterday. Read the 75 minutes before midnight at one minute
+      // too, so the 1h and 10m trends keep the same granular data across the
+      // date change. The range is far below the one day limit for bucket 1.
+      // FB Changed (20261215): the three hour pressure trend also needs rows
+      // before midnight, so the read runs for the first three hours of the
+      // day and covers three hours and a quarter. It also asks for sea level
+      // pressure first and station pressure as the fallback. The old
+      // condition, range and field list are kept, commented, for history.
+      var beforeMidnight = const <TemperatureSample>[];
+      // if (now.hour == 0) {
+      if (now.hour < 3) {
+        try {
+          final before = await wf.temperaturesBetween(
+            stationId,
+            // startOfDay.toUtc().subtract(const Duration(minutes: 75)),
+            // FB Changed (20261215): three and a half hours covers the whole
+            // three hour pressure window at 03:00. The old 3h15m line is
+            // kept, commented, for history.
+            // startOfDay.toUtc().subtract(
+            //   const Duration(hours: 3, minutes: 15),
+            // ),
+            startOfDay.toUtc().subtract(
+              const Duration(hours: 3, minutes: 30),
+            ),
+            startOfDay.toUtc(),
+            bucket: 1,
+            // wantedFields: const <String>['timestamp', 'air_temp'],
+            wantedFields: const <String>[
+              'timestamp',
+              'air_temp',
+              'sea_level_pressure',
+              'station_pressure',
+            ],
+          );
+          if (profile.stationId != '$stationId') {
+            return;
+          }
+          // FB Changed (20261215): midnightUtc comes from above now.
+          // final midnightUtc = startOfDay.toUtc();
+          beforeMidnight = <TemperatureSample>[
+            for (final sample in before)
+              if (sample.time.toUtc().isBefore(midnightUtc)) sample,
+          ];
+        } catch (error) {
+          // No request URL or token in the log line, only the error type.
+          AppLog.instance.warn(
+            'One minute midnight temperature lookup failed '
+            '(${error.runtimeType})',
+          );
+          // FB Changed (20261215): the five minute rows stay for now and the
+          // one minute rows are tried again in five minutes.
+          needOneMinuteRetry = true;
+        }
+        // FB Changed (20261215): empty pre midnight one minute rows also ask
+        // for a retry.
+        if (beforeMidnight.isEmpty) {
+          needOneMinuteRetry = true;
+        }
       }
       // FB Changed (20261213): seed the pressure history from the same station
       // history. The trend is then visible at startup instead of after the
@@ -2067,6 +2338,10 @@ class AppController extends ChangeNotifier {
       // list, so replace the buffer with the denser history rows.
       // FB Changed (20261214): use the wider window, so the pressure trend also
       // works just after midnight.
+      // FB Changed (20261215): the seed below now uses the one minute rows
+      // first, with the five minute rows as the fallback. The old block is
+      // kept, commented, for history.
+      /*
       if (window.length >= 2) {
         final cutoff = now.toUtc().subtract(
           const Duration(hours: 3, minutes: 30),
@@ -2087,9 +2362,13 @@ class AppController extends ChangeNotifier {
           }
         }
       }
+      */
       // FB Changed (20261214): keep every pressure row from today. The three
       // hour buffer above is too short for the day's high and low. The one
       // minute rows win when both lists hold the same minute.
+      // FB Changed (20261215): the one minute seed below replaces this block.
+      // The old block is kept, commented, for history.
+      /*
       final dayPressure = <PressurePoint>[
         for (final sample in measuredToday)
           if (sample.pressure != null &&
@@ -2110,6 +2389,16 @@ class AppController extends ChangeNotifier {
           ..clear()
           ..addAll(dayPressure);
       }
+      */
+      // FB Changed (20261215): seed the trend history from the one minute
+      // station rows, not the five minute window rows. The old block is kept,
+      // commented, for history. Today's one minute rows come first, so they
+      // win over the five minute rows at the same minute. The rows before
+      // midnight come from the one minute request above, with the five minute
+      // window rows as the fallback. A live report that is not in the history
+      // yet is kept and the list is sorted. The values are the raw station
+      // numbers, with no rounding.
+      /*
       // FB Changed (20261214): seed the measured temperature history from the
       // station rows. The window starts before midnight, so the 1h trend works
       // just after midnight. The 1h and 10m trend is then ready at startup, not
@@ -2130,6 +2419,104 @@ class AppController extends ChangeNotifier {
               (sample) => PressurePoint(sample.time, sample.value),
             ),
           )
+          ..addAll(live)
+          ..sort((a, b) => a.time.compareTo(b.time));
+        while (temperatureHistory.length > 2000) {
+          temperatureHistory.removeAt(0);
+        }
+      }
+      */
+      // FB Changed (20261215): midnightUtc comes from above now.
+      // final midnightUtc = startOfDay.toUtc();
+      final windowBeforeMidnight = <TemperatureSample>[
+        for (final sample in window)
+          if (sample.time.toUtc().isBefore(midnightUtc)) sample,
+      ];
+      final granular = <TemperatureSample>[
+        ...exactToday,
+        ...today,
+        ...beforeMidnight,
+        ...windowBeforeMidnight,
+      ];
+      // FB Changed (20261215): seed the pressure trend and today's pressure
+      // high and low from the one minute rows first. A five minute row is
+      // used only when no one minute row holds that minute. The old five
+      // minute pressure blocks above are kept, commented, for history.
+      final uniqueRows = minuteSamples(granular);
+      if (uniqueRows.length >= 2) {
+        final cutoff = now.toUtc().subtract(
+          const Duration(hours: 3, minutes: 30),
+        );
+        final seeded = <PressurePoint>[
+          for (final sample in uniqueRows)
+            if (sample.pressure != null &&
+                sample.pressure! > 0 &&
+                sample.time.toUtc().isAfter(cutoff))
+              PressurePoint(sample.time, sample.pressure!),
+        ];
+        if (seeded.length >= 2) {
+          pressureHistory
+            ..clear()
+            ..addAll(seeded);
+        }
+      }
+      final dayPressure = <PressurePoint>[
+        for (final sample in uniqueRows)
+          if (sample.pressure != null &&
+              sample.pressure! > 0 &&
+              _isToday(sample.time))
+            PressurePoint(sample.time, sample.pressure!),
+      ];
+      if (dayPressure.isNotEmpty) {
+        pressureDayHistory
+          ..clear()
+          ..addAll(dayPressure);
+      }
+      // FB Changed (20261215): the minute choice and the sort moved into
+      // trendHistoryFrom, so a test checks the same rule the tile uses. The
+      // old inline lines are kept, commented, for history.
+      /*
+      final trendByMinute = <int, TemperatureSample>{};
+      for (final sample in granular) {
+        final minute = sample.time.toUtc().millisecondsSinceEpoch ~/ 60000;
+        trendByMinute.putIfAbsent(minute, () => sample);
+      }
+      if (trendByMinute.length >= 2) {
+        final live = temperatureHistory
+            .where(
+              (point) =>
+                  (now.toUtc().difference(point.time.toUtc())).abs() <
+                  const Duration(minutes: 15),
+            )
+            .toList(growable: false);
+        final ordered = trendByMinute.values.toList(growable: false)
+          ..sort((a, b) => a.time.compareTo(b.time));
+        temperatureHistory
+          ..clear()
+          ..addAll(
+            ordered.map(
+              (sample) => PressurePoint(sample.time, sample.value),
+            ),
+          )
+          ..addAll(live)
+          ..sort((a, b) => a.time.compareTo(b.time));
+        while (temperatureHistory.length > 2000) {
+          temperatureHistory.removeAt(0);
+        }
+      }
+      */
+      final trendRows = trendHistoryFrom(granular);
+      if (trendRows.length >= 2) {
+        final live = temperatureHistory
+            .where(
+              (point) =>
+                  (now.toUtc().difference(point.time.toUtc())).abs() <
+                  const Duration(minutes: 15),
+            )
+            .toList(growable: false);
+        temperatureHistory
+          ..clear()
+          ..addAll(trendRows)
           ..addAll(live)
           ..sort((a, b) => a.time.compareTo(b.time));
         while (temperatureHistory.length > 2000) {
@@ -2172,6 +2559,24 @@ class AppController extends ChangeNotifier {
       }
       if (low != null) {
         todayLowMeasured = low;
+      }
+      // FB Changed (20261215): when a one minute read was missing and the
+      // five minute rows took its place, try the one minute rows again in
+      // five minutes, up to three times before the half hour refresh. A good
+      // load resets the count.
+      if (needOneMinuteRetry) {
+        if (_historyRetryCount < 3) {
+          _historyRetryCount++;
+          _historyRetry?.cancel();
+          _historyRetry = Timer(const Duration(minutes: 5), () {
+            _historyRetry = null;
+            if (_wf != null) {
+              unawaited(_loadTemperatureHistory());
+            }
+          });
+        }
+      } else {
+        _historyRetryCount = 0;
       }
       notifyListeners();
     } catch (error) {
@@ -2546,6 +2951,12 @@ class AppController extends ChangeNotifier {
     _lastStrikes3h = null;
     _lastStrikeAt = null;
     _lastStrikeKm = null;
+    // FB Changed (20261215): the kept sea level pressure goes with the token.
+    _lastSeaLevelPressure = null;
+    // FB Changed (20261215): a pending one minute retry goes too.
+    _historyRetry?.cancel();
+    _historyRetry = null;
+    _historyRetryCount = 0;
     // FB Changed (20261214): drop the strike totals with the other live data.
     lightningStats = null;
     lightningStatsTime = null;
@@ -2665,6 +3076,14 @@ class AppController extends ChangeNotifier {
       _lastStrikes3h = null;
       _lastStrikeAt = null;
       _lastStrikeKm = null;
+      // FB Changed (20261215): the kept sea level pressure belongs to the old
+      // station too.
+      _lastSeaLevelPressure = null;
+      // FB Changed (20261215): a pending one minute retry belongs to the old
+      // station too.
+      _historyRetry?.cancel();
+      _historyRetry = null;
+      _historyRetryCount = 0;
       // FB Changed (20261214): the strike totals belong to the old station.
       lightningStats = null;
       lightningStatsTime = null;
@@ -2830,6 +3249,9 @@ class AppController extends ChangeNotifier {
       timer.cancel();
     }
     _timers.clear();
+    // FB Changed (20261215): the one minute history retry stops with the app.
+    _historyRetry?.cancel();
+    _historyRetry = null;
     _socket?.stop();
     _wf?.close();
     _alertsClient?.close();
@@ -2839,6 +3261,112 @@ class AppController extends ChangeNotifier {
     _nwsRadar?.close();
     super.dispose();
   }
+}
+
+/// FB Changed (20261215): sea level pressure reduced from station pressure
+/// with the station elevation and the device height above ground, the same
+/// barometric formula PiConsole uses. Returns null when the pressure,
+/// elevation or height is not usable, so the caller can fall back. Public so
+/// a test checks the same maths as the tile.
+double? seaLevelPressureFrom(
+  double stationPressure,
+  double? elevation,
+  double? height,
+) {
+  if (!stationPressure.isFinite || stationPressure <= 0) {
+    return null;
+  }
+  if (elevation == null || !elevation.isFinite) {
+    return null;
+  }
+  final meters =
+      elevation + (height != null && height.isFinite && height > 0 ? height : 0.0);
+  if (meters <= 0) {
+    return stationPressure;
+  }
+  const seaLevel = 1013.25;
+  const gasConstant = 287.05;
+  const lapseRate = 0.0065;
+  const gravity = 9.80665;
+  const standardTemp = 288.15;
+  final exponent = (gasConstant * lapseRate) / gravity;
+  final factor = math.pow(seaLevel / stationPressure, exponent).toDouble();
+  final base = 1 + factor * ((lapseRate * meters) / standardTemp);
+  if (!base.isFinite || base <= 0) {
+    return null;
+  }
+  final result = stationPressure *
+      math.pow(base, gravity / (gasConstant * lapseRate)).toDouble();
+  return result.isFinite && result > 0 ? result : null;
+}
+
+/// FB Changed (20261215): keep one station row per UTC minute. The first
+/// row for a minute wins, so one minute rows win over the five minute
+/// fallback rows. The result is sorted by time. Public so a test checks the
+/// same rule as the tile.
+List<TemperatureSample> minuteSamples(Iterable<TemperatureSample> samples) {
+  final byMinute = <int, TemperatureSample>{};
+  for (final sample in samples) {
+    final minute = sample.time.toUtc().millisecondsSinceEpoch ~/ 60000;
+    byMinute.putIfAbsent(minute, () => sample);
+  }
+  return byMinute.values.toList(growable: false)
+    ..sort((a, b) => a.time.compareTo(b.time));
+}
+
+/// FB Changed (20261215): choose the station rows for the temperature trend
+/// history. Each UTC minute is kept once, and the first row for that minute
+/// wins, so the one minute rows win over the five minute fallback rows. The
+/// result is sorted by time. Public so a test checks the same rule as the
+/// tile.
+List<PressurePoint> trendHistoryFrom(Iterable<TemperatureSample> samples) {
+  // FB Changed (20261215): the minute rule moved into minuteSamples. The old
+  // body is kept, commented, for history.
+  /*
+  final byMinute = <int, TemperatureSample>{};
+  for (final sample in samples) {
+    final minute = sample.time.toUtc().millisecondsSinceEpoch ~/ 60000;
+    byMinute.putIfAbsent(minute, () => sample);
+  }
+  final ordered = byMinute.values.toList(growable: false)
+    ..sort((a, b) => a.time.compareTo(b.time));
+  return <PressurePoint>[
+    for (final sample in ordered) PressurePoint(sample.time, sample.value),
+  ];
+  */
+  return <PressurePoint>[
+    for (final sample in minuteSamples(samples))
+      PressurePoint(sample.time, sample.value),
+  ];
+}
+
+/// FB Changed (20261215): add one pressure point to a history list. One UTC
+/// minute is kept once: a later reading in the same minute replaces the
+/// earlier one. Points older than [keep] before [time] are dropped. The
+/// default window covers the three hour trend with a margin. Public so a
+/// test checks the same rule as the tile.
+void addPressurePoint(
+  List<PressurePoint> history,
+  DateTime time,
+  double value, {
+  Duration keep = const Duration(hours: 3, minutes: 30),
+}) {
+  if (!value.isFinite || value <= 0) {
+    return;
+  }
+  final minute = time.toUtc().millisecondsSinceEpoch ~/ 60000;
+  for (var i = history.length - 1; i >= 0; i--) {
+    final pointMinute =
+        history[i].time.toUtc().millisecondsSinceEpoch ~/ 60000;
+    if (pointMinute == minute) {
+      history[i] = PressurePoint(time, value);
+      return;
+    }
+  }
+  history.add(PressurePoint(time, value));
+  history.sort((a, b) => a.time.compareTo(b.time));
+  final cutoff = time.toUtc().subtract(keep);
+  history.removeWhere((point) => point.time.toUtc().isBefore(cutoff));
 }
 
 /// FB Changed (20261214): the measured temperature change over a span. The

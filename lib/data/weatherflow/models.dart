@@ -14,6 +14,11 @@ class Station {
     required this.longitude,
     this.deviceId,
     this.timezone,
+    // FB Changed (20261215): station elevation and device height above ground
+    // from the station list, in metres. They let a socket report derive sea
+    // level pressure when the station endpoint has not answered yet.
+    this.elevation,
+    this.deviceAgl,
   });
 
   final int id;
@@ -22,6 +27,10 @@ class Station {
   final double longitude;
   final int? deviceId;
   final String? timezone;
+  // FB Changed (20261215): optional station elevation and device height, in
+  // metres. Null when the station list does not send them.
+  final double? elevation;
+  final double? deviceAgl;
 
   static Station? fromJson(Map<String, dynamic> json) {
     final id = json['station_id'];
@@ -30,14 +39,34 @@ class Station {
     if (id is! num || latitude is! num || longitude is! num) {
       return null;
     }
+    // FB Changed (20261215): read the elevation and the device height from the
+    // station list. The old loop is kept, commented, for history.
+    double? elevation;
+    final stationMeta = json['station_meta'];
+    if (stationMeta is Map<String, dynamic> &&
+        stationMeta['elevation'] is num) {
+      elevation = (stationMeta['elevation'] as num).toDouble();
+    }
+    double? deviceAgl;
     int? deviceId;
     final devices = json['devices'];
     if (devices is List) {
       for (final device in devices) {
+        /*
         if (device is Map<String, dynamic> && device['device_id'] is num) {
           deviceId = (device['device_id'] as num).toInt();
           break;
         }
+        */
+        if (device is! Map<String, dynamic> || device['device_id'] is! num) {
+          continue;
+        }
+        deviceId = (device['device_id'] as num).toInt();
+        final deviceMeta = device['device_meta'];
+        if (deviceMeta is Map<String, dynamic> && deviceMeta['agl'] is num) {
+          deviceAgl = (deviceMeta['agl'] as num).toDouble();
+        }
+        break;
       }
     }
     return Station(
@@ -47,6 +76,9 @@ class Station {
       longitude: longitude.toDouble(),
       deviceId: deviceId,
       timezone: json['timezone'] is String ? json['timezone'] as String : null,
+      // FB Changed (20261215): pass the parsed elevation and device height.
+      elevation: elevation,
+      deviceAgl: deviceAgl,
     );
   }
 }
@@ -84,6 +116,9 @@ class Observation {
     this.strikesLast1h,
     this.strikesLast3h,
     this.lastStrikeTime,
+    // FB Changed (20261215): sea level pressure when the station sends it.
+    // The socket obs_st has only station pressure, so this stays null there.
+    this.seaLevelPressure,
   });
 
   final DateTime time;
@@ -117,6 +152,44 @@ class Observation {
   final int? strikesLast1h;
   final int? strikesLast3h;
   final DateTime? lastStrikeTime;
+  // FB Changed (20261215): the official sea level pressure from the station
+  // object, in millibars. Null when the report has no usable value.
+  final double? seaLevelPressure;
+
+  /// FB Changed (20261215): a copy with a new shown pressure. The controller
+  /// keeps the last sea level pressure on a socket report, which has only
+  /// station pressure, so the tile never flips between the two numbers.
+  Observation withPressure(double pressure, {double? seaLevelPressure}) {
+    return Observation(
+      time: time,
+      windLull: windLull,
+      windAvg: windAvg,
+      windGust: windGust,
+      windDirection: windDirection,
+      pressure: pressure,
+      temperature: temperature,
+      humidity: humidity,
+      illuminance: illuminance,
+      uv: uv,
+      solarRadiation: solarRadiation,
+      rainAccumulated: rainAccumulated,
+      precipType: precipType,
+      strikeDistance: strikeDistance,
+      strikeCount: strikeCount,
+      battery: battery,
+      reportIntervalMinutes: reportIntervalMinutes,
+      dayRain: dayRain,
+      rainFinal: rainFinal,
+      dayRainFinal: dayRainFinal,
+      yesterdayRain: yesterdayRain,
+      yesterdayRainFinal: yesterdayRainFinal,
+      precipAnalysisType: precipAnalysisType,
+      strikesLast1h: strikesLast1h,
+      strikesLast3h: strikesLast3h,
+      lastStrikeTime: lastStrikeTime,
+      seaLevelPressure: seaLevelPressure ?? this.seaLevelPressure,
+    );
+  }
 
   double get dewPoint {
     const a = 17.27;
@@ -201,6 +274,13 @@ class Observation {
     return DateTime.fromMillisecondsSinceEpoch(value.toInt() * 1000, isUtc: true);
   }
 
+  // FB Changed (20261215): the station object's sea level pressure, or null
+  // when the field is missing or not a positive number.
+  static double? _seaLevel(Map<String, dynamic> obs) {
+    final value = _optionalNum(obs['sea_level_pressure']);
+    return value != null && value > 0 ? value : null;
+  }
+
   /// FB Changed (20261213): the station endpoint now returns one object per
   /// report instead of the obs_st array. Read the named fields it sends.
   static Observation? fromStationObs(Map<String, dynamic> obs) {
@@ -226,7 +306,13 @@ class Observation {
       windAvg: at('wind_avg'),
       windGust: at('wind_gust'),
       windDirection: at('wind_direction'),
-      pressure: at('station_pressure'),
+      // FB Changed (20261215): show sea level pressure, the value the Tempest
+      // app and PiConsole show. Station pressure is the fallback when the
+      // station sends no sea level value. The old line is kept, commented,
+      // for history.
+      // pressure: at('station_pressure'),
+      pressure: _seaLevel(obs) ?? at('station_pressure'),
+      seaLevelPressure: _seaLevel(obs),
       temperature: at('air_temperature'),
       humidity: at('relative_humidity'),
       illuminance: at('brightness'),

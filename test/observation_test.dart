@@ -100,6 +100,9 @@ void main() {
     expect(obs!.windAvg, 2.0);
     expect(obs.windGust, 3.0);
     expect(obs.pressure, 1013.2);
+    // FB Changed (20261215): no sea level field means the station pressure
+    // fallback and no sea level value.
+    expect(obs.seaLevelPressure, isNull);
     expect(obs.temperature, 21.5);
     expect(obs.humidity, 55.0);
     expect(obs.rainAccumulated, 1.27);
@@ -118,6 +121,66 @@ void main() {
       obs.lastStrikeTime,
       DateTime.fromMillisecondsSinceEpoch(1699999990 * 1000, isUtc: true),
     );
+  });
+
+  // FB Changed (20261215): the station list gives the elevation and the
+  // device height, so a socket report can derive sea level pressure.
+  test('the station list keeps elevation and device height', () {
+    final station = Station.fromJson(<String, dynamic>{
+      'station_id': 134458,
+      'name': 'Blaineland',
+      'latitude': 40.0,
+      'longitude': -89.0,
+      'station_meta': <String, dynamic>{'elevation': 353.54},
+      'devices': <dynamic>[
+        <String, dynamic>{
+          'device_id': 75015,
+          'device_meta': <String, dynamic>{'agl': 2.286},
+        },
+      ],
+    });
+    expect(station, isNotNull);
+    expect(station!.deviceId, 75015);
+    expect(station.elevation, 353.54);
+    expect(station.deviceAgl, 2.286);
+    final plain = Station.fromJson(<String, dynamic>{
+      'station_id': 134458,
+      'latitude': 40.0,
+      'longitude': -89.0,
+    });
+    expect(plain, isNotNull);
+    expect(plain!.elevation, isNull);
+    expect(plain.deviceAgl, isNull);
+  });
+
+  // FB Changed (20261215): the station object sends sea level pressure too.
+  // The tile shows sea level pressure, like the Tempest app and PiConsole.
+  test('the station endpoint shows sea level pressure when it is sent', () {
+    Map<String, dynamic> payload({Object? seaLevel}) => <String, dynamic>{
+      'timestamp': 1700000000,
+      'station_pressure': 975.7,
+      'sea_level_pressure': seaLevel,
+      'air_temperature': 7.5,
+    };
+    final withSea = Observation.fromStationObs(payload(seaLevel: 1017.9));
+    expect(withSea, isNotNull);
+    expect(withSea!.pressure, 1017.9);
+    expect(withSea.seaLevelPressure, 1017.9);
+    final noSea = Observation.fromStationObs(payload());
+    expect(noSea, isNotNull);
+    expect(noSea!.pressure, 975.7);
+    expect(noSea.seaLevelPressure, isNull);
+    final zeroSea = Observation.fromStationObs(payload(seaLevel: 0));
+    expect(zeroSea, isNotNull);
+    expect(zeroSea!.pressure, 975.7);
+    expect(zeroSea.seaLevelPressure, isNull);
+    // FB Changed (20261215): a copy with a new shown pressure keeps the other
+    // fields and records the sea level value.
+    final shown = zeroSea.withPressure(1017.9, seaLevelPressure: 1017.9);
+    expect(shown.pressure, 1017.9);
+    expect(shown.seaLevelPressure, 1017.9);
+    expect(shown.temperature, 7.5);
+    expect(shown.time, zeroSea.time);
   });
 
   // FB Changed (20261214): the analysis type is index 21 when the socket sends

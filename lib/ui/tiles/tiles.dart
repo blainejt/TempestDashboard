@@ -616,6 +616,11 @@ class _TemperatureTile extends StatelessWidget {
                             : const Color(0xFF7EC8FF),
                       ),
                     ),
+                  // FB Changed (20261215): the two measured trends get a hover
+                  // hint, so 1h reads as the change over the last hour, not a
+                  // rate over a longer time. The old block is kept,
+                  // commented, for history.
+                  /*
                   Text(
                     _trendText('10m', change10m, units),
                     style: _labelStyle(context, size: 14).copyWith(
@@ -628,6 +633,31 @@ class _TemperatureTile extends StatelessWidget {
                     style: _labelStyle(context, size: 14).copyWith(
                       fontWeight: FontWeight.w600,
                       color: _trendColour(change1h),
+                    ),
+                  ),
+                  */
+                  Tooltip(
+                    message:
+                        'Measured change over the last 10 minutes from the '
+                        'station readings',
+                    child: Text(
+                      _trendText('10m', change10m, units),
+                      style: _labelStyle(context, size: 14).copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: _trendColour(change10m),
+                      ),
+                    ),
+                  ),
+                  Tooltip(
+                    message:
+                        'Measured change over the last hour from the station '
+                        'readings, not an average hourly rate',
+                    child: Text(
+                      _trendText('1h', change1h, units),
+                      style: _labelStyle(context, size: 14).copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: _trendColour(change1h),
+                      ),
                     ),
                   ),
                 ],
@@ -946,14 +976,46 @@ class _WindTile extends StatelessWidget {
       builder: (context, box) {
         final maxHeight = box.maxHeight.isFinite ? box.maxHeight : 140.0;
         final maxWidth = box.maxWidth.isFinite ? box.maxWidth : 420.0;
+        // FB Changed (20261215): the gap before the dial and the blank space
+        // after it are shared by the layout and the sock size cap.
+        const double dialGap = 8.0;
+        const double dialEdge = 22.0;
         // FB Changed (20261215): the dial used to be 64 px. It now grows with
         // the tile height and leaves 22 px of blank space at the right edge.
         final dial = (math.min(math.min(132.0, maxHeight - 6), maxWidth * 0.38))
             .clamp(0.0, 132.0)
             .toDouble();
         // FB Changed (20261215): the sock is 64 px at the normal tile height.
-        // It shrinks in a short tile so the row never overflows.
-        final sockSize = (maxHeight * 0.46).clamp(32.0, 64.0).toDouble();
+        // It shrinks in a short or narrow tile, so the moved sock never
+        // overflows, and it keeps at least 36 px so a one column tile still
+        // shows it in the scaled row. The old line is kept, commented, for
+        // history.
+        // final sockSize = (maxHeight * 0.46).clamp(32.0, 64.0).toDouble();
+        // FB Changed (20261215): in a wide tile the sock moves to the outer
+        // row beside the dial and grows to the dial height, so it fills the
+        // height of the direction dial. A narrower tile keeps the sock in the
+        // top row, where it fits beside the value. The old lines are kept,
+        // commented, for history.
+        // final dialBlock = showRose ? dial + dialGap + dialEdge : 0.0;
+        // final dataWidth = math.max(0.0, maxWidth - dialBlock);
+        // final sockSize = math.min(
+        //   math.min(maxHeight * 0.44, 64.0),
+        //   math.max(36.0, dataWidth - 36.0),
+        // );
+        final dialBlock = showRose ? dial + dialGap + dialEdge : 0.0;
+        final tallSock =
+            showRose &&
+            maxWidth - (dial * 2 + dialGap * 2 + dialEdge) >= 120.0;
+        final dataWidth = math.max(
+          0.0,
+          maxWidth - dialBlock - (tallSock ? dial + dialGap : 0.0),
+        );
+        final sockSize = tallSock
+            ? dial
+            : math.min(
+                math.min(maxHeight * 0.44, 64.0),
+                math.max(36.0, dataWidth - 36.0),
+              );
         return Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -962,6 +1024,12 @@ class _WindTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  // FB Changed (20261215): the sock moved right. It now sits
+                  // at the right edge of the data column, between the data
+                  // and the direction dial. The value keeps the left side and
+                  // shrinks if the tile is narrow. The old block is kept,
+                  // commented, for history.
+                  /*
                   Flexible(
                     flex: 5,
                     child: FittedBox(
@@ -987,6 +1055,83 @@ class _WindTile extends StatelessWidget {
                         ],
                       ),
                     ),
+                  ),
+                  */
+                  // FB Changed (20261215): a narrow data column keeps the
+                  // scaled row, so the sock stays visible beside the value.
+                  // A normal column uses Expanded to push the sock right, to
+                  // the edge of the data column next to the dial.
+                  Flexible(
+                    flex: 5,
+                    child: dataWidth < 72.0
+                        ? FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Text(
+                                  units.windSpeed(obs.windAvg)
+                                      .toStringAsFixed(0),
+                                  style: _valueStyle(context, 44),
+                                ),
+                                const SizedBox(width: 8),
+                                _WindSock(
+                                  key: const ValueKey('wind-sock'),
+                                  speedMps: obs.windAvg,
+                                  speedLabel: units.windLabel(obs.windAvg),
+                                  colour: Theme.of(
+                                    context,
+                                  ).colorScheme.primary,
+                                  direction: obs.windDirection,
+                                  size: sockSize,
+                                ),
+                              ],
+                            ),
+                          )
+                        : Row(
+                            children: [
+                              Expanded(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    units.windSpeed(obs.windAvg)
+                                        .toStringAsFixed(0),
+                                    style: _valueStyle(context, 44),
+                                  ),
+                                ),
+                              ),
+                              // FB Changed (20261215): the sock left this row
+                              // when tallSock moved it beside the dial. The old
+                              // lines are kept, commented, for history.
+                              // const SizedBox(width: 8),
+                              // _WindSock(
+                              //   key: const ValueKey('wind-sock'),
+                              //   speedMps: obs.windAvg,
+                              //   speedLabel: units.windLabel(obs.windAvg),
+                              //   colour: Theme.of(
+                              //     context,
+                              //   ).colorScheme.primary,
+                              //   direction: obs.windDirection,
+                              //   size: sockSize,
+                              // ),
+                              if (!tallSock) ...[
+                                const SizedBox(width: 8),
+                                _WindSock(
+                                  key: const ValueKey('wind-sock'),
+                                  speedMps: obs.windAvg,
+                                  speedLabel: units.windLabel(obs.windAvg),
+                                  colour: Theme.of(
+                                    context,
+                                  ).colorScheme.primary,
+                                  direction: obs.windDirection,
+                                  size: sockSize,
+                                ),
+                              ],
+                            ],
+                          ),
                   ),
                   Flexible(
                     flex: 6,
@@ -1074,11 +1219,30 @@ class _WindTile extends StatelessWidget {
               ),
             ),
             if (showRose) ...[
-              const SizedBox(width: 8),
+              // FB Changed (20261215): the gap uses the shared constant. The
+              // old line is kept, commented, for history.
+              // const SizedBox(width: 8),
+              const SizedBox(width: dialGap),
+              // FB Changed (20261215): in a wide tile the sock sits here,
+              // beside the dial, at the dial height, so it fills the direction
+              // dial height.
+              if (tallSock) ...[
+                _WindSock(
+                  key: const ValueKey('wind-sock'),
+                  speedMps: obs.windAvg,
+                  speedLabel: units.windLabel(obs.windAvg),
+                  colour: Theme.of(context).colorScheme.primary,
+                  direction: obs.windDirection,
+                  size: sockSize,
+                ),
+                const SizedBox(width: dialGap),
+              ],
               Padding(
                 // FB Changed (20261215): the blank space at the right edge
-                // keeps the dial away from the tile border.
-                padding: const EdgeInsets.only(right: 22),
+                // keeps the dial away from the tile border. The old line is
+                // kept, commented, for history.
+                // padding: const EdgeInsets.only(right: 22),
+                padding: const EdgeInsets.only(right: dialEdge),
                 child: SizedBox(
                   key: const ValueKey('wind-dial'),
                   width: dial,
@@ -4110,6 +4274,12 @@ class _MoonTile extends StatelessWidget {
     final setText = moonTimes == null
         ? '--:--'
         : _moonClock(moonTimes.set, hour12);
+    // FB Changed (20261215): the moon disc now fills the tile. A wide tile
+    // puts the data on the left and the moon on the right at the tile height,
+    // like the Sun tile. A narrow or tall tile stacks the data, with the disc
+    // taking the free middle space. The old layout is kept, commented, for
+    // history.
+    /*
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -4180,6 +4350,152 @@ class _MoonTile extends StatelessWidget {
           ],
         ),
       ],
+    );
+    */
+    Widget disc(double side) => SizedBox(
+      key: const ValueKey('moon-disc'),
+      width: side,
+      height: side,
+      child: CustomPaint(painter: _MoonPainter(phase: phase)),
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        final maxWidth = box.maxWidth.isFinite ? box.maxWidth : 220.0;
+        final maxHeight = box.maxHeight.isFinite ? box.maxHeight : 150.0;
+        final wide = maxWidth >= 280.0 && maxWidth >= maxHeight * 1.6;
+        if (wide) {
+          final moonSide = math.min(maxHeight, maxWidth * 0.48);
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _MoonPhaseCell(label: 'NEW', value: newText),
+                          const SizedBox(width: 20),
+                          _MoonPhaseCell(label: 'FULL', value: fullText),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        Solar.moonName(phase),
+                        style: _labelStyle(context, size: 20).copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        '${lit.toStringAsFixed(0)}% lit · full in '
+                        '${toFull.toStringAsFixed(0)} days',
+                        style: _labelStyle(context, size: 13),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _MoonEventCell(label: 'RISE', value: riseText),
+                          const SizedBox(width: 20),
+                          _MoonEventCell(label: 'SET', value: setText),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              disc(moonSide),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _MoonPhaseCell(label: 'NEW', value: newText),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _MoonPhaseCell(
+                    label: 'FULL',
+                    value: fullText,
+                    alignEnd: true,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, inner) {
+                  // FB Changed (20261215): the disc takes the largest square
+                  // that fits the middle area, and FittedBox scales the whole
+                  // stack, so the disc is never smaller than the old 64 px
+                  // box after scaling. The old line is kept, commented, for
+                  // history.
+                  // math.min(inner.maxWidth, inner.maxHeight - 34.0),
+                  final side = math.max(
+                    24.0,
+                    math.min(inner.maxWidth, inner.maxHeight),
+                  );
+                  return Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          disc(side),
+                          const SizedBox(height: 3),
+                          Text(
+                            Solar.moonName(phase),
+                            textAlign: TextAlign.center,
+                            // FB Changed (20261214): follow the tile text size.
+                            style: _labelStyle(
+                              context,
+                              size: 15,
+                            ).copyWith(fontWeight: FontWeight.w600),
+                          ),
+                          Text(
+                            '${lit.toStringAsFixed(0)}% lit · full in '
+                            '${toFull.toStringAsFixed(0)} days',
+                            textAlign: TextAlign.center,
+                            style: _labelStyle(context, size: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Expanded(
+                  child: _MoonEventCell(label: 'RISE', value: riseText),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _MoonEventCell(
+                    label: 'SET',
+                    value: setText,
+                    alignEnd: true,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+      },
     );
   }
 
