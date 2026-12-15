@@ -41,6 +41,59 @@ void main() {
     );
   });
 
+  // FB Changed (20261215): the default Main page lists and shows its tiles in
+  // the owner's chosen order, from temperature to sources. The test checks the
+  // list order, the grid reading order (top to bottom, left to right), the
+  // grid width and that no two tiles overlap.
+  test('the default layout Main page tiles keep the owner order', () {
+    final layout = LayoutSpec.fromJson(_read('config/layouts/default.json'));
+    final tiles = layout.pages.first.tiles;
+    expect(
+      tiles.map((tile) => tile.type).toList(),
+      <String>[
+        'temperature',
+        'wind',
+        'pressure',
+        'rain',
+        'sun',
+        'moon',
+        'lightning',
+        'forecast',
+        'alerts',
+        'radar',
+        'localRadar',
+        'satellite',
+        'cyclone',
+        'air',
+        'clock',
+        'status',
+      ],
+    );
+    final byGrid = List<TileSpec>.from(tiles)
+      ..sort((a, b) {
+        final row = a.y.compareTo(b.y);
+        return row != 0 ? row : a.x.compareTo(b.x);
+      });
+    expect(
+      byGrid.map((tile) => tile.id).toList(),
+      tiles.map((tile) => tile.id).toList(),
+    );
+    final columns = layout.grid.columns;
+    for (var i = 0; i < tiles.length; i++) {
+      final a = tiles[i];
+      expect(a.x + a.w, lessThanOrEqualTo(columns), reason: a.id);
+      for (var j = i + 1; j < tiles.length; j++) {
+        final b = tiles[j];
+        final apart =
+            a.x + a.w <= b.x ||
+            b.x + b.w <= a.x ||
+            a.y + a.h <= b.y ||
+            b.y + b.h <= a.y;
+        expect(apart, isTrue, reason: '${a.id} overlaps ${b.id}');
+      }
+    }
+  });
+
   // FB Changed (20261214): the Now tile is retired and must not be offered in
   // the editor. The type stays valid only for an old saved layout.
   test('the retired Now tile is not in the picker', () {

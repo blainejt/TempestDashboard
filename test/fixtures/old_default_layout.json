@@ -1,0 +1,55 @@
+{
+  "schema": "tempest.layout/1",
+  "id": "default",
+  "name": "Console",
+  "grid": { "columns": 12, "rowHeight": 82, "gap": 8, "padding": 12 },
+  "pages": [
+    {
+      "id": "main",
+      "name": "Main",
+      "tiles": [
+        { "id": "wind", "type": "wind", "title": "Wind", "x": 0, "y": 0, "w": 4, "h": 2, "options": {} },
+        { "id": "temperature", "type": "temperature", "title": "Temperature", "x": 4, "y": 0, "w": 4, "h": 2, "options": {} },
+        { "id": "pressure", "type": "pressure", "title": "Pressure", "x": 8, "y": 0, "w": 4, "h": 2, "options": { "style": "line" } },
+        { "id": "radar", "type": "radar", "title": "Radar", "x": 0, "y": 2, "w": 6, "h": 4, "options": {} },
+        { "id": "satellite", "type": "satellite", "title": "Satellite", "x": 6, "y": 2, "w": 6, "h": 4, "options": {} },
+        { "id": "forecast", "type": "forecast", "title": "Forecast", "x": 0, "y": 6, "w": 4, "h": 3, "options": {} },
+        { "id": "alerts", "type": "alerts", "title": "Alerts", "x": 4, "y": 6, "w": 4, "h": 3, "options": {} },
+        { "id": "sun", "type": "sun", "title": "Sun", "x": 8, "y": 6, "w": 4, "h": 2, "options": {} },
+        { "id": "clock", "type": "clock", "title": "Local", "x": 8, "y": 8, "w": 2, "h": 1, "options": { "showSeconds": false } },
+        { "id": "air", "type": "air", "title": "Air", "x": 10, "y": 8, "w": 2, "h": 1, "options": {} },
+        { "id": "rain", "type": "rain", "title": "Rain", "x": 0, "y": 9, "w": 2, "h": 2, "options": {} },
+        { "id": "lightning", "type": "lightning", "title": "Lightning", "x": 2, "y": 9, "w": 2, "h": 2, "options": {} },
+        { "id": "cyclone", "type": "cyclone", "title": "Tropical Storms", "x": 4, "y": 9, "w": 4, "h": 3, "options": {} },
+        { "id": "moon", "type": "moon", "title": "Moon", "x": 8, "y": 9, "w": 2, "h": 2, "options": {} },
+        { "id": "status", "type": "status", "title": "Sources", "x": 10, "y": 9, "w": 2, "h": 3, "options": {} }
+      ]
+    },
+    {
+      "id": "storms",
+      "name": "Storms",
+      "tiles": [
+        { "id": "radar2", "type": "radar", "title": "Radar", "x": 0, "y": 0, "w": 6, "h": 5, "options": { "frames": 6, "opacity": 1, "zoom": 1 } },
+        { "id": "satellite2", "type": "satellite", "title": "Satellite", "x": 6, "y": 0, "w": 6, "h": 5, "options": { "frames": 6, "opacity": 1, "zoom": 1 } },
+        { "id": "cyclone2", "type": "cyclone", "title": "Tropical Storms", "x": 0, "y": 5, "w": 6, "h": 4, "options": {} },
+        { "id": "alerts2", "type": "alerts", "title": "Alerts", "x": 6, "y": 5, "w": 6, "h": 2, "options": {} },
+        { "id": "status2", "type": "status", "title": "Sources", "x": 6, "y": 7, "w": 6, "h": 2, "options": {} },
+        { "id": "forecast2", "type": "forecast", "title": "Forecast", "x": 0, "y": 9, "w": 4, "h": 3, "options": {} },
+        { "id": "air2", "type": "air", "title": "Air", "x": 4, "y": 9, "w": 4, "h": 2, "options": {} },
+        { "id": "rain2", "type": "rain", "title": "Rain", "x": 8, "y": 9, "w": 2, "h": 2, "options": {} },
+        { "id": "lightning2", "type": "lightning", "title": "Lightning", "x": 10, "y": 9, "w": 2, "h": 2, "options": {} }
+      ]
+    },
+    {
+      "id": "sky",
+      "name": "Sky",
+      "tiles": [
+        { "id": "sun3", "type": "sun", "title": "Sun", "x": 0, "y": 0, "w": 6, "h": 3, "options": {} },
+        { "id": "moon3", "type": "moon", "title": "Moon", "x": 6, "y": 0, "w": 6, "h": 3, "options": {} },
+        { "id": "forecast3", "type": "forecast", "title": "Forecast", "x": 0, "y": 3, "w": 6, "h": 3, "options": {} },
+        { "id": "air3", "type": "air", "title": "Air", "x": 6, "y": 3, "w": 3, "h": 2, "options": {} },
+        { "id": "status3", "type": "status", "title": "Sources", "x": 9, "y": 3, "w": 3, "h": 2, "options": {} }
+      ]
+    }
+  ]
+}
