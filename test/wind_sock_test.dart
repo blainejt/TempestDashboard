@@ -4,7 +4,10 @@
 // wind. No widget or network call is needed.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tempest_console/core/wind_sock.dart';
+// FB Changed (20261215): the package name is tempest_dashboard now. The old
+// package imports are kept, commented, for history.
+// import 'package:tempest_console/core/wind_sock.dart';
+import 'package:tempest_dashboard/core/wind_sock.dart';
 
 // A small offset stops a round trip through m/s from landing just under an
 // exact band edge (13 mph came back as 12.999999999999998).

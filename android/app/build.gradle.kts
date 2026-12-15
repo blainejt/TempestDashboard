@@ -5,7 +5,10 @@ plugins {
 }
 
 android {
-    namespace = "com.tempestconsole.tempest_console"
+    // FB Changed (20261215): the Android app id uses the Tempest Dashboard
+    // name now. The old id is kept, commented, for history.
+    // namespace = "com.tempestconsole.tempest_console"
+    namespace = "com.tempestconsole.tempest_dashboard"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -16,7 +19,10 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.tempestconsole.tempest_console"
+        // FB Changed (20261215): the application id is Tempest Dashboard now.
+        // The old id is kept, commented, for history.
+        // applicationId = "com.tempestconsole.tempest_console"
+        applicationId = "com.tempestconsole.tempest_dashboard"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

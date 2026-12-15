@@ -9,15 +9,24 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 // FB Changed (20261214): the rain setting must reach the saved profile.
-import 'package:tempest_console/core/paths.dart';
-import 'package:tempest_console/core/profile.dart';
-import 'package:tempest_console/core/time_format.dart';
+// FB Changed (20261215): the package name is tempest_dashboard now. The old
+// package imports are kept, commented, for history.
+// import 'package:tempest_console/core/paths.dart';
+import 'package:tempest_dashboard/core/paths.dart';
+// import 'package:tempest_console/core/profile.dart';
+import 'package:tempest_dashboard/core/profile.dart';
+// import 'package:tempest_console/core/time_format.dart';
+import 'package:tempest_dashboard/core/time_format.dart';
 // FB Changed (20261214): the pressure unit and the tile unit options.
-import 'package:tempest_console/core/units.dart';
+// import 'package:tempest_console/core/units.dart';
+import 'package:tempest_dashboard/core/units.dart';
 // FB Changed (20261214): the retired Now tile test checks the validator.
-import 'package:tempest_console/core/validate.dart';
-import 'package:tempest_console/state/app_controller.dart';
-import 'package:tempest_console/ui/layout/layout_spec.dart';
+// import 'package:tempest_console/core/validate.dart';
+import 'package:tempest_dashboard/core/validate.dart';
+// import 'package:tempest_console/state/app_controller.dart';
+import 'package:tempest_dashboard/state/app_controller.dart';
+// import 'package:tempest_console/ui/layout/layout_spec.dart';
+import 'package:tempest_dashboard/ui/layout/layout_spec.dart';
 
 void main() {
   test('clock follows the 24 or 12 hour choice', () {

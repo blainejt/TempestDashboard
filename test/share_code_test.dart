@@ -2,7 +2,10 @@
 // FB Changed (20261212): added tests for the WX1 share code.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tempest_console/core/share_code.dart';
+// FB Changed (20261215): the package name is tempest_dashboard now. The old
+// package imports are kept, commented, for history.
+// import 'package:tempest_console/core/share_code.dart';
+import 'package:tempest_dashboard/core/share_code.dart';
 
 void main() {
   test('theme code survives a round trip', () {

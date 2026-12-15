@@ -5,9 +5,14 @@
 
 import 'dart:io';
 
-import 'package:tempest_console/data/sources/cyclone.dart';
-import 'package:tempest_console/data/sources/image_source.dart';
-import 'package:tempest_console/data/sources/registry.dart';
+// FB Changed (20261215): the package name is tempest_dashboard now. The old
+// package imports are kept, commented, for history.
+// import 'package:tempest_console/data/sources/cyclone.dart';
+import 'package:tempest_dashboard/data/sources/cyclone.dart';
+// import 'package:tempest_console/data/sources/image_source.dart';
+import 'package:tempest_dashboard/data/sources/image_source.dart';
+// import 'package:tempest_console/data/sources/registry.dart';
+import 'package:tempest_dashboard/data/sources/registry.dart';
 
 Future<void> main() async {
   final cyclone = CycloneClient();

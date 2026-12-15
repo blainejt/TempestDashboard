@@ -3,7 +3,10 @@
 // order, the nullable Rain Check fields and the report interval default.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tempest_console/data/weatherflow/models.dart';
+// FB Changed (20261215): the package name is tempest_dashboard now. The old
+// package imports are kept, commented, for history.
+// import 'package:tempest_console/data/weatherflow/models.dart';
+import 'package:tempest_dashboard/data/weatherflow/models.dart';
 
 void main() {
   List<dynamic> sample() => <dynamic>[

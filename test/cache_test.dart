@@ -8,9 +8,14 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:tempest_console/core/rate_limit.dart';
-import 'package:tempest_console/data/sources/image_source.dart';
-import 'package:tempest_console/data/sources/registry.dart';
+// FB Changed (20261215): the package name is tempest_dashboard now. The old
+// package imports are kept, commented, for history.
+// import 'package:tempest_console/core/rate_limit.dart';
+import 'package:tempest_dashboard/core/rate_limit.dart';
+// import 'package:tempest_console/data/sources/image_source.dart';
+import 'package:tempest_dashboard/data/sources/image_source.dart';
+// import 'package:tempest_console/data/sources/registry.dart';
+import 'package:tempest_dashboard/data/sources/registry.dart';
 
 Uint8List pngBytes() {
   final bytes = Uint8List(128);

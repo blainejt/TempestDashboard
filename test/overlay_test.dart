@@ -11,13 +11,21 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tempest_console/core/paths.dart';
-import 'package:tempest_console/data/sources/image_source.dart';
+// FB Changed (20261215): the package name is tempest_dashboard now. The old
+// package imports are kept, commented, for history.
+// import 'package:tempest_console/core/paths.dart';
+import 'package:tempest_dashboard/core/paths.dart';
+// import 'package:tempest_console/data/sources/image_source.dart';
+import 'package:tempest_dashboard/data/sources/image_source.dart';
 // FB Changed (20261213): the new tests set map boxes and line points.
-import 'package:tempest_console/data/sources/registry.dart';
-import 'package:tempest_console/state/app_controller.dart';
-import 'package:tempest_console/ui/layout/layout_spec.dart';
-import 'package:tempest_console/ui/tiles/tiles.dart';
+// import 'package:tempest_console/data/sources/registry.dart';
+import 'package:tempest_dashboard/data/sources/registry.dart';
+// import 'package:tempest_console/state/app_controller.dart';
+import 'package:tempest_dashboard/state/app_controller.dart';
+// import 'package:tempest_console/ui/layout/layout_spec.dart';
+import 'package:tempest_dashboard/ui/layout/layout_spec.dart';
+// import 'package:tempest_console/ui/tiles/tiles.dart';
+import 'package:tempest_dashboard/ui/tiles/tiles.dart';
 
 // A 1 by 1 transparent PNG. The test only needs bytes that decode.
 final Uint8List _onePixel = base64Decode(

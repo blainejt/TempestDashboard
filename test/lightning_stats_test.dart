@@ -3,7 +3,10 @@
 // positions, the current period check and the station lightning fields.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tempest_console/data/weatherflow/models.dart';
+// FB Changed (20261215): the package name is tempest_dashboard now. The old
+// package imports are kept, commented, for history.
+// import 'package:tempest_console/data/weatherflow/models.dart';
+import 'package:tempest_dashboard/data/weatherflow/models.dart';
 
 // The live stats row starts with the local date, then the documented stats_day
 // values. The strike count is at index 24.

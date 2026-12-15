@@ -11,10 +11,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tempest_console/core/paths.dart';
-import 'package:tempest_console/state/app_controller.dart';
-import 'package:tempest_console/state/providers.dart';
-import 'package:tempest_console/ui/layout/layout_editor.dart';
+// FB Changed (20261215): the package name is tempest_dashboard now. The old
+// package imports are kept, commented, for history.
+// import 'package:tempest_console/core/paths.dart';
+import 'package:tempest_dashboard/core/paths.dart';
+// import 'package:tempest_console/state/app_controller.dart';
+import 'package:tempest_dashboard/state/app_controller.dart';
+// import 'package:tempest_console/state/providers.dart';
+import 'package:tempest_dashboard/state/providers.dart';
+// import 'package:tempest_console/ui/layout/layout_editor.dart';
+import 'package:tempest_dashboard/ui/layout/layout_editor.dart';
 
 void main() {
   testWidgets('the layout editor warns about unsaved changes', (

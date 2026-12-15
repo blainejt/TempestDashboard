@@ -8,7 +8,10 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tempest_console/core/paths.dart';
+// FB Changed (20261215): the package name is tempest_dashboard now. The old
+// package imports are kept, commented, for history.
+// import 'package:tempest_console/core/paths.dart';
+import 'package:tempest_dashboard/core/paths.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -53,5 +56,98 @@ void main() {
     final paths = AppPaths(supportDir: support, cacheDir: support);
     await tester.runAsync(() => paths.seedBuiltins(rootBundle));
     expect(target.readAsBytesSync(), editedBytes);
+  });
+
+  // FB Changed (20261215): the app data folder moved from tempest_console to
+  // tempest_dashboard. Saved settings and layouts must arrive in the new
+  // folder, and the old folder must be gone after a move.
+  test('migrateLegacyDir moves saved settings and layouts', () async {
+    final base = Directory.systemTemp.createTempSync('tempest_move');
+    addTearDown(() => base.deleteSync(recursive: true));
+    final oldDir = Directory('${base.path}/tempest_console');
+    Directory('${oldDir.path}/layouts').createSync(recursive: true);
+    File('${oldDir.path}/profile.json').writeAsStringSync('{"stationId":"1"}');
+    File(
+      '${oldDir.path}/layouts/custom.json',
+    ).writeAsStringSync('{"id":"custom"}');
+    final newDir = Directory('${base.path}/tempest_dashboard');
+    await migrateLegacyDir(oldDir, newDir);
+    expect(oldDir.existsSync(), isFalse);
+    expect(newDir.existsSync(), isTrue);
+    expect(
+      File('${newDir.path}/profile.json').readAsStringSync(),
+      '{"stationId":"1"}',
+    );
+    expect(
+      File('${newDir.path}/layouts/custom.json').readAsStringSync(),
+      '{"id":"custom"}',
+    );
+  });
+
+  // FB Changed (20261215): an existing new folder is never overwritten, and
+  // the old folder stays in place when the new one is already there.
+  test('migrateLegacyDir keeps an existing new folder', () async {
+    final base = Directory.systemTemp.createTempSync('tempest_move');
+    addTearDown(() => base.deleteSync(recursive: true));
+    final oldDir = Directory('${base.path}/tempest_console');
+    final newDir = Directory('${base.path}/tempest_dashboard');
+    oldDir.createSync(recursive: true);
+    newDir.createSync(recursive: true);
+    File('${oldDir.path}/profile.json').writeAsStringSync('old');
+    File('${newDir.path}/profile.json').writeAsStringSync('new');
+    await migrateLegacyDir(oldDir, newDir);
+    expect(File('${newDir.path}/profile.json').readAsStringSync(), 'new');
+    expect(oldDir.existsSync(), isTrue);
+    expect(File('${oldDir.path}/profile.json').readAsStringSync(), 'old');
+  });
+
+  // FB Changed (20261215): when a rename fails, the files are copied to the
+  // new folder and the old folder stays in place as a safe copy.
+  test('migrateLegacyDir copies the files when a rename fails', () async {
+    final base = Directory.systemTemp.createTempSync('tempest_move');
+    addTearDown(() => base.deleteSync(recursive: true));
+    final oldDir = Directory('${base.path}/tempest_console');
+    Directory('${oldDir.path}/layouts').createSync(recursive: true);
+    File('${oldDir.path}/profile.json').writeAsStringSync('{"stationId":"1"}');
+    File(
+      '${oldDir.path}/layouts/custom.json',
+    ).writeAsStringSync('{"id":"custom"}');
+    final newDir = Directory('${base.path}/tempest_dashboard');
+    await migrateLegacyDir(
+      oldDir,
+      newDir,
+      renameDir: (Directory oldDir, Directory newDir) async {
+        throw FileSystemException('The file is open', oldDir.path);
+      },
+    );
+    expect(oldDir.existsSync(), isTrue);
+    expect(newDir.existsSync(), isTrue);
+    expect(
+      File('${newDir.path}/profile.json').readAsStringSync(),
+      '{"stationId":"1"}',
+    );
+    expect(
+      File('${newDir.path}/layouts/custom.json').readAsStringSync(),
+      '{"id":"custom"}',
+    );
+    expect(
+      File('${oldDir.path}/profile.json').readAsStringSync(),
+      '{"stationId":"1"}',
+    );
+  });
+
+  // FB Changed (20261215): an empty new folder left by an earlier failed copy
+  // is removed, so the saved files still move to the new name.
+  test('migrateLegacyDir retries past an empty new folder', () async {
+    final base = Directory.systemTemp.createTempSync('tempest_move');
+    addTearDown(() => base.deleteSync(recursive: true));
+    final oldDir = Directory('${base.path}/tempest_console');
+    final newDir = Directory('${base.path}/tempest_dashboard');
+    oldDir.createSync(recursive: true);
+    newDir.createSync(recursive: true);
+    File('${oldDir.path}/profile.json').writeAsStringSync('saved');
+    await migrateLegacyDir(oldDir, newDir);
+    expect(oldDir.existsSync(), isFalse);
+    expect(File('${newDir.path}/profile.json').readAsStringSync(), 'saved');
   });
 }

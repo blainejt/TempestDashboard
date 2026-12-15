@@ -4,7 +4,10 @@
 // check only needs both events to exist and stay in order.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tempest_console/core/lunar.dart';
+// FB Changed (20261215): the package name is tempest_dashboard now. The old
+// package imports are kept, commented, for history.
+// import 'package:tempest_console/core/lunar.dart';
+import 'package:tempest_dashboard/core/lunar.dart';
 
 void main() {
   test('next full moon matches the USNO time', () {

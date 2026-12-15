@@ -4,9 +4,14 @@
 // No network call is made.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tempest_console/data/sources/registry.dart';
-import 'package:tempest_console/data/sources/roads.dart';
-import 'package:tempest_console/data/sources/wms.dart';
+// FB Changed (20261215): the package name is tempest_dashboard now. The old
+// package imports are kept, commented, for history.
+// import 'package:tempest_console/data/sources/registry.dart';
+import 'package:tempest_dashboard/data/sources/registry.dart';
+// import 'package:tempest_console/data/sources/roads.dart';
+import 'package:tempest_dashboard/data/sources/roads.dart';
+// import 'package:tempest_console/data/sources/wms.dart';
+import 'package:tempest_dashboard/data/sources/wms.dart';
 
 void main() {
   test('the road source uses the official Census export service', () {

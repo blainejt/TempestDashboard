@@ -7,8 +7,12 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:tempest_console/data/sources/alerts.dart';
-import 'package:tempest_console/data/sources/registry.dart';
+// FB Changed (20261215): the package name is tempest_dashboard now. The old
+// package imports are kept, commented, for history.
+// import 'package:tempest_console/data/sources/alerts.dart';
+import 'package:tempest_dashboard/data/sources/alerts.dart';
+// import 'package:tempest_console/data/sources/registry.dart';
+import 'package:tempest_dashboard/data/sources/registry.dart';
 
 void main() {
   const point = LatLng(40.0, -75.0);

@@ -7,7 +7,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tempest_console/state/app_controller.dart';
+// FB Changed (20261215): the package name is tempest_dashboard now. The old
+// package imports are kept, commented, for history.
+// import 'package:tempest_console/state/app_controller.dart';
+import 'package:tempest_dashboard/state/app_controller.dart';
 
 void main() {
   test('the source registries are readable JSON with a schema', () {

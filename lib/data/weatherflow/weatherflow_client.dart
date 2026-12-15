@@ -46,7 +46,10 @@ class WeatherFlowClient {
   final http.Client _client;
 
   static const String baseUrl = 'https://swd.weatherflow.com/swd/rest';
-  static const String _userAgent = 'TempestConsole/1.0';
+  // FB Changed (20261215): the user agent uses the Tempest Dashboard name now.
+  // The old line is kept, commented, for history.
+  // static const String _userAgent = 'TempestConsole/1.0';
+  static const String _userAgent = 'TempestDashboard/1.0';
 
   Future<Map<String, dynamic>> _get(String path, Map<String, String> query) async {
     final uri = Uri.parse('$baseUrl$path').replace(queryParameters: <String, String>{

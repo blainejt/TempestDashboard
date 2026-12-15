@@ -27,8 +27,28 @@ class AppPaths {
   static Future<AppPaths> init() async {
     final support = await getApplicationSupportDirectory();
     final cache = await getApplicationCacheDirectory();
-    final root = Directory('${support.path}/tempest_console');
-    final cacheRoot = Directory('${cache.path}/tempest_console');
+    // FB Changed (20261215): the app data folder is tempest_dashboard now. The
+    // old root lines are kept, commented, for history.
+    // final root = Directory('${support.path}/tempest_console');
+    // final cacheRoot = Directory('${cache.path}/tempest_console');
+    final root = Directory('${support.path}/tempest_dashboard');
+    final cacheRoot = Directory('${cache.path}/tempest_dashboard');
+    // FB Changed (20261215): move the saved settings and layouts from the old
+    // app data folder once, so the owner keeps them after the rename.
+    await migrateLegacyDir(
+      Directory('${support.path}/tempest_console'),
+      root,
+    );
+    // FB Changed (20261215): the old cache folder only holds downloads. Move
+    // it when the system allows it; a failed move loses nothing that matters.
+    try {
+      final oldCache = Directory('${cache.path}/tempest_console');
+      if (!await cacheRoot.exists() && await oldCache.exists()) {
+        await oldCache.rename(cacheRoot.path);
+      }
+    } on FileSystemException {
+      // The cache can be downloaded again, so this is not an error.
+    }
     final paths = AppPaths(supportDir: root, cacheDir: cacheRoot);
     for (final dir in <Directory>[
       root,
@@ -122,4 +142,77 @@ String _fnv1a64(List<int> bytes) {
     hash = ((hash ^ BigInt.from(byte & 0xff)) * prime) & mask;
   }
   return hash.toRadixString(16).padLeft(16, '0');
+}
+
+// FB Changed (20261215): created this function. It moves the old app data
+// folder to its new name when the new folder is not there yet. It first tries
+// a rename, which keeps every file and is safe on the same disk. If the rename
+// fails, it copies the files and leaves the old folder in place, so saved
+// settings and layouts are never lost. A failed copy removes only the partial
+// new folder; the old folder is not touched. An empty new folder left by an
+// earlier failed copy is removed, so the move can run again.
+// This works when both folders share one support folder, as on Windows. A new
+// Android app id gets its own private folder, so old Android data stays in
+// the old app and the new app cannot read it.
+// The optional [renameDir] is for tests: it lets a test force the copy path.
+Future<void> migrateLegacyDir(
+  Directory oldDir,
+  Directory newDir, {
+  Future<void> Function(Directory oldDir, Directory newDir)? renameDir,
+}) async {
+  try {
+    if (!await oldDir.exists()) {
+      return;
+    }
+    if (await newDir.exists()) {
+      // A folder with files is real new data, so it stays and the old folder
+      // stays beside it. An empty folder can be removed for a new try.
+      if (!await newDir.list().isEmpty) {
+        return;
+      }
+      await newDir.delete(recursive: true);
+    }
+  } on FileSystemException {
+    return;
+  }
+  try {
+    if (renameDir == null) {
+      await oldDir.rename(newDir.path);
+    } else {
+      await renameDir(oldDir, newDir);
+    }
+    return;
+  } on FileSystemException {
+    // The rename failed, for example because a file is open. Copy instead.
+  }
+  try {
+    await _copyTree(oldDir, newDir);
+  } on FileSystemException {
+    try {
+      if (await newDir.exists()) {
+        await newDir.delete(recursive: true);
+      }
+    } on FileSystemException {
+      // The old folder is still complete, so no saved data is lost.
+    }
+  }
+}
+
+Future<void> _copyTree(Directory from, Directory to) async {
+  await to.create(recursive: true);
+  final prefix = from.path.endsWith(Platform.pathSeparator)
+      ? from.path
+      : '${from.path}${Platform.pathSeparator}';
+  await for (final entity in from.list(recursive: true, followLinks: false)) {
+    if (!entity.path.startsWith(prefix)) {
+      continue;
+    }
+    final relative = entity.path.substring(prefix.length);
+    final target = '${to.path}${Platform.pathSeparator}$relative';
+    if (entity is Directory) {
+      await Directory(target).create(recursive: true);
+    } else if (entity is File) {
+      await entity.copy(target);
+    }
+  }
 }

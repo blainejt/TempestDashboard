@@ -2,7 +2,10 @@
 # FB Changed (20261212): created the package file. It declares the app name,
 # dependencies from the approved plan and the bundled config and map assets.
 
-name: tempest_console
+# FB Changed (20261215): the package name is tempest_dashboard now. The old
+# name is kept, commented, for history.
+# name: tempest_console
+name: tempest_dashboard
 description: "WeatherFlow Tempest dashboard for Windows, Linux, Raspberry Pi and Android."
 publish_to: 'none'
 # FB Changed (20261215): this version must match appVersion and appBuild in

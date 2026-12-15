@@ -3,7 +3,10 @@
 // tile. The rate is always per three hours, even when the history is shorter.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tempest_console/core/pressure_trend.dart';
+// FB Changed (20261215): the package name is tempest_dashboard now. The old
+// package imports are kept, commented, for history.
+// import 'package:tempest_console/core/pressure_trend.dart';
+import 'package:tempest_dashboard/core/pressure_trend.dart';
 
 void main() {
   final start = DateTime.utc(2026, 12, 13, 9);

@@ -5,9 +5,14 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tempest_console/core/validate.dart';
-import 'package:tempest_console/ui/layout/layout_spec.dart';
-import 'package:tempest_console/ui/theme/theme_spec.dart';
+// FB Changed (20261215): the package name is tempest_dashboard now. The old
+// package imports are kept, commented, for history.
+// import 'package:tempest_console/core/validate.dart';
+import 'package:tempest_dashboard/core/validate.dart';
+// import 'package:tempest_console/ui/layout/layout_spec.dart';
+import 'package:tempest_dashboard/ui/layout/layout_spec.dart';
+// import 'package:tempest_console/ui/theme/theme_spec.dart';
+import 'package:tempest_dashboard/ui/theme/theme_spec.dart';
 
 Map<String, dynamic> _read(String path) {
   final decoded = jsonDecode(File(path).readAsStringSync());

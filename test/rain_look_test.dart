@@ -8,8 +8,12 @@
 
 import 'package:flutter_test/flutter_test.dart';
 // FB Changed (20261213): the trace test reads the owner's rain unit.
-import 'package:tempest_console/core/units.dart';
-import 'package:tempest_console/ui/tiles/tiles.dart';
+// FB Changed (20261215): the package name is tempest_dashboard now. The old
+// package imports are kept, commented, for history.
+// import 'package:tempest_console/core/units.dart';
+import 'package:tempest_dashboard/core/units.dart';
+// import 'package:tempest_console/ui/tiles/tiles.dart';
+import 'package:tempest_dashboard/ui/tiles/tiles.dart';
 
 void main() {
   RainLook look(

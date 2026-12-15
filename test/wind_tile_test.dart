@@ -9,11 +9,18 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tempest_console/core/paths.dart';
-import 'package:tempest_console/data/weatherflow/models.dart';
-import 'package:tempest_console/state/app_controller.dart';
-import 'package:tempest_console/ui/layout/layout_spec.dart';
-import 'package:tempest_console/ui/tiles/tiles.dart';
+// FB Changed (20261215): the package name is tempest_dashboard now. The old
+// package imports are kept, commented, for history.
+// import 'package:tempest_console/core/paths.dart';
+import 'package:tempest_dashboard/core/paths.dart';
+// import 'package:tempest_console/data/weatherflow/models.dart';
+import 'package:tempest_dashboard/data/weatherflow/models.dart';
+// import 'package:tempest_console/state/app_controller.dart';
+import 'package:tempest_dashboard/state/app_controller.dart';
+// import 'package:tempest_console/ui/layout/layout_spec.dart';
+import 'package:tempest_dashboard/ui/layout/layout_spec.dart';
+// import 'package:tempest_console/ui/tiles/tiles.dart';
+import 'package:tempest_dashboard/ui/tiles/tiles.dart';
 
 void main() {
   testWidgets('the wind tile shows the highest gust today', (
