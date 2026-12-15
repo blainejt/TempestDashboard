@@ -84,7 +84,11 @@ class TileBuilder extends StatelessWidget {
           controller: controller,
           // FB Changed (20261214): the tile can show its own wind unit.
           units: controller.unitsFor(tile),
+          // FB Changed (20261215): the wind sock has its own switch, like the
+          // compass rose. The old line is kept, commented, for history.
+          // showRose: tile.optionBool('showRose', true),
           showRose: tile.optionBool('showRose', true),
+          showSock: tile.optionBool('showSock', true),
         );
       case 'rain':
         return _RainTile(
@@ -768,11 +772,15 @@ class _WindTile extends StatelessWidget {
     // FB Changed (20261214): the tile can show its own wind unit.
     required this.units,
     required this.showRose,
+    // FB Changed (20261215): the wind sock has its own switch.
+    required this.showSock,
   });
 
   final AppController controller;
   final Units units;
   final bool showRose;
+  // FB Changed (20261215): true shows the wind sock.
+  final bool showSock;
 
   @override
   Widget build(BuildContext context) {
@@ -1002,7 +1010,10 @@ class _WindTile extends StatelessWidget {
         //   math.min(maxHeight * 0.44, 64.0),
         //   math.max(36.0, dataWidth - 36.0),
         // );
-        final dialBlock = showRose ? dial + dialGap + dialEdge : 0.0;
+        // FB Changed (20261215): the dial space is reserved when the rose or
+        // the sock is shown, so the sock keeps the same place when the rose is
+        // off. The old line is kept, commented, for history.
+        // final dialBlock = showRose ? dial + dialGap + dialEdge : 0.0;
         // FB Changed (20261215): the tall sock box is narrower than its
         // height, so the sock sits near the left edge and the data column
         // keeps its full width. The old square box is kept, commented, for
@@ -1031,12 +1042,26 @@ class _WindTile extends StatelessWidget {
         //     maxWidth -
         //             (dial + dialGap + dialEdge + tallSockWidth + dialGap) >=
         //         80.0;
+        // FB Changed (20261215): the sock switch controls the tall sock, not
+        // the compass rose. The old block is kept, commented, for history.
+        // final tallSock =
+        //     showRose &&
+        //     maxHeight >= 96.0 &&
+        //     maxWidth -
+        //             (dial + dialGap + dialEdge + tallSockWidth + dialGap) >=
+        //         80.0;
         final tallSock =
-            showRose &&
+            showSock &&
             maxHeight >= 96.0 &&
             maxWidth -
                     (dial + dialGap + dialEdge + tallSockWidth + dialGap) >=
                 80.0;
+        // FB Changed (20261215): the dial space is reserved when the rose or
+        // the sock is shown. The old line is kept, commented, for history.
+        // final dialBlock = showRose ? dial + dialGap + dialEdge : 0.0;
+        final dialBlock = showRose || showSock
+            ? dial + dialGap + dialEdge
+            : 0.0;
         // FB Changed (20261215): the data column leaves room for the narrower
         // sock box. The old line with the dial square is kept, commented, for
         // history.
@@ -1078,7 +1103,14 @@ class _WindTile extends StatelessWidget {
               const SizedBox(width: dialGap),
             ],
             */
-            Expanded(
+            // FB Changed (20261215): the data column keeps its exact width,
+            // so the sock stays in the same place when the compass rose is
+            // off and its space is empty. The old Expanded is kept,
+            // commented, for history.
+            // Expanded(
+            //   child: Column(
+            SizedBox(
+              width: dataWidth,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
@@ -1120,8 +1152,13 @@ class _WindTile extends StatelessWidget {
                   // scaled row, so the sock stays visible beside the value.
                   // A normal column uses Expanded to push the sock right, to
                   // the edge of the data column next to the dial.
+                  // FB Changed (20261215): the value row gets a little more
+                  // height, so the bigger value and the labels do not shrink.
+                  // The old flex line is kept, commented, for history.
+                  // Flexible(
+                  //   flex: 5,
                   Flexible(
-                    flex: 5,
+                    flex: 4,
                     child: dataWidth < 72.0
                         ? FittedBox(
                             fit: BoxFit.scaleDown,
@@ -1130,22 +1167,42 @@ class _WindTile extends StatelessWidget {
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
+                                // FB Changed (20261215): the value matches
+                                // the temperature tile. The old size is kept,
+                                // commented, for history.
+                                // style: _valueStyle(context, 44),
                                 Text(
                                   units.windSpeed(obs.windAvg)
                                       .toStringAsFixed(0),
-                                  style: _valueStyle(context, 44),
+                                  style: _valueStyle(context, 46),
                                 ),
-                                const SizedBox(width: 8),
-                                _WindSock(
-                                  key: const ValueKey('wind-sock'),
-                                  speedMps: obs.windAvg,
-                                  speedLabel: units.windLabel(obs.windAvg),
-                                  colour: Theme.of(
-                                    context,
-                                  ).colorScheme.primary,
-                                  direction: obs.windDirection,
-                                  size: sockSize,
-                                ),
+                                // FB Changed (20261215): the sock shows only
+                                // when its switch is on. The old lines are
+                                // kept, commented, for history.
+                                // const SizedBox(width: 8),
+                                // _WindSock(
+                                //   key: const ValueKey('wind-sock'),
+                                //   speedMps: obs.windAvg,
+                                //   speedLabel: units.windLabel(obs.windAvg),
+                                //   colour: Theme.of(
+                                //     context,
+                                //   ).colorScheme.primary,
+                                //   direction: obs.windDirection,
+                                //   size: sockSize,
+                                // ),
+                                if (showSock) ...[
+                                  const SizedBox(width: 8),
+                                  _WindSock(
+                                    key: const ValueKey('wind-sock'),
+                                    speedMps: obs.windAvg,
+                                    speedLabel: units.windLabel(obs.windAvg),
+                                    colour: Theme.of(
+                                      context,
+                                    ).colorScheme.primary,
+                                    direction: obs.windDirection,
+                                    size: sockSize,
+                                  ),
+                                ],
                               ],
                             ),
                           )
@@ -1158,7 +1215,11 @@ class _WindTile extends StatelessWidget {
                                   child: Text(
                                     units.windSpeed(obs.windAvg)
                                         .toStringAsFixed(0),
-                                    style: _valueStyle(context, 44),
+                                    // FB Changed (20261215): the value matches
+                                    // the temperature tile. The old size is
+                                    // kept, commented, for history.
+                                    // style: _valueStyle(context, 44),
+                                    style: _valueStyle(context, 46),
                                   ),
                                 ),
                               ),
@@ -1176,7 +1237,11 @@ class _WindTile extends StatelessWidget {
                               //   direction: obs.windDirection,
                               //   size: sockSize,
                               // ),
-                              if (!tallSock) ...[
+                              // FB Changed (20261215): the sock shows only
+                              // when its switch is on. The old line is kept,
+                              // commented, for history.
+                              // if (!tallSock) ...[
+                              if (showSock && !tallSock) ...[
                                 const SizedBox(width: 8),
                                 _WindSock(
                                   key: const ValueKey('wind-sock'),
@@ -1192,8 +1257,13 @@ class _WindTile extends StatelessWidget {
                             ],
                           ),
                   ),
+                  // FB Changed (20261215): the labels get more height, so
+                  // they keep their own size. The old flex line is kept,
+                  // commented, for history.
+                  // Flexible(
+                  //   flex: 6,
                   Flexible(
-                    flex: 6,
+                    flex: 7,
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
@@ -2149,6 +2219,11 @@ class _RainTileState extends State<_RainTile>
           ],
         ),
         */
+        // FB Changed (20261215): the condition and the sky icon moved to the
+        // centre section. The condition sits at the top, centred, and the icon
+        // fills the space below it. The old Row is kept, commented, for
+        // history.
+        /*
         Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -2289,6 +2364,139 @@ class _RainTileState extends State<_RainTile>
                 colour: Theme.of(context).colorScheme.primary,
                 valueLabel: '$todayText today',
                 labels: gaugeLabels,
+              ),
+            ),
+          ],
+        ),
+        */
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    flex: 4,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          flex: 5,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (widget.showToday) ...[
+                                Flexible(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      todayText,
+                                      style: _valueStyle(context, 40),
+                                    ),
+                                  ),
+                                ),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${_rainUnit(units)} today',
+                                        style: _labelStyle(context),
+                                      ),
+                                      if (widget.showNearcast)
+                                        Text(
+                                          'Nearcast',
+                                          style: _labelStyle(context),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  // FB Changed (20261215): the current state is at the top of
+                  // the centre section and the sky icon fills the space below
+                  // it.
+                  Expanded(
+                    flex: 5,
+                    child: Column(
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            conditionText,
+                            textAlign: TextAlign.center,
+                            style: _labelStyle(context).copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Expanded(
+                          // FB Changed (20261215): SizedBox.expand gives the
+                          // FittedBox the whole centre area, so the icon grows
+                          // to fill it. The old Center wrapper is kept,
+                          // commented, for history.
+                          // child: Center(
+                          //   child: FittedBox(
+                          child: SizedBox.expand(
+                            // FB Changed (20261215): the area has a key, so the
+                            // rain tile test can check the space the icon
+                            // fills.
+                            key: const ValueKey('rain-condition-area'),
+                            child: FittedBox(
+                              fit: BoxFit.contain,
+                              child: _RainConditionIcon(
+                                key: const ValueKey('rain-condition-icon'),
+                                look: look,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    width: 60,
+                    child: _RainGauge(
+                      key: const ValueKey('rain-gauge'),
+                      fraction:
+                          (units.rainAmount(widget.controller.rainToday ?? 0) /
+                                  gaugeMax)
+                              .clamp(0.0, 1.0)
+                              .toDouble(),
+                      colour: Theme.of(context).colorScheme.primary,
+                      valueLabel: '$todayText today',
+                      labels: gaugeLabels,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 2),
+            // FB Changed (20261215): the period totals keep the full width at
+            // the bottom, under the centre section.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Yesterday $yesterdayText   '
+                'Month $monthText   Year $yearText',
+                maxLines: 1,
+                style: _labelStyle(context, size: 12),
               ),
             ),
           ],
@@ -2726,7 +2934,11 @@ class _RainGaugePainter extends CustomPainter {
 }
 
 class _RainConditionIcon extends StatefulWidget {
-  const _RainConditionIcon({required this.look});
+  // FB Changed (20261215): the icon takes a key, so the rain tile test can
+  // find it in the centre section. The old constructor is kept, commented,
+  // for history.
+  // const _RainConditionIcon({required this.look});
+  const _RainConditionIcon({super.key, required this.look});
 
   final RainLook look;
 
@@ -2938,6 +3150,14 @@ class _LightningTileState extends State<_LightningTile>
   );
   DateTime? _seen;
 
+  // FB Changed (20261215): remember a strike that is already present when the
+  // tile first appears, so it does not flash again on the next rebuild.
+  @override
+  void initState() {
+    super.initState();
+    _seen = widget.controller.lastStrike?.time;
+  }
+
   @override
   void didUpdateWidget(covariant _LightningTile oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -3032,18 +3252,39 @@ class _LightningTileState extends State<_LightningTile>
     return AnimatedBuilder(
       animation: _flash,
       builder: (context, _) {
-        final glow = (1 - _flash.value) * 0.5;
+        // FB Changed (20261215): the glow is zero when no strike is
+        // animating. The old line kept a pale background all the time, so the
+        // tile did not match the others. The old line is kept, commented, for
+        // history.
+        // final glow = (1 - _flash.value) * 0.5;
+        final glow = _flash.isAnimating ? (1 - _flash.value) * 0.5 : 0.0;
+        // FB Changed (20261215): the bolt icon pulses when a strike is
+        // detected.
+        final pulse = _flash.isAnimating
+            ? math.sin(_flash.value * math.pi)
+            : 0.0;
         return Container(
+          // FB Changed (20261215): the flash container has a key, so the
+          // lightning tile test can check its background.
+          key: const ValueKey('lightning-flash'),
           decoration: BoxDecoration(
             color: glow > 0
                 ? const Color(0xFFFFF3C4).withValues(alpha: glow * 0.25)
                 : null,
             borderRadius: BorderRadius.circular(6),
           ),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Column(
+          // FB Changed (20261215): the bolt icon sits at the right and the
+          // text keeps the left. The old direct FittedBox child is kept,
+          // commented, for history.
+          // child: FittedBox(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -3100,6 +3341,43 @@ class _LightningTileState extends State<_LightningTile>
                   ),
               ],
             ),
+          ),
+              ),
+              const SizedBox(width: 8),
+              // FB Changed (20261215): a lightning bolt shows the tile at a
+              // glance. It grows and brightens when a strike is detected.
+              SizedBox(
+                width: 52,
+                child: Center(
+                  child: Transform.scale(
+                    // FB Changed (20261215): the pulse transform has a key, so
+                    // the lightning tile test can check the scale.
+                    key: const ValueKey('lightning-bolt-pulse'),
+                    scale: 1.0 + 0.18 * pulse,
+                    child: Icon(
+                      Icons.bolt,
+                      key: const ValueKey('lightning-icon'),
+                      size: 44,
+                      // FB Changed (20261215): the bolt is warm gold so it
+                      // reads as lightning when no strike is active. The old
+                      // primary colour is kept, commented, for history.
+                      // color: Color.lerp(
+                      //   Theme.of(context).colorScheme.primary.withValues(
+                      //     alpha: 0.55,
+                      //   ),
+                      //   const Color(0xFFFFE082),
+                      //   pulse,
+                      // ),
+                      color: Color.lerp(
+                        const Color(0xFFFFD166).withValues(alpha: 0.7),
+                        const Color(0xFFFFE082),
+                        pulse,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         );
       },
@@ -5140,6 +5418,10 @@ class _ForecastTile extends StatelessWidget {
       return const _Empty(message: 'Forecast not loaded');
     }
     final units = controller.profile.units;
+    // FB Changed (20261215): the forecast rows get a sky icon, rounded
+    // temperatures and a soft rounded background. The old rows are kept,
+    // commented, for history.
+    /*
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -5174,6 +5456,151 @@ class _ForecastTile extends StatelessWidget {
             ),
           ),
       ],
+    );
+    */
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        for (final day in days.take(count))
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              decoration: BoxDecoration(
+                color: Theme.of(
+                  context,
+                ).colorScheme.primary.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Row(
+                children: [
+                  // FB Changed (20261215): the day label stays on one line
+                  // in a wider box. The old narrow wrapping box is kept,
+                  // commented, for history.
+                  // SizedBox(
+                  //   width: 52,
+                  //   child: Text(
+                  //     dayShort(day.time),
+                  //     style: _labelStyle(context),
+                  //   ),
+                  // ),
+                  SizedBox(
+                    width: 68,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        dayShort(day.time),
+                        maxLines: 1,
+                        style: _labelStyle(context),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  // FB Changed (20261215): a small sky icon for the day.
+                  _ForecastIcon(
+                    key: ValueKey<String>(
+                      'forecast-icon-${day.time.millisecondsSinceEpoch}',
+                    ),
+                    icon: day.icon,
+                    label: day.conditions,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    flex: 3,
+                    child: Text(
+                      '${day.precipProbability}% '
+                      '${units.rainLabel(day.precipMm, digits: 1)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _labelStyle(context),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  // FB Changed (20261215): the high and low are rounded to
+                  // whole degrees. The old one decimal lines are kept,
+                  // commented, for history.
+                  // Text(
+                  //   '${units.temperatureLabel(day.max, digits: 1)} / '
+                  //   '${units.temperatureLabel(day.min, digits: 1)}',
+                  //   style: _labelStyle(context, size: 13.5),
+                  // ),
+                  // FB Changed (20261215): Expanded makes the temperature
+                  // pair fill its share and reach the right edge. The old
+                  // loose Flexible is kept, commented, for history.
+                  // Flexible(
+                  //   flex: 2,
+                  Expanded(
+                    flex: 2,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        '${units.temperatureLabel(day.max, digits: 0)} / '
+                        '${units.temperatureLabel(day.min, digits: 0)}',
+                        style: _labelStyle(context, size: 13.5).copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// FB Changed (20261215): the forecast icon string to the sky look used by the
+/// rain tile painter. A forecast icon is a sky state, not measured rain, so
+/// this mapping is separate from rainLookFor.
+RainLook _forecastLook(String icon) {
+  final night = icon.contains('night');
+  if (icon.contains('snow')) {
+    return RainLook.snow;
+  }
+  if (icon.contains('rain') || icon.contains('thunder')) {
+    return RainLook.rain;
+  }
+  if (icon.contains('cloudy') ||
+      icon.contains('partly') ||
+      icon.contains('fog') ||
+      icon.contains('wind') ||
+      icon.isEmpty ||
+      icon == 'unknown') {
+    return night ? RainLook.cloudyNight : RainLook.cloudyDay;
+  }
+  return night ? RainLook.clearNight : RainLook.clearDay;
+}
+
+/// FB Changed (20261215): a small forecast sky icon.
+class _ForecastIcon extends StatelessWidget {
+  const _ForecastIcon({
+    super.key,
+    required this.icon,
+    required this.label,
+  });
+
+  final String icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Forecast sky',
+      value: label,
+      child: SizedBox(
+        width: 24,
+        height: 24,
+        child: CustomPaint(
+          painter: _WeatherIconPainter(
+            look: _forecastLook(icon),
+            progress: 0.0,
+          ),
+        ),
+      ),
     );
   }
 }

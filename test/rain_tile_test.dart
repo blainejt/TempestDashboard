@@ -69,6 +69,31 @@ void main() {
     final gauge = find.byKey(const ValueKey('rain-gauge'));
     expect(gauge, findsOneWidget);
     expect(tester.getSize(gauge).height, greaterThan(120));
+    // FB Changed (20261215): the current state is at the top of the centre
+    // section and the sky icon fills the space below it.
+    final conditionIcon = find.byKey(
+      const ValueKey('rain-condition-icon'),
+    );
+    expect(conditionIcon, findsOneWidget);
+    // FB Changed (20261215): the icon fills the centre area, not just the old
+    // 46 px box. The FittedBox scales the icon inside this area.
+    final conditionArea = find.byKey(
+      const ValueKey('rain-condition-area'),
+    );
+    expect(conditionArea, findsOneWidget);
+    expect(tester.getSize(conditionArea).height, greaterThan(60));
+    expect(
+      tester.getCenter(conditionIcon).dx,
+      greaterThan(tester.getCenter(find.text('—')).dx),
+    );
+    expect(
+      tester.getCenter(conditionIcon).dx,
+      lessThan(tester.getCenter(gauge).dx),
+    );
+    expect(
+      tester.getBottomLeft(find.text('No rain')).dy,
+      lessThanOrEqualTo(tester.getTopLeft(conditionIcon).dy),
+    );
     expect(
       tester.getTopLeft(find.text('No rain')).dx,
       lessThan(tester.getTopLeft(gauge).dx),

@@ -1101,6 +1101,13 @@ class _TileRow extends StatelessWidget {
             tile.optionBool('showRose', true),
             (value) => onOption('showRose', value),
           ),
+          // FB Changed (20261215): the wind sock has its own switch, like the
+          // compass rose.
+          _check(
+            'Wind sock',
+            tile.optionBool('showSock', true),
+            (value) => onOption('showSock', value),
+          ),
           // FB Changed (20261214): this tile's own wind unit.
           _unitMenu(
             'windUnit',
