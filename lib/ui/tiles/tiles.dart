@@ -489,13 +489,21 @@ class _TemperatureTile extends StatelessWidget {
     // Old note: the tile can now show today's high and low with
     // their hour, plus the change from 24 hours ago. FittedBox keeps the extra
     // lines inside a small tile.
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      alignment: Alignment.centerLeft,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+    // FB Changed (20261215): the value fits its own space and the labels keep
+    // their own size. The old single FittedBox wrapper is kept for history.
+    // return FittedBox(
+    //   fit: BoxFit.scaleDown,
+    //   alignment: Alignment.centerLeft,
+    //   child: Column(
+    // FB Changed (20261215): the tile width caps the trends column, so a
+    // narrow tile shrinks the trends instead of overflowing the row.
+    return LayoutBuilder(
+      builder: (context, box) {
+        final tileWidth = box.maxWidth.isFinite ? box.maxWidth : 220.0;
+        return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
           // FB Changed (20261214): the big temperature keeps the left side
           // and the changes move to a column on its right, under a Trends
           // label. The old rows are kept, commented, for history.
@@ -552,19 +560,30 @@ class _TemperatureTile extends StatelessWidget {
             ],
           ),
           */
-          Row(
-            mainAxisSize: MainAxisSize.min,
+          Flexible(
+            child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Text(
-                // FB Changed (20261214): the tile units, not the profile
-                // units, so a Celsius tile shows Celsius here as well.
-                // _heavy(obs.temperature, controller),
-                _heavy(obs.temperature, units),
-                style: _valueStyle(context, 46),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    // FB Changed (20261214): the tile units, not the profile
+                    // units, so a Celsius tile shows Celsius here as well.
+                    // _heavy(obs.temperature, controller),
+                    _heavy(obs.temperature, units),
+                    style: _valueStyle(context, 46),
+                  ),
+                ),
               ),
               const SizedBox(width: 12),
-              Column(
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: tileWidth * 0.55),
+                child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -606,8 +625,20 @@ class _TemperatureTile extends StatelessWidget {
                   ),
                 ],
               ),
+              ),
+              ),
             ],
           ),
+          ),
+          // FB Changed (20261215): the labels sit in their own FittedBox, so
+          // they never shrink because of the value size.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
           if (showFeelsLike)
             Text(
               'Feels like ${units.temperatureLabel(obs.feelsLike)}',
@@ -655,6 +686,9 @@ class _TemperatureTile extends StatelessWidget {
           // ),
           if (showHighLow && highText != null && lowText != null)
             Text('$lowText  ·  $highText', style: _labelStyle(context)),
+              ],
+            ),
+          ),
           // FB Changed (20261213): the old rows are kept for history. The
           // change had its own line under the number, the high came first, and
           // there was no feels like line.
@@ -685,7 +719,8 @@ class _TemperatureTile extends StatelessWidget {
           //     ),
           //   ),
         ],
-      ),
+        );
+      },
     );
   }
 }
@@ -726,17 +761,33 @@ class _WindTile extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  units.windSpeed(obs.windAvg).toStringAsFixed(0),
-                  style: _valueStyle(context, 44),
+          // FB Changed (20261215): the value fits its own share and the labels
+          // keep their own size, so a larger Value size never shrinks them.
+          // The old single FittedBox around the value and the labels is gone.
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                flex: 4,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    units.windSpeed(obs.windAvg).toStringAsFixed(0),
+                    style: _valueStyle(context, 44),
+                  ),
                 ),
+              ),
+              Flexible(
+                flex: 6,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                 Text(
                   units.windLabel(obs.windAvg).split(' ').last,
                   style: _labelStyle(context),
@@ -796,8 +847,11 @@ class _WindTile extends StatelessWidget {
                     ),
                   ),
                 ),
-              ],
-            ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
         // FB Changed (20261213): old block kept for history. It showed only
@@ -861,6 +915,9 @@ class _WindTile extends StatelessWidget {
                     painter: _CompassPainter(
                       direction: obs.windDirection,
                       colour: Theme.of(context).colorScheme.primary,
+                      // FB Changed (20261215): the letters follow the text
+                      // size.
+                      labelScale: _TileTextScale.of(context),
                     ),
                   ),
                 ),
@@ -1107,10 +1164,16 @@ class _WindSockPainter extends CustomPainter {
 }
 
 class _CompassPainter extends CustomPainter {
-  _CompassPainter({required this.direction, required this.colour});
+  _CompassPainter({
+    required this.direction,
+    required this.colour,
+    // FB Changed (20261215): the cardinal letters follow the tile text size.
+    this.labelScale = 1.0,
+  });
 
   final double direction;
   final Color colour;
+  final double labelScale;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1142,9 +1205,11 @@ class _CompassPainter extends CustomPainter {
       final painter = TextPainter(
         text: TextSpan(
           text: text,
+          // FB Changed (20261215): the letter grows with the text size, but
+          // stays small enough to sit inside the ring.
           style: TextStyle(
             color: colour.withValues(alpha: 0.85),
-            fontSize: 8,
+            fontSize: math.min(8 * labelScale, radius * 0.45),
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -1191,7 +1256,10 @@ class _CompassPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _CompassPainter oldDelegate) =>
-      oldDelegate.direction != direction || oldDelegate.colour != colour;
+      oldDelegate.direction != direction ||
+      oldDelegate.colour != colour ||
+      // FB Changed (20261215): repaint when the text size changes.
+      oldDelegate.labelScale != labelScale;
 }
 
 class _RainTile extends StatefulWidget {
@@ -1512,6 +1580,11 @@ class _RainTileState extends State<_RainTile>
                   //   flex: 5,
                   Expanded(
                     flex: 5,
+                    // FB Changed (20261215): the value fits its own share and
+                    // the labels keep their own size, so a larger Value size
+                    // never shrinks them. The old single FittedBox is kept,
+                    // commented, for history.
+                    /*
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
@@ -1533,6 +1606,44 @@ class _RainTileState extends State<_RainTile>
                           ],
                         ],
                       ),
+                    ),
+                    */
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (widget.showToday) ...[
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                todayText,
+                                style: _valueStyle(context, 40),
+                              ),
+                            ),
+                          ),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${_rainUnit(units)} today',
+                                  style: _labelStyle(context),
+                                ),
+                                if (widget.showNearcast)
+                                  Text(
+                                    'Nearcast',
+                                    style: _labelStyle(context),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -1923,6 +2034,8 @@ class _RainGauge extends StatelessWidget {
           fraction: fraction,
           colour: colour,
           labels: labels,
+          // FB Changed (20261215): the scale numbers follow the text size.
+          labelScale: _TileTextScale.of(context),
         ),
       ),
     );
@@ -1935,11 +2048,14 @@ class _RainGaugePainter extends CustomPainter {
     required this.colour,
     // FB Changed (20261214): five scale labels, bottom to top.
     this.labels = const <String>[],
+    // FB Changed (20261215): the scale numbers follow the tile text size.
+    this.labelScale = 1.0,
   });
 
   final double fraction;
   final Color colour;
   final List<String> labels;
+  final double labelScale;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1965,7 +2081,11 @@ class _RainGaugePainter extends CustomPainter {
     //   RRect.fromRectAndRadius(fill, radius),
     //   Paint()..color = colour,
     // );
-    final labelWidth = labels.isEmpty ? 0.0 : 24.0;
+    // FB Changed (20261215): the label strip grows with the text size, up to
+    // what the box can hold.
+    final labelWidth = labels.isEmpty
+        ? 0.0
+        : math.min(24.0 * labelScale, size.width * 0.42);
     final tubeWidth = math.max(10.0, size.width - labelWidth - 6);
     final body = Rect.fromLTWH(3, 2, tubeWidth, size.height - 4);
     final track = Paint()..color = colour.withValues(alpha: 0.22);
@@ -1988,7 +2108,8 @@ class _RainGaugePainter extends CustomPainter {
       ..color = colour.withValues(alpha: 0.45)
       ..strokeWidth = 1;
     final style = TextStyle(
-      fontSize: 6.5,
+      // FB Changed (20261215): the number size follows the text size.
+      fontSize: math.min(6.5 * labelScale, labelWidth * 0.42),
       color: colour.withValues(alpha: 0.8),
     );
     for (var i = 0; i <= 4; i++) {
@@ -2015,6 +2136,8 @@ class _RainGaugePainter extends CustomPainter {
   bool shouldRepaint(covariant _RainGaugePainter oldDelegate) =>
       oldDelegate.fraction != fraction ||
       oldDelegate.colour != colour ||
+      // FB Changed (20261215): repaint when the text size changes.
+      oldDelegate.labelScale != labelScale ||
       oldDelegate.labels.join('|') != labels.join('|');
 }
 
@@ -2672,7 +2795,7 @@ class _PressureTile extends StatelessWidget {
     // reaches the right edge. A short tile still scales the block down.
     // FB Changed (20261214): the value column takes at most half the tile, so
     // a narrow tile scales it instead of overflowing the row.
-    Widget body(double maxText) => Row(
+    Widget body(double maxText, double maxHeight) => Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         // FB Changed (20261214): the value side takes only the width its text
@@ -2682,40 +2805,80 @@ class _PressureTile extends StatelessWidget {
         //   flex: 5,
         //   child: FittedBox(
         ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: maxText),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // FB Changed (20261214): the number and the suffix follow
-                // the tile's pressure unit. The old lines always showed
-                // whole hPa.
-                // Text(
-                //   obs.pressure.toStringAsFixed(0),
-                //   style: _valueStyle(context, 38),
-                // ),
-                // Text('hPa', style: _labelStyle(context)),
-                Text(
-                  units.pressure(obs.pressure).toStringAsFixed(
-                    units.pressureDigits,
-                  ),
-                  style: _valueStyle(context, 38),
+          constraints: BoxConstraints(maxWidth: maxText, maxHeight: maxHeight),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // FB Changed (20261215): the value fits only its own box, so a
+              // larger Value size grows the number without shrinking the
+              // labels below it. The old single FittedBox around the whole
+              // column is kept, commented, for history.
+              /*
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      units.pressure(obs.pressure).toStringAsFixed(
+                        units.pressureDigits,
+                      ),
+                      style: _valueStyle(context, 38),
+                    ),
+                    Text(units.pressureSuffix, style: _labelStyle(context)),
+                    const SizedBox(height: 2),
+                    trendLine('1h', trend1),
+                    trendLine('3h', trend),
+                    if (dayHigh != null || dayLow != null)
+                      const SizedBox(height: 2),
+                    if (dayHigh != null) hiloLine('H', dayHigh),
+                    if (dayLow != null) hiloLine('L', dayLow),
+                  ],
                 ),
-                Text(units.pressureSuffix, style: _labelStyle(context)),
-                // FB Changed (20261214): both trends sit under the current
-                // value, and the day's high and low follow them.
-                const SizedBox(height: 2),
-                trendLine('1h', trend1),
-                trendLine('3h', trend),
-                if (dayHigh != null || dayLow != null)
-                  const SizedBox(height: 2),
-                if (dayHigh != null) hiloLine('H', dayHigh),
-                if (dayLow != null) hiloLine('L', dayLow),
-              ],
-            ),
+              ),
+              */
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxHeight * 0.5),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    units.pressure(obs.pressure).toStringAsFixed(
+                      units.pressureDigits,
+                    ),
+                    style: _valueStyle(context, 38),
+                  ),
+                ),
+              ),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        units.pressureSuffix,
+                        style: _labelStyle(context),
+                      ),
+                      // FB Changed (20261214): both trends sit under the
+                      // current value, and the day's high and low follow.
+                      const SizedBox(height: 2),
+                      trendLine('1h', trend1),
+                      trendLine('3h', trend),
+                      if (dayHigh != null || dayLow != null)
+                        const SizedBox(height: 2),
+                      if (dayHigh != null) hiloLine('H', dayHigh),
+                      if (dayLow != null) hiloLine('L', dayLow),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
         // FB Changed (20261214): only the picture stays on this side. The
@@ -2835,6 +2998,9 @@ class _PressureTile extends StatelessWidget {
                       // FB Changed (20261214): the middle of the dial.
                       midLabel: _pressureScale(units, 1000),
                       maxLabel: _pressureScale(units, 1040),
+                      // FB Changed (20261215): the dial numbers follow the
+                      // text size.
+                      labelScale: _TileTextScale.of(context),
                     ),
                   )
                 : history.length > 3
@@ -2860,6 +3026,9 @@ class _PressureTile extends StatelessWidget {
                         hour12: hour12,
                       ),
                       axisEnd: clock(history.last.time, hour12: hour12),
+                      // FB Changed (20261215): the graph numbers and times
+                      // follow the text size.
+                      labelScale: _TileTextScale.of(context),
                     ),
                   )
                 : const SizedBox.shrink(),
@@ -2874,7 +3043,8 @@ class _PressureTile extends StatelessWidget {
         final maxText = box.maxWidth.isFinite
             ? math.min(220.0, box.maxWidth * 0.5)
             : 220.0;
-        return body(maxText);
+        final maxHeight = box.maxHeight.isFinite ? box.maxHeight : 150.0;
+        return body(maxText, maxHeight);
       },
     );
   }
@@ -2898,6 +3068,8 @@ class _GaugePainter extends CustomPainter {
     this.minLabel = '',
     this.midLabel = '',
     this.maxLabel = '',
+    // FB Changed (20261215): the scale numbers follow the tile text size.
+    this.labelScale = 1.0,
   });
 
   final double value;
@@ -2907,6 +3079,7 @@ class _GaugePainter extends CustomPainter {
   final String minLabel;
   final String midLabel;
   final String maxLabel;
+  final double labelScale;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -2979,16 +3152,21 @@ class _GaugePainter extends CustomPainter {
     canvas.drawCircle(centre, 2.5, Paint()..color = colour);
     // FB Changed (20261214): print the two ends of the scale.
     final style = TextStyle(
-      fontSize: 7.5,
+      // FB Changed (20261215): the number size follows the text size, up to
+      // what the dial height can hold.
+      fontSize: math.min(7.5 * labelScale, size.height * 0.2),
       color: colour.withValues(alpha: 0.8),
     );
-    _drawLabel(canvas, minLabel, style, Offset(1, size.height - 9));
+    // FB Changed (20261215): the label row sits above the bottom edge by the
+    // text height, so a larger text size cannot spill out of the dial.
+    final labelY = size.height - (style.fontSize ?? 7.5) * 1.3 - 1;
+    _drawLabel(canvas, minLabel, style, Offset(1, labelY));
     final wide = _measure(maxLabel, style);
     _drawLabel(
       canvas,
       maxLabel,
       style,
-      Offset(size.width - wide - 1, size.height - 9),
+      Offset(size.width - wide - 1, labelY),
     );
     // FB Changed (20261214): the middle number, so the dial has three numbers
     // like the line graph.
@@ -2998,7 +3176,7 @@ class _GaugePainter extends CustomPainter {
         canvas,
         midLabel,
         style,
-        Offset(size.width / 2 - midWide / 2, size.height - 9),
+        Offset(size.width / 2 - midWide / 2, labelY),
       );
     }
   }
@@ -3031,7 +3209,9 @@ class _GaugePainter extends CustomPainter {
       oldDelegate.colour != colour ||
       oldDelegate.minLabel != minLabel ||
       oldDelegate.midLabel != midLabel ||
-      oldDelegate.maxLabel != maxLabel;
+      oldDelegate.maxLabel != maxLabel ||
+      // FB Changed (20261215): repaint when the text size changes.
+      oldDelegate.labelScale != labelScale;
 }
 
 class _SparkPainter extends CustomPainter {
@@ -3047,6 +3227,9 @@ class _SparkPainter extends CustomPainter {
     this.axisStart = '',
     this.axisMid = '',
     this.axisEnd = '',
+    // FB Changed (20261215): the scale and time numbers follow the tile text
+    // size.
+    this.labelScale = 1.0,
   });
 
   final List<double> values;
@@ -3057,6 +3240,7 @@ class _SparkPainter extends CustomPainter {
   final String axisStart;
   final String axisMid;
   final String axisEnd;
+  final double labelScale;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -3072,9 +3256,21 @@ class _SparkPainter extends CustomPainter {
     // FB Changed (20261214): keep a strip on the right for the scale labels.
     // The old line used the full width and left no room.
     // final path = Path();
-    final plotWidth = size.width - (maxLabel.isEmpty ? 0.0 : 30.0);
+    // FB Changed (20261215): the value and time strips grow with the text
+    // size, up to a share of the box.
+    final valueStrip = maxLabel.isEmpty
+        ? 0.0
+        : math.min(30.0 * labelScale, size.width * 0.4);
+    final timeStyle = TextStyle(
+      fontSize: math.min(6.5 * labelScale, size.height * 0.2),
+      color: colour.withValues(alpha: 0.75),
+    );
+    final timeStrip = axisStart.isEmpty
+        ? 0.0
+        : math.min(11.0 * labelScale, size.height * 0.35);
+    final plotWidth = size.width - valueStrip;
     // FB Changed (20261214): a strip along the bottom holds the axis times.
-    final plotHeight = size.height - (axisStart.isEmpty ? 0.0 : 11.0);
+    final plotHeight = size.height - timeStrip;
     // FB Changed (20261214): horizontal graph lines behind the trace, so the
     // eye can read a level.
     final grid = Paint()
@@ -3111,30 +3307,31 @@ class _SparkPainter extends CustomPainter {
     );
     // FB Changed (20261214): the top and bottom of the line, in the unit.
     final style = TextStyle(
-      fontSize: 6.5,
+      // FB Changed (20261215): the number size follows the text size, up to a
+      // share that leaves room for the time strip below.
+      fontSize: math.min(6.5 * labelScale, size.height * 0.15),
       color: colour.withValues(alpha: 0.8),
     );
+    final valueFont = style.fontSize ?? 6.5;
     _drawLabel(canvas, maxLabel, style, Offset(plotWidth + 2, 0));
     // FB Changed (20261214): the middle of the scale, so the line has three
     // numbers.
+    // FB Changed (20261215): the middle and low numbers sit by the text
+    // height, so a larger text size cannot reach the time strip.
     _drawLabel(
       canvas,
       midLabel,
       style,
-      Offset(plotWidth + 2, plotHeight / 2 - 4),
+      Offset(plotWidth + 2, plotHeight / 2 - valueFont * 0.6),
     );
     _drawLabel(
       canvas,
       minLabel,
       style,
-      Offset(plotWidth + 2, plotHeight - 8),
+      Offset(plotWidth + 2, plotHeight - valueFont * 1.3),
     );
     // FB Changed (20261214): the times under the graph, left, middle and right.
     if (axisStart.isNotEmpty) {
-      final timeStyle = TextStyle(
-        fontSize: 6.5,
-        color: colour.withValues(alpha: 0.75),
-      );
       final startWide = _measure(axisStart, timeStyle);
       final midWide = _measure(axisMid, timeStyle);
       final endWide = _measure(axisEnd, timeStyle);
