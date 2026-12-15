@@ -262,12 +262,52 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'Options: switch for the compass rose, and the tile\'s own wind '
         'unit. The compass letters follow the Text size.',
     */
+    // FB Changed (20261215): the help explains the knot lift, the stripes and
+    // the bridle strings. The old body is kept, commented, for history.
+    /*
     body: 'Wind speed and direction from your station, the compass rose and '
         'the highest gust today. In a wide tile the wind data sits on the '
         'left and the wind sock sits on the right of the data, at the height '
         'of the compass rose, with the cloth at the top of the pole. The sock '
         'keeps the same place when the compass rose is off. In a narrow tile '
         'the sock sits beside the wind speed.\n\n'
+        'Options: switches for the compass rose and the wind sock, and the '
+        'tile\'s own wind unit. The compass letters follow the Text size.',
+    */
+    // FB Changed (20261215): the help now names the slight 3D view, so the
+    // lift is clear for every wind direction. The old body is kept,
+    // commented, for history.
+    /*
+    body: 'Wind speed and direction from your station, the compass rose and '
+        'the highest gust today. In a wide tile the wind data sits on the '
+        'left and the wind sock sits on the right of the data, at the height '
+        'of the compass rose, with the cloth at the top of the pole. The sock '
+        'keeps the same place when the compass rose is off. In a narrow tile '
+        'the sock sits beside the wind speed.\n\n'
+        'The wind sock follows the wind in knots. It hangs limp below 3 '
+        'knots and lifts as the wind rises. At 3 to 6 knots it sits 15 to 30 '
+        'degrees off the pole, at 7 to 8 knots about 45 degrees, at 10 to 12 '
+        'knots 60 to 75 degrees, and at 15 knots or more it is level. It '
+        'shows one white stripe for each 3 knots, up to five stripes at 15 '
+        'knots or more. Two strings hold the sock away from the pole, and the '
+        'sock turns around the pole to point downwind.\n\n'
+        'Options: switches for the compass rose and the wind sock, and the '
+        'tile\'s own wind unit. The compass letters follow the Text size.',
+    */
+    body: 'Wind speed and direction from your station, the compass rose and '
+        'the highest gust today. In a wide tile the wind data sits on the '
+        'left and the wind sock sits on the right of the data, at the height '
+        'of the compass rose, with the cloth at the top of the pole. The sock '
+        'keeps the same place when the compass rose is off. In a narrow tile '
+        'the sock sits beside the wind speed.\n\n'
+        'The wind sock follows the wind in knots. It hangs limp below 3 '
+        'knots and lifts as the wind rises. At 3 to 6 knots it sits 15 to 30 '
+        'degrees off the pole, at 7 to 8 knots about 45 degrees, at 10 to 12 '
+        'knots 60 to 75 degrees, and at 15 knots or more it is level. It '
+        'shows one white stripe for each 3 knots, up to five stripes at 15 '
+        'knots or more. Two strings hold the sock away from the pole, and the '
+        'sock turns around the pole to point downwind. The sock is drawn in a '
+        'slight 3D view, so the lift shows for every wind direction.\n\n'
         'Options: switches for the compass rose and the wind sock, and the '
         'tile\'s own wind unit. The compass letters follow the Text size.',
   ),
