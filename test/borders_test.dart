@@ -7,7 +7,10 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tempest_console/data/map/borders.dart';
+// FB Changed (20261215): the package name is tempest_dashboard now. The old
+// package imports are kept, commented, for history.
+// import 'package:tempest_console/data/map/borders.dart';
+import 'package:tempest_dashboard/data/map/borders.dart';
 
 void main() {
   test('line and multi-line features become open paths', () {

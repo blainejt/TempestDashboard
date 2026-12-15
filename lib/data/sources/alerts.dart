@@ -42,8 +42,12 @@ class AlertsClient {
   AlertsClient({http.Client? client}) : _client = client ?? http.Client();
 
   final http.Client _client;
+  // FB Changed (20261215): the user agent uses the Tempest Dashboard name
+  // now. The old lines are kept, commented, for history.
+  // static const String _userAgent =
+  //     'TempestConsole/1.0 (weather dashboard; contact: station owner)';
   static const String _userAgent =
-      'TempestConsole/1.0 (weather dashboard; contact: station owner)';
+      'TempestDashboard/1.0 (weather dashboard; contact: station owner)';
 
   Future<List<WeatherAlert>> fetchNws(LatLng point) async {
     final uri = Uri.parse(

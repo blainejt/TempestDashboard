@@ -2,7 +2,10 @@
 // FB Changed (20261212): added tests for the rain rate tracker.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tempest_console/data/weatherflow/rain.dart';
+// FB Changed (20261215): the package name is tempest_dashboard now. The old
+// package imports are kept, commented, for history.
+// import 'package:tempest_console/data/weatherflow/rain.dart';
+import 'package:tempest_dashboard/data/weatherflow/rain.dart';
 
 void main() {
   test('first report has no rate', () {

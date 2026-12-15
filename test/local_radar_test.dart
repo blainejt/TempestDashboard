@@ -5,8 +5,12 @@
 // made.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tempest_console/data/sources/nws_radar.dart';
-import 'package:tempest_console/data/sources/registry.dart';
+// FB Changed (20261215): the package name is tempest_dashboard now. The old
+// package imports are kept, commented, for history.
+// import 'package:tempest_console/data/sources/nws_radar.dart';
+import 'package:tempest_dashboard/data/sources/nws_radar.dart';
+// import 'package:tempest_console/data/sources/registry.dart';
+import 'package:tempest_dashboard/data/sources/registry.dart';
 
 void main() {
   test('the NWS GeoJSON parser reads stations and skips bad rows', () {

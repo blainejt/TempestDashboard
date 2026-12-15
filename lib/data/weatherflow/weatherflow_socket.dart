@@ -87,12 +87,16 @@ class WeatherFlowSocket {
       _send(<String, dynamic>{
         'type': 'listen_start',
         'device_id': deviceId,
-        'id': 'tempest-console-obs',
+        // FB Changed (20261215): the client ids use the Tempest Dashboard
+        // name now. The old ids are kept, commented, for history.
+        // 'id': 'tempest-console-obs',
+        'id': 'tempest-dashboard-obs',
       });
       _send(<String, dynamic>{
         'type': 'listen_rapid_start',
         'device_id': deviceId,
-        'id': 'tempest-console-rapid',
+        // 'id': 'tempest-console-rapid',
+        'id': 'tempest-dashboard-rapid',
       });
       _attempt = 0;
       _setState(SocketState.live, null);

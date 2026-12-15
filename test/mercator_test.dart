@@ -4,9 +4,14 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tempest_console/core/solar.dart';
-import 'package:tempest_console/data/map/mercator.dart';
-import 'package:tempest_console/data/sources/registry.dart';
+// FB Changed (20261215): the package name is tempest_dashboard now. The old
+// package imports are kept, commented, for history.
+// import 'package:tempest_console/core/solar.dart';
+import 'package:tempest_dashboard/core/solar.dart';
+// import 'package:tempest_console/data/map/mercator.dart';
+import 'package:tempest_dashboard/data/map/mercator.dart';
+// import 'package:tempest_console/data/sources/registry.dart';
+import 'package:tempest_dashboard/data/sources/registry.dart';
 
 void main() {
   test('longitude maps to 0..1', () {

@@ -95,9 +95,13 @@ BEGIN
             // VALUE "FileDescription", "tempest_console" "\0"
             VALUE "FileDescription", "Tempest Dashboard" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "tempest_console" "\0"
+            // FB Changed (20261215): the exe name is tempest_dashboard now.
+            // The old lines are kept, commented, for history.
+            // VALUE "InternalName", "tempest_console" "\0"
+            VALUE "InternalName", "tempest_dashboard" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.tempestconsole. All rights reserved." "\0"
-            VALUE "OriginalFilename", "tempest_console.exe" "\0"
+            // VALUE "OriginalFilename", "tempest_console.exe" "\0"
+            VALUE "OriginalFilename", "tempest_dashboard.exe" "\0"
             // FB Changed (20261215): the visible app name is Tempest
             // Dashboard now. The old line is kept, commented, for history.
             // VALUE "ProductName", "tempest_console" "\0"

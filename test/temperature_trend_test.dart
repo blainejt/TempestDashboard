@@ -4,8 +4,12 @@
 
 import 'package:flutter_test/flutter_test.dart';
 // FB Changed (20261214): the day extreme choice needs the history row type.
-import 'package:tempest_console/data/weatherflow/weatherflow_client.dart';
-import 'package:tempest_console/state/app_controller.dart';
+// FB Changed (20261215): the package name is tempest_dashboard now. The old
+// package imports are kept, commented, for history.
+// import 'package:tempest_console/data/weatherflow/weatherflow_client.dart';
+import 'package:tempest_dashboard/data/weatherflow/weatherflow_client.dart';
+// import 'package:tempest_console/state/app_controller.dart';
+import 'package:tempest_dashboard/state/app_controller.dart';
 
 void main() {
   test('the nearest measured samples give the 1h and 10m changes', () {

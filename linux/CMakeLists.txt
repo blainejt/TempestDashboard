@@ -4,10 +4,14 @@ project(runner LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
-set(BINARY_NAME "tempest_console")
+# FB Changed (20261215): the binary and the app id use the Tempest Dashboard
+# name now. The old lines are kept, commented, for history.
+# set(BINARY_NAME "tempest_console")
+set(BINARY_NAME "tempest_dashboard")
 # The unique GTK application identifier for this application. See:
 # https://wiki.gnome.org/HowDoI/ChooseApplicationID
-set(APPLICATION_ID "com.tempestconsole.tempest_console")
+# set(APPLICATION_ID "com.tempestconsole.tempest_console")
+set(APPLICATION_ID "com.tempestconsole.tempest_dashboard")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.

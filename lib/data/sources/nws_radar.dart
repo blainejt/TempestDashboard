@@ -109,7 +109,10 @@ class NwsRadarClient {
   NwsRadarClient({http.Client? client}) : _client = client ?? http.Client();
 
   final http.Client _client;
-  static const String _userAgent = 'TempestConsole/1.0';
+  // FB Changed (20261215): the user agent uses the Tempest Dashboard name now.
+  // The old line is kept, commented, for history.
+  // static const String _userAgent = 'TempestConsole/1.0';
+  static const String _userAgent = 'TempestDashboard/1.0';
 
   Future<List<RadarSite>> fetchStations() async {
     final response = await _client

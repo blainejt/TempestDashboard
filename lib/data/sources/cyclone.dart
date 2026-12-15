@@ -91,7 +91,10 @@ class CycloneClient {
   CycloneClient({http.Client? client}) : _client = client ?? http.Client();
 
   final http.Client _client;
-  static const String _agent = 'TempestConsole/1.0';
+  // FB Changed (20261215): the user agent uses the Tempest Dashboard name now.
+  // The old line is kept, commented, for history.
+  // static const String _agent = 'TempestConsole/1.0';
+  static const String _agent = 'TempestDashboard/1.0';
 
   /// GDACS lists the latest events of the last four days. It carries the
   /// current position and wind for every basin, including JTWC and RSMC data.

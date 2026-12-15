@@ -4,7 +4,10 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:tempest_console/core/rate_limit.dart';
+// FB Changed (20261215): the package name is tempest_dashboard now. The old
+// package imports are kept, commented, for history.
+// import 'package:tempest_console/core/rate_limit.dart';
+import 'package:tempest_dashboard/core/rate_limit.dart';
 
 void main() {
   final now = DateTime.utc(2026, 12, 12, 12);

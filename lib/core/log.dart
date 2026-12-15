@@ -24,7 +24,10 @@ class AppLog {
   );
 
   void attach(Directory logsDir) {
-    _file = File('${logsDir.path}/tempest_console.log');
+    // FB Changed (20261215): the log file uses the Tempest Dashboard name now.
+    // The old file name is kept, commented, for history.
+    // _file = File('${logsDir.path}/tempest_console.log');
+    _file = File('${logsDir.path}/tempest_dashboard.log');
     try {
       if (_file!.existsSync()) {
         _bytes = _file!.lengthSync();
