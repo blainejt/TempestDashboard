@@ -11,6 +11,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app.dart';
+// FB Changed (20261215): the caption shows the app name and version.
+import '../../core/app_info.dart';
 import '../../core/health.dart';
 import '../../core/profile.dart';
 import '../../core/time_format.dart';
@@ -48,8 +50,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         child: Column(
           children: [
             _TopBar(
+              // FB Changed (20261215): with no station name the caption shows
+              // the app name, Tempest Dashboard. The old text is kept,
+              // commented, for history.
+              // ? 'Tempest Console'
               station: controller.profile.stationName.isEmpty
-                  ? 'Tempest Console'
+                  ? appName
                   : controller.profile.stationName,
               profile: controller.profile,
               pages: pages,
@@ -126,7 +132,18 @@ class _TopBar extends StatelessWidget {
                     width: constraints.maxWidth * 0.44,
                     child: Row(
                       children: [
-                        const Icon(Icons.cyclone, size: 22),
+                        // FB Changed (20261215): the caption shows the app icon
+                        // from the weather-dashboard-icon artwork. The old
+                        // generic glyph is kept, commented, for history.
+                        // const Icon(Icons.cyclone, size: 22),
+                        Image.asset(
+                          'assets/icon/weather-station-icon-72.png',
+                          width: 22,
+                          height: 22,
+                          filterQuality: FilterQuality.medium,
+                          errorBuilder: (context, error, stackTrace) =>
+                              const Icon(Icons.cyclone, size: 22),
+                        ),
                         const SizedBox(width: 8),
                         Flexible(
                           child: Text(
@@ -180,6 +197,23 @@ class _TopBar extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      // FB Changed (20261215): the app version sits in the
+                      // top caption, left of the two buttons. The tooltip
+                      // gives the full app name and version.
+                      Tooltip(
+                        message: appCaption,
+                        child: Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: Text(
+                            appVersionLabel,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: Colors.white.withValues(alpha: 0.55),
+                            ),
+                          ),
+                        ),
+                      ),
                       IconButton(
                         onPressed: onLayout,
                         icon: const Icon(Icons.dashboard_customize_outlined),

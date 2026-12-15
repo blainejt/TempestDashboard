@@ -11,6 +11,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+// FB Changed (20261215): the start log line uses the app name.
+import '../core/app_info.dart';
 import '../core/health.dart';
 import '../core/log.dart';
 import '../core/paths.dart';
@@ -412,7 +414,10 @@ class AppController extends ChangeNotifier {
   Future<void> bootstrap() async {
     await paths.seedBuiltins(bundle);
     AppLog.instance.attach(paths.logsDir);
-    AppLog.instance.info('Tempest Console starting');
+    // FB Changed (20261215): the app name is Tempest Dashboard now. The old
+    // log text is kept, commented, for history.
+    // AppLog.instance.info('Tempest Console starting');
+    AppLog.instance.info('$appName starting $appVersionLabel');
     profile = await Profile.load(File('${paths.supportDir.path}/profile.json'));
     token = await _secrets.read(paths.tokenFile);
     openAqKey = await _secrets.read(paths.openAqKeyFile);

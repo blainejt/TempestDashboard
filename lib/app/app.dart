@@ -7,6 +7,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+// FB Changed (20261215): the app name comes from app_info.dart.
+import '../core/app_info.dart';
 import '../state/providers.dart';
 import '../ui/layout/layout_editor.dart';
 import '../ui/settings/settings_screen.dart';
@@ -21,7 +23,10 @@ class TempestApp extends ConsumerWidget {
     final controller = ref.watch(appControllerProvider);
     final theme = controller.theme;
     return MaterialApp(
-      title: 'Tempest Console',
+      // FB Changed (20261215): the app name is Tempest Dashboard now. The old
+      // title is kept, commented, for history.
+      // title: 'Tempest Console',
+      title: appName,
       debugShowCheckedModeBanner: false,
       theme: _materialTheme(theme),
       // FB Changed (20261213): old home and builder kept for history. The
