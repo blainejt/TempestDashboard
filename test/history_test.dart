@@ -113,4 +113,78 @@ void main() {
     );
     expect(rows.single.pressure, 1012.3);
   });
+
+  // FB Changed (20261215): sea level pressure wins over station pressure when
+  // the response has both columns.
+  test('sea level pressure wins when both pressure columns are sent', () async {
+    final client = MockClient((request) async {
+      return http.Response(
+        jsonEncode(<String, dynamic>{
+          'ob_fields': <String>[
+            'timestamp',
+            'air_temp',
+            'station_pressure',
+            'sea_level_pressure',
+          ],
+          'obs': <dynamic>[
+            <dynamic>[1797000000, 7.5, 975.7, 1017.9],
+          ],
+        }),
+        200,
+      );
+    });
+    final wf = WeatherFlowClient(token: 'test-token', client: client);
+    final rows = await wf.temperaturesBetween(
+      134458,
+      DateTime.utc(2026, 12, 13, 9),
+      DateTime.utc(2026, 12, 13, 12),
+      bucket: 1,
+      wantedFields: const <String>[
+        'timestamp',
+        'air_temp',
+        'sea_level_pressure',
+        'station_pressure',
+      ],
+    );
+    expect(rows.single.value, 7.5);
+    expect(rows.single.pressure, 1017.9);
+  });
+
+  // FB Changed (20261215): when sea level pressure is missing or zero, the
+  // station pressure fallback is used for the whole response.
+  test('a missing sea level value falls back to station pressure', () async {
+    final client = MockClient((request) async {
+      return http.Response(
+        jsonEncode(<String, dynamic>{
+          'ob_fields': <String>[
+            'timestamp',
+            'air_temp',
+            'station_pressure',
+            'sea_level_pressure',
+          ],
+          'obs': <dynamic>[
+            <dynamic>[1797000000, 7.5, 975.7, null],
+            <dynamic>[1797000060, 7.6, 975.8, 0],
+          ],
+        }),
+        200,
+      );
+    });
+    final wf = WeatherFlowClient(token: 'test-token', client: client);
+    final rows = await wf.temperaturesBetween(
+      134458,
+      DateTime.utc(2026, 12, 13, 9),
+      DateTime.utc(2026, 12, 13, 12),
+      bucket: 1,
+      wantedFields: const <String>[
+        'timestamp',
+        'air_temp',
+        'sea_level_pressure',
+        'station_pressure',
+      ],
+    );
+    expect(rows.length, 2);
+    expect(rows.first.pressure, 975.7);
+    expect(rows.last.pressure, 975.8);
+  });
 }

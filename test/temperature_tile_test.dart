@@ -102,6 +102,15 @@ void main() {
     expect(find.text(number), findsOneWidget);
     expect(find.text(diff), findsOneWidget);
     expect(find.text('Trends'), findsOneWidget);
+    // FB Changed (20261215): the 1h trend says in its hover hint that it is
+    // the measured change over the last hour, not an average hourly rate.
+    expect(
+      find.byTooltip(
+        'Measured change over the last hour from the station readings, not '
+        'an average hourly rate',
+      ),
+      findsOneWidget,
+    );
     // The label no longer reads as a clock time.
     expect(find.textContaining('24h '), findsNothing);
 

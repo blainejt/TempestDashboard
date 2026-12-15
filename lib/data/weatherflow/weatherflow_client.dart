@@ -198,12 +198,41 @@ class WeatherFlowClient {
     // FB Changed (20261213): use the same row for the pressure history. The
     // documented field is station_pressure; accept the other pressure names
     // when a station or an older bucket uses them.
-    var pressureIndex = fields.indexOf('station_pressure');
-    if (pressureIndex < 0) {
-      pressureIndex = fields.indexOf('sea_level_pressure');
+    // FB Changed (20261215): sea level pressure is the shown value now, so it
+    // wins when the response has a positive value in that column. Station
+    // pressure is the fallback, then pressure. The old order is kept,
+    // commented, for history.
+    // var pressureIndex = fields.indexOf('station_pressure');
+    // if (pressureIndex < 0) {
+    //   pressureIndex = fields.indexOf('sea_level_pressure');
+    // }
+    // if (pressureIndex < 0) {
+    //   pressureIndex = fields.indexOf('pressure');
+    // }
+    bool hasPositive(int index) {
+      if (index < 0) {
+        return false;
+      }
+      for (final row in obs) {
+        if (row is List &&
+            row.length > index &&
+            row[index] is num &&
+            (row[index] as num) > 0) {
+          return true;
+        }
+      }
+      return false;
     }
-    if (pressureIndex < 0) {
+
+    var pressureIndex = fields.indexOf('sea_level_pressure');
+    if (!hasPositive(pressureIndex)) {
+      pressureIndex = fields.indexOf('station_pressure');
+    }
+    if (!hasPositive(pressureIndex)) {
       pressureIndex = fields.indexOf('pressure');
+    }
+    if (!hasPositive(pressureIndex)) {
+      pressureIndex = -1;
     }
     final result = <TemperatureSample>[];
     for (final row in obs) {
@@ -213,11 +242,21 @@ class WeatherFlowClient {
       final seconds = row[timeIndex];
       final value = row[tempIndex];
       if (seconds is num && value is num) {
-        final pressureValue =
-            pressureIndex >= 0 &&
-                row.length > pressureIndex &&
-                row[pressureIndex] is num
-            ? (row[pressureIndex] as num).toDouble()
+        // FB Changed (20261215): a zero or negative pressure is not a
+        // reading, so keep it null. The old lines are kept, commented, for
+        // history.
+        // final pressureValue =
+        //     pressureIndex >= 0 &&
+        //         row.length > pressureIndex &&
+        //         row[pressureIndex] is num
+        //     ? (row[pressureIndex] as num).toDouble()
+        //     : null;
+        final rawPressure =
+            pressureIndex >= 0 && row.length > pressureIndex
+            ? row[pressureIndex]
+            : null;
+        final pressureValue = rawPressure is num && rawPressure > 0
+            ? rawPressure.toDouble()
             : null;
         result.add(TemperatureSample(
           DateTime.fromMillisecondsSinceEpoch(seconds.toInt() * 1000,

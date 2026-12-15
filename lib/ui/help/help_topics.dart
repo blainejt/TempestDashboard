@@ -184,16 +184,55 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
   // FB Changed (20261215): one help topic for every tile type in the picker.
   'tile_temperature': HelpTopic(
     title: 'Temperature tile',
+    // FB Changed (20261215): the help names the measured 10 minute and one
+    // hour trends and the one minute station rows they use. The old body is
+    // kept, commented, for history.
+    // body: 'The outside temperature from your station, with the feels like '
+    //     'and dew point lines, today\'s high and low, and the change over the '
+    //     'last 24 hours.\n\n'
+    //     'Options: switches for High and low, 24hr diff, Feels like and Dew '
+    //     'point, and the tile\'s own temperature unit.',
+    // FB Changed (20261215): the help says the 24 hour difference also uses
+    // the one minute station rows, with five minute rows as the fallback. The
+    // old body is kept, commented, for history.
+    /*
     body: 'The outside temperature from your station, with the feels like '
         'and dew point lines, today\'s high and low, and the change over the '
         'last 24 hours.\n\n'
+        'Trends shows the measured change over the last 10 minutes and the '
+        'last hour, from the station\'s readings, usually one minute rows. '
+        'A 1h value of +3.0°F means the air is 3.0°F warmer than it was one '
+        'hour ago. It is not an average rate over a longer time.\n\n'
+        'Options: switches for High and low, 24hr diff, Feels like and Dew '
+        'point, and the tile\'s own temperature unit.',
+    */
+    body: 'The outside temperature from your station, with the feels like '
+        'and dew point lines, today\'s high and low, and the change over the '
+        'last 24 hours.\n\n'
+        'Trends shows the measured change over the last 10 minutes and the '
+        'last hour, from the station\'s one minute rows. The 24hr diff uses '
+        'the one minute row for the same time yesterday. When one minute rows '
+        'are not available, five minute rows are the fallback, and the tile '
+        'returns to one minute rows as soon as they are available again. If '
+        'the station history cannot be read, the tile uses the measured '
+        'session history or the nearest forecast hour as the last fallback.\n\n'
+        'A 1h value of +3.0°F means the air is 3.0°F warmer than it was one '
+        'hour ago. It is not an average rate over a longer time.\n\n'
         'Options: switches for High and low, 24hr diff, Feels like and Dew '
         'point, and the tile\'s own temperature unit.',
   ),
   'tile_wind': HelpTopic(
     title: 'Wind tile',
+    // FB Changed (20261215): the help names the wind sock height and place.
+    // The old body is kept, commented, for history.
+    // body: 'Wind speed and direction from your station, the compass rose and '
+    //     'the highest gust today.\n\n'
+    //     'Options: switch for the compass rose, and the tile\'s own wind '
+    //     'unit. The compass letters follow the Text size.',
     body: 'Wind speed and direction from your station, the compass rose and '
-        'the highest gust today.\n\n'
+        'the highest gust today. In a wide tile the wind sock sits beside '
+        'the compass rose at the same height. In a narrow tile it sits beside '
+        'the wind speed.\n\n'
         'Options: switch for the compass rose, and the tile\'s own wind '
         'unit. The compass letters follow the Text size.',
   ),
@@ -211,6 +250,10 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
   ),
   'tile_pressure': HelpTopic(
     title: 'Pressure tile',
+    // FB Changed (20261215): the help says the value is sea level pressure,
+    // like the Tempest app and PiConsole, and names the one minute rows the
+    // trends use. The old body is kept, commented, for history.
+    /*
     body: 'The barometric pressure at your station, in the chosen unit. It '
         'shows the 1 hour and 3 hour trends, and today\'s high and low with '
         'the time of each.\n\n'
@@ -220,6 +263,22 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'from the graph or gauge.\n\n'
         'Options: Display picks Line graph or Gauge, and the tile\'s own '
         'pressure unit. The Value size changes the big number. The Text '
+        'size changes the labels and the numbers drawn in the graph or '
+        'gauge.',
+    */
+    body: 'The barometric pressure at your station, reduced to sea level, in '
+        'the chosen unit. This is the same sea level value the Tempest app '
+        'and PiConsole show, not the raw station pressure. The 1 hour and 3 '
+        'hour trends and today\'s high and low use the station\'s one minute '
+        'rows. When one minute rows are not available, five minute rows are '
+        'the fallback, and the tile returns to one minute rows as soon as '
+        'they are available again.\n\n'
+        'The picture is a line graph of the recent pressure or a round '
+        'gauge. The graph has its own low, middle and high numbers and the '
+        'time at each end. A three character gap separates the value text '
+        'from the graph or gauge.\n\n'
+        'Options: Display picks Line graph or Gauge, and the tile\'s own '
+        'pressure unit. The value size changes the big number. The text '
         'size changes the labels and the numbers drawn in the graph or '
         'gauge.',
   ),
@@ -243,8 +302,13 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
   ),
   'tile_moon': HelpTopic(
     title: 'Moon tile',
+    // FB Changed (20261215): the help says the moon picture fills the tile.
+    // The old body is kept, commented, for history.
+    // body: 'The moon phase, moonrise and moonset, and the next moon phases. '
+    //     'The moon data is calculated on this device.',
     body: 'The moon phase, moonrise and moonset, and the next moon phases. '
-        'The moon data is calculated on this device.',
+        'The moon picture grows to fill the tile in a wide tile. The moon '
+        'data is calculated on this device.',
   ),
   'tile_forecast': HelpTopic(
     title: 'Forecast tile',
