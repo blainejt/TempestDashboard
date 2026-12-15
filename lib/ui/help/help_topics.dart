@@ -239,10 +239,22 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'Options: switch for the compass rose, and the tile\'s own wind '
         'unit. The compass letters follow the Text size.',
     */
+    // FB Changed (20261215): the data is on the left and the wind sock is on
+    // the right of the data, with the cloth at the top of the pole. The old
+    // body is kept, commented, for history.
+    /*
     body: 'Wind speed and direction from your station, the compass rose and '
         'the highest gust today. In a wide tile the wind sock sits on the '
         'left side at the height of the compass rose. In a narrow tile it '
         'sits beside the wind speed.\n\n'
+        'Options: switch for the compass rose, and the tile\'s own wind '
+        'unit. The compass letters follow the Text size.',
+    */
+    body: 'Wind speed and direction from your station, the compass rose and '
+        'the highest gust today. In a wide tile the wind data sits on the '
+        'left and the wind sock sits on the right of the data, at the height '
+        'of the compass rose, with the cloth at the top of the pole. In a '
+        'narrow tile the sock sits beside the wind speed.\n\n'
         'Options: switch for the compass rose, and the tile\'s own wind '
         'unit. The compass letters follow the Text size.',
   ),

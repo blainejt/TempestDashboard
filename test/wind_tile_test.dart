@@ -191,13 +191,18 @@ void main() {
       lessThan(0.5),
     );
     expect(tester.getSize(sock).height, greaterThan(120.0));
-    // FB Changed (20261215): the sock moved to the left edge, so it is left
-    // of the wind value. The old check is kept, commented, for history.
-    // expect(
-    //   tester.getTopLeft(sock).dx,
-    //   greaterThan(tester.getTopRight(value).dx),
-    // );
-    expect(tester.getTopRight(sock).dx, lessThan(tester.getTopLeft(value).dx));
+    // FB Changed (20261215): the sock and the data swapped places. The data
+    // now sits on the left and the sock is right of the value. The old left
+    // sock check is kept, commented, for history.
+    // expect(tester.getTopRight(sock).dx, lessThan(tester.getTopLeft(value).dx));
+    // FB Changed (20261215): the loose check below passed before the swap too,
+    // so the rect check after it is the real guard. The old line is kept,
+    // commented, for history.
+    // expect(tester.getTopLeft(value).dx, lessThan(tester.getTopRight(sock).dx));
+    expect(
+      tester.getTopRight(value).dx,
+      lessThanOrEqualTo(tester.getRect(sock).left),
+    );
     // FB Changed (20261215): the dial is bigger than the old 64 px dial.
     expect(tester.getSize(dial).width, greaterThan(100.0));
     // FB Changed (20261215): blank space sits between the dial and the right
@@ -223,8 +228,13 @@ void main() {
     final tileRect = tester.getRect(find.byType(TileBuilder));
     final sockRect = tester.getRect(sock);
     final dialRect = tester.getRect(dial);
-    expect(sockRect.left, closeTo(tileRect.left, 1.0));
-    expect(sockRect.right, lessThanOrEqualTo(tester.getTopLeft(value).dx));
+    // FB Changed (20261215): the data now starts at the left edge and the
+    // sock sits to the right of the data, left of the dial. The old check
+    // that put the sock at the left edge is kept, commented, for history.
+    // expect(sockRect.left, closeTo(tileRect.left, 1.0));
+    // expect(sockRect.right, lessThanOrEqualTo(tester.getTopLeft(value).dx));
+    expect(tester.getTopLeft(value).dx, closeTo(tileRect.left, 1.5));
+    expect(tester.getTopRight(value).dx, lessThanOrEqualTo(sockRect.left));
     expect(sockRect.right, lessThan(dialRect.left));
     expect(
       (sockRect.center.dy - tester.getCenter(dial).dy).abs(),
@@ -238,9 +248,11 @@ void main() {
   });
 
   // FB Changed (20261215): a w4 h2 wind tile inside TileFrame has about this
-  // content width. The tall sock must stay at the dial height at the left
-  // edge and the text must fit with no overflow.
-  testWidgets('the left sock keeps the dial height at the framed width', (
+  // content width. The data sits on the left, the tall sock sits on the right
+  // of the data at the dial height, and the text must fit with no overflow.
+  // The old title is kept, commented, for history.
+  // testWidgets('the left sock keeps the dial height at the framed width', (
+  testWidgets('the swapped sock keeps the dial height at the framed width', (
     WidgetTester tester,
   ) async {
     final support = Directory.systemTemp.createTempSync('tempest_wind_frame');
@@ -309,18 +321,25 @@ void main() {
     final tileRect = tester.getRect(find.byType(TileBuilder));
     final sockRect = tester.getRect(sock);
     final dialRect = tester.getRect(dial);
-    expect(sockRect.left, closeTo(tileRect.left, 1.0));
+    // FB Changed (20261215): the wind data now starts at the left edge and
+    // the sock sits between the value and the dial. The old left-edge sock
+    // check is kept, commented, for history.
+    // expect(sockRect.left, closeTo(tileRect.left, 1.0));
+    expect(tester.getTopLeft(value).dx, closeTo(tileRect.left, 1.5));
+    expect(sockRect.left, greaterThanOrEqualTo(tester.getTopRight(value).dx));
     expect(sockRect.height, greaterThan(110.0));
     // FB Changed (20261215): the tall sock box is narrower than its height,
-    // so the sock stays near the left edge and the data column keeps its
-    // width. The old height-only check is kept, commented, for history.
+    // so the sock and the data column keep their room. The old height-only
+    // check is kept, commented, for history.
     expect(
       (sockRect.height - dialRect.height).abs(),
       lessThan(0.5),
     );
     expect(sockRect.width, lessThan(sockRect.height * 0.85));
     expect(sockRect.width, greaterThan(70.0));
-    expect(sockRect.right, lessThanOrEqualTo(tester.getTopLeft(value).dx));
+    // FB Changed (20261215): the sock is now right of the value. The old
+    // check is kept, commented, for history.
+    // expect(sockRect.right, lessThanOrEqualTo(tester.getTopLeft(value).dx));
     expect(sockRect.right, lessThan(dialRect.left));
     expect(
       (sockRect.center.dy - dialRect.center.dy).abs(),

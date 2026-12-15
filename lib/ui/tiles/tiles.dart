@@ -1022,8 +1022,18 @@ class _WindTile extends StatelessWidget {
         // final tallSock =
         //     showRose &&
         //     maxWidth - (dial * 2 + dialGap * 2 + dialEdge) >= 80.0;
+        // FB Changed (20261215): the tall sock also needs a clear content
+        // height, so a short wide tile keeps the top-row sock and never gets a
+        // stunted cloth. The old width-only line is kept, commented, for
+        // history.
+        // final tallSock =
+        //     showRose &&
+        //     maxWidth -
+        //             (dial + dialGap + dialEdge + tallSockWidth + dialGap) >=
+        //         80.0;
         final tallSock =
             showRose &&
+            maxHeight >= 96.0 &&
             maxWidth -
                     (dial + dialGap + dialEdge + tallSockWidth + dialGap) >=
                 80.0;
@@ -1046,6 +1056,10 @@ class _WindTile extends StatelessWidget {
         return Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
+            // FB Changed (20261215): the data sits at the left edge and the
+            // tall sock sits to the right of the data, beside the dial. The
+            // old left-edge sock block is kept, commented, for history.
+            /*
             // FB Changed (20261215): the tall sock sits at the left edge of
             // the tile, at the dial height. It used to sit beside the dial.
             // The old block is kept, commented, for history.
@@ -1063,6 +1077,7 @@ class _WindTile extends StatelessWidget {
               ),
               const SizedBox(width: dialGap),
             ],
+            */
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1262,6 +1277,22 @@ class _WindTile extends StatelessWidget {
                 ],
               ),
             ),
+            // FB Changed (20261215): the tall sock now sits to the right of
+            // the data and left of the dial, with a gap on each side. The old
+            // left-edge sock block at the top of the Row is kept, commented,
+            // for history.
+            if (tallSock) ...[
+              const SizedBox(width: dialGap),
+              _WindSock(
+                key: const ValueKey('wind-sock'),
+                speedMps: obs.windAvg,
+                speedLabel: units.windLabel(obs.windAvg),
+                colour: Theme.of(context).colorScheme.primary,
+                direction: obs.windDirection,
+                size: sockSize,
+                width: tallSockWidth,
+              ),
+            ],
             if (showRose) ...[
               // FB Changed (20261215): the gap uses the shared constant. The
               // old line is kept, commented, for history.
@@ -1415,6 +1446,9 @@ class _WindSockState extends State<_WindSock>
         // height: 88,
         // FB Changed (20261215): the box can be narrower than its height, so
         // the left sock stays close to the edge and leaves room for the data.
+        // FB Changed (20261215): the tall sock now sits right of the data, so
+        // the narrower box keeps room for the data and the cloth at the top of
+        // the pole. The old note above is kept for history.
         // The old square lines are kept, commented, for history.
         // width: widget.size,
         // height: widget.size,
@@ -1488,10 +1522,21 @@ class _WindSockPainter extends CustomPainter {
     //   Offset(poleX + 4, size.height * 0.94),
     //   pole,
     // );
-    final pivot = Offset(size.width / 2, size.height * 0.5);
-    // FB Changed (20261215): the mast runs from near the top of the box to
-    // the base, so the sock fills the dial height. The old short mast lines
-    // are kept, commented, for history.
+    // FB Changed (20261215): the cloth attaches at the top of the pole, near
+    // the top of the box, so the pole runs from the base up to the sock. The
+    // old middle pivot line is kept, commented, for history.
+    // final pivot = Offset(size.width / 2, size.height * 0.5);
+    // FB Changed (20261215): the pivot fraction lives in wind_sock.dart so a
+    // test can check the cloth sits at the top of the pole. The old inline
+    // line is kept, commented, for history.
+    // final pivot = Offset(size.width / 2, size.height * 0.22);
+    final pivot = Offset(
+      size.width / 2,
+      size.height * windSockPivotFraction,
+    );
+    // FB Changed (20261215): the mast runs from the top of the pole (where
+    // the sock attaches) to the base. The old top-of-box start is kept,
+    // commented, for history.
     // canvas.drawLine(pivot, Offset(pivot.dx, size.height - 3), pole);
     // canvas.drawLine(
     //   Offset(pivot.dx - 4, size.height - 3),
@@ -1499,7 +1544,10 @@ class _WindSockPainter extends CustomPainter {
     //   pole,
     // );
     canvas.drawLine(
-      Offset(pivot.dx, 4 * scale),
+      // FB Changed (20261215): the mast starts at the sock attachment point
+      // at the top of the pole. The old line is kept, commented, for history.
+      // Offset(pivot.dx, 4 * scale),
+      Offset(pivot.dx, pivot.dy),
       Offset(pivot.dx, size.height - 3),
       pole,
     );
@@ -1542,13 +1590,17 @@ class _WindSockPainter extends CustomPainter {
     // larger sock stays inside its box. The old line is kept, commented, for
     // history.
     // final length = math.min(size.height - start.dy - 4, size.width / 2 - 8);
-    final length = math.max(
-      0.0,
-      math.min(
-        size.height - start.dy - 4 * scale,
-        size.width / 2 - 6 * scale,
-      ),
-    );
+    // FB Changed (20261215): the cloth attaches at the top of the pole. The
+    // cloth size comes first, then the length is fitted to the box so the
+    // cloth stays inside at every compass point. The old middle-pivot length
+    // lines are kept, commented, for history.
+    // final length = math.max(
+    //   0.0,
+    //   math.min(
+    //     size.height - start.dy - 4 * scale,
+    //     size.width / 2 - 6 * scale,
+    //   ),
+    // );
     // FB Changed (20261213): a shorter sock, so the mouth is scaled to keep
     // the shape of a sock.
     // final mouth = windSockMouthFor(stage);
@@ -1558,6 +1610,54 @@ class _WindSockPainter extends CustomPainter {
     // final tipHalf = 1.8 + extension * 3.4;
     final mouth = windSockMouthFor(stage) * 0.62 * scale;
     final tipHalf = (1.8 + extension * 3.4) * scale;
+    // FB Changed (20261215): the fitted length now comes from the pure helper
+    // in wind_sock.dart, so tests check the box fit and the top pivot. The old
+    // inline geometry is kept, commented, for history.
+    /*
+    final boxMargin = 2.0 * scale;
+    double limitToBox(double baseX, double baseY) {
+      var limit = size.height * 0.45;
+      if (axis.dx > 0.0001) {
+        limit = math.min(limit, (size.width - boxMargin - baseX) / axis.dx);
+      } else if (axis.dx < -0.0001) {
+        limit = math.min(limit, (boxMargin - baseX) / axis.dx);
+      }
+      if (axis.dy > 0.0001) {
+        limit = math.min(limit, (size.height - boxMargin - baseY) / axis.dy);
+      } else if (axis.dy < -0.0001) {
+        limit = math.min(limit, (boxMargin - baseY) / axis.dy);
+      }
+      return limit;
+    }
+
+    final mouthAForLimit = start + side * mouth;
+    final mouthBForLimit = start - side * mouth;
+    final tipAForLimit = start + side * tipHalf;
+    final tipBForLimit = start - side * tipHalf;
+    final length = math.max(
+      0.0,
+      math.min(
+        math.min(
+          limitToBox(mouthAForLimit.dx, mouthAForLimit.dy),
+          limitToBox(mouthBForLimit.dx, mouthBForLimit.dy),
+        ),
+        math.min(
+          limitToBox(tipAForLimit.dx, tipAForLimit.dy),
+          limitToBox(tipBForLimit.dx, tipBForLimit.dy),
+        ),
+      ),
+    );
+    */
+    final length = windSockFittedLength(
+      width: size.width,
+      height: size.height,
+      startX: start.dx,
+      startY: start.dy,
+      axisX: axis.dx,
+      axisY: axis.dy,
+      tipHalf: tipHalf,
+      margin: 2.0 * scale,
+    );
     final tip = start + axis * length;
     final mouthA = start + side * mouth;
     final mouthB = start - side * mouth;

@@ -135,3 +135,68 @@ double windSockMouthFor(WindSockStage stage) {
       return 12;
   }
 }
+
+// FB Changed (20261215): the sock geometry is pure so tests can check it. The
+// cloth attaches at the top of the pole, at this part of the sock box height.
+const double windSockPivotFraction = 0.22;
+
+// FB Changed (20261215): the cloth length never exceeds this part of the sock
+// box height.
+const double windSockMaxLengthFraction = 0.45;
+
+/// FB Changed (20261215): the longest cloth that keeps both tip corners inside
+/// a box of [width] by [height]. The mouth sits at the start point and does
+/// not move, so only the two tip corners set the limit. A bad value gives 0.
+double windSockFittedLength({
+  required double width,
+  required double height,
+  required double startX,
+  required double startY,
+  required double axisX,
+  required double axisY,
+  required double tipHalf,
+  required double margin,
+}) {
+  if (!width.isFinite || !height.isFinite || width <= 0 || height <= 0) {
+    return 0.0;
+  }
+  if (!startX.isFinite ||
+      !startY.isFinite ||
+      !axisX.isFinite ||
+      !axisY.isFinite ||
+      !tipHalf.isFinite ||
+      !margin.isFinite) {
+    return 0.0;
+  }
+  // The side vector is (-axisY, axisX), the same as the painter uses.
+  final sideX = -axisY;
+  final sideY = axisX;
+  double tipLimit(double baseX, double baseY) {
+    var limit = height * windSockMaxLengthFraction;
+    if (axisX > 1e-4) {
+      limit = math.min(limit, (width - margin - baseX) / axisX);
+    } else if (axisX < -1e-4) {
+      limit = math.min(limit, (margin - baseX) / axisX);
+    }
+    if (axisY > 1e-4) {
+      limit = math.min(limit, (height - margin - baseY) / axisY);
+    } else if (axisY < -1e-4) {
+      limit = math.min(limit, (margin - baseY) / axisY);
+    }
+    return limit;
+  }
+
+  final limitA = tipLimit(
+    startX + sideX * tipHalf,
+    startY + sideY * tipHalf,
+  );
+  final limitB = tipLimit(
+    startX - sideX * tipHalf,
+    startY - sideY * tipHalf,
+  );
+  final fitted = math.min(limitA, limitB);
+  if (!fitted.isFinite) {
+    return 0.0;
+  }
+  return fitted > 0 ? fitted : 0.0;
+}
