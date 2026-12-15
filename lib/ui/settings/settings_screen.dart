@@ -44,6 +44,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Units _units = const Units();
   bool _hideToken = false;
   bool _hideOpenAq = false;
+  // FB Changed (20261215): true while a save runs. The header Save button is
+  // disabled during that time, so a fast second press cannot save twice.
+  bool _saving = false;
   bool _hour12 = false;
   String _dateStyle = 'weekday';
   int _loopMs = 900;
@@ -159,11 +162,39 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               padding: const EdgeInsets.fromLTRB(20, 12, 8, 0),
               child: Row(
                 children: <Widget>[
-                  const Text(
-                    'Settings',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+                  // FB Changed (20261215): the title takes the free room, so
+                  // the Save and close button, the info icon and the close X
+                  // sit flush on the right side of the header. The old title
+                  // and Spacer are kept, commented, for history.
+                  // const Text(
+                  //   'Settings',
+                  //   style: TextStyle(
+                  //     fontSize: 20,
+                  //     fontWeight: FontWeight.w600,
+                  //   ),
+                  // ),
+                  // const Spacer(),
+                  const Expanded(
+                    child: Text(
+                      'Settings',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
-                  const Spacer(),
+                  // FB Changed (20261215): the Save and close button moved
+                  // from the bottom of the dialog to the header, next to the
+                  // info icon and the close X.
+                  FilledButton(
+                    // FB Changed (20261215): the button is disabled while a
+                    // save runs. The old line is kept, commented, for history.
+                    // onPressed: () => _save(controller),
+                    onPressed: _saving ? null : () => _save(controller),
+                    child: const Text('Save and close'),
+                  ),
+                  const SizedBox(width: 6),
                   // FB Changed (20261215): help for the whole Settings dialog.
                   const HelpButton(topic: 'settings'),
                   const SizedBox(width: 4),
@@ -413,7 +444,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               //   icon: const Icon(Icons.dashboard_customize_outlined, size: 16),
               //   label: const Text('Open layout editor'),
               // ),
-              Row(
+              // FB Changed (20261215): the button and its help icon sit in a
+              // Wrap, so they move to a second line on a narrow dialog instead
+              // of overflowing. The old Row is kept, commented, for history.
+              // Row(
+              //   children: <Widget>[
+              //     OutlinedButton.icon(
+              //       onPressed: () => _openLayoutEditor(controller),
+              //       icon: const Icon(
+              //         Icons.dashboard_customize_outlined,
+              //         size: 16,
+              //       ),
+              //       label: const Text('Open layout editor'),
+              //     ),
+              //     const SizedBox(width: 4),
+              //     const HelpButton(topic: 'layout'),
+              //   ],
+              // ),
+              Wrap(
+                spacing: 4,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: <Widget>[
                   OutlinedButton.icon(
                     onPressed: () => _openLayoutEditor(controller),
@@ -423,7 +474,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                     label: const Text('Open layout editor'),
                   ),
-                  const SizedBox(width: 4),
                   const HelpButton(topic: 'layout'),
                 ],
               ),
@@ -478,11 +528,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ],
                 onChanged: (value) => setState(() => _satelliteSource = value),
               ),
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: () => _save(controller),
-                child: const Text('Save and close'),
-              ),
+              // FB Changed (20261215): the Save and close button now sits in
+              // the header. The old bottom button is kept, commented, for
+              // history.
+              // const SizedBox(height: 16),
+              // FilledButton(
+              //   onPressed: () => _save(controller),
+              //   child: const Text('Save and close'),
+              // ),
               const Divider(height: 32),
               // FB Changed (20261215): the Theme share heading has a help
               // button. The old heading Text is kept, commented, for history.
@@ -501,14 +554,34 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ],
               ),
               const SizedBox(height: 6),
-              Row(
-                children: [
+              // FB Changed (20261215): the two theme share buttons sit in a
+              // Wrap, so the second button moves to a new line on a narrow
+              // dialog instead of overflowing. The old Row is kept,
+              // commented, for history.
+              // Row(
+              //   children: [
+              //     OutlinedButton.icon(
+              //       onPressed: () => _copyTheme(controller),
+              //       icon: const Icon(Icons.copy, size: 16),
+              //       label: const Text('Copy WX1 code'),
+              //     ),
+              //     const SizedBox(width: 8),
+              //     OutlinedButton.icon(
+              //       onPressed: () => _importThemeFile(controller),
+              //       icon: const Icon(Icons.upload_file, size: 16),
+              //       label: const Text('Import JSON file'),
+              //     ),
+              //   ],
+              // ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: <Widget>[
                   OutlinedButton.icon(
                     onPressed: () => _copyTheme(controller),
                     icon: const Icon(Icons.copy, size: 16),
                     label: const Text('Copy WX1 code'),
                   ),
-                  const SizedBox(width: 8),
                   OutlinedButton.icon(
                     onPressed: () => _importThemeFile(controller),
                     icon: const Icon(Icons.upload_file, size: 16),
@@ -714,6 +787,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
+  // FB Changed (20261215): the Save and close button now sits in the header
+  // and is easy to press twice. The guard stops a second save while one runs,
+  // and a failed save shows a message and turns the button back on. The old
+  // method is kept, commented, for history.
+  /*
   Future<void> _save(AppController controller) async {
     final token = _token.text.trim();
     final openAq = _openAq.text.trim();
@@ -738,6 +816,45 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
     if (mounted) {
       Navigator.of(context).pop();
+    }
+  }
+  */
+  Future<void> _save(AppController controller) async {
+    if (_saving) {
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      final token = _token.text.trim();
+      final openAq = _openAq.text.trim();
+      if (token.isNotEmpty && token != controller.token) {
+        await controller.setToken(token);
+      }
+      if (openAq.isNotEmpty && openAq != controller.openAqKey) {
+        await controller.setOpenAqKey(openAq);
+      }
+      await controller.updateProfile(
+        stationId: _station.text,
+        units: _units,
+        themeId: _themeId,
+        layoutId: _layoutId,
+        hour12: _hour12,
+        dateStyle: _dateStyle,
+        loopMs: _loopMs,
+        radarSource: _radarSource,
+        satelliteSource: _satelliteSource,
+        // FB Changed (20261214): save the rain source choice.
+        showNearcastRain: _showNearcastRain,
+      );
+      if (mounted) {
+        Navigator.of(context).pop();
+      }
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _saving = false);
+      _showError('Settings did not save: $error');
     }
   }
 
