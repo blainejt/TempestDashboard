@@ -31,6 +31,10 @@ const Set<String> tileTypes = <String>{
   'air',
   'clock',
   'status',
+  // FB Changed (20261215): the spacer tile holds empty space in a layout, so
+  // the owner can end a row or leave a gap. It shows no data and needs no
+  // source. It is a normal tile type, so old layouts still validate.
+  'spacer',
 };
 
 /// Names shown in the layout editor's tile type menu.
@@ -69,6 +73,9 @@ const Map<String, String> tileTypeLabels = <String, String>{
   'air': 'Air quality',
   'clock': 'Clock',
   'status': 'Source status',
+  // FB Changed (20261215): the spacer tile in the layout editor picker. The
+  // words in brackets tell the owner what it does.
+  'spacer': 'Spacer (empty space)',
 };
 
 const Set<String> sourceAdapters = <String>{

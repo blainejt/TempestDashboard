@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/validate.dart';
 import '../../state/providers.dart';
+import '../help/help_window.dart';
 import 'layout_spec.dart';
 
 class LayoutEditorScreen extends ConsumerStatefulWidget {
@@ -61,8 +62,23 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
     _initialSignature = _signature();
   }
 
+  // FB Changed (20261215): the dialog route that owns this screen. The help
+  // window opened from this screen closes with it, and help opened from
+  // another dialog stays open.
+  ModalRoute<dynamic>? _helpRoute;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _helpRoute = ModalRoute.of(context);
+  }
+
   @override
   void dispose() {
+    // FB Changed (20261215): closes the help window only if this dialog
+    // opened it. The old unconditional close is kept, commented, for history.
+    // closeHelpWindow();
+    closeHelpWindow(_helpRoute);
     _name.dispose();
     _pageName.dispose();
     for (final controller in _titles.values) {
@@ -375,6 +391,10 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
       // animated sky icon.
       case 'rain':
         return (4, 2);
+      // FB Changed (20261215): a new spacer tile takes one full row (12 wide,
+      // 1 high), so it ends the row at once. W and H can make it smaller.
+      case 'spacer':
+        return (12, 1);
       // FB Changed (20261213): larger default for the moon and solar tiles.
       case 'sun':
       case 'moon':
@@ -430,11 +450,45 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
                 children: [
                   const Icon(Icons.dashboard_customize_outlined),
                   const SizedBox(width: 8),
-                  const Text(
-                    'Layout editor',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+                  // FB Changed (20261215): the title can shrink with an
+                  // ellipsis, so the header fits on a narrow window with the
+                  // Save button and the two icons. The old title line is
+                  // kept, commented, for history.
+                  // const Text(
+                  //   'Layout editor',
+                  //   style: TextStyle(
+                  //     fontSize: 20,
+                  //     fontWeight: FontWeight.w600,
+                  //   ),
+                  // ),
+                  const Flexible(
+                    child: Text(
+                      'Layout editor',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                   const Spacer(),
+                  // FB Changed (20261215): the Save layout button moved from
+                  // the bottom row to the header, so it stays visible while
+                  // the tile list scrolls. It is disabled while a save runs.
+                  FilledButton.icon(
+                    onPressed: _saving ? null : _save,
+                    icon: _saving
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.save_outlined, size: 16),
+                    label: const Text('Save layout'),
+                  ),
+                  const SizedBox(width: 4),
+                  // FB Changed (20261215): help for the layout editor.
+                  const HelpButton(topic: 'editor'),
                   IconButton(
                     // FB Changed (20261214): the close button now runs the
                     // unsaved check instead of closing at once.
@@ -613,6 +667,10 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
                       ),
                     ),
                   ),
+                  // FB Changed (20261215): the Save layout button now sits in
+                  // the header. The old bottom button is kept, commented, for
+                  // history.
+                  /*
                   FilledButton.icon(
                     onPressed: _saving ? null : _save,
                     icon: _saving
@@ -624,6 +682,7 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
                         : const Icon(Icons.save_outlined, size: 16),
                     label: const Text('Save layout'),
                   ),
+                  */
                 ],
               ),
             ),
@@ -780,14 +839,27 @@ class _TileRow extends StatelessWidget {
                 // drop down, and the big reading gets its own stepper on the
                 // tiles that show one. The old line is kept for history.
                 // _textSizeMenu(),
-                _sizeControl('Text', _textStep('textSize'), (value) {
-                  onOption('textSize', value);
-                }),
+                // FB Changed (20261215): a spacer tile has no text, so its
+                // Text stepper is hidden. The old line is kept, commented,
+                // for history.
+                // _sizeControl('Text', _textStep('textSize'), (value) {
+                //   onOption('textSize', value);
+                // }),
+                if (tile.type != 'spacer')
+                  _sizeControl('Text', _textStep('textSize'), (value) {
+                    onOption('textSize', value);
+                  }),
                 if (_showsValueSize(tile.type))
                   _sizeControl('Value', _textStep('valueSize'), (value) {
                     onOption('valueSize', value);
                   }),
+                // FB Changed (20261215): help for the controls every tile row
+                // shares: title, W, H, Text and Value.
+                const HelpButton(topic: 'tileoptions', size: 14),
                 if (_hasOptions(tile.type)) ..._options(context),
+                // FB Changed (20261215): help for this tile type. Every type
+                // in the picker has a help topic.
+                HelpButton(topic: 'tile_${tile.type}', size: 14),
               ],
             ),
           ),

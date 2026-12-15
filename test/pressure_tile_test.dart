@@ -119,6 +119,15 @@ void main() {
     // FB Changed (20261214): the graph reaches the right edge of the tile.
     final tileRight = tester.getTopRight(find.byType(TileBuilder)).dx;
     expect(tester.getTopRight(graph).dx, greaterThan(tileRight - 20));
+    // FB Changed (20261215): three characters (24 px) of empty space sit
+    // between the value text and the graph or gauge.
+    final gap = find.byKey(const ValueKey('pressure-gap'));
+    expect(gap, findsOneWidget);
+    expect(tester.getSize(gap).width, 24);
+    expect(
+      tester.getTopRight(gap).dx,
+      lessThanOrEqualTo(tester.getTopLeft(graph).dx + 0.01),
+    );
     expect(find.text('1h'), findsOneWidget);
     expect(find.text('3h'), findsOneWidget);
     expect(find.text('Rising'), findsNWidgets(2));

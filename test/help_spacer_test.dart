@@ -1,0 +1,377 @@
+// Tempest Console
+// FB Changed (20261215): added tests for the help topics, the help window,
+// the fixed settings header, the fixed layout editor save button and the
+// spacer tile. These tests prove the help text exists for every tile type
+// and that the two dialog headers stay still while their content scrolls.
+
+import 'dart:convert';
+import 'dart:io';
+
+// The SDK marks the material import path; the widgets still build.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tempest_console/core/paths.dart';
+import 'package:tempest_console/core/validate.dart';
+import 'package:tempest_console/state/app_controller.dart';
+import 'package:tempest_console/state/providers.dart';
+import 'package:tempest_console/ui/help/help_window.dart';
+import 'package:tempest_console/ui/layout/layout_editor.dart';
+import 'package:tempest_console/ui/layout/layout_spec.dart';
+import 'package:tempest_console/ui/settings/settings_screen.dart';
+import 'package:tempest_console/ui/tiles/tiles.dart';
+
+// FB Changed (20261215): the caller owns the dispose. A controller inside a
+// ProviderScope override is disposed by the provider, and a second dispose
+// fails the test. The app makes these folders at start; a test temp folder
+// needs them too before a save can write a file.
+AppController _controller(Directory support) {
+  for (final name in <String>['layouts', 'themes', 'sources', 'secrets', 'logs']) {
+    Directory('${support.path}/$name').createSync(recursive: true);
+  }
+  return AppController(
+    paths: AppPaths(supportDir: support, cacheDir: support),
+    bundle: rootBundle,
+  );
+}
+
+void main() {
+  test('every tile type in the picker has a help topic', () {
+    for (final type in tileTypeLabels.keys) {
+      expect(
+        helpTopics.containsKey('tile_$type'),
+        isTrue,
+        reason: 'no help topic for tile $type',
+      );
+    }
+    expect(tileTypes.contains('spacer'), isTrue);
+    expect(tileTypeLabels.containsKey('spacer'), isTrue);
+    // Every settings and editor topic has a title and a body.
+    for (final entry in helpTopics.entries) {
+      expect(entry.value.title.trim(), isNotEmpty, reason: entry.key);
+      expect(entry.value.body.trim(), isNotEmpty, reason: entry.key);
+    }
+    for (final id in <String>[
+      'settings',
+      'station',
+      'airkey',
+      'units',
+      'rain',
+      'time',
+      'theme',
+      'layout',
+      'loops',
+      'themeshare',
+      'health',
+      'configfolder',
+      'editor',
+      'tileoptions',
+    ]) {
+      expect(helpTopics.containsKey(id), isTrue, reason: id);
+    }
+  });
+
+  // FB Changed (20261215): a spacer is a normal tile type, so a layout that
+  // holds one validates and keeps it after a JSON round trip.
+  test('a spacer tile validates and round trips', () {
+    final raw =
+        jsonDecode(File('config/layouts/default.json').readAsStringSync())
+            as Map<String, dynamic>;
+    final pages = raw['pages'] as List<dynamic>;
+    final first = pages.first as Map<String, dynamic>;
+    final tiles = first['tiles'] as List<dynamic>;
+    tiles.add(<String, dynamic>{
+      'id': 'gap_1',
+      'type': 'spacer',
+      'title': 'Spacer',
+      'x': 0,
+      'y': 30,
+      'w': 12,
+      'h': 1,
+      'options': <String, dynamic>{},
+    });
+    expect(validateLayout(raw), isEmpty);
+    final layout = LayoutSpec.fromJson(raw);
+    final spacer = layout.pages.first.tiles.firstWhere(
+      (tile) => tile.id == 'gap_1',
+    );
+    expect(spacer.type, 'spacer');
+    expect(spacer.w, 12);
+    final copy = LayoutSpec.fromJson(layout.toJson());
+    expect(
+      copy.pages.first.tiles.any((tile) => tile.type == 'spacer'),
+      isTrue,
+    );
+  });
+
+  testWidgets('a spacer tile builds with no content', (WidgetTester tester) async {
+    final support = Directory.systemTemp.createTempSync('tempest_spacer');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    const tile = TileSpec(
+      id: 'gap',
+      type: 'spacer',
+      title: 'Spacer',
+      x: 0,
+      y: 0,
+      w: 12,
+      h: 1,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 200,
+            height: 60,
+            child: TileBuilder(tile: tile, controller: controller),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(Text), findsNothing);
+  });
+
+  testWidgets('settings keeps the close button still and opens help', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_help');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          appControllerProvider.overrideWith((ref) => controller),
+        ],
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => const SettingsScreen(),
+                  ),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Settings'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // The close X stays at the same place while the content scrolls.
+    final closeBefore = tester.getRect(find.byIcon(Icons.close));
+    final headingBefore = tester.getRect(find.text('STATION AND CREDENTIALS'));
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -260));
+    await tester.pumpAndSettle();
+    final headingAfter = tester.getRect(find.text('STATION AND CREDENTIALS'));
+    expect(headingAfter.top, lessThan(headingBefore.top));
+    expect(tester.getRect(find.byIcon(Icons.close)), closeBefore);
+
+    // The air quality key has a link button and an info button. The link is
+    // not pressed here, because a test has no browser.
+    await tester.ensureVisible(find.text('Get an OpenAQ key'));
+    await tester.pumpAndSettle();
+    expect(find.text('Get an OpenAQ key'), findsOneWidget);
+    expect(find.byTooltip('Help: OpenAQ key (air quality)'), findsOneWidget);
+
+    // The info button in the header opens the floating help window, and the
+    // dialog under it stays open.
+    // The config folder path is one SelectableText in the dialog itself, so
+    // the help window adds the second one.
+    expect(find.byType(SelectableText), findsOneWidget);
+    await tester.ensureVisible(find.byTooltip('Help: Settings'));
+    await tester.tap(find.byTooltip('Help: Settings'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SelectableText), findsNWidgets(2));
+    expect(find.text('Settings'), findsNWidgets(2));
+    expect(find.text('Save and close'), findsWidgets);
+
+    // The dialog under the help window still takes input: type in the
+    // station field while the help window stays open.
+    final station = find.widgetWithText(TextField, 'Station number');
+    await tester.ensureVisible(station);
+    await tester.pumpAndSettle();
+    await tester.tap(station);
+    await tester.pump();
+    await tester.enterText(station, '123456');
+    await tester.pump();
+    expect(find.text('123456'), findsOneWidget);
+    expect(find.byType(SelectableText), findsNWidgets(2));
+
+    await tester.tap(find.byTooltip('Close help'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SelectableText), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
+  });
+
+  testWidgets('layout editor puts Save layout in the fixed header', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_editor_save');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          appControllerProvider.overrideWith((ref) => controller),
+        ],
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => const LayoutEditorScreen(),
+                  ),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Layout editor'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    final save = find.widgetWithText(FilledButton, 'Save layout');
+    expect(save, findsOneWidget);
+    // The save button sits above the Add tile row, in the header.
+    expect(
+      tester.getTopLeft(save).dy,
+      lessThan(tester.getTopLeft(find.text('Add tile')).dy),
+    );
+    // The empty layout starts with no tiles. Add five temperature tiles from
+    // the picker, so the tile list has enough rows to scroll. The first menu
+    // item stays on the test screen; the later items are far down the menu.
+    for (var i = 0; i < 5; i++) {
+      await tester.tap(find.text('Add tile'));
+      await tester.pumpAndSettle();
+      final item = find.byWidgetPredicate(
+        (widget) =>
+            widget is PopupMenuItem<String> && widget.value == 'temperature',
+      );
+      await tester.tap(item.first);
+      await tester.pumpAndSettle();
+    }
+    expect(find.byType(ListView), findsOneWidget);
+    // Each visible tile row has its own help button for its type, and a help
+    // button for the controls every row shares. The list builds only the rows
+    // on screen, so not all five are in the tree.
+    expect(find.byTooltip('Help: Temperature tile'), findsWidgets);
+    expect(find.byTooltip('Help: Tile controls'), findsWidgets);
+    expect(find.byTooltip('Help: Layout editor'), findsOneWidget);
+    final saveBefore = tester.getRect(save);
+    final firstRow = find.byKey(const ValueKey<String>('temperature_1'));
+    final rowBefore = tester.getRect(firstRow);
+    await tester.drag(find.byType(ListView), const Offset(0, -160));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(save), saveBefore);
+    expect(tester.getRect(firstRow).top, lessThan(rowBefore.top));
+
+    // The shared-controls info button opens its help window, and the window
+    // closes before the editor does.
+    await tester.ensureVisible(find.byTooltip('Help: Tile controls').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Help: Tile controls').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Tile controls'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close help'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tile controls'), findsNothing);
+  });
+
+  // FB Changed (20261215): a Spacer added from the picker is a full-row gap,
+  // so the tile after it starts on the next row. Save writes it into the
+  // custom layout.
+  testWidgets('a spacer tile from the picker ends the row and saves', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support = Directory.systemTemp.createTempSync('tempest_editor_gap');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          appControllerProvider.overrideWith((ref) => controller),
+        ],
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => const LayoutEditorScreen(),
+                  ),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    Future<void> addType(String type) async {
+      await tester.tap(find.text('Add tile'));
+      await tester.pumpAndSettle();
+      final item = find.byWidgetPredicate(
+        (widget) => widget is PopupMenuItem<String> && widget.value == type,
+      );
+      await tester.tap(item.last);
+      await tester.pumpAndSettle();
+    }
+
+    await addType('temperature');
+    await addType('spacer');
+    await addType('temperature');
+    expect(find.byTooltip('Help: Spacer tile'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Save layout'));
+    await tester.pump();
+    // The save writes a file and reloads the config. Real file work needs
+    // runAsync; pump lets the widget side continue, until the saved custom
+    // layout is the active one.
+    for (var i = 0; i < 80; i++) {
+      final current = controller.layout;
+      if (current != null && current.id == 'custom') {
+        break;
+      }
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    final saved = controller.layout;
+    expect(saved, isNotNull);
+    final tiles = saved!.pages.first.tiles;
+    final spacer = tiles.firstWhere((tile) => tile.type == 'spacer');
+    expect(spacer.w, 12);
+    final after = tiles[tiles.indexOf(spacer) + 1];
+    expect(after.type, 'temperature');
+    expect(after.y, spacer.y + spacer.h);
+  });
+}

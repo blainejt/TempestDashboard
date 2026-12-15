@@ -14,6 +14,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+// FB Changed (20261215): the OpenAQ button opens the official sign-up page.
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/share_code.dart';
 import '../../core/time_format.dart';
@@ -21,6 +23,7 @@ import '../../core/units.dart';
 import '../../data/sources/registry.dart';
 import '../../state/app_controller.dart';
 import '../../state/providers.dart';
+import '../help/help_window.dart';
 import '../layout/layout_editor.dart';
 import '../theme/theme_spec.dart';
 
@@ -70,8 +73,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _showNearcastRain = controller.profile.showNearcastRain;
   }
 
+  // FB Changed (20261215): the dialog route that owns this screen. The help
+  // window opened from this screen closes with it, and help opened from
+  // another dialog stays open.
+  ModalRoute<dynamic>? _helpRoute;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _helpRoute = ModalRoute.of(context);
+  }
+
   @override
   void dispose() {
+    // FB Changed (20261215): closes the help window only if this dialog
+    // opened it. The old unconditional close is kept, commented, for history.
+    // closeHelpWindow();
+    closeHelpWindow(_helpRoute);
     _station.dispose();
     _token.dispose();
     _openAq.dispose();
@@ -103,30 +121,71 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         insetPadding: const EdgeInsets.all(24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760, maxHeight: 760),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
+        // FB Changed (20261215): the title row now sits above the scroll view,
+        // so the close X stays put when the dialog scrolls. The old single
+        // scroll view around the whole dialog is kept, commented, for
+        // history.
+        // child: SingleChildScrollView(
+        //   padding: const EdgeInsets.all(20),
+        //   child: Column(
+        //     crossAxisAlignment: CrossAxisAlignment.start,
+        //     mainAxisSize: MainAxisSize.min,
+        //     children: [
+        //       Row(
+        //         children: [
+        //           const Text(
+        //             'Settings',
+        //             style: TextStyle(
+        //               fontSize: 20,
+        //               fontWeight: FontWeight.w600,
+        //             ),
+        //           ),
+        //           const Spacer(),
+        //           IconButton(
+        //             // FB Changed (20261214): the close button now runs the
+        //             // unsaved check instead of closing at once.
+        //             // onPressed: () => Navigator.of(context).pop(),
+        //             onPressed: () => _requestClose(controller),
+        //             icon: const Icon(Icons.close),
+        //           ),
+        //         ],
+        //       ),
+        //       const SizedBox(height: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 8, 0),
+              child: Row(
+                children: <Widget>[
                   const Text(
                     'Settings',
                     style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
                   ),
                   const Spacer(),
+                  // FB Changed (20261215): help for the whole Settings dialog.
+                  const HelpButton(topic: 'settings'),
+                  const SizedBox(width: 4),
                   IconButton(
                     // FB Changed (20261214): the close button now runs the
                     // unsaved check instead of closing at once.
                     // onPressed: () => Navigator.of(context).pop(),
                     onPressed: () => _requestClose(controller),
                     icon: const Icon(Icons.close),
+                    tooltip: 'Close',
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              const _Section('Station and credentials'),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+              const _Section('Station and credentials', help: 'station'),
               _field(_station, 'Station number', TextInputType.number),
               _keyField(
                 controller: _token,
@@ -151,6 +210,30 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 onToggle: () => setState(() => _hideOpenAq = !_hideOpenAq),
                 onCopy: () => _copyValue(_openAq.text, 'OpenAQ key copied'),
               ),
+              // FB Changed (20261215): a button that opens the official OpenAQ
+              // sign-up page for a free key, plus the help button for the air
+              // quality key.
+              Row(
+                children: <Widget>[
+                  TextButton.icon(
+                    onPressed: _openOpenAqSignUp,
+                    icon: const Icon(Icons.open_in_new, size: 16),
+                    label: const Text('Get an OpenAQ key'),
+                  ),
+                  const HelpButton(topic: 'airkey'),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Needed for the Air quality tile',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Colors.white.withValues(alpha: 0.5),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
@@ -169,7 +252,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ),
               const SizedBox(height: 14),
-              const _Section('Units'),
+              const _Section('Units', help: 'units'),
               Row(
                 children: [
                   Expanded(
@@ -254,7 +337,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               const SizedBox(height: 14),
               // FB Changed (20261214): a clear switch for the rain source. It
               // is off by default, so the tile shows the measured station rain.
-              const _Section('Rain'),
+              const _Section('Rain', help: 'rain'),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Show nearcast rain'),
@@ -266,7 +349,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 onChanged: (value) => setState(() => _showNearcastRain = value),
               ),
               const SizedBox(height: 14),
-              const _Section('Time and date'),
+              const _Section('Time and date', help: 'time'),
               Row(
                 children: [
                   Expanded(
@@ -295,7 +378,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ],
               ),
               const SizedBox(height: 14),
-              const _Section('Look and layout'),
+              const _Section('Look and layout', help: 'theme'),
               Row(
                 children: [
                   Expanded(
@@ -322,13 +405,30 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ],
               ),
               const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: () => _openLayoutEditor(controller),
-                icon: const Icon(Icons.dashboard_customize_outlined, size: 16),
-                label: const Text('Open layout editor'),
+              // FB Changed (20261215): the layout editor has its own help
+              // button next to its button. The old single button is kept,
+              // commented, for history.
+              // OutlinedButton.icon(
+              //   onPressed: () => _openLayoutEditor(controller),
+              //   icon: const Icon(Icons.dashboard_customize_outlined, size: 16),
+              //   label: const Text('Open layout editor'),
+              // ),
+              Row(
+                children: <Widget>[
+                  OutlinedButton.icon(
+                    onPressed: () => _openLayoutEditor(controller),
+                    icon: const Icon(
+                      Icons.dashboard_customize_outlined,
+                      size: 16,
+                    ),
+                    label: const Text('Open layout editor'),
+                  ),
+                  const SizedBox(width: 4),
+                  const HelpButton(topic: 'layout'),
+                ],
               ),
               const SizedBox(height: 14),
-              const _Section('Loops and image sources'),
+              const _Section('Loops and image sources', help: 'loops'),
               Row(
                 children: [
                   Expanded(
@@ -384,9 +484,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 child: const Text('Save and close'),
               ),
               const Divider(height: 32),
-              const Text(
-                'Theme share',
-                style: TextStyle(fontWeight: FontWeight.w600),
+              // FB Changed (20261215): the Theme share heading has a help
+              // button. The old heading Text is kept, commented, for history.
+              // const Text(
+              //   'Theme share',
+              //   style: TextStyle(fontWeight: FontWeight.w600),
+              // ),
+              const Row(
+                children: <Widget>[
+                  Text(
+                    'Theme share',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  SizedBox(width: 4),
+                  HelpButton(topic: 'themeshare'),
+                ],
               ),
               const SizedBox(height: 6),
               Row(
@@ -420,9 +532,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 child: const Text('Import theme'),
               ),
               const Divider(height: 32),
-              const Text(
-                'Source health',
-                style: TextStyle(fontWeight: FontWeight.w600),
+              // FB Changed (20261215): the Source health heading has a help
+              // button. The old heading Text is kept, commented, for history.
+              // const Text(
+              //   'Source health',
+              //   style: TextStyle(fontWeight: FontWeight.w600),
+              // ),
+              const Row(
+                children: <Widget>[
+                  Text(
+                    'Source health',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  SizedBox(width: 4),
+                  HelpButton(topic: 'health'),
+                ],
               ),
               const SizedBox(height: 6),
               for (final item in healthItems)
@@ -435,9 +559,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 ),
               const SizedBox(height: 10),
-              const Text(
-                'Config folder',
-                style: TextStyle(fontWeight: FontWeight.w600),
+              // FB Changed (20261215): the Config folder heading has a help
+              // button. The old heading Text is kept, commented, for history.
+              // const Text(
+              //   'Config folder',
+              //   style: TextStyle(fontWeight: FontWeight.w600),
+              // ),
+              const Row(
+                children: <Widget>[
+                  Text(
+                    'Config folder',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  SizedBox(width: 4),
+                  HelpButton(topic: 'configfolder'),
+                ],
               ),
               const SizedBox(height: 4),
               SelectableText(
@@ -450,12 +586,40 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 'that folder. Edit one, then wait five seconds.',
                 style: TextStyle(fontSize: 11),
               ),
-            ],
-          ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
       ),
     );
+  }
+
+  // FB Changed (20261215): opens the official OpenAQ sign-up page, where the
+  // free API key is made. Only an https link is opened. An error shows a
+  // short message with the address instead of a crash.
+  Future<void> _openOpenAqSignUp() async {
+    const address = 'https://explore.openaq.org/register';
+    // FB Changed (20261215): one failure message for every error path.
+    const failed = 'The browser did not open. Open $address';
+    final uri = Uri.tryParse(address);
+    if (uri == null || !uri.isScheme('https')) {
+      _showError(failed);
+      return;
+    }
+    try {
+      final opened = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!opened) {
+        _showError(failed);
+      }
+    } catch (error) {
+      _showError(failed);
+    }
   }
 
   Widget _field(
@@ -651,6 +815,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _openLayoutEditor(AppController controller) async {
+    // FB Changed (20261215): the editor dialog opens above the overlay, so a
+    // help window from this dialog is closed first. The editor has its own
+    // help buttons.
+    closeHelpWindow();
     await showDialog<void>(
       context: context,
       builder: (_) => const LayoutEditorScreen(),
@@ -833,12 +1001,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 }
 
 class _Section extends StatelessWidget {
-  const _Section(this.title);
+  // FB Changed (20261215): a section can name a help topic. The old single
+  // argument constructor is kept, commented, for history.
+  // const _Section(this.title);
+  const _Section(this.title, {this.help});
 
   final String title;
+  // FB Changed (20261215): the help topic for this section. Null shows no i.
+  final String? help;
 
   @override
   Widget build(BuildContext context) {
+    // FB Changed (20261215): the heading row holds the text and, when a topic
+    // is set, the info button that opens its help window. The old heading is
+    // kept, commented, for history.
+    /*
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Text(
@@ -849,6 +1026,28 @@ class _Section extends StatelessWidget {
           letterSpacing: 1,
           color: Theme.of(context).colorScheme.primary,
         ),
+      ),
+    );
+    */
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Text(
+            title.toUpperCase(),
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+          ),
+          if (help != null) ...<Widget>[
+            const SizedBox(width: 2),
+            HelpButton(topic: help!),
+          ],
+        ],
       ),
     );
   }
