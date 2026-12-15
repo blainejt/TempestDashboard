@@ -249,4 +249,91 @@ void main() {
       closeTo(76, 0.01),
     );
   });
+
+  // FB Changed (20261215): a larger Value size grows the big number and leaves
+  // the label size alone when the tile has room.
+  testWidgets('a value size does not shrink the labels', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_value');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    final now = DateTime.now().toUtc();
+    controller.observation = Observation(
+      time: now,
+      windLull: 0,
+      windAvg: 0,
+      windGust: 0,
+      windDirection: 0,
+      pressure: 1013.2,
+      temperature: 5,
+      humidity: 60,
+      illuminance: 0,
+      uv: 0,
+      solarRadiation: 0,
+      rainAccumulated: 0,
+      precipType: 0,
+      strikeDistance: 0,
+      strikeCount: 0,
+      battery: 2.6,
+      reportIntervalMinutes: 1,
+      dayRain: 0,
+      rainFinal: null,
+      dayRainFinal: 0,
+    );
+    controller.pressureHistory
+      ..clear()
+      ..addAll(<PressurePoint>[
+        for (var i = 6; i >= 0; i--)
+          PressurePoint(
+            now.subtract(Duration(minutes: i * 30)),
+            1011.6 + (6 - i) * 0.25,
+          ),
+      ]);
+
+    Future<List<double>> measure(int valueSize) async {
+      final tile = TileSpec(
+        id: 'p-value-$valueSize',
+        type: 'pressure',
+        title: 'Pressure',
+        x: 0,
+        y: 0,
+        w: 3,
+        h: 3,
+        options: <String, dynamic>{
+          'style': 'gauge',
+          'valueSize': valueSize,
+        },
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 300,
+                height: 300,
+                child: TileBuilder(tile: tile, controller: controller),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final label = tester.getRect(find.text('1h')).height;
+      final number = tester
+          .widget<Text>(find.text('1013.2'))
+          .style!
+          .fontSize!;
+      return <double>[label, number];
+    }
+
+    final normal = await measure(4);
+    final big = await measure(8);
+    expect(big[0], closeTo(normal[0], 0.5));
+    expect(big[1], greaterThan(normal[1]));
+  });
 }
