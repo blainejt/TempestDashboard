@@ -3,6 +3,10 @@
 // bands, the calm handling of bad numbers, and that the shapes grow with the
 // wind. No widget or network call is needed.
 
+// FB Changed (20261215): flutter_test already provides Offset, so the extra
+// dart:ui import is not needed. The old line is kept, commented, for history.
+// import 'dart:ui' show Offset;
+
 import 'package:flutter_test/flutter_test.dart';
 // FB Changed (20261215): the package name is tempest_dashboard now. The old
 // package imports are kept, commented, for history.
@@ -81,6 +85,63 @@ void main() {
     expect(west.$2, closeTo(0, 0.001));
   });
   */
+  // FB Changed (20261215): the cloth attaches at the top of the pole, not at
+  // the middle, and all four corners stay inside the sock box at every stage
+  // and compass point.
+  test('the sock cloth sits at the top of the pole and stays in its box', () {
+    expect(windSockPivotFraction, greaterThan(0.0));
+    expect(windSockPivotFraction, lessThan(0.5));
+    const boxes = <(double, double)>[
+      (96.2, 130.0),
+      (97.7, 132.0),
+      (72.0, 96.0),
+      (58.0, 58.0),
+      (36.0, 36.0),
+      (88.0, 88.0),
+    ];
+    for (final box in boxes) {
+      final width = box.$1;
+      final height = box.$2;
+      final scale = (height / 64.0).clamp(0.5, 3.0).toDouble();
+      final margin = 2.0 * scale;
+      final start = Offset(width / 2, height * windSockPivotFraction);
+      expect(start.dy, lessThan(height / 2));
+      for (final stage in WindSockStage.values) {
+        final mouth = windSockMouthFor(stage) * 0.62 * scale;
+        final tipHalf = (1.8 + windSockExtensionFor(stage) * 3.4) * scale;
+        for (var degrees = 0; degrees < 360; degrees += 15) {
+          final axisBase = windSockAxisFor(stage, degrees.toDouble());
+          final axis = Offset(axisBase.$1, axisBase.$2);
+          final side = Offset(-axis.dy, axis.dx);
+          final length = windSockFittedLength(
+            width: width,
+            height: height,
+            startX: start.dx,
+            startY: start.dy,
+            axisX: axis.dx,
+            axisY: axis.dy,
+            tipHalf: tipHalf,
+            margin: margin,
+          );
+          expect(length, greaterThan(0.0));
+          final tip = start + axis * length;
+          final corners = <Offset>[
+            start + side * mouth,
+            start - side * mouth,
+            tip + side * tipHalf,
+            tip - side * tipHalf,
+          ];
+          for (final corner in corners) {
+            expect(corner.dx, greaterThanOrEqualTo(margin - 0.01));
+            expect(corner.dx, lessThanOrEqualTo(width - margin + 0.01));
+            expect(corner.dy, greaterThanOrEqualTo(margin - 0.01));
+            expect(corner.dy, lessThanOrEqualTo(height - margin + 0.01));
+          }
+        }
+      }
+    }
+  });
+
   test('the sock points downwind, opposite the compass arrow', () {
     final north = windSockAxisFor(WindSockStage.moderate, 0);
     expect(north.$1, closeTo(0, 0.001));
