@@ -250,6 +250,10 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'Options: switch for the compass rose, and the tile\'s own wind '
         'unit. The compass letters follow the Text size.',
     */
+    // FB Changed (20261215): the help names the wind sock switch and says the
+    // sock keeps its place when the compass rose is off. The old body is kept,
+    // commented, for history.
+    /*
     body: 'Wind speed and direction from your station, the compass rose and '
         'the highest gust today. In a wide tile the wind data sits on the '
         'left and the wind sock sits on the right of the data, at the height '
@@ -257,18 +261,43 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'narrow tile the sock sits beside the wind speed.\n\n'
         'Options: switch for the compass rose, and the tile\'s own wind '
         'unit. The compass letters follow the Text size.',
+    */
+    body: 'Wind speed and direction from your station, the compass rose and '
+        'the highest gust today. In a wide tile the wind data sits on the '
+        'left and the wind sock sits on the right of the data, at the height '
+        'of the compass rose, with the cloth at the top of the pole. The sock '
+        'keeps the same place when the compass rose is off. In a narrow tile '
+        'the sock sits beside the wind speed.\n\n'
+        'Options: switches for the compass rose and the wind sock, and the '
+        'tile\'s own wind unit. The compass letters follow the Text size.',
   ),
   'tile_rain': HelpTopic(
     title: 'Rain tile',
+    // FB Changed (20261215): the help names the centre section. The old body
+    // is kept, commented, for history.
+    /*
     body: 'The rain gauge and sky icon for your station, with the rain '
         'total for today.\n\n'
+        'Options: switch for Today total, and the tile\'s own rain unit. '
+        'Settings, Rain picks measured station rain or nearcast rain.',
+    */
+    body: 'The rain gauge and sky icon for your station, with the rain '
+        'total for today. The current state sits at the top of the centre '
+        'section and the sky icon fills the space below it.\n\n'
         'Options: switch for Today total, and the tile\'s own rain unit. '
         'Settings, Rain picks measured station rain or nearcast rain.',
   ),
   'tile_lightning': HelpTopic(
     title: 'Lightning tile',
+    // FB Changed (20261215): the help names the bolt icon. The old body is
+    // kept, commented, for history.
+    /*
     body: 'Lightning strikes near your station for today, with the distance '
         'and time of the last strike and a count by distance.',
+    */
+    body: 'Lightning strikes near your station for today, with the distance '
+        'and time of the last strike and a count by distance. A bolt icon '
+        'flashes when a new strike is detected.',
   ),
   'tile_pressure': HelpTopic(
     title: 'Pressure tile',
@@ -342,7 +371,14 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
   ),
   'tile_forecast': HelpTopic(
     title: 'Forecast tile',
+    // FB Changed (20261215): the help names the sky icon and the whole degree
+    // high and low. The old body is kept, commented, for history.
+    /*
     body: 'The WeatherFlow forecast for the next days, day by day.\n\n'
+        'Option: Days sets how many days to show, from 1 to 7.',
+    */
+    body: 'The WeatherFlow forecast for the next days, day by day, with a '
+        'sky icon and whole degree high and low.\n\n'
         'Option: Days sets how many days to show, from 1 to 7.',
   ),
   'tile_alerts': HelpTopic(

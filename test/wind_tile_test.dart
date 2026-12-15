@@ -175,6 +175,10 @@ void main() {
     expect(value, findsOneWidget);
     expect(sock, findsOneWidget);
     expect(dial, findsOneWidget);
+    // FB Changed (20261215): the wind value matches the temperature tile, so
+    // it no longer looks smaller than the other tiles.
+    final valueText = tester.widget<Text>(find.text('0'));
+    expect(valueText.style?.fontSize, 46.0);
     // FB Changed (20261215): in a wide tile the sock moved beside the dial
     // and matches the dial height. The old top row check is kept, commented,
     // for history.
@@ -410,6 +414,161 @@ void main() {
     expect(sock, findsOneWidget);
     expect(tester.getRect(sock).width, greaterThan(5.0));
     expect(find.byKey(const ValueKey('wind-dial')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // FB Changed (20261215): the sock keeps the same box when the compass rose
+  // is off. The old layout moved it to the top left and shrank it.
+  testWidgets('the sock keeps its place when the compass rose is off', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_wind_rose');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    controller.observation = Observation(
+      time: DateTime.now().toUtc(),
+      windLull: 0,
+      windAvg: 0,
+      windGust: 0,
+      windDirection: 0,
+      pressure: 1013,
+      temperature: 5,
+      humidity: 80,
+      illuminance: 0,
+      uv: 0,
+      solarRadiation: 0,
+      rainAccumulated: 0,
+      precipType: 0,
+      strikeDistance: 0,
+      strikeCount: 0,
+      battery: 2.6,
+      reportIntervalMinutes: 1,
+      dayRain: 0,
+      rainFinal: null,
+      dayRainFinal: 0,
+    );
+    const roseOn = TileSpec(
+      id: 'wind',
+      type: 'wind',
+      title: 'Wind',
+      x: 0,
+      y: 0,
+      w: 4,
+      h: 2,
+      options: <String, dynamic>{'showRose': true},
+    );
+    const roseOff = TileSpec(
+      id: 'wind',
+      type: 'wind',
+      title: 'Wind',
+      x: 0,
+      y: 0,
+      w: 4,
+      h: 2,
+      options: <String, dynamic>{'showRose': false},
+    );
+    Future<void> show(TileSpec tile) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 460,
+                height: 150,
+                child: TileBuilder(tile: tile, controller: controller),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    }
+
+    await show(roseOn);
+    final withRose = tester.getRect(
+      find.byKey(const ValueKey('wind-sock')),
+    );
+    expect(find.byKey(const ValueKey('wind-dial')), findsOneWidget);
+
+    await show(roseOff);
+    final withoutRose = tester.getRect(
+      find.byKey(const ValueKey('wind-sock')),
+    );
+    expect(find.byKey(const ValueKey('wind-dial')), findsNothing);
+    expect(withoutRose.left, closeTo(withRose.left, 0.5));
+    expect(withoutRose.top, closeTo(withRose.top, 0.5));
+    expect(withoutRose.width, closeTo(withRose.width, 0.5));
+    expect(withoutRose.height, closeTo(withRose.height, 0.5));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // FB Changed (20261215): the wind sock has its own switch, like the compass
+  // rose.
+  testWidgets('the wind sock switch hides the sock', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_wind_hide');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    controller.observation = Observation(
+      time: DateTime.now().toUtc(),
+      windLull: 0,
+      windAvg: 0,
+      windGust: 0,
+      windDirection: 0,
+      pressure: 1013,
+      temperature: 5,
+      humidity: 80,
+      illuminance: 0,
+      uv: 0,
+      solarRadiation: 0,
+      rainAccumulated: 0,
+      precipType: 0,
+      strikeDistance: 0,
+      strikeCount: 0,
+      battery: 2.6,
+      reportIntervalMinutes: 1,
+      dayRain: 0,
+      rainFinal: null,
+      dayRainFinal: 0,
+    );
+    const tile = TileSpec(
+      id: 'wind',
+      type: 'wind',
+      title: 'Wind',
+      x: 0,
+      y: 0,
+      w: 4,
+      h: 2,
+      options: <String, dynamic>{'showSock': false},
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 460,
+              height: 150,
+              child: TileBuilder(tile: tile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('wind-sock')), findsNothing);
+    expect(find.byKey(const ValueKey('wind-dial')), findsOneWidget);
+    expect(find.text('0'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }
