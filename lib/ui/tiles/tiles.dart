@@ -16,6 +16,9 @@ import 'package:flutter/material.dart';
 import '../../core/log.dart';
 // FB Changed (20261213): the moon tile now uses the local moon calculation.
 import '../../core/lunar.dart';
+// FB Changed (20261215): the day and night mask for the Earth picture in the
+// Sun tile.
+import '../../core/daylight.dart';
 // FB Changed (20261213): pressure tendency helper for the pressure tile.
 import '../../core/pressure_trend.dart';
 // FB Changed (20261213): the wind tile draws a sock that follows the speed.
@@ -762,6 +765,10 @@ class _WindTile extends StatelessWidget {
         : 'the last ${obs.reportIntervalMinutes} minutes';
     // FB Changed (20261213): direction got its own labels. The rose now shows
     // N, E, S and W, and the text gives the compass point and the degrees.
+    // FB Changed (20261215): old layout kept, commented, for history. The
+    // sock moved beside the value and the dial is bigger and inset from the
+    // right edge.
+    /*
     return Row(
       children: [
         Expanded(
@@ -931,6 +938,167 @@ class _WindTile extends StatelessWidget {
         ),
       ],
     );
+    */
+    // FB Changed (20261215): the top row holds the wind value and the wind
+    // sock, centred side by side. The direction dial sits on the right, sized
+    // from the tile height, with blank space before the right edge.
+    return LayoutBuilder(
+      builder: (context, box) {
+        final maxHeight = box.maxHeight.isFinite ? box.maxHeight : 140.0;
+        final maxWidth = box.maxWidth.isFinite ? box.maxWidth : 420.0;
+        // FB Changed (20261215): the dial used to be 64 px. It now grows with
+        // the tile height and leaves 22 px of blank space at the right edge.
+        final dial = (math.min(math.min(132.0, maxHeight - 6), maxWidth * 0.38))
+            .clamp(0.0, 132.0)
+            .toDouble();
+        // FB Changed (20261215): the sock is 64 px at the normal tile height.
+        // It shrinks in a short tile so the row never overflows.
+        final sockSize = (maxHeight * 0.46).clamp(32.0, 64.0).toDouble();
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    flex: 5,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Text(
+                            units.windSpeed(obs.windAvg).toStringAsFixed(0),
+                            style: _valueStyle(context, 44),
+                          ),
+                          const SizedBox(width: 8),
+                          _WindSock(
+                            key: const ValueKey('wind-sock'),
+                            speedMps: obs.windAvg,
+                            speedLabel: units.windLabel(obs.windAvg),
+                            colour: Theme.of(context).colorScheme.primary,
+                            direction: obs.windDirection,
+                            size: sockSize,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Flexible(
+                    flex: 6,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            units.windLabel(obs.windAvg).split(' ').last,
+                            style: _labelStyle(context),
+                          ),
+                          const SizedBox(height: 2),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              // FB Changed (20261213): old line kept for
+                              // history. It pointed downwind while the label
+                              // and the rose point at the source, so the two
+                              // arrows disagreed.
+                              // angle: (obs.windDirection + 180) * math.pi / 180,
+                              Transform.rotate(
+                                angle: obs.windDirection * math.pi / 180,
+                                child: const Icon(
+                                  Icons.navigation,
+                                  size: 12,
+                                  color: Colors.white70,
+                                ),
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                'From $direction · '
+                                '${obs.windDirection.toStringAsFixed(0)}°',
+                                style: _labelStyle(context).copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          // FB Changed (20261213): the hover text explains the
+                          // two short samples. Gust is the highest and lull
+                          // the lowest 3-second reading in the report
+                          // interval.
+                          Tooltip(
+                            message:
+                                'Gust is the highest 3-second wind sample in '
+                                '$window',
+                            child: Text(
+                              'Gust ${units.windLabel(obs.windGust)}',
+                              style: _labelStyle(context),
+                            ),
+                          ),
+                          Tooltip(
+                            message:
+                                'Lull is the lowest 3-second wind sample in '
+                                '$window',
+                            child: Text(
+                              'Lull ${units.windLabel(obs.windLull)}',
+                              style: _labelStyle(context),
+                            ),
+                          ),
+                          // FB Changed (20261214): the highest gust today
+                          // comes from the official daily statistics row, not
+                          // from the last minute.
+                          Tooltip(
+                            message:
+                                'Highest gust today from the station '
+                                'statistics',
+                            child: Text(
+                              'Max gust '
+                              '${gustToday == null ? '—' : units.windLabel(gustToday)}',
+                              style: _labelStyle(context).copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (showRose) ...[
+              const SizedBox(width: 8),
+              Padding(
+                // FB Changed (20261215): the blank space at the right edge
+                // keeps the dial away from the tile border.
+                padding: const EdgeInsets.only(right: 22),
+                child: SizedBox(
+                  key: const ValueKey('wind-dial'),
+                  width: dial,
+                  height: dial,
+                  child: CustomPaint(
+                    painter: _CompassPainter(
+                      direction: obs.windDirection,
+                      colour: Theme.of(context).colorScheme.primary,
+                      // FB Changed (20261215): the letters follow the text
+                      // size.
+                      labelScale: _TileTextScale.of(context),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
   }
 }
 
@@ -939,18 +1107,34 @@ class _WindTile extends StatelessWidget {
 /// measured speed, so the icon and the number always agree. The sock also
 /// turns to the wind direction, like a real one on a mast.
 class _WindSock extends StatefulWidget {
+  // FB Changed (20261215): the sock takes a key and a box size, so the wind
+  // tile can show it next to the value at 64 px. The old signature is kept,
+  // commented, for history.
+  // const _WindSock({
+  //   required this.speedMps,
+  //   required this.speedLabel,
+  //   required this.colour,
+  //   // FB Changed (20261213): the direction the wind comes from, in degrees.
+  //   required this.direction,
+  // });
   const _WindSock({
+    super.key,
     required this.speedMps,
     required this.speedLabel,
     required this.colour,
     // FB Changed (20261213): the direction the wind comes from, in degrees.
     required this.direction,
+    // FB Changed (20261215): the box size of the sock. The default stays
+    // 88 px for any other caller.
+    this.size = 88,
   });
 
   final double speedMps;
   final String speedLabel;
   final Color colour;
   final double direction;
+  // FB Changed (20261215): the width and height of the sock box.
+  final double size;
 
   @override
   State<_WindSock> createState() => _WindSockState();
@@ -1010,9 +1194,13 @@ class _WindSockState extends State<_WindSock>
         // fits at every compass point. The old size is kept for history.
         // width: 64,
         // height: 60,
+        // FB Changed (20261215): the box follows the size given by the tile.
+        // The old fixed 88 px lines are kept, commented, for history.
+        // width: 88,
+        // height: 88,
         child: SizedBox(
-          width: 88,
-          height: 88,
+          width: widget.size,
+          height: widget.size,
           child: AnimatedBuilder(
             animation: _wave,
             builder: (context, _) => CustomPaint(
@@ -1183,13 +1371,24 @@ class _CompassPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final centre = Offset(size.width / 2, size.height / 2);
     final radius = math.min(size.width, size.height) / 2 - 4;
+    // FB Changed (20261215): the dial is bigger now, so the ring, ticks,
+    // letters and arrow grow with it. A 64 px dial keeps scale 1.0.
+    final scale = (math.min(size.width, size.height) / 64.0)
+        .clamp(0.5, 2.5)
+        .toDouble();
     final ring = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
+      // FB Changed (20261215): the ring line grows with the dial. The old
+      // fixed width is kept, commented, for history.
+      // ..strokeWidth = 1
+      ..strokeWidth = math.max(1.0, scale)
       ..color = colour.withValues(alpha: 0.25);
     canvas.drawCircle(centre, radius, ring);
     final tick = Paint()
-      ..strokeWidth = 1
+      // FB Changed (20261215): the tick marks grow with the dial. The old
+      // fixed width is kept, commented, for history.
+      // ..strokeWidth = 1
+      ..strokeWidth = math.max(1.0, scale)
       ..color = colour.withValues(alpha: 0.5);
     for (var i = 0; i < 8; i++) {
       final angle = i * math.pi / 4;
@@ -1213,7 +1412,10 @@ class _CompassPainter extends CustomPainter {
           // stays small enough to sit inside the ring.
           style: TextStyle(
             color: colour.withValues(alpha: 0.85),
-            fontSize: math.min(8 * labelScale, radius * 0.45),
+            // FB Changed (20261215): the letters grow with the dial too. The
+            // old line is kept, commented, for history.
+            // fontSize: math.min(8 * labelScale, radius * 0.45),
+            fontSize: math.min(8 * labelScale * scale, radius * 0.45),
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -1238,24 +1440,43 @@ class _CompassPainter extends CustomPainter {
       centre.dy - math.cos(radians) * radius * 0.7,
     );
     final arrow = Paint()..color = colour;
-    canvas.drawLine(centre, tip, arrow..strokeWidth = 2.5);
+    // FB Changed (20261215): the arrow line grows with the dial. The old fixed
+    // width is kept, commented, for history.
+    // canvas.drawLine(centre, tip, arrow..strokeWidth = 2.5);
+    canvas.drawLine(centre, tip, arrow..strokeWidth = 2.5 * scale);
     // FB Changed (20261214): the arrow head points at the source bearing, so a
     // wind from the south west points it south west. The old note is kept for
     // history.
     // A small arrow head shows the direction the wind blows toward.
+    // FB Changed (20261215): the arrow head and centre dot grow with the
+    // dial.
+    // The old fixed size lines are kept, commented, for history.
+    // final head = Path()
+    //   ..moveTo(tip.dx, tip.dy)
+    //   ..lineTo(
+    //     tip.dx - math.sin(radians + 0.5) * 6,
+    //     tip.dy + math.cos(radians + 0.5) * 6,
+    //   )
+    //   ..lineTo(
+    //     tip.dx - math.sin(radians - 0.5) * 6,
+    //     tip.dy + math.cos(radians - 0.5) * 6,
+    //   )
+    //   ..close();
+    // canvas.drawPath(head, arrow);
+    // canvas.drawCircle(centre, 3, arrow);
     final head = Path()
       ..moveTo(tip.dx, tip.dy)
       ..lineTo(
-        tip.dx - math.sin(radians + 0.5) * 6,
-        tip.dy + math.cos(radians + 0.5) * 6,
+        tip.dx - math.sin(radians + 0.5) * 6 * scale,
+        tip.dy + math.cos(radians + 0.5) * 6 * scale,
       )
       ..lineTo(
-        tip.dx - math.sin(radians - 0.5) * 6,
-        tip.dy + math.cos(radians - 0.5) * 6,
+        tip.dx - math.sin(radians - 0.5) * 6 * scale,
+        tip.dy + math.cos(radians - 0.5) * 6 * scale,
       )
       ..close();
     canvas.drawPath(head, arrow);
-    canvas.drawCircle(centre, 3, arrow);
+    canvas.drawCircle(centre, 3 * scale, arrow);
   }
 
   @override
@@ -2993,7 +3214,10 @@ class _PressureTile extends StatelessWidget {
         const SizedBox(key: ValueKey('pressure-gap'), width: 24),
         Expanded(
           child: SizedBox(
-            height: gauge ? 58 : 52,
+            // FB Changed (20261215): the line graph fills the tile height.
+            // The old fixed 52 px height is kept, commented, for history.
+            // height: gauge ? 58 : 52,
+            height: gauge ? 58 : maxHeight,
             child: gauge
                 ? CustomPaint(
                     key: const ValueKey('pressure-graph'),
@@ -3468,13 +3692,17 @@ class _SunTile extends StatelessWidget {
         fallback?.solarRadiation ??
         today?.solarRadiation;
     final solar = _solarInfo(controller);
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      alignment: Alignment.centerLeft,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+    // FB Changed (20261215): the old FittedBox wrapper is kept, commented,
+    // for history. LayoutBuilder places the Earth daylight picture beside the
+    // data in a wide tile, and under it in a narrow or tall tile.
+    // return FittedBox(
+    //   fit: BoxFit.scaleDown,
+    //   alignment: Alignment.centerLeft,
+    //   child: Column(
+    final info = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -3562,12 +3790,235 @@ class _SunTile extends StatelessWidget {
               style: _labelStyle(context).copyWith(fontWeight: FontWeight.w600),
             ),
         ],
-      ),
+      // FB Changed (20261215): the old wrapper closing lines are kept,
+      // commented, for history.
+      // ),
+      // );
+    );
+    // FB Changed (20261215): the Earth picture shows the daylight and night
+    // sides for the current time. A wide tile puts the data on the left and
+    // the picture on the right. A narrow or tall tile stacks them.
+    return LayoutBuilder(
+      builder: (context, box) {
+        final widthOk = box.maxWidth.isFinite;
+        final heightOk = box.maxHeight.isFinite;
+        final maxWidth = widthOk ? box.maxWidth : 320.0;
+        final maxHeight = heightOk ? box.maxHeight : 140.0;
+        // FB Changed (20261215): a standard two column tile, about 200 px
+        // wide, also uses the side by side layout so its text stays full size.
+        // The old width limit is kept, commented, for history.
+        // final wide = widthOk &&
+        //     heightOk &&
+        //     maxWidth >= 220 &&
+        //     maxWidth >= maxHeight * 1.3;
+        final wide = widthOk &&
+            heightOk &&
+            maxWidth >= 200 &&
+            maxWidth >= maxHeight * 1.3;
+        if (wide) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              // FB Changed (20261215): the data column keeps its natural width,
+              // capped at a little over half the tile, so the Earth picture
+              // gets the rest of the row. The old Flexible child is kept,
+              // commented, for history.
+              // Flexible(
+              //   child: FittedBox(
+              //     fit: BoxFit.scaleDown,
+              //     alignment: Alignment.centerLeft,
+              //     child: info,
+              //   ),
+              // ),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: maxWidth * 0.55),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: info,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.center,
+                  child: AspectRatio(
+                    aspectRatio: 2,
+                    child: const _DaylightEarth(
+                      key: ValueKey('sun-earth'),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+        // FB Changed (20261215): a narrow or tall tile gets the picture under
+        // the data with a small share of the height, so the words stay
+        // readable.
+        // FB Changed (20261215): the stacked picture takes a smaller share of
+        // the height, so the data text keeps its size. The old share is kept,
+        // commented, for history.
+        // math.min(maxHeight * 0.38, maxWidth / 2),
+        final earthHeight = math.max(
+          24.0,
+          math.min(maxHeight * 0.28, maxWidth / 2),
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: info,
+              ),
+            ),
+            const SizedBox(height: 6),
+            SizedBox(
+              height: earthHeight,
+              child: Center(
+                child: AspectRatio(
+                  aspectRatio: 2,
+                  child: const _DaylightEarth(
+                    key: ValueKey('sun-earth'),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
   static String _time(DateTime? value, bool hour12) =>
       value == null ? '--:--' : clock(value, hour12: hour12);
+}
+
+/// FB Changed (20261215): the Earth picture with the current daylight and
+/// night sides. The base map is NASA GIBS Blue Marble (public domain) bundled
+/// in assets/earth/earth_day.jpg. A night mask is rebuilt every minute from
+/// the NOAA solar position, so the bright side follows the real daylight.
+class _DaylightEarth extends StatefulWidget {
+  const _DaylightEarth({super.key});
+
+  @override
+  State<_DaylightEarth> createState() => _DaylightEarthState();
+}
+
+class _DaylightEarthState extends State<_DaylightEarth> {
+  ui.Image? _mask;
+  Timer? _timer;
+  int _run = 0;
+  bool _busy = false;
+  bool _warned = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // FB Changed (20261215): build the night mask now, then every two minutes
+    // so the daylight edge stays current. The old one minute timer is kept,
+    // commented, for history. The edge moves only a quarter degree a minute.
+    // _timer = Timer.periodic(const Duration(minutes: 1), (_) {
+    unawaited(_refreshMask());
+    _timer = Timer.periodic(const Duration(minutes: 2), (_) {
+      unawaited(_refreshMask());
+    });
+  }
+
+  Future<void> _refreshMask() async {
+    if (_busy) {
+      return;
+    }
+    _busy = true;
+    final run = ++_run;
+    try {
+      final pixels = daylightMaskPixels(DateTime.now().toUtc());
+      final completer = Completer<ui.Image>();
+      ui.decodeImageFromPixels(
+        pixels,
+        daylightMaskWidth,
+        daylightMaskHeight,
+        ui.PixelFormat.rgba8888,
+        completer.complete,
+      );
+      final image = await completer.future;
+      if (!mounted || run != _run) {
+        image.dispose();
+        return;
+      }
+      final old = _mask;
+      setState(() => _mask = image);
+      old?.dispose();
+    } catch (error) {
+      // FB Changed (20261215): the Earth picture still shows without the
+      // night shade. The warning is logged once, so a broken build cannot
+      // fill the log.
+      if (!_warned) {
+        _warned = true;
+        AppLog.instance.warn('Daylight mask failed: $error');
+      }
+    } finally {
+      _busy = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _run++;
+    _timer?.cancel();
+    _mask?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final border = Theme.of(
+      context,
+    ).colorScheme.onSurface.withValues(alpha: 0.18);
+    return Semantics(
+      label: 'Earth daylight map',
+      image: true,
+      child: Tooltip(
+        message: 'Earth now · light is day, dark is night',
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Image.asset(
+                'assets/earth/earth_day.jpg',
+                fit: BoxFit.fill,
+                gaplessPlayback: true,
+                filterQuality: FilterQuality.medium,
+                errorBuilder: (context, error, stack) => const _Empty(
+                  message: 'Earth image unavailable',
+                  icon: Icons.public,
+                ),
+              ),
+              if (_mask != null)
+                RawImage(
+                  image: _mask,
+                  fit: BoxFit.fill,
+                  filterQuality: FilterQuality.low,
+                ),
+              // FB Changed (20261215): a thin edge helps the map sit on the
+              // dark tile background.
+              IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: border),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// FB Changed (20261213): separate moon tile with a drawn phase disc.

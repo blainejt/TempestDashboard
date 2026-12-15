@@ -46,6 +46,8 @@ flutter:
     # weather-dashboard-icon artwork.
     - assets/icon/
     - assets/map/
+    # FB Changed (20261215): the Earth base map for the Sun tile.
+    - assets/earth/
     - config/layouts/
     - config/themes/
     - config/sources/

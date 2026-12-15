@@ -109,4 +109,87 @@ void main() {
     // Stop the sock animation so the test leaves no ticker behind.
     await tester.pumpWidget(const SizedBox());
   });
+
+  // FB Changed (20261215): the wind sock sits in the top row beside the value,
+  // the dial is bigger than the old 64 px dial, and blank space keeps the dial
+  // off the right edge.
+  testWidgets('the sock sits by the value and the dial is bigger and inset', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_wind_layout');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    controller.observation = Observation(
+      time: DateTime.now().toUtc(),
+      windLull: 0,
+      windAvg: 0,
+      windGust: 0,
+      windDirection: 0,
+      pressure: 1013,
+      temperature: 5,
+      humidity: 80,
+      illuminance: 0,
+      uv: 0,
+      solarRadiation: 0,
+      rainAccumulated: 0,
+      precipType: 0,
+      strikeDistance: 0,
+      strikeCount: 0,
+      battery: 2.6,
+      reportIntervalMinutes: 1,
+      dayRain: 0,
+      rainFinal: null,
+      dayRainFinal: 0,
+    );
+    const tile = TileSpec(
+      id: 'wind',
+      type: 'wind',
+      title: 'Wind',
+      x: 0,
+      y: 0,
+      w: 4,
+      h: 2,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 460,
+              height: 150,
+              child: TileBuilder(tile: tile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    final value = find.text('0');
+    final sock = find.byKey(const ValueKey('wind-sock'));
+    final dial = find.byKey(const ValueKey('wind-dial'));
+    expect(value, findsOneWidget);
+    expect(sock, findsOneWidget);
+    expect(dial, findsOneWidget);
+    // FB Changed (20261215): the sock is centred on the value line and sits to
+    // its right.
+    expect(
+      (tester.getCenter(sock).dy - tester.getCenter(value).dy).abs(),
+      lessThan(2.0),
+    );
+    expect(tester.getTopLeft(sock).dx, greaterThan(tester.getTopRight(value).dx));
+    // FB Changed (20261215): the dial is bigger than the old 64 px dial.
+    expect(tester.getSize(dial).width, greaterThan(100.0));
+    // FB Changed (20261215): blank space sits between the dial and the right
+    // tile edge.
+    final tileRight = tester.getTopRight(find.byType(TileBuilder)).dx;
+    expect(tester.getTopRight(dial).dx, lessThanOrEqualTo(tileRight - 15.0));
+    // FB Changed (20261215): the sock sits at the top, above the dial.
+    expect(tester.getBottomLeft(sock).dy, lessThan(tester.getCenter(dial).dy));
+    await tester.pumpWidget(const SizedBox());
+  });
 }

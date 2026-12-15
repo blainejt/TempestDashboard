@@ -160,6 +160,12 @@ void main() {
       tester.getTopRight(graph).dx,
       greaterThan(tester.getTopRight(find.byType(TileBuilder)).dx - 20),
     );
+    // FB Changed (20261215): the line graph fills the tile height. The old
+    // fixed 52 px height is kept in this note for history.
+    expect(
+      tester.getSize(graph).height,
+      closeTo(tester.getSize(find.byType(TileBuilder)).height, 0.5),
+    );
     expect(find.textContaining('H 761.0 '), findsOneWidget);
 
     // FB Changed (20261214): a one row tile must scale the block, not overflow
