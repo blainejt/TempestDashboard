@@ -15,6 +15,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'app/app.dart';
+// FB Changed (20261215): the window caption shows the app name and version.
+import 'core/app_info.dart';
 import 'core/log.dart';
 import 'core/paths.dart';
 import 'state/app_controller.dart';
@@ -80,7 +82,10 @@ Future<void> _prepareWindow() async {
       size: Size(1280, 800),
       minimumSize: Size(900, 600),
       center: true,
-      title: 'Tempest Console',
+      // FB Changed (20261215): the caption shows Tempest Dashboard and the
+      // version. The old title is kept, commented, for history.
+      // title: 'Tempest Console',
+      title: appCaption,
       backgroundColor: Color(0xFF050B12),
     );
     await windowManager.waitUntilReadyToShow(options, () async {
@@ -102,8 +107,11 @@ class _BootApp extends StatelessWidget {
       home: Scaffold(
         backgroundColor: Color(0xFF050B12),
         body: Center(
+          // FB Changed (20261215): the app name is Tempest Dashboard now.
+          // The old text is kept, commented, for history.
+          // 'Tempest Console is starting…',
           child: Text(
-            'Tempest Console is starting…',
+            '$appName is starting…',
             style: TextStyle(color: Color(0xFFE6F1FF)),
           ),
         ),
@@ -132,8 +140,11 @@ class _FatalApp extends StatelessWidget {
                 const Icon(Icons.warning_amber_rounded,
                     color: Color(0xFFFFB347), size: 48),
                 const SizedBox(height: 16),
+                // FB Changed (20261215): the app name is Tempest Dashboard
+                // now. The old text is kept, commented, for history.
+                // 'Tempest Console could not start.',
                 const Text(
-                  'Tempest Console could not start.',
+                  '$appName could not start.',
                   style: TextStyle(color: Color(0xFFE6F1FF), fontSize: 20),
                 ),
                 const SizedBox(height: 8),

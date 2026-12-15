@@ -90,12 +90,18 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.tempestconsole" "\0"
-            VALUE "FileDescription", "tempest_console" "\0"
+            // FB Changed (20261215): the visible app name is Tempest
+            // Dashboard now. The old line is kept, commented, for history.
+            // VALUE "FileDescription", "tempest_console" "\0"
+            VALUE "FileDescription", "Tempest Dashboard" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "tempest_console" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.tempestconsole. All rights reserved." "\0"
             VALUE "OriginalFilename", "tempest_console.exe" "\0"
-            VALUE "ProductName", "tempest_console" "\0"
+            // FB Changed (20261215): the visible app name is Tempest
+            // Dashboard now. The old line is kept, commented, for history.
+            // VALUE "ProductName", "tempest_console" "\0"
+            VALUE "ProductName", "Tempest Dashboard" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

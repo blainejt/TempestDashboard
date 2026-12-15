@@ -27,7 +27,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"tempest_console", origin, size)) {
+  // FB Changed (20261215): the first window title uses the app name. Flutter
+  // sets the caption with the version a moment later. The old title is kept,
+  // commented, for history.
+  // if (!window.Create(L"tempest_console", origin, size)) {
+  if (!window.Create(L"Tempest Dashboard", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

@@ -33,7 +33,28 @@ static void my_application_activate(GApplication* application) {
   // gtk_header_bar_set_show_close_button(header_bar, TRUE);
   // gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
 
-  gtk_window_set_title(window, "tempest_console");
+  // FB Changed (20261215): the first window title uses the app name. Flutter
+  // sets the caption with the version a moment later. The old title is kept,
+  // commented, for history.
+  // gtk_window_set_title(window, "tempest_console");
+  gtk_window_set_title(window, "Tempest Dashboard");
+
+  // FB Changed (20261215): the window and taskbar show the app icon from the
+  // bundled assets, next to the executable in the Flutter bundle. A missing
+  // file logs a warning and leaves the default icon, never a crash.
+  g_autofree gchar* exe_path = g_file_read_link("/proc/self/exe", NULL);
+  if (exe_path != NULL) {
+    g_autofree gchar* exe_dir = g_path_get_dirname(exe_path);
+    g_autofree gchar* icon_path = g_build_filename(
+        exe_dir, "data", "flutter_assets", "assets", "icon",
+        "weather-station-icon-72.png", NULL);
+    GError* icon_error = NULL;
+    if (!gtk_window_set_icon_from_file(window, icon_path, &icon_error)) {
+      g_warning("Tempest Dashboard window icon not loaded: %s",
+                icon_error != NULL ? icon_error->message : "unknown error");
+      g_clear_error(&icon_error);
+    }
+  }
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(

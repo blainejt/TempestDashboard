@@ -2,8 +2,11 @@
     <!-- FB Changed (20261212): release builds need network access for the
          WeatherFlow API and the free map, radar and alert sources. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- FB Changed (20261215): the app name is Tempest Dashboard now. The old
+         label is kept, commented, for history.
+         android:label="tempest_console" -->
     <application
-        android:label="tempest_console"
+        android:label="Tempest Dashboard"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

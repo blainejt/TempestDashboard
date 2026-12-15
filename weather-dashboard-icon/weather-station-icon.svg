@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Weather station dashboard icon">
+  <title>Weather station dashboard app icon</title>
+
+  <!-- FB Changed (20261213): fourth design. The sun and moon sat on the arc ends and made a mess, and the needle
+       tail looked like a second needle. This version sets the sun and moon as clean end markers in the mouth of the
+       gauge and removes the tail. Old cartoon icon kept in weather-dashboard-icon.svg. -->
+  <rect x="0" y="0" width="1024" height="1024" rx="225" fill="#0E1E27"/>
+
+  <!-- FB Changed (20261213): gauge arc, 292px radius, drawn from 135 degrees round to 45 degrees. -->
+  <!-- FB Changed (20261215): arc colour brightened from #2C5C70 to #3F7F97 so the gauge reads stronger on dark
+       wallpaper at 180px. Old line kept for reference. -->
+  <!-- <path d="M 305.5 718.5 A 292 292 0 1 1 718.5 718.5" fill="none" stroke="#2C5C70" stroke-width="26" stroke-linecap="round"/> -->
+  <path d="M 305.5 718.5 A 292 292 0 1 1 718.5 718.5" fill="none" stroke="#3F7F97" stroke-width="26" stroke-linecap="round"/>
+
+  <!-- FB Changed (20261213): graduation ticks inside the arc. Minor every 7.5 degrees, major every 37.5 degrees. -->
+  <!-- FB Changed (20261215): the smallest tick tier (minor ticks, 8px wide, every 7.5 degrees) is dropped because it
+       went ragged at 180px. Only the bold major ticks every 37.5 degrees stay. The old group is kept commented out
+       below so nothing is lost. -->
+  <!--
+  <g stroke="#45707F" stroke-width="8" stroke-linecap="butt">
+    <line x1="308.9" y1="667.8" x2="286.7" y2="684.9"/>
+    <line x1="290.3" y1="640" x2="266" y2="654"/>
+    <line x1="275.5" y1="610" x2="249.6" y2="620.7"/>
+    <line x1="264.7" y1="578.3" x2="237.7" y2="585.5"/>
+    <line x1="256" y1="512" x2="228" y2="512"/>
+    <line x1="258.2" y1="478.6" x2="230.4" y2="474.9"/>
+    <line x1="264.7" y1="445.7" x2="237.7" y2="438.5"/>
+    <line x1="275.5" y1="414" x2="249.6" y2="403.3"/>
+    <line x1="308.9" y1="356.2" x2="286.7" y2="339.1"/>
+    <line x1="331" y1="331" x2="311.2" y2="311.2"/>
+    <line x1="356.2" y1="308.9" x2="339.1" y2="286.7"/>
+    <line x1="384" y1="290.3" x2="370" y2="266"/>
+    <line x1="445.7" y1="264.7" x2="438.5" y2="237.7"/>
+    <line x1="478.6" y1="258.2" x2="474.9" y2="230.4"/>
+    <line x1="512" y1="256" x2="512" y2="228"/>
+    <line x1="545.4" y1="258.2" x2="549.1" y2="230.4"/>
+    <line x1="610" y1="275.5" x2="620.7" y2="249.6"/>
+    <line x1="640" y1="290.3" x2="654" y2="266"/>
+    <line x1="667.8" y1="308.9" x2="684.9" y2="286.7"/>
+    <line x1="693" y1="331" x2="712.8" y2="311.2"/>
+    <line x1="733.7" y1="384" x2="758" y2="370"/>
+    <line x1="748.5" y1="414" x2="774.4" y2="403.3"/>
+    <line x1="759.3" y1="445.7" x2="786.3" y2="438.5"/>
+    <line x1="765.8" y1="478.6" x2="793.6" y2="474.9"/>
+    <line x1="765.8" y1="545.4" x2="793.6" y2="549.1"/>
+    <line x1="759.3" y1="578.3" x2="786.3" y2="585.5"/>
+    <line x1="748.5" y1="610" x2="774.4" y2="620.7"/>
+    <line x1="733.7" y1="640" x2="758" y2="654"/>
+    <line x1="693" y1="693" x2="712.8" y2="712.8"/>
+  </g>
+  -->
+  <g stroke="#7FB0C4" stroke-width="18" stroke-linecap="butt">
+    <line x1="342.3" y1="681.7" x2="311.2" y2="712.8"/>
+    <line x1="274.1" y1="543.3" x2="230.4" y2="549.1"/>
+    <line x1="304.2" y1="392" x2="266" y2="370"/>
+    <line x1="420.2" y1="290.3" x2="403.3" y2="249.6"/>
+    <line x1="574.1" y1="280.2" x2="585.5" y2="237.7"/>
+    <line x1="702.4" y1="365.9" x2="737.3" y2="339.1"/>
+    <line x1="752" y1="512" x2="796" y2="512"/>
+    <!-- FB Changed (20261215): the bold tick next to the moon is trimmed shorter (outer end at radius 264 instead of 284)
+         so it stops clear of the moon instead of poking out from behind it. Old line kept for reference. -->
+    <!-- <line x1="702.4" y1="658.1" x2="737.3" y2="684.9"/> -->
+    <!-- FB Changed (20261215): first trim stopped at radius 264 and left the tick floating clear of the arc. The tick
+         now ends at radius 279, right at the inner edge of the arc, where the moon body covers the tip. Old line kept. -->
+    <!-- <line x1="702.4" y1="658.1" x2="721.5" y2="672.7"/> -->
+    <line x1="702.4" y1="658.1" x2="733.3" y2="681.8"/>
+  </g>
+
+  <!-- FB Changed (20261213): needle and hub only; the counterweight tail is gone. The needle points up and right. -->
+  <line x1="512" y1="512" x2="649.7" y2="315.4" stroke="#FFB03B" stroke-width="44" stroke-linecap="round"/>
+  <circle cx="512" cy="512" r="46" fill="#FFB03B"/>
+  <circle cx="512" cy="512" r="17" fill="#0E1E27"/>
+
+  <!-- FB Changed (20261213): sun as a solid disc and moon as a crescent, both as end markers in the gauge mouth.
+       The rays are gone; plain shapes suit an instrument better.
+       Previous markers, kept for reference: they sat below the arc ends and looked detached.
+  <circle cx="374.9" cy="769.8" r="34" fill="#FFB03B"/>
+  <path d="M 649.1 735.8 A 34 34 0 1 0 649.1 803.8 A 44 44 0 1 1 649.1 735.8 Z" fill="#CFE3EA"/>
+  -->
+  <!-- FB Changed (20261213): markers moved inward to radius 250 and level with the arc ends, so they read as part
+       of the scale.
+       Previous markers, kept for reference: at 180px they shrank to two stray dots.
+  <circle cx="394.6" cy="732.7" r="32" fill="#FFB03B"/>
+  <path d="M 629.4 700.7 A 32 32 0 1 0 629.4 764.7 A 42 42 0 1 1 629.4 700.7 Z" fill="#CFE3EA"/>
+  -->
+  <!-- FB Changed (20261213): the sun and moon are replaced by one bold rain drop in the mouth of the dial.
+       It stays readable at 180px and it says weather, which the two small dots did not. -->
+  <path d="M 512 622 C 542 660 558 682 558 716 A 46 46 0 1 1 466 716 C 466 682 482 660 512 622 Z" fill="#58B0D6"/>
+
+  <!-- FB Changed (20261215): bigger sun and moon as the two ends of the dial scale, so the gauge reads day (left end)
+       and night (right end). Both sit at radius 330 from the hub on the 135 and 45 degree lines, just outside the arc
+       ends at radius 292. Sun rays are computed with cos/sin every 45 degrees so they stay even.
+       The old small end markers stay commented in the block above for reference. -->
+  <circle cx="278.7" cy="745.3" r="64" fill="#FFB03B"/>
+  <g stroke="#FFB03B" stroke-width="16" stroke-linecap="round">
+    <line x1="360.7" y1="745.3" x2="384.7" y2="745.3"/>
+    <line x1="336.6" y1="687.2" x2="353.6" y2="670.2"/>
+    <line x1="278.7" y1="663.3" x2="278.7" y2="639.3"/>
+    <line x1="220.8" y1="687.2" x2="203.8" y2="670.2"/>
+    <line x1="196.7" y1="745.3" x2="172.7" y2="745.3"/>
+    <line x1="220.8" y1="803.4" x2="203.8" y2="820.4"/>
+    <line x1="278.7" y1="827.3" x2="278.7" y2="851.3"/>
+    <line x1="336.6" y1="803.4" x2="353.6" y2="820.4"/>
+  </g>
+  <mask id="moonCut">
+    <rect x="0" y="0" width="1024" height="1024" fill="#FFFFFF"/>
+    <circle cx="775.3" cy="729.3" r="62" fill="#000000"/>
+  </mask>
+  <circle cx="745.3" cy="745.3" r="68" fill="#CFE3EA" mask="url(#moonCut)"/>
+</svg>
