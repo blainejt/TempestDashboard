@@ -41,6 +41,19 @@ class TileBuilder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // FB Changed (20261214): every tile carries its own text size, so the
+    // small text can grow without touching the big readings.
+    return _TileTextScale(
+      text: _textScaleFor(tile),
+      value: _valueScaleFor(tile),
+      child: _buildTile(context),
+    );
+  }
+
+  // FB Changed (20261214): the old build is now _buildTile, so build can wrap
+  // it with the text size. The old line is kept for history.
+  // Widget build(BuildContext context) {
+  Widget _buildTile(BuildContext context) {
     switch (tile.type) {
       // FB Changed (20261212): pass the tile's own JSON options to the widget.
       // The options were parsed but unused before this change.
@@ -195,7 +208,9 @@ class TileBuilder extends StatelessWidget {
 
 TextStyle _valueStyle(BuildContext context, double size, {Color? color}) {
   return TextStyle(
-    fontSize: size,
+    // FB Changed (20261214): the big reading follows the tile's value size.
+    // fontSize: size,
+    fontSize: size * _TileTextScale.valueOf(context),
     fontWeight: FontWeight.w300,
     height: 1.05,
     color: color ?? Theme.of(context).colorScheme.onSurface,
@@ -203,12 +218,77 @@ TextStyle _valueStyle(BuildContext context, double size, {Color? color}) {
   );
 }
 
-TextStyle _labelStyle(BuildContext context) {
+TextStyle _labelStyle(BuildContext context, {double size = 13}) {
+  // FB Changed (20261214): the small text is bigger and follows the tile's own
+  // text size. A caller that needs a smaller or larger label passes its base
+  // size, and the tile scale still applies. The old lines are kept for
+  // history.
+  // return TextStyle(
+  //   fontSize: 11,
+  //   color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+  // );
   return TextStyle(
-    fontSize: 11,
+    fontSize: size * _TileTextScale.of(context),
     color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
   );
 }
+
+/// FB Changed (20261214): the two text sizes a tile shows, one for its labels
+/// and one for its big reading. Both are steps of a quarter, so step 4 is the
+/// old normal size. The owner picks them per tile in the layout editor.
+class _TileTextScale extends InheritedWidget {
+  // FB Changed (20261214): the old single scale is kept, commented, for
+  // history.
+  // const _TileTextScale({required this.scale, required super.child});
+  // final double scale;
+  const _TileTextScale({
+    required this.text,
+    required this.value,
+    required super.child,
+  });
+
+  final double text;
+  final double value;
+
+  static _TileTextScale? _maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_TileTextScale>();
+
+  static double of(BuildContext context) => _maybeOf(context)?.text ?? 1.0;
+
+  static double valueOf(BuildContext context) =>
+      _maybeOf(context)?.value ?? 1.0;
+
+  @override
+  bool updateShouldNotify(_TileTextScale oldWidget) =>
+      oldWidget.text != text || oldWidget.value != value;
+}
+
+/// FB Changed (20261214): a size step from 1 to 12. Step 4 is normal.
+int _sizeStep(TileSpec tile, String key, int fallback) {
+  final step = tile.optionInt(key, fallback);
+  return step < 1 ? 1 : (step > 12 ? 12 : step);
+}
+
+/// FB Changed (20261214): the label scale for a tile. The old textScale words
+/// still map to steps, so a layout saved with the old menu reads the same.
+double _textScaleFor(TileSpec tile) {
+  if (tile.optionInt('textSize', 0) > 0) {
+    return _sizeStep(tile, 'textSize', 4) / 4.0;
+  }
+  switch (tile.optionString('textScale', 'normal')) {
+    case 'small':
+      return 3 / 4.0;
+    case 'large':
+      return 5 / 4.0;
+    case 'xlarge':
+      return 6 / 4.0;
+    default:
+      return 1.0;
+  }
+}
+
+/// FB Changed (20261214): the big reading scale for a tile.
+double _valueScaleFor(TileSpec tile) => _sizeStep(tile, 'valueSize', 4) / 4.0;
 
 // FB Changed (20261214): only the retired Now tile used this helper. The old
 // line is kept for history.
@@ -442,8 +522,7 @@ class _TemperatureTile extends StatelessWidget {
                   ? '24hr diff —'
                   : '24hr diff ${delta >= 0 ? '+' : '-'}'
                         '${units.temperatureDeltaLabel(delta.abs())}',
-              style: _labelStyle(context).copyWith(
-                fontSize: 14,
+              style: _labelStyle(context, size: 16.5).copyWith(
                 color: delta == null || delta.abs() < 0.2
                     ? null
                     : delta > 0
@@ -457,8 +536,7 @@ class _TemperatureTile extends StatelessWidget {
             children: [
               Text(
                 _trendText('1h', change1h, units),
-                style: _labelStyle(context).copyWith(
-                  fontSize: 11,
+                style: _labelStyle(context, size: 13).copyWith(
                   fontWeight: FontWeight.w600,
                   color: _trendColour(change1h),
                 ),
@@ -466,8 +544,7 @@ class _TemperatureTile extends StatelessWidget {
               const SizedBox(width: 10),
               Text(
                 _trendText('10m', change10m, units),
-                style: _labelStyle(context).copyWith(
-                  fontSize: 11,
+                style: _labelStyle(context, size: 13).copyWith(
                   fontWeight: FontWeight.w600,
                   color: _trendColour(change10m),
                 ),
@@ -493,8 +570,7 @@ class _TemperatureTile extends StatelessWidget {
                 children: [
                   Text(
                     'Trends',
-                    style: _labelStyle(context).copyWith(
-                      fontSize: 10,
+                    style: _labelStyle(context, size: 12).copyWith(
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.6,
                     ),
@@ -505,8 +581,7 @@ class _TemperatureTile extends StatelessWidget {
                           ? '24hr diff —'
                           : '24hr diff ${delta >= 0 ? '+' : '-'}'
                                 '${units.temperatureDeltaLabel(delta.abs())}',
-                      style: _labelStyle(context).copyWith(
-                        fontSize: 12,
+                      style: _labelStyle(context, size: 14).copyWith(
                         fontWeight: FontWeight.w600,
                         color: delta == null || delta.abs() < 0.2
                             ? null
@@ -517,16 +592,14 @@ class _TemperatureTile extends StatelessWidget {
                     ),
                   Text(
                     _trendText('10m', change10m, units),
-                    style: _labelStyle(context).copyWith(
-                      fontSize: 12,
+                    style: _labelStyle(context, size: 14).copyWith(
                       fontWeight: FontWeight.w600,
                       color: _trendColour(change10m),
                     ),
                   ),
                   Text(
                     _trendText('1h', change1h, units),
-                    style: _labelStyle(context).copyWith(
-                      fontSize: 12,
+                    style: _labelStyle(context, size: 14).copyWith(
                       fontWeight: FontWeight.w600,
                       color: _trendColour(change1h),
                     ),
@@ -1417,7 +1490,7 @@ class _RainTileState extends State<_RainTile>
                   'Yesterday $yesterdayText   '
                   'Month $monthText   Year $yearText',
                   maxLines: 1,
-                  style: _labelStyle(context).copyWith(fontSize: 10),
+                  style: _labelStyle(context, size: 12),
                 ),
               ),
             ),
@@ -1499,7 +1572,7 @@ class _RainTileState extends State<_RainTile>
                         'Yesterday $yesterdayText   '
                         'Month $monthText   Year $yearText',
                         maxLines: 1,
-                        style: _labelStyle(context).copyWith(fontSize: 10),
+                        style: _labelStyle(context, size: 12),
                       ),
                     ),
                   ),
@@ -2289,14 +2362,14 @@ class _LightningTileState extends State<_LightningTile>
                   '(${_lightningRate(last1, 1)}/h)   '
                   'Last 3h ${_lightningCount(last3)} '
                   '(${_lightningRate(last3, 3)}/h)',
-                  style: _labelStyle(context).copyWith(fontSize: 10),
+                  style: _labelStyle(context, size: 12),
                 ),
                 Text(
                   'Month ${_lightningCount(month)} '
                   '(${_lightningRate(month, monthDays)}/d)   '
                   'Year ${_lightningCount(year)} '
                   '(${_lightningRate(year, yearDays)}/d)',
-                  style: _labelStyle(context).copyWith(fontSize: 10),
+                  style: _labelStyle(context, size: 12),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -2305,8 +2378,7 @@ class _LightningTileState extends State<_LightningTile>
                     lastKm,
                     controller.profile.hour12,
                   ),
-                  style: _labelStyle(context).copyWith(
-                    fontSize: 10,
+                  style: _labelStyle(context, size: 12).copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -2317,7 +2389,7 @@ class _LightningTileState extends State<_LightningTile>
                     statsMessage,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: _labelStyle(context).copyWith(fontSize: 9),
+                    style: _labelStyle(context, size: 10.5),
                   ),
               ],
             ),
@@ -2461,8 +2533,7 @@ class _PressureTile extends StatelessWidget {
                       const SizedBox(width: 2),
                       Text(
                         trend.label,
-                        style: _labelStyle(context).copyWith(
-                          fontSize: 12,
+                        style: _labelStyle(context, size: 14).copyWith(
                           fontWeight: FontWeight.w700,
                           color: trendColour,
                         ),
@@ -2471,7 +2542,7 @@ class _PressureTile extends StatelessWidget {
                   ),
                   Text(
                     rateText,
-                    style: _labelStyle(context).copyWith(fontSize: 10),
+                    style: _labelStyle(context, size: 12),
                   ),
                 ],
               ],
@@ -2537,12 +2608,15 @@ class _PressureTile extends StatelessWidget {
       }
     }
     final hour12 = controller.profile.hour12;
+    // FB Changed (20261214): the small rows follow the tile's text size
+    // through _labelStyle. The old line is kept for history.
+    // final textScale = _TileTextScale.of(context);
     // FB Changed (20261214): one compact line per trend.
     Widget trendLine(String window, PressureTrend? value) {
       if (value == null) {
         return Text(
           '$window collecting',
-          style: _labelStyle(context).copyWith(fontSize: 9.5),
+          style: _labelStyle(context, size: 11),
         );
       }
       final colour = switch (value.tendency) {
@@ -2558,7 +2632,7 @@ class _PressureTile extends StatelessWidget {
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(window, style: _labelStyle(context).copyWith(fontSize: 9.5)),
+          Text(window, style: _labelStyle(context, size: 11)),
           const SizedBox(width: 4),
           Icon(
             value.tendency == PressureTendency.rising
@@ -2571,8 +2645,7 @@ class _PressureTile extends StatelessWidget {
           ),
           Text(
             value.label,
-            style: _labelStyle(context).copyWith(
-              fontSize: 10,
+            style: _labelStyle(context, size: 12).copyWith(
               fontWeight: FontWeight.w700,
               color: colour,
             ),
@@ -2581,7 +2654,7 @@ class _PressureTile extends StatelessWidget {
             // FB Changed (20261214): the row names its unit.
             ' ${value.changePer >= 0 ? '+' : '-'}$rate '
             '${units.pressureSuffix}',
-            style: _labelStyle(context).copyWith(fontSize: 10),
+            style: _labelStyle(context, size: 12),
           ),
         ],
       );
@@ -2592,21 +2665,24 @@ class _PressureTile extends StatelessWidget {
       final text =
           '$tag ${units.pressure(point.value).toStringAsFixed(units.pressureDigits)} '
           '${clock(point.time, hour12: hour12)}';
-      return Text(
-        text,
-        style: _labelStyle(context).copyWith(fontSize: 10),
-      );
+      return Text(text, style: _labelStyle(context, size: 12));
     }
 
     // FB Changed (20261214): the block fills the tile width, so the graph
     // reaches the right edge. A short tile still scales the block down.
-    final body = Row(
+    // FB Changed (20261214): the value column takes at most half the tile, so
+    // a narrow tile scales it instead of overflowing the row.
+    Widget body(double maxText) => Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        // FB Changed (20261214): the value side keeps five parts of the row
-        // and the picture takes the other four.
-        Expanded(
-          flex: 5,
+        // FB Changed (20261214): the value side takes only the width its text
+        // needs, so the picture fills every pixel after the text. The old flex
+        // split is kept for history.
+        // Expanded(
+        //   flex: 5,
+        //   child: FittedBox(
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxText),
           child: FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
@@ -2652,7 +2728,7 @@ class _PressureTile extends StatelessWidget {
             if (trend == null)
               Text(
                 'Trend collecting',
-                style: _labelStyle(context).copyWith(fontSize: 10),
+                style: _labelStyle(context, size: 12),
               )
             else
               Row(
@@ -2670,8 +2746,7 @@ class _PressureTile extends StatelessWidget {
                   const SizedBox(width: 2),
                   Text(
                     trend.label,
-                    style: _labelStyle(context).copyWith(
-                      fontSize: 11,
+                    style: _labelStyle(context, size: 13).copyWith(
                       fontWeight: FontWeight.w700,
                       color: trendColour,
                     ),
@@ -2681,7 +2756,7 @@ class _PressureTile extends StatelessWidget {
             if (trend != null)
               Text(
                 rateText,
-                style: _labelStyle(context).copyWith(fontSize: 9.5),
+                style: _labelStyle(context, size: 11),
               ),
             const SizedBox(height: 2),
             */
@@ -2741,8 +2816,11 @@ class _PressureTile extends StatelessWidget {
           ],
         ),
         */
+        // FB Changed (20261214): the picture takes every pixel the text leaves.
+        // Expanded(
+        //   flex: 4,
+        //   child: SizedBox(
         Expanded(
-          flex: 4,
           child: SizedBox(
             height: gauge ? 58 : 52,
             child: gauge
@@ -2789,20 +2867,16 @@ class _PressureTile extends StatelessWidget {
         ),
       ],
     );
-    // FB Changed (20261214): the row itself is returned, so the picture keeps
-    // the full width even in a short tile. The value column scales inside its
-    // own FittedBox. The old wrapper is kept for history.
-    // return LayoutBuilder(
-    //   builder: (context, box) {
-    //     final width = box.maxWidth.isFinite ? box.maxWidth : 264.0;
-    //     return FittedBox(
-    //       fit: BoxFit.scaleDown,
-    //       alignment: Alignment.centerLeft,
-    //       child: SizedBox(width: width, child: body),
-    //     );
-    //   },
-    // );
-    return body;
+    // FB Changed (20261214): the row is measured against the tile width, so
+    // the value column can take at most half of it.
+    return LayoutBuilder(
+      builder: (context, box) {
+        final maxText = box.maxWidth.isFinite
+            ? math.min(220.0, box.maxWidth * 0.5)
+            : 220.0;
+        return body(maxText);
+      },
+    );
   }
 }
 
@@ -3140,7 +3214,7 @@ class _AstronomyTile extends StatelessWidget {
         Text(Solar.moonName(phase), style: _labelStyle(context)),
         Text(
           '${(phase * 100).toStringAsFixed(0)}% through the cycle',
-          style: _labelStyle(context).copyWith(fontSize: 10),
+          style: _labelStyle(context, size: 12),
         ),
       ],
     );
@@ -3211,8 +3285,11 @@ class _SunTile extends StatelessWidget {
                     : times.polarNight
                     ? 'Sun down all day'
                     : 'Daylight',
-                style: _labelStyle(context)
-                    .copyWith(fontSize: 13, fontWeight: FontWeight.w600),
+                // FB Changed (20261214): follow the tile text size.
+                style: _labelStyle(
+                  context,
+                  size: 15,
+                ).copyWith(fontWeight: FontWeight.w600),
               ),
             ],
           ),
@@ -3239,8 +3316,7 @@ class _SunTile extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             'UV ${uv.toStringAsFixed(1)} · $uvBand',
-            style: _labelStyle(context).copyWith(
-              fontSize: 12,
+            style: _labelStyle(context, size: 14).copyWith(
               fontWeight: FontWeight.w700,
               color: uvColour,
             ),
@@ -3273,7 +3349,7 @@ class _SunTile extends StatelessWidget {
           Text(
             'Radiation '
             '${radiation == null ? '—' : radiation.toStringAsFixed(0)} W/m²',
-            style: _labelStyle(context).copyWith(fontSize: 10),
+            style: _labelStyle(context, size: 12),
           ),
           if (solar.nextLabel != null && solar.until != null)
             Text(
@@ -3344,23 +3420,23 @@ class _MoonTile extends StatelessWidget {
     //             ),
     //             Text(
     //               'Full in ${toFull.toStringAsFixed(0)} days',
-    //               style: _labelStyle(context).copyWith(fontSize: 10),
+    //               style: _labelStyle(context, size: 12),
     //             ),
     //             if (moonTimes != null)
     //               Text(
     //                 'Rise ${_moonClock(moonTimes.rise, hour12)}  '
     //                 'Set ${_moonClock(moonTimes.set, hour12)}',
-    //                 style: _labelStyle(context).copyWith(fontSize: 10),
+    //                 style: _labelStyle(context, size: 12),
     //               ),
     //             Text(
     //               'Full ${dateLabel(nextFull, dateStyle)} '
     //               '${clock(nextFull, hour12: hour12)}',
-    //               style: _labelStyle(context).copyWith(fontSize: 10),
+    //               style: _labelStyle(context, size: 12),
     //             ),
     //             Text(
     //               'New ${dateLabel(nextNew, dateStyle)} '
     //               '${clock(nextNew, hour12: hour12)}',
-    //               style: _labelStyle(context).copyWith(fontSize: 10),
+    //               style: _labelStyle(context, size: 12),
     //             ),
     //           ],
     //         ),
@@ -3414,14 +3490,17 @@ class _MoonTile extends StatelessWidget {
                   Text(
                     Solar.moonName(phase),
                     textAlign: TextAlign.center,
-                    style: _labelStyle(context)
-                        .copyWith(fontSize: 13, fontWeight: FontWeight.w600),
+                    // FB Changed (20261214): follow the tile text size.
+                    style: _labelStyle(
+                      context,
+                      size: 15,
+                    ).copyWith(fontWeight: FontWeight.w600),
                   ),
                   Text(
                     '${lit.toStringAsFixed(0)}% lit · full in '
                     '${toFull.toStringAsFixed(0)} days',
                     textAlign: TextAlign.center,
-                    style: _labelStyle(context).copyWith(fontSize: 10),
+                    style: _labelStyle(context, size: 12),
                   ),
                 ],
               ),
@@ -3520,8 +3599,7 @@ Widget _moonCell(
     children: [
       Text(
         label,
-        style: _labelStyle(context).copyWith(
-          fontSize: 9,
+        style: _labelStyle(context, size: 10.5).copyWith(
           letterSpacing: 1.1,
           fontWeight: FontWeight.w700,
         ),
@@ -3533,8 +3611,11 @@ Widget _moonCell(
         child: Text(
           value,
           textAlign: alignEnd ? TextAlign.right : TextAlign.left,
-          style: _labelStyle(context)
-              .copyWith(fontSize: valueSize, fontWeight: FontWeight.w600),
+          // FB Changed (20261214): follow the tile text size.
+          style: _labelStyle(
+            context,
+            size: valueSize,
+          ).copyWith(fontWeight: FontWeight.w600),
         ),
       ),
     ],
@@ -3670,7 +3751,7 @@ class _UvTile extends StatelessWidget {
           const SizedBox(height: 3),
           Text(
             'Index 0 to 11+',
-            style: _labelStyle(context).copyWith(fontSize: 10),
+            style: _labelStyle(context, size: 12),
           ),
           // FB Changed (20261213): solar radiation and day/night length. The
           // values come from the live station observation and NOAA equations.
@@ -3835,12 +3916,12 @@ class _ForecastTile extends StatelessWidget {
                 // Text(
                 //   '${units.temperatureLabel(day.max, digits: 0)} / '
                 //   '${units.temperatureLabel(day.min, digits: 0)}',
-                //   style: _labelStyle(context).copyWith(fontSize: 11.5),
+                //   style: _labelStyle(context, size: 13.5),
                 // ),
                 Text(
                   '${units.temperatureLabel(day.max, digits: 1)} / '
                   '${units.temperatureLabel(day.min, digits: 1)}',
-                  style: _labelStyle(context).copyWith(fontSize: 11.5),
+                  style: _labelStyle(context, size: 13.5),
                 ),
               ],
             ),
@@ -3899,13 +3980,13 @@ class _AlertsTile extends StatelessWidget {
                         alert.title,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: _labelStyle(context).copyWith(fontSize: 11),
+                        style: _labelStyle(context, size: 13),
                       ),
                       Text(
                         _alertMeta(alert),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: _labelStyle(context).copyWith(fontSize: 9),
+                        style: _labelStyle(context, size: 10.5),
                       ),
                     ],
                   ),
@@ -4140,7 +4221,8 @@ class _ImageTileState extends State<_ImageTile> {
               child: Text(
                 _fetchLine(),
                 textAlign: TextAlign.left,
-                style: TextStyle(fontSize: 9, color: hint),
+                // FB Changed (20261214): follow the tile text size.
+                style: _labelStyle(context, size: 11).copyWith(color: hint),
               ),
             ),
           ),
@@ -4148,7 +4230,11 @@ class _ImageTileState extends State<_ImageTile> {
             Text(
               warning,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 9, color: _warningColour()),
+              // FB Changed (20261214): follow the tile text size.
+              style: _labelStyle(
+                context,
+                size: 11,
+              ).copyWith(color: _warningColour()),
             ),
           const SizedBox(height: 2),
         ],
@@ -5030,9 +5116,11 @@ class _CycloneTile extends StatelessWidget {
                       Text(
                         storm.name,
                         overflow: TextOverflow.ellipsis,
+                        // FB Changed (20261214): follow the tile text size.
                         style: _labelStyle(
                           context,
-                        ).copyWith(fontSize: 12, fontWeight: FontWeight.w600),
+                          size: 14,
+                        ).copyWith(fontWeight: FontWeight.w600),
                       ),
                       Text(
                         // FB Changed (20261212): Saffir-Simpson categories are
@@ -5040,7 +5128,7 @@ class _CycloneTile extends StatelessWidget {
                         // agency's own terms.
                         '${storm.windKph.toStringAsFixed(0)} km/h · '
                         '${storm.source == 'NHC' ? storm.category : (storm.classification ?? storm.alertLevel)}',
-                        style: _labelStyle(context).copyWith(fontSize: 10),
+                        style: _labelStyle(context, size: 12),
                       ),
                     ],
                   ),
@@ -5048,7 +5136,7 @@ class _CycloneTile extends StatelessWidget {
                 if (point != null)
                   Text(
                     _distanceLabel(point, storm),
-                    style: _labelStyle(context).copyWith(fontSize: 10),
+                    style: _labelStyle(context, size: 12),
                   ),
               ],
             ),
@@ -5191,7 +5279,7 @@ class _AirTile extends StatelessWidget {
     //       '${air.stationName} · ${air.distanceKm.toStringAsFixed(1)} km',
     //       maxLines: 1,
     //       overflow: TextOverflow.ellipsis,
-    //       style: _labelStyle(context).copyWith(fontSize: 10),
+    //       style: _labelStyle(context, size: 12),
     //     ),
     //   ],
     // );
@@ -5212,7 +5300,7 @@ class _AirTile extends StatelessWidget {
             '${air.stationName} · ${air.distanceKm.toStringAsFixed(1)} km',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: _labelStyle(context).copyWith(fontSize: 10),
+            style: _labelStyle(context, size: 12),
           ),
         ],
       ),
@@ -5239,7 +5327,7 @@ class _ClockTile extends StatelessWidget {
     //     Text(dayShort(now), style: _labelStyle(context)),
     //     Text(
     //       controller.profile.timezone,
-    //       style: _labelStyle(context).copyWith(fontSize: 10),
+    //       style: _labelStyle(context, size: 12),
     //     ),
     //   ],
     // );
@@ -5267,7 +5355,7 @@ class _ClockTile extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              style: _labelStyle(context).copyWith(fontSize: 10),
+              style: _labelStyle(context, size: 12),
             ),
           ],
         ),
@@ -5295,7 +5383,7 @@ class _StatusTile extends StatelessWidget {
               Text(
                 '${item.label}: ${item.state.name}'
                 '${item.message == null ? '' : ' · ${item.message}'}',
-                style: _labelStyle(context).copyWith(fontSize: 10),
+                style: _labelStyle(context, size: 12),
               ),
           ],
         );
@@ -5321,8 +5409,8 @@ class _Empty extends StatelessWidget {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 10.5,
+            // FB Changed (20261214): follow the tile text size.
+            style: _labelStyle(context, size: 12).copyWith(
               color: Colors.white.withValues(alpha: 0.5),
             ),
           ),

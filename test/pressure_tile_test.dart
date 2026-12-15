@@ -164,4 +164,89 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
   });
+
+  // FB Changed (20261214): the tile text size is a per tile setting.
+  testWidgets('a tile text size makes the small text bigger', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_text');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    controller.observation = Observation(
+      time: DateTime.now().toUtc(),
+      windLull: 0,
+      windAvg: 0,
+      windGust: 0,
+      windDirection: 0,
+      pressure: 1013.2,
+      temperature: 5,
+      humidity: 60,
+      illuminance: 0,
+      uv: 0,
+      solarRadiation: 0,
+      rainAccumulated: 0,
+      precipType: 0,
+      strikeDistance: 0,
+      strikeCount: 0,
+      battery: 2.6,
+      reportIntervalMinutes: 1,
+      dayRain: 0,
+      rainFinal: null,
+      dayRainFinal: 0,
+    );
+
+    Future<double?> sizeFor(
+      Map<String, dynamic> options,
+      String text,
+    ) async {
+      final tile = TileSpec(
+        id: 'p-${options.hashCode}',
+        type: 'pressure',
+        title: 'Pressure',
+        x: 0,
+        y: 0,
+        w: 2,
+        h: 2,
+        options: options,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 250,
+                height: 170,
+                child: TileBuilder(tile: tile, controller: controller),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final widget = tester.widget<Text>(find.text(text));
+      return widget.style?.fontSize;
+    }
+
+    // FB Changed (20261214): step 4 is normal, step 8 doubles the size. The
+    // value stepper is separate from the label stepper.
+    expect(
+      await sizeFor(<String, dynamic>{'style': 'gauge', 'textSize': 4}, 'mbar'),
+      closeTo(13, 0.01),
+    );
+    expect(
+      await sizeFor(<String, dynamic>{'style': 'gauge', 'textSize': 8}, 'mbar'),
+      closeTo(26, 0.01),
+    );
+    expect(
+      await sizeFor(
+        <String, dynamic>{'style': 'gauge', 'valueSize': 8},
+        '1013.2',
+      ),
+      closeTo(76, 0.01),
+    );
+  });
 }
