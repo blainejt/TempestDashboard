@@ -37,6 +37,16 @@ AppController _controller(Directory support) {
   );
 }
 
+// FB Changed (20261215): the visible dialog surface, so a test can measure the
+// gap between the header's last button and the dialog's right inner edge.
+Rect _dialogSurface(WidgetTester tester) {
+  return tester.getRect(
+    find
+        .descendant(of: find.byType(Dialog), matching: find.byType(Material))
+        .first,
+  );
+}
+
 void main() {
   test('every tile type in the picker has a help topic', () {
     for (final type in tileTypeLabels.keys) {
@@ -169,14 +179,43 @@ void main() {
     expect(find.text('Settings'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    // The close X stays at the same place while the content scrolls.
+    // Save and close sits in the header, on the right side with the info
+    // icon and the close X, in this order.
+    final save = find.widgetWithText(FilledButton, 'Save and close');
+    expect(save, findsOneWidget);
+    final headerHelp = find.byTooltip('Help: Settings');
+    expect(
+      tester.getTopRight(save).dx,
+      lessThanOrEqualTo(tester.getTopLeft(headerHelp).dx + 0.01),
+    );
+    expect(
+      tester.getTopRight(headerHelp).dx,
+      lessThanOrEqualTo(tester.getTopLeft(find.byIcon(Icons.close)).dx + 0.01),
+    );
+    // The group sits on the right half of the dialog.
+    expect(
+      tester.getTopLeft(save).dx,
+      greaterThan(tester.getCenter(find.byType(MaterialApp)).dx),
+    );
+    // The close button ends at the dialog's right inner edge (8 px padding),
+    // so the group is flush right and leaves no gap there.
+    final closeButton = find.widgetWithIcon(IconButton, Icons.close);
+    expect(
+      _dialogSurface(tester).right - tester.getTopRight(closeButton).dx,
+      inInclusiveRange(0, 12),
+    );
+
+    // The Save and close button and the close X stay at the same place while
+    // the content scrolls.
     final closeBefore = tester.getRect(find.byIcon(Icons.close));
+    final saveBefore = tester.getRect(save);
     final headingBefore = tester.getRect(find.text('STATION AND CREDENTIALS'));
     await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -260));
     await tester.pumpAndSettle();
     final headingAfter = tester.getRect(find.text('STATION AND CREDENTIALS'));
     expect(headingAfter.top, lessThan(headingBefore.top));
     expect(tester.getRect(find.byIcon(Icons.close)), closeBefore);
+    expect(tester.getRect(save), saveBefore);
 
     // The air quality key has a link button and an info button. The link is
     // not pressed here, because a test has no browser.
@@ -213,6 +252,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SelectableText), findsOneWidget);
     expect(find.text('Settings'), findsOneWidget);
+
+    // The header Save and close button saves the profile and closes the
+    // dialog. The profile write is real file work, so let it run.
+    await tester.tap(save);
+    await tester.pump();
+    for (var i = 0; i < 80 && find.text('Settings').evaluate().isNotEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Settings'), findsNothing);
+    expect(controller.profile.stationId, '123456');
   });
 
   testWidgets('layout editor puts Save layout in the fixed header', (
@@ -254,6 +307,31 @@ void main() {
     expect(
       tester.getTopLeft(save).dy,
       lessThan(tester.getTopLeft(find.text('Add tile')).dy),
+    );
+    // Save layout, the info icon and the close X sit flush on the right side,
+    // in this order, right of the title.
+    final editorHelp = find.byTooltip('Help: Layout editor');
+    final headerClose = find.byIcon(Icons.close);
+    expect(
+      tester.getTopRight(save).dx,
+      lessThanOrEqualTo(tester.getTopLeft(editorHelp).dx + 0.01),
+    );
+    expect(
+      tester.getTopRight(editorHelp).dx,
+      lessThanOrEqualTo(tester.getTopLeft(headerClose).dx + 0.01),
+    );
+    // The group sits on the right half of the dialog.
+    expect(
+      tester.getTopLeft(save).dx,
+      greaterThan(tester.getCenter(find.byType(MaterialApp)).dx),
+    );
+    // The close button ends at the dialog's right inner edge (8 px padding),
+    // so the group is flush right. The old Flexible title with a Spacer left
+    // a gap after the close X.
+    expect(
+      _dialogSurface(tester).right -
+          tester.getTopRight(find.widgetWithIcon(IconButton, Icons.close)).dx,
+      inInclusiveRange(0, 12),
     );
     // The empty layout starts with no tiles. Add five temperature tiles from
     // the picker, so the tile list has enough rows to scroll. The first menu
@@ -373,5 +451,72 @@ void main() {
     final after = tiles[tiles.indexOf(spacer) + 1];
     expect(after.type, 'temperature');
     expect(after.y, spacer.y + spacer.h);
+  });
+
+  // FB Changed (20261215): the header button groups must fit on a narrow
+  // window. The title shrinks with an ellipsis and the buttons stay whole.
+  testWidgets('both dialog headers fit a narrow window', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(440, 760);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support = Directory.systemTemp.createTempSync('tempest_narrow');
+    addTearDown(() => support.deleteSync(recursive: true));
+
+    // A new key each time builds a fresh app, so the first dialog and its
+    // controller are gone before the second dialog opens.
+    Widget app(AppController controller, WidgetBuilder dialog) {
+      return ProviderScope(
+        key: UniqueKey(),
+        overrides: <Override>[
+          appControllerProvider.overrideWith((ref) => controller),
+        ],
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: dialog,
+                  ),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    // Settings: the title shrinks and Save and close, the info icon and the
+    // close X stay on one line with no overflow.
+    await tester.pumpWidget(app(_controller(support), (_) => const SettingsScreen()));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.widgetWithText(FilledButton, 'Save and close'), findsOneWidget);
+    expect(
+      _dialogSurface(tester).right -
+          tester.getTopRight(find.widgetWithIcon(IconButton, Icons.close)).dx,
+      inInclusiveRange(0, 12),
+    );
+
+    // Layout editor: same header rule, one line with no overflow.
+    await tester.pumpWidget(
+      app(_controller(support), (_) => const LayoutEditorScreen()),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.widgetWithText(FilledButton, 'Save layout'), findsOneWidget);
+    expect(
+      _dialogSurface(tester).right -
+          tester.getTopRight(find.widgetWithIcon(IconButton, Icons.close)).dx,
+      inInclusiveRange(0, 12),
+    );
   });
 }

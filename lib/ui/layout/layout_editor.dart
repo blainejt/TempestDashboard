@@ -461,7 +461,24 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
                   //     fontWeight: FontWeight.w600,
                   //   ),
                   // ),
-                  const Flexible(
+                  // FB Changed (20261215): the title now takes all the free
+                  // room (Expanded), so the Save button, the info icon and
+                  // the close X sit flush on the right side. The old Flexible
+                  // title and Spacer split the free room and left the buttons
+                  // short of the right edge; they are kept, commented, for
+                  // history.
+                  // const Flexible(
+                  //   child: Text(
+                  //     'Layout editor',
+                  //     overflow: TextOverflow.ellipsis,
+                  //     style: TextStyle(
+                  //       fontSize: 20,
+                  //       fontWeight: FontWeight.w600,
+                  //     ),
+                  //   ),
+                  // ),
+                  // const Spacer(),
+                  const Expanded(
                     child: Text(
                       'Layout editor',
                       overflow: TextOverflow.ellipsis,
@@ -471,7 +488,6 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
                       ),
                     ),
                   ),
-                  const Spacer(),
                   // FB Changed (20261215): the Save layout button moved from
                   // the bottom row to the header, so it stays visible while
                   // the tile list scrolls. It is disabled while a save runs.
