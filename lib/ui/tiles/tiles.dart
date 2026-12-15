@@ -1468,14 +1468,20 @@ class _WindSockState extends State<_WindSock>
   @override
   void initState() {
     super.initState();
+    // FB Changed (20261215): the sock flutters from 3 knots, when it starts to
+    // lift. A calm sock is still, so the tile does not tick for nothing. The
+    // old note below is kept, commented, for history.
     // FB Changed (20261213): a calm or light sock is still. Only a moderate
     // or stronger sock animates, so the tile does not tick for nothing.
     _syncWave();
   }
 
   void _syncWave() {
-    final stage = windSockStageFor(widget.speedMps);
-    if (stage.index >= WindSockStage.moderate.index) {
+    // FB Changed (20261215): the sock starts to flutter at 3 knots, when it
+    // begins to lift. The old stage check is kept, commented, for history.
+    // final stage = windSockStageFor(widget.speedMps);
+    // if (stage.index >= WindSockStage.moderate.index) {
+    if (windSockKnotsFor(widget.speedMps) >= 3) {
       if (!_wave.isAnimating) {
         _wave.repeat();
       }
@@ -1537,11 +1543,21 @@ class _WindSockState extends State<_WindSock>
               //   progress: _wave.value,
               //   colour: widget.colour,
               // ),
+              // FB Changed (20261215): the painter also gets the exact speed
+              // for the knot angle, stripes and bridle. The old call is kept,
+              // commented, for history.
+              // painter: _WindSockPainter(
+              //   stage: stage,
+              //   progress: _wave.value,
+              //   colour: widget.colour,
+              //   direction: widget.direction,
+              // ),
               painter: _WindSockPainter(
                 stage: stage,
                 progress: _wave.value,
                 colour: widget.colour,
                 direction: widget.direction,
+                speedMps: widget.speedMps,
               ),
             ),
           ),
@@ -1558,12 +1574,17 @@ class _WindSockPainter extends CustomPainter {
     required this.colour,
     // FB Changed (20261213): the source direction, in degrees.
     required this.direction,
+    // FB Changed (20261215): the exact speed drives the sock lift, stripes and
+    // bridle. The old painter only used the stage.
+    required this.speedMps,
   });
 
   final WindSockStage stage;
   final double progress;
   final Color colour;
   final double direction;
+  // FB Changed (20261215): the measured wind speed in m/s.
+  final double speedMps;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1629,10 +1650,18 @@ class _WindSockPainter extends CustomPainter {
       pole,
     );
 
-    final extension = windSockExtensionFor(stage);
+    // FB Changed (20261215): the sock now follows the knot table. The old
+    // stage lines are kept, commented, for history.
+    // final extension = windSockExtensionFor(stage);
+    // // A stronger wind makes the cloth flutter more. A calm sock is still.
+    // final swing = stage.index >= 3
+    //     ? math.sin(progress * 2 * math.pi) * (0.02 + 0.012 * (stage.index - 2))
+    //     : 0.0;
+    final knots = windSockKnotsFor(speedMps);
+    final extension = windSockExtensionForKnots(knots);
     // A stronger wind makes the cloth flutter more. A calm sock is still.
-    final swing = stage.index >= 3
-        ? math.sin(progress * 2 * math.pi) * (0.02 + 0.012 * (stage.index - 2))
+    final swing = extension > 0
+        ? math.sin(progress * 2 * math.pi) * (0.015 + 0.03 * extension)
         : 0.0;
     // FB Changed (20261214): the sock points downwind, away from the source
     // bearing. The compass arrow still points at the source, so they differ on
@@ -1647,7 +1676,11 @@ class _WindSockPainter extends CustomPainter {
     // final axis = Offset(math.sin(angle), math.cos(angle));
     // final side = Offset(math.cos(angle), -math.sin(angle));
     final start = pivot;
-    final axisBase = windSockAxisFor(stage, direction);
+    // FB Changed (20261215): the speed-driven axis turns around the pole to
+    // the downwind direction and lifts with the wind. The old stage axis line
+    // is kept, commented, for history.
+    // final axisBase = windSockAxisFor(stage, direction);
+    final axisBase = windSockAxisForSpeed(speedMps, direction);
     final swingSin = math.sin(swing);
     final swingCos = math.cos(swing);
     final axis = Offset(
@@ -1655,6 +1688,12 @@ class _WindSockPainter extends CustomPainter {
       axisBase.$1 * swingSin + axisBase.$2 * swingCos,
     );
     final side = Offset(-axis.dy, axis.dx);
+    // FB Changed (20261215): the strings hold the mouth away from the pole.
+    // The gap grows with the wind. The old direct attachment at the pivot is
+    // kept, commented, for history.
+    // final mouthCentre = start;
+    final bridle = windSockBridleFor(extension, scale);
+    final mouthCentre = start + axis * bridle;
     // FB Changed (20261213): cap the length so the sock stays inside the box
     // at every compass point.
     // final length = size.height - start.dy - 4;
@@ -1680,7 +1719,10 @@ class _WindSockPainter extends CustomPainter {
     // fixed lines are kept, commented, for history.
     // final mouth = windSockMouthFor(stage) * 0.62;
     // final tipHalf = 1.8 + extension * 3.4;
-    final mouth = windSockMouthFor(stage) * 0.62 * scale;
+    // FB Changed (20261215): the mouth grows with the knot extension. The old
+    // stage mouth line is kept, commented, for history.
+    // final mouth = windSockMouthFor(stage) * 0.62 * scale;
+    final mouth = windSockMouthForKnots(knots) * 0.62 * scale;
     final tipHalf = (1.8 + extension * 3.4) * scale;
     // FB Changed (20261215): the fitted length now comes from the pure helper
     // in wind_sock.dart, so tests check the box fit and the top pivot. The old
@@ -1720,21 +1762,46 @@ class _WindSockPainter extends CustomPainter {
       ),
     );
     */
+    // FB Changed (20261215): the cloth is fitted from the mouth, which sits
+    // away from the pole on its bridle. The old start lines are kept,
+    // commented, for history.
+    // final length = windSockFittedLength(
+    //   width: size.width,
+    //   height: size.height,
+    //   startX: start.dx,
+    //   startY: start.dy,
+    //   axisX: axis.dx,
+    //   axisY: axis.dy,
+    //   tipHalf: tipHalf,
+    //   margin: 2.0 * scale,
+    // );
+    // final tip = start + axis * length;
+    // final mouthA = start + side * mouth;
+    // final mouthB = start - side * mouth;
     final length = windSockFittedLength(
       width: size.width,
       height: size.height,
-      startX: start.dx,
-      startY: start.dy,
+      startX: mouthCentre.dx,
+      startY: mouthCentre.dy,
       axisX: axis.dx,
       axisY: axis.dy,
       tipHalf: tipHalf,
       margin: 2.0 * scale,
     );
-    final tip = start + axis * length;
-    final mouthA = start + side * mouth;
-    final mouthB = start - side * mouth;
+    final tip = mouthCentre + axis * length;
+    final mouthA = mouthCentre + side * mouth;
+    final mouthB = mouthCentre - side * mouth;
     final tipA = tip + side * tipHalf;
     final tipB = tip - side * tipHalf;
+    // FB Changed (20261215): two strings run from the pole top to the mouth
+    // corners, so the sock hangs off the pole on a bridle. A calm sock has a
+    // short bridle; a windy sock is held further away.
+    final stringPaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.6)
+      ..strokeWidth = math.max(0.8, 0.9 * scale)
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(pivot, mouthA, stringPaint);
+    canvas.drawLine(pivot, mouthB, stringPaint);
     final sock = Path()
       ..moveTo(mouthA.dx, mouthA.dy)
       ..lineTo(tipA.dx, tipA.dy)
@@ -1745,9 +1812,15 @@ class _WindSockPainter extends CustomPainter {
     canvas.save();
     canvas.clipPath(sock);
     final stripe = Paint()..color = Colors.white.withValues(alpha: 0.85);
-    for (var i = 1; i <= 3; i++) {
-      final fraction = i / 4.0;
-      final centre = Offset.lerp(start, tip, fraction)!;
+    // FB Changed (20261215): one more white stripe for each 3 knots, up to
+    // five. The old fixed three stripes are kept, commented, for history.
+    // for (var i = 1; i <= 3; i++) {
+    //   final fraction = i / 4.0;
+    //   final centre = Offset.lerp(start, tip, fraction)!;
+    final stripeCount = windSockStripeCountForKnots(knots);
+    for (var i = 1; i <= stripeCount; i++) {
+      final fraction = i / (stripeCount + 1);
+      final centre = Offset.lerp(mouthCentre, tip, fraction)!;
       final half = mouth + (tipHalf - mouth) * fraction;
       final depth = length * 0.045;
       final a = centre + axis * depth + side * half;
@@ -1779,7 +1852,14 @@ class _WindSockPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _WindSockPainter oldDelegate) =>
+      // FB Changed (20261215): the sock changes with the exact speed too, not
+      // only the stage. The old check is kept, commented, for history.
+      // oldDelegate.stage != stage ||
+      // oldDelegate.progress != progress ||
+      // oldDelegate.colour != colour ||
+      // oldDelegate.direction != direction;
       oldDelegate.stage != stage ||
+      oldDelegate.speedMps != speedMps ||
       oldDelegate.progress != progress ||
       oldDelegate.colour != colour ||
       // FB Changed (20261213): repaint when the wind turns.
