@@ -1003,12 +1003,39 @@ class _WindTile extends StatelessWidget {
         //   math.max(36.0, dataWidth - 36.0),
         // );
         final dialBlock = showRose ? dial + dialGap + dialEdge : 0.0;
+        // FB Changed (20261215): the tall sock box is narrower than its
+        // height, so the sock sits near the left edge and the data column
+        // keeps its full width. The old square box is kept, commented, for
+        // history.
+        // final tallSockWidth = dial;
+        final tallSockWidth = (dial * 0.74).clamp(72.0, 100.0).toDouble();
+        // FB Changed (20261215): the data column needs 80 px beside the tall
+        // sock, so the real framed tile width (about 385 px) gets the full
+        // height sock. The old 120 and 100 px limits are kept, commented, for
+        // history.
+        // final tallSock =
+        //     showRose &&
+        //     maxWidth - (dial * 2 + dialGap * 2 + dialEdge) >= 120.0;
+        // final tallSock =
+        //     showRose &&
+        //     maxWidth - (dial * 2 + dialGap * 2 + dialEdge) >= 100.0;
+        // final tallSock =
+        //     showRose &&
+        //     maxWidth - (dial * 2 + dialGap * 2 + dialEdge) >= 80.0;
         final tallSock =
             showRose &&
-            maxWidth - (dial * 2 + dialGap * 2 + dialEdge) >= 120.0;
+            maxWidth -
+                    (dial + dialGap + dialEdge + tallSockWidth + dialGap) >=
+                80.0;
+        // FB Changed (20261215): the data column leaves room for the narrower
+        // sock box. The old line with the dial square is kept, commented, for
+        // history.
+        // maxWidth - dialBlock - (tallSock ? dial + dialGap : 0.0),
         final dataWidth = math.max(
           0.0,
-          maxWidth - dialBlock - (tallSock ? dial + dialGap : 0.0),
+          maxWidth -
+              dialBlock -
+              (tallSock ? tallSockWidth + dialGap : 0.0),
         );
         final sockSize = tallSock
             ? dial
@@ -1019,6 +1046,23 @@ class _WindTile extends StatelessWidget {
         return Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
+            // FB Changed (20261215): the tall sock sits at the left edge of
+            // the tile, at the dial height. It used to sit beside the dial.
+            // The old block is kept, commented, for history.
+            if (tallSock) ...[
+              _WindSock(
+                key: const ValueKey('wind-sock'),
+                speedMps: obs.windAvg,
+                speedLabel: units.windLabel(obs.windAvg),
+                colour: Theme.of(context).colorScheme.primary,
+                direction: obs.windDirection,
+                size: sockSize,
+                // FB Changed (20261215): the tall sock box is narrower than
+                // its height, so the sock stays near the left edge.
+                width: tallSockWidth,
+              ),
+              const SizedBox(width: dialGap),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1223,9 +1267,10 @@ class _WindTile extends StatelessWidget {
               // old line is kept, commented, for history.
               // const SizedBox(width: 8),
               const SizedBox(width: dialGap),
-              // FB Changed (20261215): in a wide tile the sock sits here,
-              // beside the dial, at the dial height, so it fills the direction
-              // dial height.
+              // FB Changed (20261215): the tall sock moved to the left edge
+              // of the tile above. The old block beside the dial is kept,
+              // commented, for history.
+              /*
               if (tallSock) ...[
                 _WindSock(
                   key: const ValueKey('wind-sock'),
@@ -1237,6 +1282,7 @@ class _WindTile extends StatelessWidget {
                 ),
                 const SizedBox(width: dialGap),
               ],
+              */
               Padding(
                 // FB Changed (20261215): the blank space at the right edge
                 // keeps the dial away from the tile border. The old line is
@@ -1291,6 +1337,9 @@ class _WindSock extends StatefulWidget {
     // FB Changed (20261215): the box size of the sock. The default stays
     // 88 px for any other caller.
     this.size = 88,
+    // FB Changed (20261215): the tall sock box can be narrower than its
+    // height. A null width keeps the square box.
+    this.width,
   });
 
   final double speedMps;
@@ -1299,6 +1348,8 @@ class _WindSock extends StatefulWidget {
   final double direction;
   // FB Changed (20261215): the width and height of the sock box.
   final double size;
+  // FB Changed (20261215): optional box width. Null keeps a square box.
+  final double? width;
 
   @override
   State<_WindSock> createState() => _WindSockState();
@@ -1362,8 +1413,13 @@ class _WindSockState extends State<_WindSock>
         // The old fixed 88 px lines are kept, commented, for history.
         // width: 88,
         // height: 88,
+        // FB Changed (20261215): the box can be narrower than its height, so
+        // the left sock stays close to the edge and leaves room for the data.
+        // The old square lines are kept, commented, for history.
+        // width: widget.size,
+        // height: widget.size,
         child: SizedBox(
-          width: widget.size,
+          width: widget.width ?? widget.size,
           height: widget.size,
           child: AnimatedBuilder(
             animation: _wave,
@@ -1409,9 +1465,18 @@ class _WindSockPainter extends CustomPainter {
     // the middle of the box and the cloth can swing all round. The old lines
     // are kept for history.
     // final poleX = size.width * 0.15;
+    // FB Changed (20261215): the sock drawing grows with its box, so the sock
+    // at the dial height looks as tall as the dial. The height sets the scale
+    // for a tall narrow box too. The old fixed stroke line and the old square
+    // scale are kept, commented, for history.
+    // ..strokeWidth = 1.6
+    // final scale = (math.min(size.width, size.height) / 64.0)
+    //     .clamp(0.5, 3.0)
+    //     .toDouble();
+    final scale = (size.height / 64.0).clamp(0.5, 3.0).toDouble();
     final pole = Paint()
       ..color = Colors.white.withValues(alpha: 0.55)
-      ..strokeWidth = 1.6
+      ..strokeWidth = 1.6 * scale
       ..strokeCap = StrokeCap.round;
     // canvas.drawLine(
     //   Offset(poleX, size.height * 0.08),
@@ -1424,10 +1489,23 @@ class _WindSockPainter extends CustomPainter {
     //   pole,
     // );
     final pivot = Offset(size.width / 2, size.height * 0.5);
-    canvas.drawLine(pivot, Offset(pivot.dx, size.height - 3), pole);
+    // FB Changed (20261215): the mast runs from near the top of the box to
+    // the base, so the sock fills the dial height. The old short mast lines
+    // are kept, commented, for history.
+    // canvas.drawLine(pivot, Offset(pivot.dx, size.height - 3), pole);
+    // canvas.drawLine(
+    //   Offset(pivot.dx - 4, size.height - 3),
+    //   Offset(pivot.dx + 4, size.height - 3),
+    //   pole,
+    // );
     canvas.drawLine(
-      Offset(pivot.dx - 4, size.height - 3),
-      Offset(pivot.dx + 4, size.height - 3),
+      Offset(pivot.dx, 4 * scale),
+      Offset(pivot.dx, size.height - 3),
+      pole,
+    );
+    canvas.drawLine(
+      Offset(pivot.dx - 4 * scale, size.height - 3),
+      Offset(pivot.dx + 4 * scale, size.height - 3),
       pole,
     );
 
@@ -1460,12 +1538,26 @@ class _WindSockPainter extends CustomPainter {
     // FB Changed (20261213): cap the length so the sock stays inside the box
     // at every compass point.
     // final length = size.height - start.dy - 4;
-    final length = math.min(size.height - start.dy - 4, size.width / 2 - 8);
+    // FB Changed (20261215): the cloth length keeps a scaled margin, so a
+    // larger sock stays inside its box. The old line is kept, commented, for
+    // history.
+    // final length = math.min(size.height - start.dy - 4, size.width / 2 - 8);
+    final length = math.max(
+      0.0,
+      math.min(
+        size.height - start.dy - 4 * scale,
+        size.width / 2 - 6 * scale,
+      ),
+    );
     // FB Changed (20261213): a shorter sock, so the mouth is scaled to keep
     // the shape of a sock.
     // final mouth = windSockMouthFor(stage);
-    final mouth = windSockMouthFor(stage) * 0.62;
-    final tipHalf = 1.8 + extension * 3.4;
+    // FB Changed (20261215): the cloth width grows with the box. The old
+    // fixed lines are kept, commented, for history.
+    // final mouth = windSockMouthFor(stage) * 0.62;
+    // final tipHalf = 1.8 + extension * 3.4;
+    final mouth = windSockMouthFor(stage) * 0.62 * scale;
+    final tipHalf = (1.8 + extension * 3.4) * scale;
     final tip = start + axis * length;
     final mouthA = start + side * mouth;
     final mouthB = start - side * mouth;
@@ -1503,7 +1595,10 @@ class _WindSockPainter extends CustomPainter {
     canvas.restore();
     final outline = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.8
+      // FB Changed (20261215): the outline grows with the sock. The old fixed
+      // line is kept, commented, for history.
+      // ..strokeWidth = 0.8
+      ..strokeWidth = 0.8 * scale
       ..color = colour.withValues(alpha: 0.9);
     canvas.drawPath(sock, outline);
     // The ring at the mouth makes the shape read as a sock, not a flag.
@@ -4364,6 +4459,11 @@ class _MoonTile extends StatelessWidget {
         final maxHeight = box.maxHeight.isFinite ? box.maxHeight : 150.0;
         final wide = maxWidth >= 280.0 && maxWidth >= maxHeight * 1.6;
         if (wide) {
+          // FB Changed (20261215): the moon sits in the centre of the tile.
+          // The next new moon and moonrise sit on the left side; the next
+          // full moon and moonset sit on the right side. The old left column
+          // and right disc layout is kept, commented, for history.
+          /*
           final moonSide = math.min(maxHeight, maxWidth * 0.48);
           return Row(
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -4411,6 +4511,81 @@ class _MoonTile extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               disc(moonSide),
+            ],
+          );
+          */
+          final sideWidth = (maxWidth * 0.25).clamp(88.0, 120.0).toDouble();
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: sideWidth,
+                height: maxHeight,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    _MoonPhaseCell(label: 'NEW', value: newText),
+                    _MoonEventCell(label: 'RISE', value: riseText),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, inner) {
+                    // Room for the two text lines under the disc.
+                    final discSide = math.max(
+                      24.0,
+                      math.min(inner.maxWidth, inner.maxHeight - 42.0),
+                    );
+                    return Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            disc(discSide),
+                            const SizedBox(height: 2),
+                            Text(
+                              Solar.moonName(phase),
+                              textAlign: TextAlign.center,
+                              style: _labelStyle(context, size: 15).copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              '${lit.toStringAsFixed(0)}% lit · full in '
+                              '${toFull.toStringAsFixed(0)} days',
+                              textAlign: TextAlign.center,
+                              style: _labelStyle(context, size: 12),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              SizedBox(
+                width: sideWidth,
+                height: maxHeight,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    _MoonPhaseCell(
+                      label: 'FULL',
+                      value: fullText,
+                      alignEnd: true,
+                    ),
+                    _MoonEventCell(
+                      label: 'SET',
+                      value: setText,
+                      alignEnd: true,
+                    ),
+                  ],
+                ),
+              ),
             ],
           );
         }
