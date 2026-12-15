@@ -23,6 +23,8 @@ import '../../core/daylight.dart';
 import '../../core/pressure_trend.dart';
 // FB Changed (20261213): the wind tile draws a sock that follows the speed.
 import '../../core/wind_sock.dart';
+// FB Changed (20261215): the lightning tile uses the shared fork stroke alphas.
+import '../../core/lightning_icon.dart';
 import '../../core/solar.dart';
 import '../../core/time_format.dart';
 import '../../core/units.dart';
@@ -3277,9 +3279,22 @@ class _LightningTileState extends State<_LightningTile>
           // text keeps the left. The old direct FittedBox child is kept,
           // commented, for history.
           // child: FittedBox(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
+          // FB Changed (20261215): LayoutBuilder gives the row the content
+          // width, so the icon width can shrink on a narrow tile. The old Row
+          // is kept, commented, for history.
+          // child: Row(
+          child: LayoutBuilder(
+            builder: (context, iconBox) {
+              // FB Changed (20261215): the icon width shrinks on a narrow
+              // tile, so a one-column lightning tile never overflows. The
+              // old fixed width is kept, commented, for history.
+              // final iconWidth = 84.0;
+              final iconWidth = math
+                  .max(0.0, math.min(84.0, iconBox.maxWidth * 0.42))
+                  .toDouble();
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
               Expanded(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
@@ -3344,6 +3359,10 @@ class _LightningTileState extends State<_LightningTile>
           ),
               ),
               const SizedBox(width: 8),
+              // FB Changed (20261215): the old Material bolt is kept,
+              // commented, for history. The new drawn bolt is bigger, has a
+              // glow and adds forked strokes during a strike.
+              /*
               // FB Changed (20261215): a lightning bolt shows the tile at a
               // glance. It grows and brightens when a strike is detected.
               SizedBox(
@@ -3377,12 +3396,159 @@ class _LightningTileState extends State<_LightningTile>
                   ),
                 ),
               ),
-            ],
+              */
+              SizedBox(
+                // FB Changed (20261215): the width comes from the row width,
+                // so a narrow tile shrinks the icon. The old fixed 84 is kept,
+                // commented, for history.
+                // width: 84,
+                width: iconWidth,
+                // FB Changed (20261215): the clip now wraps the full icon area,
+                // so the whole bolt grows on a normal tile and only short
+                // tiles clip. The old Center and ClipRect lines are kept,
+                // commented, for history.
+                // child: Center(
+                //   // FB Changed (20261215): ClipRect keeps the pulse inside
+                //   // the fitted icon box on a short tile. The old direct
+                //   // child is kept, commented, for history.
+                //   // child: Transform.scale(
+                //   child: ClipRect(
+                //     child: Transform.scale(
+                child: ClipRect(
+                  // FB Changed (20261215): the area key lets the lightning tile
+                  // test check that the clip covers the full icon area.
+                  key: const ValueKey('lightning-icon-area'),
+                  child: Center(
+                    // FB Changed (20261215): the clip moved to the full icon
+                    // area above. The old ClipRect line is kept, commented, for
+                    // history.
+                    // child: ClipRect(
+                    //   child: Transform.scale(
+                    child: Transform.scale(
+                    // FB Changed (20261215): the pulse transform has a key, so
+                    // the lightning tile test can check the scale.
+                    key: const ValueKey('lightning-bolt-pulse'),
+                    scale: 1.0 + 0.14 * pulse,
+                    child: FittedBox(
+                      fit: BoxFit.contain,
+                      child: SizedBox(
+                        width: 72,
+                        height: 112,
+                        child: CustomPaint(
+                          key: const ValueKey('lightning-icon'),
+                          painter: _LightningBoltPainter(
+                            progress: _flash.value,
+                            animating: _flash.isAnimating,
+                          ),
+                        ),
+                      ),
+                    ),
+                    ),
+                  ),
+                ),
+              ),
+                ],
+              );
+            },
           ),
         );
       },
     );
   }
+}
+
+// FB Changed (20261215): a drawn lightning bolt with a glow, a white-hot core
+// and three forked strokes that flicker during a strike.
+class _LightningBoltPainter extends CustomPainter {
+  _LightningBoltPainter({required this.progress, required this.animating});
+
+  final double progress;
+  final bool animating;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) {
+      return;
+    }
+    final w = size.width;
+    final h = size.height;
+    // The main bolt runs from the top to the bottom in sharp steps.
+    final main = Path()
+      ..moveTo(w * 0.58, h * 0.02)
+      ..lineTo(w * 0.40, h * 0.34)
+      ..lineTo(w * 0.62, h * 0.31)
+      ..lineTo(w * 0.36, h * 0.64)
+      ..lineTo(w * 0.55, h * 0.60)
+      ..lineTo(w * 0.31, h * 0.98);
+    // Three forks branch off the main bolt and show during a strike.
+    final left = Path()
+      ..moveTo(w * 0.40, h * 0.34)
+      ..lineTo(w * 0.22, h * 0.47)
+      ..lineTo(w * 0.31, h * 0.50)
+      ..lineTo(w * 0.12, h * 0.70);
+    final right = Path()
+      ..moveTo(w * 0.62, h * 0.31)
+      ..lineTo(w * 0.83, h * 0.43)
+      ..lineTo(w * 0.72, h * 0.47)
+      ..lineTo(w * 0.92, h * 0.63);
+    final lower = Path()
+      ..moveTo(w * 0.36, h * 0.64)
+      ..lineTo(w * 0.20, h * 0.78)
+      ..lineTo(w * 0.27, h * 0.81);
+    final t = progress.isFinite
+        ? progress.clamp(0.0, 1.0).toDouble()
+        : 0.0;
+    final strike = animating ? math.sin(t * math.pi) : 0.0;
+    final forks = lightningForkAlphas(progress);
+    // The main bolt is always visible. It turns white hot during a strike.
+    final idleColour = const Color(0xFFFFD166).withValues(alpha: 0.72);
+    final hotColour = const Color(0xFFFFF7D6);
+    final coreColour = Color.lerp(idleColour, hotColour, strike) ?? hotColour;
+    // A soft gold halo sits behind the core.
+    final halo = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = w * 0.11
+      ..color = const Color(0xFFFFC857).withValues(alpha: 0.16 + 0.22 * strike);
+    canvas.drawPath(main, halo);
+    final core = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = w * 0.045
+      ..color = coreColour;
+    canvas.drawPath(main, core);
+    // During a strike, extra strokes flicker at different times, so the bolt
+    // reads as a real multi-stroke flash.
+    void branch(Path path, double alpha, double width) {
+      if (alpha <= 0.0) {
+        return;
+      }
+      final glow = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = w * width * 2.2
+        ..color = const Color(0xFFFFC857).withValues(alpha: 0.22 * alpha);
+      final line = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = w * width
+        ..color = const Color(0xFFFFF7D6).withValues(alpha: 0.92 * alpha);
+      canvas.drawPath(path, glow);
+      canvas.drawPath(path, line);
+    }
+
+    branch(left, forks[0], 0.028);
+    branch(right, forks[1], 0.026);
+    branch(lower, forks[2], 0.024);
+  }
+
+  @override
+  bool shouldRepaint(covariant _LightningBoltPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.animating != animating;
 }
 
 // FB Changed (20261214): a count with an em dash when the feed has no value.
