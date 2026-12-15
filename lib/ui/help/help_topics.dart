@@ -230,8 +230,16 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
   ),
   'tile_sun': HelpTopic(
     title: 'Sun tile',
+    // FB Changed (20261215): the help names the new Earth daylight picture.
+    // The old body is kept, commented, for history.
+    // body: 'Sunrise, sunset, day length, the UV index and solar radiation for '
+    //     'your station.',
     body: 'Sunrise, sunset, day length, the UV index and solar radiation for '
-        'your station.',
+        'your station.\n\n'
+        'It also shows an Earth picture with the daylight side bright and the '
+        'night side dark for the current time. The day and night edge is '
+        'calculated on this device with the NOAA solar equations from a NASA '
+        'Blue Marble map.',
   ),
   'tile_moon': HelpTopic(
     title: 'Moon tile',
