@@ -1,0 +1,308 @@
+// Tempest Console
+// FB Changed (20261215): created this file. It holds the help text for the
+// settings dialog, the layout editor and every tile type. The help window
+// widget in help_window.dart shows these topics.
+
+/// One help topic: a short title and the help text.
+class HelpTopic {
+  const HelpTopic({required this.title, required this.body});
+
+  final String title;
+  final String body;
+}
+
+/// All help topics. Every settings section, the theme share, the layout
+/// editor and every tile type in the picker has a topic here.
+const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
+  // FB Changed (20261215): settings topics.
+  'settings': HelpTopic(
+    title: 'Settings',
+    body: 'Settings holds the station, the saved keys, units, rain source, '
+        'time and date, theme and layout, loops and image sources, theme '
+        'share, source health and the config folder.\n\n'
+        'A change takes effect after you press "Save and close". The X at the '
+        'top asks before it closes if a change is not saved.\n\n'
+        'Press the i button near any part of the dialog for help on that '
+        'part. The help window stays open while you edit.',
+  ),
+  'station': HelpTopic(
+    title: 'Station and credentials',
+    body: 'Station number: the numeric ID of your WeatherFlow station, shown '
+        'in your WeatherFlow Tempest account.\n\n'
+        'WeatherFlow token: a personal access token from your WeatherFlow '
+        'account. The app needs it for live data from your station. Without '
+        'a token, live data stops.\n\n'
+        'Both values stay on this device. They are never written to the log. '
+        'Use the eye button to show or hide a key, and the copy button to '
+        'copy it. "Forget saved token" deletes the token from this device. '
+        'To revoke it everywhere, remove it in your WeatherFlow account.',
+  ),
+  'airkey': HelpTopic(
+    title: 'OpenAQ key (air quality)',
+    body: 'The Air quality tile reads the nearest OpenAQ station. OpenAQ '
+        'needs a free API key, so the tile needs this key. Every other tile '
+        'works without it.\n\n'
+        'To get a key, press "Get an OpenAQ key" below the field. It opens '
+        'the official OpenAQ sign-up page in your browser:\n'
+        'https://explore.openaq.org/register\n\n'
+        'After you sign up and verify your email, log in and find the key on '
+        'the account page:\n'
+        'https://explore.openaq.org/account\n\n'
+        'Paste the key in the OpenAQ key field, then press "Save and close". '
+        'The key stays on this device and is never written to the log. '
+        '"Forget saved OpenAQ key" deletes it.',
+  ),
+  'units': HelpTopic(
+    title: 'Units',
+    body: 'These are the default units for the whole app: temperature, wind, '
+        'rain and pressure.\n\n'
+        'A tile can use its own unit instead. Open the layout editor, find '
+        'the tile and use its unit menu. "Profile default" keeps the unit '
+        'from this dialog.',
+  ),
+  'rain': HelpTopic(
+    title: 'Rain',
+    body: '"Show nearcast rain" off: the Rain tile shows the rain measured by '
+        'your station.\n\n'
+        'On: the Rain tile shows the WeatherFlow nearcast (Rain Check) '
+        'totals instead.',
+  ),
+  'time': HelpTopic(
+    title: 'Time and date',
+    body: 'Clock: 24-hour (13:05) or 12-hour (1:05 PM).\n\n'
+        'Date: the order of the day, month and year.\n\n'
+        'The top clock, tile times and update times all follow these two '
+        'choices.',
+  ),
+  'theme': HelpTopic(
+    title: 'Theme and layout',
+    body: 'Theme: the colors, corner radius and text sizes of the app. The '
+        'list holds the built-in themes and every theme you imported. A new '
+        'theme file placed in the config folder appears in the list after '
+        'the app reloads it.\n\n'
+        'Layout: which pages and tiles the dashboard shows. The built-in '
+        'layouts stay unchanged. A layout saved in the layout editor is a '
+        'custom layout and appears in this list.',
+  ),
+  'layout': HelpTopic(
+    title: 'Layout editor',
+    body: '"Open layout editor" opens the editor for the selected layout. It '
+        'works on a copy. When you save, the copy becomes your custom layout '
+        'and is selected in the Layout list.\n\n'
+        'Press the i button in the layout editor for help on its controls and '
+        'on each tile type.',
+  ),
+  'loops': HelpTopic(
+    title: 'Loops and image sources',
+    body: 'Loop speed: the wait between frames in the radar and satellite '
+        'loops. A tile can pick its own loop speed in the layout editor.\n\n'
+        'Radar source and Satellite source: "Automatic" picks the source '
+        'nearest to your station. A named source uses only that source.\n\n'
+        'The source lists come from the JSON files in the config folder.',
+  ),
+  'themeshare': HelpTopic(
+    title: 'Theme share',
+    body: 'Copy WX1 code: copies the active theme as a WX1 text code. Send '
+        'the code to another person. They paste it and press "Import theme".\n\n'
+        'Import JSON file: opens a theme JSON file from your computer and '
+        'adds it to the theme list. The file must hold one JSON object with '
+        '"schema": "tempest.theme/1", an "id", a "name" and a "tokens" '
+        'object. Colors are written as #RRGGBB. The file must not be larger '
+        'than 64 KB.\n\n'
+        'Import theme: adds the WX1 code pasted in the box to the theme '
+        'list.\n\n'
+        'An imported theme is saved under a new id if the id is already in '
+        'the list, and its name gets "(imported)" or "(copy)". After the '
+        'import, pick the theme in the Theme list and press "Save and '
+        'close".',
+  ),
+  'health': HelpTopic(
+    title: 'Source health',
+    body: 'This list shows the state of every data source after its last '
+        'fetch. The state words match the names in this list:\n'
+        'ok: the last fetch worked.\n'
+        'stale: the data is older than it should be.\n'
+        'error: the last fetch failed. The line shows the reason.\n'
+        'disabled: the source is off in its JSON file. The status strip at '
+        'the bottom of the dashboard says off.\n'
+        'unknown: no fetch has finished yet. The status strip says '
+        'waiting.\n\n'
+        'The status strip shows the same states in short form.',
+  ),
+  'configfolder': HelpTopic(
+    title: 'Config folder',
+    body: 'The app keeps its settings, layouts, themes and source files in '
+        'this folder.\n\n'
+        'Radar, satellite and storm sources are data-only JSON files in the '
+        'config folder. Edit one and save it. The app reads it again within '
+        'five seconds.',
+  ),
+  // FB Changed (20261215): layout editor topics.
+  'editor': HelpTopic(
+    title: 'Layout editor',
+    body: 'The editor changes the selected layout on a copy. When you save, '
+        'the copy becomes your custom layout under the Layout name you type, '
+        'and it is selected in the Theme and layout list.\n\n'
+        'Layout name: the name in the Theme and layout list.\n'
+        'Page: pick the page to edit. The + and bin buttons add and remove a '
+        'page.\n'
+        'Page name: shown on the page button at the top of the dashboard.\n\n'
+        'Each tile row has arrows to move the tile, "Tile shows" to pick the '
+        'type, Title for the tile heading, W and H for width and height in '
+        'grid squares, and a bin to remove it. The row below holds the text '
+        'size, the value size and the options for the tile type. The i '
+        'button next to Text opens help for these shared controls. The i '
+        'button at the end of the row opens help for the tile type.\n\n'
+        'Add tile: adds a tile at the end of the page.\n\n'
+        'Save layout: in the top right corner. It stays there while you '
+        'scroll the tile list. The X asks before it closes if a change is '
+        'not saved. A page with no tiles cannot be saved; add a tile or '
+        'remove the page.\n\n'
+        'Tiles fill the page in their list order, left to right and top to '
+        'bottom, with no holes. Use a Spacer tile to end a row or leave a '
+        'gap.',
+  ),
+  'tileoptions': HelpTopic(
+    title: 'Tile controls',
+    body: 'Arrows: move the tile up or down the list. Tiles fill the page '
+        'in this order.\n\n'
+        'Tile shows: the tile type. A new type resets the size, the title '
+        'and the options to the defaults for that type.\n\n'
+        'Title: the heading at the top of the tile.\n\n'
+        'W and H: width in grid columns and height in grid rows. The grid '
+        'has 12 columns.\n\n'
+        'Text: the size of the labels in the tile, from 1 to 12. Step 4 is '
+        'normal. Each step adds a quarter; 12 is three times normal. It also '
+        'changes numbers drawn in the pressure gauge, line graph, rain gauge '
+        'and wind compass.\n\n'
+        'Value: the size of the big reading, from 1 to 12, on the '
+        'temperature, wind, rain and pressure tiles. The big reading fits '
+        'only its own space, so it does not shrink the labels.\n\n'
+        'The rest of the row holds the options for the tile type: switches, '
+        'number steps, display style and the tile\'s own unit.',
+  ),
+  // FB Changed (20261215): one help topic for every tile type in the picker.
+  'tile_temperature': HelpTopic(
+    title: 'Temperature tile',
+    body: 'The outside temperature from your station, with the feels like '
+        'and dew point lines, today\'s high and low, and the change over the '
+        'last 24 hours.\n\n'
+        'Options: switches for High and low, 24hr diff, Feels like and Dew '
+        'point, and the tile\'s own temperature unit.',
+  ),
+  'tile_wind': HelpTopic(
+    title: 'Wind tile',
+    body: 'Wind speed and direction from your station, the compass rose and '
+        'the highest gust today.\n\n'
+        'Options: switch for the compass rose, and the tile\'s own wind '
+        'unit. The compass letters follow the Text size.',
+  ),
+  'tile_rain': HelpTopic(
+    title: 'Rain tile',
+    body: 'The rain gauge and sky icon for your station, with the rain '
+        'total for today.\n\n'
+        'Options: switch for Today total, and the tile\'s own rain unit. '
+        'Settings, Rain picks measured station rain or nearcast rain.',
+  ),
+  'tile_lightning': HelpTopic(
+    title: 'Lightning tile',
+    body: 'Lightning strikes near your station for today, with the distance '
+        'and time of the last strike and a count by distance.',
+  ),
+  'tile_pressure': HelpTopic(
+    title: 'Pressure tile',
+    body: 'The barometric pressure at your station, in the chosen unit. It '
+        'shows the 1 hour and 3 hour trends, and today\'s high and low with '
+        'the time of each.\n\n'
+        'The picture is a line graph of the recent pressure or a round '
+        'gauge. The graph has its own low, middle and high numbers and the '
+        'time at each end. A three character gap separates the value text '
+        'from the graph or gauge.\n\n'
+        'Options: Display picks Line graph or Gauge, and the tile\'s own '
+        'pressure unit. The Value size changes the big number. The Text '
+        'size changes the labels and the numbers drawn in the graph or '
+        'gauge.',
+  ),
+  'tile_astronomy': HelpTopic(
+    title: 'Sun and moon (combined) tile',
+    body: 'One tile that shows sun and moon times together. The separate Sun '
+        'tile and Moon tile show the same data in more detail.',
+  ),
+  'tile_sun': HelpTopic(
+    title: 'Sun tile',
+    body: 'Sunrise, sunset, day length, the UV index and solar radiation for '
+        'your station.',
+  ),
+  'tile_moon': HelpTopic(
+    title: 'Moon tile',
+    body: 'The moon phase, moonrise and moonset, and the next moon phases. '
+        'The moon data is calculated on this device.',
+  ),
+  'tile_forecast': HelpTopic(
+    title: 'Forecast tile',
+    body: 'The WeatherFlow forecast for the next days, day by day.\n\n'
+        'Option: Days sets how many days to show, from 1 to 7.',
+  ),
+  'tile_alerts': HelpTopic(
+    title: 'Alerts tile',
+    body: 'Active weather alerts for your area from the configured alert '
+        'sources. Press an alert to open its official page in your browser.\n\n'
+        'Option: Items sets how many alerts to show, from 1 to 6.',
+  ),
+  'tile_radar': HelpTopic(
+    title: 'Radar tile',
+    body: 'A radar loop for the national or regional view from the selected '
+        'radar source. Press the tile for a large view.\n\n'
+        'Options: Frames sets how many frames to show (0 means all), and Loop '
+        'speed sets the wait between frames. "Use Settings" keeps the speed '
+        'from Settings, Loops and image sources.',
+  ),
+  'tile_localRadar': HelpTopic(
+    title: 'Local radar tile',
+    body: 'A radar loop from the nearest NWS radar station, with state lines '
+        'and major roads on top. Press the tile for a large view.\n\n'
+        'Options: Frames sets how many frames to show (0 means all), and Loop '
+        'speed sets the wait between frames.',
+  ),
+  'tile_satellite': HelpTopic(
+    title: 'Satellite tile',
+    body: 'A satellite cloud loop from the selected satellite source. Press '
+        'the tile for a large view.\n\n'
+        'Options: Frames sets how many frames to show (0 means all), and Loop '
+        'speed sets the wait between frames.',
+  ),
+  'tile_cyclone': HelpTopic(
+    title: 'Tropical storms tile',
+    body: 'Active tropical storms for the whole region, from the configured '
+        'storm sources, with position, strength and the last time of data.',
+  ),
+  'tile_air': HelpTopic(
+    title: 'Air quality tile',
+    body: 'The nearest OpenAQ station, with PM2.5 and PM10 values and an air '
+        'quality band.\n\n'
+        'This tile needs the free OpenAQ key in Settings, Station and '
+        'credentials. Press the i button next to the OpenAQ key for how to '
+        'get one.',
+  ),
+  'tile_clock': HelpTopic(
+    title: 'Clock tile',
+    body: 'The local time and date.\n\n'
+        'Option: Seconds shows or hides the seconds. The 12 or 24 hour clock '
+        'and the date style come from Settings, Time and date.',
+  ),
+  'tile_status': HelpTopic(
+    title: 'Source status tile',
+    body: 'The state of every data source, the same list as Source health in '
+        'Settings. It shows the state and the message of each source.',
+  ),
+  'tile_spacer': HelpTopic(
+    title: 'Spacer tile',
+    body: 'The Spacer tile shows nothing. It holds empty space on the page.\n\n'
+        'To end a row, add a Spacer with W 12. It takes a full row, so the '
+        'next tile starts on the row below.\n\n'
+        'To make a gap, add a Spacer with a smaller W or H. The tiles after '
+        'it move along by its width or down by its height.\n\n'
+        'A Spacer has no title, no time and no options. Use W and H to size '
+        'it, and the arrows to move it in the list.',
+  ),
+};

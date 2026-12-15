@@ -295,11 +295,23 @@ class _GridPage extends StatelessWidget {
                     height: tile.h * grid.rowHeight + (tile.h - 1) * grid.gap,
                     // FB Changed (20261214): every tile now shows the time of
                     // the data it holds. The tile decides that time by type.
-                    child: TileFrame(
-                      title: tile.title,
-                      updatedAt: controller.updatedForTile(tile.type),
-                      child: TileBuilder(tile: tile, controller: controller),
-                    ),
+                    // FB Changed (20261215): a spacer tile draws nothing. It
+                    // has no frame, title or time, only its empty grid space.
+                    // child: TileFrame(
+                    //   title: tile.title,
+                    //   updatedAt: controller.updatedForTile(tile.type),
+                    //   child: TileBuilder(tile: tile, controller: controller),
+                    // ),
+                    child: tile.type == 'spacer'
+                        ? const SizedBox.shrink()
+                        : TileFrame(
+                            title: tile.title,
+                            updatedAt: controller.updatedForTile(tile.type),
+                            child: TileBuilder(
+                              tile: tile,
+                              controller: controller,
+                            ),
+                          ),
                   ),
               ],
             ),

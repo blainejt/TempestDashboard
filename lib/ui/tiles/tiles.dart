@@ -200,6 +200,10 @@ class TileBuilder extends StatelessWidget {
         );
       case 'status':
         return _StatusTile(controller: controller);
+      // FB Changed (20261215): a spacer tile shows nothing. It holds empty
+      // space in the grid, so the owner can end a row or leave a gap.
+      case 'spacer':
+        return const _SpacerTile();
       default:
         return const Center(child: Text('Unknown tile type'));
     }
@@ -2983,6 +2987,10 @@ class _PressureTile extends StatelessWidget {
         // Expanded(
         //   flex: 4,
         //   child: SizedBox(
+        // FB Changed (20261215): the value text ends, then three characters of
+        // empty space, then the graph or gauge starts. 24 px is about three
+        // characters at the normal label size. The key lets a test measure it.
+        const SizedBox(key: ValueKey('pressure-gap'), width: 24),
         Expanded(
           child: SizedBox(
             height: gauge ? 58 : 52,
@@ -5614,5 +5622,17 @@ class _Empty extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+// FB Changed (20261215): created this class. A spacer tile shows nothing at
+// all. The grid still gives it its width and height, so it holds a gap or
+// pushes the next tile to a new row.
+class _SpacerTile extends StatelessWidget {
+  const _SpacerTile();
+
+  @override
+  Widget build(BuildContext context) {
+    return const SizedBox.expand();
   }
 }
