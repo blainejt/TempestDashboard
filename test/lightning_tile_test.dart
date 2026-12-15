@@ -58,6 +58,21 @@ void main() {
     expect(tester.takeException(), isNull);
     final icon = find.byKey(const ValueKey('lightning-icon'));
     expect(icon, findsOneWidget);
+    // FB Changed (20261215): the drawn bolt is bigger than the old 44 px icon.
+    final iconSize = tester.getSize(icon);
+    expect(iconSize.width, greaterThan(60));
+    expect(iconSize.height, greaterThan(100));
+    // FB Changed (20261215): the clip is the full icon area, not only the
+    // fitted icon box, so the whole bolt can grow on a normal tile.
+    final iconArea = find.byKey(const ValueKey('lightning-icon-area'));
+    expect(iconArea, findsOneWidget);
+    final areaSize = tester.getSize(iconArea);
+    expect(areaSize.width, greaterThan(80));
+    expect(areaSize.height, greaterThan(150));
+    // FB Changed (20261215): the 14% pulse fits inside the full icon area on
+    // a normal tile, so the top and bottom are not clipped.
+    expect(areaSize.width, greaterThan(iconSize.width * 1.14));
+    expect(areaSize.height, greaterThan(iconSize.height * 1.14));
     // The idle tile has no warm flash background, so it matches the others.
     final flash = find.byKey(const ValueKey('lightning-flash'));
     final idleBox = tester.widget<Container>(flash);
@@ -86,6 +101,60 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     final doneBox = tester.widget<Container>(flash);
     expect((doneBox.decoration! as BoxDecoration).color, isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // FB Changed (20261215): a one-column or short lightning tile must keep the
+  // bigger icon without an overflow.
+  testWidgets('narrow and short lightning tiles keep the icon', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_lightning_narrow',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    const tile = TileSpec(
+      id: 'lightning',
+      type: 'lightning',
+      title: 'Lightning',
+      x: 0,
+      y: 0,
+      w: 1,
+      h: 2,
+    );
+    for (final size in <Size>[
+      const Size(86, 150),
+      const Size(86, 70),
+      const Size(420, 70),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: size.width,
+                height: size.height,
+                child: TileBuilder(tile: tile, controller: controller),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const ValueKey('lightning-icon')), findsOneWidget);
+      // FB Changed (20261215): the clip is the full content height, so a
+      // short tile clips at its edge and a normal tile lets the bolt grow.
+      final area = tester.getSize(
+        find.byKey(const ValueKey('lightning-icon-area')),
+      );
+      expect(area.height, closeTo(size.height, 1.0));
+    }
     await tester.pumpWidget(const SizedBox());
   });
 }
