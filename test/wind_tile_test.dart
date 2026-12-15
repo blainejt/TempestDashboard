@@ -191,7 +191,13 @@ void main() {
       lessThan(0.5),
     );
     expect(tester.getSize(sock).height, greaterThan(120.0));
-    expect(tester.getTopLeft(sock).dx, greaterThan(tester.getTopRight(value).dx));
+    // FB Changed (20261215): the sock moved to the left edge, so it is left
+    // of the wind value. The old check is kept, commented, for history.
+    // expect(
+    //   tester.getTopLeft(sock).dx,
+    //   greaterThan(tester.getTopRight(value).dx),
+    // );
+    expect(tester.getTopRight(sock).dx, lessThan(tester.getTopLeft(value).dx));
     // FB Changed (20261215): the dial is bigger than the old 64 px dial.
     expect(tester.getSize(dial).width, greaterThan(100.0));
     // FB Changed (20261215): blank space sits between the dial and the right
@@ -205,15 +211,121 @@ void main() {
       (tester.getCenter(sock).dy - tester.getCenter(dial).dy).abs(),
       lessThan(1.0),
     );
-    // FB Changed (20261215): the sock moved right. It now sits between the
-    // data column and the direction dial and left of the dial with a small
-    // gap. The old tile centre check is kept, commented, for history.
+    // FB Changed (20261215): the sock moved to the left edge of the tile,
+    // left of the wind value and at the dial height. The old checks beside
+    // the dial are kept, commented, for history.
     // final tileRect = tester.getRect(find.byType(TileBuilder));
+    // final sockRect = tester.getRect(sock);
+    // final dialRect = tester.getRect(dial);
+    // expect(sockRect.center.dx, greaterThan(tileRect.center.dx));
+    // expect(sockRect.right, lessThanOrEqualTo(dialRect.left - 6.0));
+    // expect(sockRect.left, greaterThan(tester.getTopRight(value).dx));
+    final tileRect = tester.getRect(find.byType(TileBuilder));
     final sockRect = tester.getRect(sock);
     final dialRect = tester.getRect(dial);
-    // expect(sockRect.center.dx, greaterThan(tileRect.center.dx));
-    expect(sockRect.right, lessThanOrEqualTo(dialRect.left - 6.0));
-    expect(sockRect.left, greaterThan(tester.getTopRight(value).dx));
+    expect(sockRect.left, closeTo(tileRect.left, 1.0));
+    expect(sockRect.right, lessThanOrEqualTo(tester.getTopLeft(value).dx));
+    expect(sockRect.right, lessThan(dialRect.left));
+    expect(
+      (sockRect.center.dy - tester.getCenter(dial).dy).abs(),
+      lessThan(1.0),
+    );
+    expect(
+      (sockRect.height - tester.getSize(dial).height).abs(),
+      lessThan(0.5),
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // FB Changed (20261215): a w4 h2 wind tile inside TileFrame has about this
+  // content width. The tall sock must stay at the dial height at the left
+  // edge and the text must fit with no overflow.
+  testWidgets('the left sock keeps the dial height at the framed width', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_wind_frame');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    controller.observation = Observation(
+      time: DateTime.now().toUtc(),
+      windLull: 0,
+      windAvg: 0,
+      windGust: 0,
+      windDirection: 0,
+      pressure: 1013,
+      temperature: 5,
+      humidity: 80,
+      illuminance: 0,
+      uv: 0,
+      solarRadiation: 0,
+      rainAccumulated: 0,
+      precipType: 0,
+      strikeDistance: 0,
+      strikeCount: 0,
+      battery: 2.6,
+      reportIntervalMinutes: 1,
+      dayRain: 0,
+      rainFinal: null,
+      dayRainFinal: 0,
+    );
+    const tile = TileSpec(
+      id: 'wind',
+      type: 'wind',
+      title: 'Wind',
+      x: 0,
+      y: 0,
+      w: 4,
+      h: 2,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              // FB Changed (20261215): 385 px is the real content width inside
+              // the tile frame on the owner's window. The old 410 px width is
+              // kept, commented, for history.
+              // width: 410,
+              width: 385,
+              height: 136,
+              child: TileBuilder(tile: tile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    final value = find.text('0');
+    final sock = find.byKey(const ValueKey('wind-sock'));
+    final dial = find.byKey(const ValueKey('wind-dial'));
+    expect(value, findsOneWidget);
+    expect(sock, findsOneWidget);
+    expect(dial, findsOneWidget);
+    final tileRect = tester.getRect(find.byType(TileBuilder));
+    final sockRect = tester.getRect(sock);
+    final dialRect = tester.getRect(dial);
+    expect(sockRect.left, closeTo(tileRect.left, 1.0));
+    expect(sockRect.height, greaterThan(110.0));
+    // FB Changed (20261215): the tall sock box is narrower than its height,
+    // so the sock stays near the left edge and the data column keeps its
+    // width. The old height-only check is kept, commented, for history.
+    expect(
+      (sockRect.height - dialRect.height).abs(),
+      lessThan(0.5),
+    );
+    expect(sockRect.width, lessThan(sockRect.height * 0.85));
+    expect(sockRect.width, greaterThan(70.0));
+    expect(sockRect.right, lessThanOrEqualTo(tester.getTopLeft(value).dx));
+    expect(sockRect.right, lessThan(dialRect.left));
+    expect(
+      (sockRect.center.dy - dialRect.center.dy).abs(),
+      lessThan(1.0),
+    );
     await tester.pumpWidget(const SizedBox());
   });
 

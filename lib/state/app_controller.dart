@@ -44,7 +44,21 @@ import '../ui/layout/layout_spec.dart';
 import '../ui/theme/theme_spec.dart';
 
 class AppController extends ChangeNotifier {
-  AppController({required this.paths, required this.bundle});
+  // FB Changed (20261215): a test can pass a fake WeatherFlow client factory,
+  // so the station change test needs no network. The default builds the real
+  // client from the token. The old constructor line is kept, commented, for
+  // history.
+  // AppController({required this.paths, required this.bundle});
+  AppController({
+    required this.paths,
+    required this.bundle,
+    WeatherFlowClient Function(String token)? weatherFlowClientFor,
+  }) : _weatherFlowClientFor =
+           weatherFlowClientFor ??
+           ((token) => WeatherFlowClient(token: token));
+
+  // FB Changed (20261215): builds the WeatherFlow client for a token.
+  final WeatherFlowClient Function(String token) _weatherFlowClientFor;
 
   final AppPaths paths;
   final AssetBundle bundle;
@@ -617,7 +631,11 @@ class AppController extends ChangeNotifier {
 
   Future<void> _startWeather() async {
     _wf?.close();
-    _wf = WeatherFlowClient(token: token!);
+    // FB Changed (20261215): the client factory builds the real client in the
+    // app and the fake client in a test. The old line is kept, commented, for
+    // history.
+    // _wf = WeatherFlowClient(token: token!);
+    _wf = _weatherFlowClientFor(token!);
     final stationId = int.tryParse(profile.stationId);
     if (stationId == null) {
       setupMessage = 'The station number must be digits only.';
@@ -789,6 +807,14 @@ class AppController extends ChangeNotifier {
     }
     health.markOk('weatherflow', message: 'Live');
     notifyListeners();
+  }
+
+  /// FB Changed (20261215): send a live report through the same path as the
+  /// socket and the station poll. Visible for tests, so the sea level
+  /// pressure merge is checked without a network connection.
+  @visibleForTesting
+  void applyObservationForTest(Observation observation) {
+    _applyObservation(observation);
   }
 
   /// The difference from the same time yesterday, as a signed value in °C.

@@ -229,10 +229,20 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
     //     'the highest gust today.\n\n'
     //     'Options: switch for the compass rose, and the tile\'s own wind '
     //     'unit. The compass letters follow the Text size.',
+    // FB Changed (20261215): the wind sock now sits on the left side in a
+    // wide tile. The old body is kept, commented, for history.
+    /*
     body: 'Wind speed and direction from your station, the compass rose and '
         'the highest gust today. In a wide tile the wind sock sits beside '
         'the compass rose at the same height. In a narrow tile it sits beside '
         'the wind speed.\n\n'
+        'Options: switch for the compass rose, and the tile\'s own wind '
+        'unit. The compass letters follow the Text size.',
+    */
+    body: 'Wind speed and direction from your station, the compass rose and '
+        'the highest gust today. In a wide tile the wind sock sits on the '
+        'left side at the height of the compass rose. In a narrow tile it '
+        'sits beside the wind speed.\n\n'
         'Options: switch for the compass rose, and the tile\'s own wind '
         'unit. The compass letters follow the Text size.',
   ),
@@ -306,9 +316,17 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
     // The old body is kept, commented, for history.
     // body: 'The moon phase, moonrise and moonset, and the next moon phases. '
     //     'The moon data is calculated on this device.',
+    // FB Changed (20261215): the help names the centred moon and the left and
+    // right sides. The old body is kept, commented, for history.
+    /*
     body: 'The moon phase, moonrise and moonset, and the next moon phases. '
         'The moon picture grows to fill the tile in a wide tile. The moon '
         'data is calculated on this device.',
+    */
+    body: 'The moon phase, moonrise and moonset, and the next moon phases. '
+        'In a wide tile the moon sits in the centre, with the next new moon '
+        'and moonrise on the left side and the next full moon and moonset '
+        'on the right side. The moon data is calculated on this device.',
   ),
   'tile_forecast': HelpTopic(
     title: 'Forecast tile',
