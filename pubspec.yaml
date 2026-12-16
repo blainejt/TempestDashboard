@@ -11,7 +11,10 @@ publish_to: 'none'
 # FB Changed (20261215): this version must match appVersion and appBuild in
 # lib/core/app_info.dart. The app caption shows appVersion; a test checks the
 # two files agree.
-version: 1.0.0+1
+# FB Changed (20261216): the version is 0.0.1 now. The app caption no longer
+# shows the version. The old line is kept, commented, for history.
+# version: 1.0.0+1
+version: 0.0.1+1
 
 environment:
   sdk: '>=3.14.0 <4.0.0'

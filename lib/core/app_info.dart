@@ -4,6 +4,8 @@
 // later update check compares appVersion with the newest version it finds.
 // Keep appVersion and appBuild equal to the version in pubspec.yaml; a test
 // checks that they match.
+// FB Changed (20261216): the version is 0.0.1 now, the window caption shows
+// only the app name, and the top bar adds the release stage from the version.
 
 import 'dart:math' as math;
 
@@ -13,7 +15,10 @@ import 'dart:math' as math;
 const String appName = 'Tempest Dashboard';
 
 // FB Changed (20261215): the first version number of the app.
-const String appVersion = '1.0.0';
+// FB Changed (20261216): the version is 0.0.1 now. The old line is kept,
+// commented, for history.
+// const String appVersion = '1.0.0';
+const String appVersion = '0.0.1';
 
 /// FB Changed (20261215): the build number, the part after "+" in pubspec.yaml.
 const String appBuild = '1';
@@ -22,7 +27,10 @@ const String appBuild = '1';
 const String appVersionLabel = 'v$appVersion';
 
 /// FB Changed (20261215): the window caption text: the app name and version.
-const String appCaption = '$appName $appVersionLabel';
+/// FB Changed (20261216): the window caption shows only the app name now. The
+/// old line is kept, commented, for history.
+// const String appCaption = '$appName $appVersionLabel';
+const String appCaption = appName;
 
 /// FB Changed (20261215): reads the whole number parts of a version string.
 /// A leading "v" and a "+build" part are allowed. Returns null for a bad
@@ -43,6 +51,54 @@ List<int>? _versionParts(String value) {
   }
   return result;
 }
+
+/// FB Changed (20261216): the release stage for a version. A version below
+/// 1.0.0 shows "Beta" below 0.5.0, and "Alpha" from 0.5.0 up. A version from
+/// 1.0.0 up, or a bad value, has no stage label.
+/// FB Changed (20261216): the stage order is fixed now: "Alpha" below 0.5.0,
+/// "Beta" from 0.5.0 up below 1.0.0, and no label from 1.0.0 up.
+String versionStage(String version) {
+  final parts = _versionParts(version);
+  if (parts == null) {
+    return '';
+  }
+  final major = parts[0];
+  final minor = parts.length > 1 ? parts[1] : 0;
+  if (major >= 1) {
+    return '';
+  }
+  // FB Changed (20261216): below 0.5.0 the stage is "Alpha" and from 0.5.0 up
+  // it is "Beta". The old lines are kept, commented, for history.
+  // if (minor < 5) {
+  //   return 'Beta';
+  // }
+  // return 'Alpha';
+  if (minor < 5) {
+    return 'Alpha';
+  }
+  return 'Beta';
+}
+
+// FB Changed (20261216): the examples below are "Alpha" for 0.0.1 now. The
+// old doc lines are kept, commented, for history.
+// /// FB Changed (20261216): the release stage of the app version, for example
+// /// "Beta" for 0.0.1. It is empty from version 1.0.0 up.
+/// FB Changed (20261216): the release stage of the app version, for example
+/// "Alpha" for 0.0.1. It is empty from version 1.0.0 up.
+final String appStage = versionStage(appVersion);
+
+// FB Changed (20261216): the example below is "v0.0.1 Alpha" now. The old doc
+// lines are kept, commented, for history.
+// /// FB Changed (20261216): the version text for the top bar, with the release
+// /// stage when there is one, for example "v0.0.1 Beta".
+/// FB Changed (20261216): the version text for the top bar, with the release
+/// stage when there is one, for example "v0.0.1 Alpha".
+final String appVersionWithStage =
+    appStage.isEmpty ? appVersionLabel : '$appVersionLabel $appStage';
+
+/// FB Changed (20261216): the hover text for the version in the top bar: the
+/// app name, the version and the release stage.
+final String appVersionTooltip = '$appName $appVersionWithStage';
 
 /// FB Changed (20261215): true when [other] is a newer version than [current].
 /// A missing part counts as zero, so 1.0 and 1.0.0 are the same version. A
