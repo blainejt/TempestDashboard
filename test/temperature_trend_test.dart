@@ -157,6 +157,82 @@ void main() {
     expect(fahrenheit.temperatureDeltaLabel(change10m!.abs()), '1.3°F');
   });
 
+  // FB Changed (20261216): the PiConsole 3h rate uses the row nearest three
+  // hours ago and divides by the actual elapsed hours. The live numbers that
+  // gave +3.1 F for the 1h change give +3.8 F/hr for the PiConsole rate.
+  test('the PiConsole 3h rate uses the actual elapsed hours', () {
+    final now = DateTime.utc(2026, 12, 16, 17, 20);
+    final history = <PressurePoint>[
+      PressurePoint(now.subtract(const Duration(hours: 3)), 3.8),
+      PressurePoint(now.subtract(const Duration(hours: 1)), 8.4),
+    ];
+    final rate = temperatureRateFromHistory(
+      history,
+      now,
+      10.1,
+      const Duration(hours: 3),
+      const Duration(minutes: 5),
+    );
+    expect(rate, isNotNull);
+    final value = rate!;
+    expect(value, closeTo(2.1, 0.0001));
+    const fahrenheit = Units(temp: TempUnit.fahrenheit);
+    expect(fahrenheit.temperatureDeltaLabel(value.abs()), '3.8°F');
+    // The rate uses the real gap between the two readings, not a fixed 3.
+    final actual = temperatureRateFromHistory(
+      <PressurePoint>[
+        PressurePoint(now.subtract(const Duration(hours: 3, minutes: 3)), 3.8),
+      ],
+      now,
+      10.1,
+      const Duration(hours: 3),
+      const Duration(minutes: 5),
+    );
+    expect(actual, isNotNull);
+    expect(actual!, closeTo(6.3 / 3.05, 0.0001));
+    // A row more than five minutes from three hours ago gives no rate.
+    expect(
+      temperatureRateFromHistory(
+        <PressurePoint>[
+          PressurePoint(
+            now.subtract(const Duration(hours: 3, minutes: 6)),
+            3.8,
+          ),
+        ],
+        now,
+        10.1,
+        const Duration(hours: 3),
+        const Duration(minutes: 5),
+      ),
+      isNull,
+    );
+    // FB Changed (20261216): a row exactly five minutes from three hours ago
+    // is not accepted, because PiConsole uses a strict five minute window.
+    expect(
+      temperatureRateFromHistory(
+        <PressurePoint>[
+          PressurePoint(now.subtract(const Duration(hours: 3, minutes: 5)), 3.8),
+        ],
+        now,
+        10.1,
+        const Duration(hours: 3),
+        const Duration(minutes: 5),
+      ),
+      isNull,
+    );
+    // A bad current value gives no rate.
+    expect(
+      temperatureRateFromHistory(
+        history,
+        now,
+        double.nan,
+        const Duration(hours: 3),
+        const Duration(minutes: 5),
+      ),
+      isNull,
+    );
+  });
+
   // FB Changed (20261215): the trend history keeps one row per minute and the
   // one minute row wins over a five minute row at the same minute.
   test('trend history keeps one row per minute and one minute rows win', () {
@@ -612,6 +688,10 @@ void main() {
     expect(controller.temperatureChange24h!, closeTo(4.2, 0.02));
     expect(controller.temperatureChange1h, isNotNull);
     expect(controller.temperatureChange1h!, closeTo(-1.3, 0.02));
+    // FB Changed (20261216): the PiConsole 3h rate uses the same history.
+    // The 3 hour old row is 9.0 C, so the rate is (10.0 - 9.0) / 3 C per hour.
+    expect(controller.temperatureRate3h, isNotNull);
+    expect(controller.temperatureRate3h!, closeTo(1 / 3, 0.02));
     const fahrenheit = Units(temp: TempUnit.fahrenheit);
     expect(
       fahrenheit.temperatureDeltaLabel(controller.temperatureChange24h!.abs()),

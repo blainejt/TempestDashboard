@@ -80,6 +80,8 @@ class TileBuilder extends StatelessWidget {
           showHighLow: tile.optionBool('showHighLow', true),
           showDelta: tile.optionBool('showDelta', true),
           showFeelsLike: tile.optionBool('showFeelsLike', true),
+          // FB Changed (20261216): optional PiConsole 3h average rate line.
+          showPiConsoleTrend: tile.optionBool('showPiConsoleTrend', false),
         );
       case 'wind':
         return _WindTile(
@@ -89,8 +91,14 @@ class TileBuilder extends StatelessWidget {
           // FB Changed (20261215): the wind sock has its own switch, like the
           // compass rose. The old line is kept, commented, for history.
           // showRose: tile.optionBool('showRose', true),
+          // FB Changed (20261216): the new wind compass replaces both the old
+          // wind sock and the old compass rose, so one switch (showRose)
+          // controls the whole graphic. The old two-switch lines are kept,
+          // commented, for history.
+          // showRose: tile.optionBool('showRose', true),
+          // showSock: tile.optionBool('showSock', true),
           showRose: tile.optionBool('showRose', true),
-          showSock: tile.optionBool('showSock', true),
+          showSock: false,
         );
       case 'rain':
         return _RainTile(
@@ -319,6 +327,19 @@ double _valueScaleFor(TileSpec tile) => _sizeStep(tile, 'valueSize', 4) / 4.0;
 String _heavy(double value, Units units) =>
     units.temperatureLabel(value, digits: 1);
 
+// FB Changed (20261216): the trend tooltips give both formulas and the reason
+// the numbers differ, so a comparison with PiConsole is easy to check.
+const String _temperatureTrendProof1h =
+    '1h change: now minus the reading 1 hour ago. PiConsole 3h rate: '
+    '(now minus the reading 3 hours ago) divided by the actual hours between '
+    'them. The numbers differ because one is a 1 hour change and the other is '
+    'a 3 hour average rate. Both use the same station data.';
+const String _temperatureTrendProof3h =
+    'PiConsole 3h rate: (now minus the reading 3 hours ago) divided by the '
+    'actual hours between them. 1h change: now minus the reading 1 hour ago. '
+    'The numbers differ because one is a 1 hour change and the other is a 3 '
+    'hour average rate. Both use the same station data.';
+
 // FB Changed (20261214): the short temperature trend line. A missing history
 // sample shows a dash, never a guessed value.
 String _trendText(String label, double? value, Units units) {
@@ -330,6 +351,23 @@ String _trendText(String label, double? value, Units units) {
   // get the Fahrenheit offset of 32. The old line is kept for history.
   // return '$label $sign${units.temperatureLabel(value.abs())}';
   return '$label $sign${units.temperatureDeltaLabel(value.abs())}';
+}
+
+// FB Changed (20261216): the PiConsole 3h rate line. The value is a
+// temperature change per hour, so the delta label gets /hr after it.
+String _rateText(String label, double? value, Units units) {
+  if (value == null) {
+    return '$label —';
+  }
+  // FB Changed (20261216): PiConsole prints 0.0°F/hr with no sign when the
+  // rate rounds to zero. The old sign line is kept, commented, for history.
+  // final sign = value >= 0 ? '+' : '-';
+  final shown = units.temperatureDelta(value.abs());
+  if (shown < 0.05) {
+    return '$label ${units.temperatureDeltaLabel(0)}/hr';
+  }
+  final sign = value >= 0 ? '+' : '-';
+  return '$label $sign${units.temperatureDeltaLabel(value.abs())}/hr';
 }
 
 Color? _trendColour(double? value) {
@@ -439,6 +477,8 @@ class _TemperatureTile extends StatelessWidget {
     required this.showDelta,
     // FB Changed (20261213): new switch for the feels like line.
     required this.showFeelsLike,
+    // FB Changed (20261216): the optional PiConsole 3h average rate line.
+    required this.showPiConsoleTrend,
   });
 
   final AppController controller;
@@ -447,6 +487,8 @@ class _TemperatureTile extends StatelessWidget {
   final bool showHighLow;
   final bool showDelta;
   final bool showFeelsLike;
+  // FB Changed (20261216): true shows the PiConsole 3h average rate line.
+  final bool showPiConsoleTrend;
 
   @override
   Widget build(BuildContext context) {
@@ -469,6 +511,11 @@ class _TemperatureTile extends StatelessWidget {
     // ten minutes.
     final change1h = controller.temperatureChange1h;
     final change10m = controller.temperatureChange10m;
+    // FB Changed (20261216): only read the PiConsole 3h average rate when the
+    // switch is on, so the history scan is skipped while the switch is off.
+    // The old unconditional line is kept, commented, for history.
+    // final change3hRate = controller.temperatureRate3h;
+    final change3hRate = showPiConsoleTrend ? controller.temperatureRate3h : null;
     // FB Changed (20261214): the high and low also show one decimal place and
     // put "at" before the time, so the number and the hour read as one fact.
     // The old lines are kept for history.
@@ -655,9 +702,13 @@ class _TemperatureTile extends StatelessWidget {
                     ),
                   ),
                   Tooltip(
-                    message:
-                        'Measured change over the last hour from the station '
-                        'readings, not an average hourly rate',
+                    // FB Changed (20261216): the tooltip now gives both
+                    // formulas and the reason the numbers differ. The old
+                    // message is kept, commented, for history.
+                    // message:
+                    //     'Measured change over the last hour from the station '
+                    //     'readings, not an average hourly rate',
+                    message: _temperatureTrendProof1h,
                     child: Text(
                       _trendText('1h', change1h, units),
                       style: _labelStyle(context, size: 14).copyWith(
@@ -666,6 +717,20 @@ class _TemperatureTile extends StatelessWidget {
                       ),
                     ),
                   ),
+                  // FB Changed (20261216): the PiConsole 3h average rate line.
+                  // The switch is off by default, so the tile keeps the 1h
+                  // line alone until the owner turns it on.
+                  if (showPiConsoleTrend)
+                    Tooltip(
+                      message: _temperatureTrendProof3h,
+                      child: Text(
+                        _rateText('3h', change3hRate, units),
+                        style: _labelStyle(context, size: 14).copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: _trendColour(change3hRate),
+                        ),
+                      ),
+                    ),
                 ],
               ),
               ),
@@ -1393,17 +1458,31 @@ class _WindTile extends StatelessWidget {
                 // padding: const EdgeInsets.only(right: 22),
                 padding: const EdgeInsets.only(right: dialEdge),
                 child: SizedBox(
-                  key: const ValueKey('wind-dial'),
+                  // FB Changed (20261216): the new wind compass replaces both
+                  // the old dial and the wind sock. It sits on the right of
+                  // the data, in the place the old sock and dial held. The
+                  // old dial lines are kept, commented, for history.
+                  // key: const ValueKey('wind-dial'),
+                  // width: dial,
+                  // height: dial,
+                  // child: CustomPaint(
+                  //   painter: _CompassPainter(
+                  //     direction: obs.windDirection,
+                  //     colour: Theme.of(context).colorScheme.primary,
+                  //     // FB Changed (20261215): the letters follow the text
+                  //     // size.
+                  //     labelScale: _TileTextScale.of(context),
+                  //   ),
+                  // ),
+                  key: const ValueKey('wind-compass'),
                   width: dial,
                   height: dial,
-                  child: CustomPaint(
-                    painter: _CompassPainter(
-                      direction: obs.windDirection,
-                      colour: Theme.of(context).colorScheme.primary,
-                      // FB Changed (20261215): the letters follow the text
-                      // size.
-                      labelScale: _TileTextScale.of(context),
-                    ),
+                  child: _WindCompass(
+                    speedMps: obs.windAvg,
+                    direction: obs.windDirection,
+                    colour: Theme.of(context).colorScheme.primary,
+                    speedLabel: units.windLabel(obs.windAvg),
+                    labelScale: _TileTextScale.of(context),
                   ),
                 ),
               ),
@@ -1413,6 +1492,619 @@ class _WindTile extends StatelessWidget {
       },
     );
   }
+}
+
+// FB Changed (20261216): the wind compass is the new wind tile graphic. It is
+// one compass rose with the sock as its pointer. The filled bands lie level
+// downwind, so the pointer length shows the wind value. The unfilled bands
+// droop from the tip as a limp tail, so a sock that is not fully extended
+// still shows its tail. It replaces the old separate wind sock and compass
+// rose and keeps their place on the right of the data. A calm wind shows the
+// full limp sock hanging at the hub.
+class _WindCompass extends StatelessWidget {
+  const _WindCompass({
+    // FB Changed (20261216): the widget is only used inside the tile box, so
+    // it takes no key. The old key line is kept, commented, for history.
+    // super.key,
+    required this.speedMps,
+    required this.direction,
+    required this.colour,
+    required this.speedLabel,
+    this.labelScale = 1.0,
+  });
+
+  final double speedMps;
+  final double direction;
+  final Color colour;
+  final String speedLabel;
+  final double labelScale;
+
+  @override
+  Widget build(BuildContext context) {
+    final knots = windSockKnotsFor(speedMps);
+    final filled = direction.isFinite
+        ? windSockFilledBandCountForKnots(knots)
+        : 0;
+    final from = direction.isFinite ? Units.compass(direction) : '—';
+    // FB Changed (20261216): the band count interpolation no longer uses
+    // braces, as the analyzer asks. The old lines are kept, commented, for
+    // history.
+    // final shapeText = filled == 0
+    //     ? 'limp sock'
+    //     : filled >= windSockBandCount
+    //     ? 'full sock, $filled of ${windSockBandCount} bands'
+    //     : '$filled of ${windSockBandCount} bands out, tail down';
+    final shapeText = filled == 0
+        ? 'limp sock'
+        : filled >= windSockBandCount
+        ? 'full sock, $filled of $windSockBandCount bands'
+        : '$filled of $windSockBandCount bands out, tail down';
+    return Tooltip(
+      message: 'Wind compass: from $from at $speedLabel · $shapeText',
+      child: Semantics(
+        label: 'Wind compass',
+        value: 'Wind from $from at $speedLabel, $shapeText',
+        child: CustomPaint(
+          painter: _WindCompassPainter(
+            speedMps: speedMps,
+            direction: direction,
+            colour: colour,
+            labelScale: labelScale,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// FB Changed (20261216): draws the wind compass: rose, ticks, labels, wind
+// source marker, hub and the shaded sock tube. Everything scales with the box,
+// so the same painter works at 130 px and in a narrow one column tile. A bad
+// value leaves the canvas blank instead of throwing.
+class _WindCompassPainter extends CustomPainter {
+  _WindCompassPainter({
+    required this.speedMps,
+    required this.direction,
+    required this.colour,
+    this.labelScale = 1.0,
+  });
+
+  final double speedMps;
+  final double direction;
+  final Color colour;
+  final double labelScale;
+
+  static const Color _orange = Color(0xFFFF8A3D);
+  static const Color _white = Color(0xFFEAF2FB);
+  static const Color _grey = Color(0xFF8AA4BD);
+  static const Color _seam = Color(0x9404090F);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    try {
+      _paintCompass(canvas, size);
+    } catch (_) {
+      // FB Changed (20261216): a paint error must not escape and break the
+      // tile. An empty canvas keeps the rest of the tile readable.
+    }
+  }
+
+  void _paintCompass(Canvas canvas, Size size) {
+    final width = size.width;
+    final height = size.height;
+    if (!width.isFinite || !height.isFinite || width <= 0 || height <= 0) {
+      return;
+    }
+    final minDim = math.min(width, height);
+    final cx = width / 2;
+    final cy = height / 2;
+    // FB Changed (20261216): in a small box, like a one column tile, the rose
+    // drops its ticks and letters and the sock grows, so the pointer and the
+    // tail stay readable. The old fixed lines are kept, commented, for
+    // history.
+    // final roseR = minDim * windSockCompassRoseFraction;
+    // final lineScale = (minDim / 130.0).clamp(0.55, 1.6).toDouble();
+    // final dirDeg =
+    //     direction.isFinite ? ((direction % 360) + 360) % 360 : 0.0;
+    // _paintRose(canvas, cx, cy, roseR, minDim, dirDeg, lineScale);
+    // _paintHub(canvas, cx, cy, minDim, lineScale);
+    // _paintSock(canvas, cx, cy, minDim, lineScale);
+    final compact = minDim < 72.0;
+    final roseR = minDim * (compact ? 0.40 : windSockCompassRoseFraction);
+    final lineScale = (minDim / 130.0).clamp(0.55, 1.6).toDouble();
+    final dirDeg = direction.isFinite ? ((direction % 360) + 360) % 360 : 0.0;
+    _paintRose(canvas, cx, cy, roseR, minDim, dirDeg, lineScale, compact);
+    _paintHub(canvas, cx, cy, minDim, lineScale);
+    _paintSock(
+      canvas,
+      cx,
+      cy,
+      minDim,
+      lineScale,
+      compact ? 0.56 : windSockCompassScaleFraction,
+    );
+  }
+
+  void _paintRose(
+    Canvas canvas,
+    double cx,
+    double cy,
+    double r,
+    double minDim,
+    double dirDeg,
+    double lineScale,
+    bool compact,
+  ) {
+    final centre = Offset(cx, cy);
+    // Soft disc inside the rose.
+    final discPaint = Paint()
+      ..shader = RadialGradient(
+        colors: <Color>[
+          const Color(0xFF122437).withValues(alpha: 0.52),
+          const Color(0xFF0B1826).withValues(alpha: 0.30),
+          const Color(0xFF0B1826).withValues(alpha: 0.0),
+        ],
+        stops: const <double>[0.0, 0.72, 1.0],
+      ).createShader(Rect.fromCircle(center: centre, radius: r * 1.05));
+    canvas.drawCircle(centre, r * 1.05, discPaint);
+
+    // Outer and inner rings.
+    canvas.drawCircle(
+      centre,
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5 * lineScale
+        ..color = _grey.withValues(alpha: 0.50),
+    );
+    canvas.drawCircle(
+      centre,
+      r * 0.72,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0 * lineScale
+        ..color = _grey.withValues(alpha: 0.20),
+    );
+
+    // FB Changed (20261216): in a compact box the ticks, cross axes and
+    // letters are skipped, because they would blur into a smudge. The source
+    // marker below still shows where the wind comes from.
+    if (!compact) {
+    // Ticks every 15 degrees; every third tick is a major one.
+    const int steps = 24;
+    final tickMinor = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0 * lineScale
+      ..color = _grey.withValues(alpha: 0.34);
+    final tickMajor = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.3 * lineScale
+      ..color = _grey.withValues(alpha: 0.60);
+    for (var i = 0; i < steps; i++) {
+      final angle = (i / steps) * 2 * math.pi;
+      final major = i % 3 == 0;
+      final sx = math.sin(angle);
+      final sy = -math.cos(angle);
+      final inner = r - (major ? r * 0.14 : r * 0.07);
+      canvas.drawLine(
+        Offset(cx + sx * r, cy + sy * r),
+        Offset(cx + sx * inner, cy + sy * inner),
+        major ? tickMajor : tickMinor,
+      );
+    }
+
+    // Faint cross axes inside the inner ring.
+    final crossPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0
+      ..color = _grey.withValues(alpha: 0.10);
+    canvas.drawLine(
+      Offset(cx - r * 0.72, cy),
+      Offset(cx + r * 0.72, cy),
+      crossPaint,
+    );
+    canvas.drawLine(
+      Offset(cx, cy - r * 0.72),
+      Offset(cx, cy + r * 0.72),
+      crossPaint,
+    );
+
+    // Labels. The compass point the wind comes from turns orange, like the
+    // rim marker.
+    final sourceName = Units.compass(dirDeg);
+    final cardFont = math.min(
+      18.0,
+      math.max(2.0, minDim * 0.07 * labelScale),
+    );
+    final half = minDim / 2;
+    final rCard = math.min(r + cardFont * 0.95, half - cardFont * 0.60);
+    const cardinals = <(String, double)>[
+      ('N', 0),
+      ('E', 90),
+      ('S', 180),
+      ('W', 270),
+    ];
+    for (final item in cardinals) {
+      final angle = item.$2 * math.pi / 180;
+      final x = cx + math.sin(angle) * rCard;
+      final y = cy - math.cos(angle) * rCard;
+      final isSource = sourceName == item.$1;
+      _paintCompassLabel(
+        canvas,
+        item.$1,
+        Offset(x, y),
+        cardFont,
+        isSource
+            ? _orange.withValues(alpha: 0.98)
+            : _white.withValues(alpha: 0.86),
+        FontWeight.w600,
+      );
+    }
+    if (minDim >= 80) {
+      final interFont = cardFont * 0.75;
+      final rInter = r * 0.80;
+      const inter = <(String, double)>[
+        ('NE', 45),
+        ('SE', 135),
+        ('SW', 225),
+        ('NW', 315),
+      ];
+      for (final item in inter) {
+        final angle = item.$2 * math.pi / 180;
+        final x = cx + math.sin(angle) * rInter;
+        final y = cy - math.cos(angle) * rInter;
+        final isSource = sourceName == item.$1;
+        _paintCompassLabel(
+          canvas,
+          item.$1,
+          Offset(x, y),
+          interFont,
+          isSource
+              ? _orange.withValues(alpha: 0.92)
+              : _grey.withValues(alpha: 0.58),
+          FontWeight.w500,
+        );
+      }
+    }
+
+    // FB Changed (20261216): close the compact check that skips the ticks,
+    // cross axes and letters above.
+    }
+
+    // Wind source marker: a small orange triangle on the rim at the bearing
+    // the wind comes from.
+    final srcRad = dirDeg * math.pi / 180;
+    final mx = math.sin(srcRad);
+    final my = -math.cos(srcRad);
+    final tipR = r - 1.8 * lineScale;
+    final baseR = r + 3.4 * lineScale;
+    final halfBase = 4.4 * lineScale;
+    final tip = Offset(cx + mx * tipR, cy + my * tipR);
+    final base = Offset(cx + mx * baseR, cy + my * baseR);
+    final tx = -my;
+    final ty = mx;
+    final marker = Path()
+      ..moveTo(tip.dx, tip.dy)
+      ..lineTo(base.dx + tx * halfBase, base.dy + ty * halfBase)
+      ..lineTo(base.dx - tx * halfBase, base.dy - ty * halfBase)
+      ..close();
+    canvas.drawPath(marker, Paint()..color = _orange.withValues(alpha: 0.95));
+  }
+
+  void _paintCompassLabel(
+    Canvas canvas,
+    String text,
+    Offset centre,
+    double fontSize,
+    Color color,
+    FontWeight weight,
+  ) {
+    if (!fontSize.isFinite || fontSize <= 0.5) {
+      return;
+    }
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          color: color,
+          fontSize: fontSize,
+          fontWeight: weight,
+          height: 1.0,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    painter.paint(
+      canvas,
+      Offset(centre.dx - painter.width / 2, centre.dy - painter.height / 2),
+    );
+  }
+
+  void _paintHub(
+    Canvas canvas,
+    double cx,
+    double cy,
+    double minDim,
+    double lineScale,
+  ) {
+    final centre = Offset(cx, cy);
+    final hubR = minDim * 0.050;
+    canvas.drawCircle(centre, hubR, Paint()..color = const Color(0xFF081420));
+    canvas.drawCircle(
+      centre,
+      hubR,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5 * lineScale
+        ..color = colour.withValues(alpha: 0.65),
+    );
+    canvas.drawCircle(
+      centre,
+      math.max(0.8, hubR * 0.22),
+      Paint()..color = _grey.withValues(alpha: 0.60),
+    );
+  }
+
+  void _paintSock(
+    Canvas canvas,
+    double cx,
+    double cy,
+    double minDim,
+    double lineScale,
+    double sockScaleFraction,
+  ) {
+    final shape = windSockCompassShapeFor(
+      speedMps: speedMps,
+      direction: direction,
+    );
+    // FB Changed (20261216): the sock scale fraction is passed in, so a small
+    // box can grow the sock. The old fixed line is kept, commented, for
+    // history.
+    // final sockScale = minDim * windSockCompassScaleFraction;
+    final sockScale = minDim * sockScaleFraction;
+    const steps = windSockCompassRingSteps;
+
+    // Project the tube rings into the box once.
+    final ringScreen = <List<Offset>>[];
+    final ringDepth = <List<double>>[];
+    for (final ring in shape.rings) {
+      final points = <Offset>[];
+      final depths = <double>[];
+      for (final rp in ring) {
+        final q = windSockCompassProject(rp.point.x, rp.point.y, rp.point.z);
+        points.add(Offset(cx + q.$1 * sockScale, cy + q.$2 * sockScale));
+        depths.add(q.$3);
+      }
+      ringScreen.add(points);
+      ringDepth.add(depths);
+    }
+
+    // Quads: one per ring segment per band. Shade each quad by how much it
+    // faces the light, so the cloth reads as a shaded tube.
+    final quads = <_WindCompassQuad>[];
+    final tailFrom = shape.filledCount > 0 && shape.filledCount < shape.bands
+        ? shape.filledCount
+        : shape.bands + 1;
+    const double lx = -0.4206;
+    const double ly = -0.5140;
+    const double lz = 0.7477;
+    for (var b = 0; b < shape.bands; b++) {
+      final ringA = shape.rings[b];
+      final ringB = shape.rings[b + 1];
+      final screenA = ringScreen[b];
+      final screenB = ringScreen[b + 1];
+      for (var a = 0; a < steps; a++) {
+        final a2 = (a + 1) % steps;
+        final p0 = ringA[a].point;
+        final p1 = ringB[a].point;
+        // FB Changed (20261216): the quad normal uses p0, p1 and p3, so the
+        // p2 point is not read. The old line is kept, commented, for history.
+        // final p2 = ringB[a2].point;
+        final p3 = ringA[a2].point;
+        final radialMid = _wcNorm(
+          _wcAdd(
+            _wcAdd(ringA[a].radial, ringA[a2].radial),
+            _wcAdd(ringB[a].radial, ringB[a2].radial),
+          ),
+        );
+        var normal = _wcNorm(_wcCross(_wcSub(p1, p0), _wcSub(p3, p0)));
+        if (_wcDot(normal, radialMid) < 0) {
+          normal = _wcMul(normal, -1.0);
+        }
+        if (_wcLen(normal) < 0.5) {
+          normal = radialMid;
+        }
+        final lam = math.max(
+          0.0,
+          _wcDot(normal, const WindSockVector(lx, ly, lz)),
+        );
+        final shade = 0.46 + 0.60 * lam;
+        final isWhite = windSockBandIsWhite[b];
+        final baseR = isWhite ? 234 : 255;
+        final baseG = isWhite ? 242 : 138;
+        final baseB = isWhite ? 251 : 61;
+        // FB Changed (20261216): clamp returns a num, so each channel is
+        // converted back to an int for Color.fromARGB. The old lines without
+        // the int conversion are kept, commented, for history.
+        // final fill = Color.fromARGB(
+        //   255,
+        //   (baseR * shade).round().clamp(0, 255),
+        //   (baseG * shade).round().clamp(0, 255),
+        //   (baseB * shade).round().clamp(0, 255),
+        // );
+        final fill = Color.fromARGB(
+          255,
+          (baseR * shade).round().clamp(0, 255).toInt(),
+          (baseG * shade).round().clamp(0, 255).toInt(),
+          (baseB * shade).round().clamp(0, 255).toInt(),
+        );
+        final depth =
+            (ringDepth[b][a] +
+                ringDepth[b + 1][a] +
+                ringDepth[b + 1][a2] +
+                ringDepth[b][a2]) /
+            4.0;
+        quads.add(
+          _WindCompassQuad(
+            points: <Offset>[
+              screenA[a],
+              screenB[a],
+              screenB[a2],
+              screenA[a2],
+            ],
+            depth: depth,
+            isTail: b >= tailFrom,
+            fill: fill,
+          ),
+        );
+      }
+    }
+
+    // Far quads draw first. The drooping tail draws after the pointer, so it
+    // stays visible when it hangs back over the pointer on a south wind.
+    quads.sort((a, b) {
+      if (a.isTail != b.isTail) {
+        return a.isTail ? 1 : -1;
+      }
+      return b.depth.compareTo(a.depth);
+    });
+    final quadPaint = Paint()..style = PaintingStyle.fill;
+    final edgePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(0.6, 0.7 * lineScale)
+      ..strokeJoin = StrokeJoin.round;
+    for (final quad in quads) {
+      final path = Path()
+        ..moveTo(quad.points[0].dx, quad.points[0].dy)
+        ..lineTo(quad.points[1].dx, quad.points[1].dy)
+        ..lineTo(quad.points[2].dx, quad.points[2].dy)
+        ..lineTo(quad.points[3].dx, quad.points[3].dy)
+        ..close();
+      quadPaint.color = quad.fill;
+      canvas.drawPath(path, quadPaint);
+      edgePaint.color = quad.fill;
+      canvas.drawPath(path, edgePaint);
+    }
+
+    // Dark seams on the visible front half of each joint, so the bands read
+    // as rings around the cloth.
+    final seamPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(0.8, 1.0 * lineScale)
+      ..strokeCap = StrokeCap.round
+      ..color = _seam;
+    for (var j = 1; j < shape.bands; j++) {
+      final ring = shape.rings[j];
+      final points = ringScreen[j];
+      final path = Path();
+      var penDown = false;
+      for (var a = 0; a < steps; a++) {
+        final a2 = (a + 1) % steps;
+        final midRadial = _wcNorm(_wcAdd(ring[a].radial, ring[a2].radial));
+        final visible = _wcDot(midRadial, shape.towardCamera) > 0.02;
+        if (visible) {
+          if (!penDown) {
+            path.moveTo(points[a].dx, points[a].dy);
+            penDown = true;
+          }
+          path.lineTo(points[a2].dx, points[a2].dy);
+        } else {
+          penDown = false;
+        }
+      }
+      canvas.drawPath(path, seamPaint);
+    }
+
+    // Open mouth when it faces the viewer: a dark opening with a coloured rim.
+    if (_wcDot(shape.mouthNormal, shape.towardCamera) > 0.06) {
+      final points = ringScreen[0];
+      final mouth = Path()..moveTo(points[0].dx, points[0].dy);
+      for (var a = 1; a < steps; a++) {
+        mouth.lineTo(points[a].dx, points[a].dy);
+      }
+      mouth.close();
+      canvas.drawPath(mouth, Paint()..color = const Color(0xF003070B));
+      canvas.drawPath(
+        mouth,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = math.max(1.0, 1.5 * lineScale)
+          ..strokeJoin = StrokeJoin.round
+          ..color = colour.withValues(alpha: 0.95),
+      );
+    }
+
+    // Tail tip opening: a small dark end when an end faces the viewer.
+    if (_wcDot(shape.tailNormal, shape.towardCamera) > 0.10) {
+      final points = ringScreen[shape.bands];
+      final tail = Path()..moveTo(points[0].dx, points[0].dy);
+      for (var a = 1; a < steps; a++) {
+        tail.lineTo(points[a].dx, points[a].dy);
+      }
+      tail.close();
+      canvas.drawPath(tail, Paint()..color = const Color(0xE603070B));
+      canvas.drawPath(
+        tail,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = math.max(0.8, 1.0 * lineScale)
+          ..color = _white.withValues(alpha: 0.40),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _WindCompassPainter oldDelegate) =>
+      oldDelegate.speedMps != speedMps ||
+      oldDelegate.direction != direction ||
+      oldDelegate.colour != colour ||
+      oldDelegate.labelScale != labelScale;
+}
+
+// FB Changed (20261216): one shaded quad of the wind compass sock tube.
+class _WindCompassQuad {
+  const _WindCompassQuad({
+    required this.points,
+    required this.depth,
+    required this.isTail,
+    required this.fill,
+  });
+
+  final List<Offset> points;
+  final double depth;
+  final bool isTail;
+  final Color fill;
+}
+
+// FB Changed (20261216): small vector helpers for the wind compass painter.
+WindSockVector _wcAdd(WindSockVector a, WindSockVector b) =>
+    WindSockVector(a.x + b.x, a.y + b.y, a.z + b.z);
+
+WindSockVector _wcSub(WindSockVector a, WindSockVector b) =>
+    WindSockVector(a.x - b.x, a.y - b.y, a.z - b.z);
+
+WindSockVector _wcMul(WindSockVector a, double scale) =>
+    WindSockVector(a.x * scale, a.y * scale, a.z * scale);
+
+double _wcDot(WindSockVector a, WindSockVector b) =>
+    a.x * b.x + a.y * b.y + a.z * b.z;
+
+WindSockVector _wcCross(WindSockVector a, WindSockVector b) =>
+    WindSockVector(
+      a.y * b.z - a.z * b.y,
+      a.z * b.x - a.x * b.z,
+      a.x * b.y - a.y * b.x,
+    );
+
+double _wcLen(WindSockVector a) =>
+    math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
+
+WindSockVector _wcNorm(WindSockVector a) {
+  final length = _wcLen(a);
+  if (!length.isFinite || length <= 1e-9) {
+    return const WindSockVector(0.0, 0.0, 0.0);
+  }
+  return _wcMul(a, 1.0 / length);
 }
 
 /// FB Changed (20261213): a wind sock with seven shapes. The sock hangs down
@@ -1973,11 +2665,18 @@ class _WindSockPainter extends CustomPainter {
       oldDelegate.direction != direction;
 }
 
+// FB Changed (20261216): the old compass rose painter is no longer used by the
+// wind tile; the wind compass replaces it. It is kept for history and the old
+// code references, so the analyzer ignores it.
+// ignore: unused_element
 class _CompassPainter extends CustomPainter {
   _CompassPainter({
     required this.direction,
     required this.colour,
     // FB Changed (20261215): the cardinal letters follow the tile text size.
+    // FB Changed (20261216): the old painter is no longer called with a label
+    // scale, so the analyzer ignores the unused parameter.
+    // ignore: unused_element_parameter
     this.labelScale = 1.0,
   });
 
@@ -7451,6 +8150,12 @@ class _ClockTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // FB Changed (20261216): the clock tile now ticks every second through
+    // _ClockTicker, so the Seconds option shows live seconds and the minute
+    // changes without waiting for a station update. The old static build is
+    // kept, commented, for history.
+    return _ClockTicker(controller: controller, seconds: seconds);
+    /*
     final now = DateTime.now();
     // FB Changed (20261213): old block kept for history. A one-row clock
     // overflowed by 20 pixels.
@@ -7468,6 +8173,106 @@ class _ClockTile extends StatelessWidget {
     // );
     // FB Changed (20261213): the time is centered and follows the saved
     // 12/24-hour and date style choices.
+    return Center(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Text(
+              clock(now, seconds: seconds, hour12: controller.profile.hour12),
+              textAlign: TextAlign.center,
+              style: _valueStyle(context, 30),
+            ),
+            Text(
+              dateLabel(now, controller.profile.dateStyle),
+              textAlign: TextAlign.center,
+              style: _labelStyle(context),
+            ),
+            Text(
+              controller.profile.timezone,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: _labelStyle(context, size: 12),
+            ),
+          ],
+        ),
+      ),
+    );
+    */
+  }
+}
+
+// FB Changed (20261216): the ticking clock tile body. A one second timer
+// rebuilds the time, and dispose cancels it so no timer is left behind.
+class _ClockTicker extends StatefulWidget {
+  const _ClockTicker({required this.controller, required this.seconds});
+
+  final AppController controller;
+  final bool seconds;
+
+  @override
+  State<_ClockTicker> createState() => _ClockTickerState();
+}
+
+class _ClockTickerState extends State<_ClockTicker> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _startTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ClockTicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // FB Changed (20261216): when the Seconds option changes, restart the
+    // timer for the new interval.
+    if (oldWidget.seconds != widget.seconds) {
+      _startTimer();
+    }
+  }
+
+  // FB Changed (20261216): the timer ticks every second only when the Seconds
+  // option is on. With Seconds off it wakes once at the next minute boundary,
+  // so a minute-only clock does not rebuild sixty times a minute. The old
+  // fixed one second timer in initState is kept above in the history notes.
+  void _startTimer() {
+    _timer?.cancel();
+    if (widget.seconds) {
+      _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+    } else {
+      final now = DateTime.now();
+      final waitMs = 60000 - (now.second * 1000 + now.millisecond);
+      _timer = Timer(Duration(milliseconds: waitMs), () {
+        _tick();
+        if (mounted) {
+          _startTimer();
+        }
+      });
+    }
+  }
+
+  void _tick() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.controller;
+    final seconds = widget.seconds;
+    final now = DateTime.now();
     return Center(
       child: FittedBox(
         fit: BoxFit.scaleDown,

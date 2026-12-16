@@ -872,4 +872,293 @@ void main() {
       }
     }
   });
+
+  // FB Changed (20261216): the wind tile uses the new wind compass view. The
+  // filled bands lie level downwind as the pointer, and the unfilled bands
+  // droop from the tip as a limp tail. These tests prove the band count, the
+  // pointer direction, the tail droop, and the safe handling of bad numbers.
+  test('the compass sock fills one pointer band for each 3 knots', () {
+    for (final entry in <(double, int)>[
+      (0.0, 0),
+      (2.9, 0),
+      (3.0, 1),
+      (5.9, 1),
+      (6.0, 2),
+      (8.9, 2),
+      (9.0, 3),
+      (11.9, 3),
+      (12.0, 4),
+      (14.9, 4),
+      (15.0, 5),
+      (30.0, 5),
+    ]) {
+      final shape = windSockCompassShapeFor(
+        speedMps: mpsFromKnots(entry.$1),
+        direction: 0,
+      );
+      expect(shape.bands, windSockBandCount);
+      expect(shape.filledCount, entry.$2);
+      expect(shape.centers.length, windSockBandCount + 1);
+      expect(shape.radii.length, windSockBandCount + 1);
+      expect(shape.rings.length, windSockBandCount + 1);
+      for (final ring in shape.rings) {
+        expect(ring.length, windSockCompassRingSteps);
+      }
+    }
+    expect(windSockCompassMouthRadius, greaterThan(windSockCompassTipRadius));
+  });
+
+  test('the compass pointer lies level downwind and points down for north', () {
+    final north = windSockCompassShapeFor(
+      speedMps: mpsFromKnots(15),
+      direction: 0,
+    );
+    expect(north.filledCount, 5);
+    expect(north.pointerX, closeTo(0.0, 1e-9));
+    expect(north.pointerY, closeTo(1.0, 1e-9));
+    // Every joint of the full pointer stays level: no height change.
+    for (var i = 0; i <= windSockBandCount; i++) {
+      expect(north.centers[i].z, closeTo(0.0, 1e-9));
+    }
+    // Five bands of 0.2 make a pointer one unit long.
+    final tip = north.centers[windSockBandCount];
+    expect(tip.y, closeTo(-1.0, 1e-9));
+    expect(tip.x, closeTo(0.0, 1e-9));
+    // The level pointer projects straight down the screen for a north wind.
+    final screen = windSockCompassProject(tip.x, tip.y, tip.z);
+    expect(screen.$1, closeTo(0.0, 1e-9));
+    expect(screen.$2, greaterThan(0.9));
+    // A full sock has no drooping tail bands.
+    expect(north.mouthNormal.y, closeTo(1.0, 1e-9));
+    expect(north.tailNormal.y, closeTo(-1.0, 1e-9));
+    expect(north.towardCamera.y, lessThan(0.0));
+
+    final south = windSockCompassShapeFor(
+      speedMps: mpsFromKnots(15),
+      direction: 180,
+    );
+    expect(south.pointerX, closeTo(0.0, 1e-9));
+    expect(south.pointerY, closeTo(-1.0, 1e-9));
+    final southTip = south.centers[windSockBandCount];
+    expect(southTip.y, closeTo(1.0, 1e-9));
+    expect(southTip.z, closeTo(0.0, 1e-9));
+
+    final east = windSockCompassShapeFor(
+      speedMps: mpsFromKnots(15),
+      direction: 90,
+    );
+    // East wind blows west, so the pointer points left on screen.
+    expect(east.pointerX, closeTo(-1.0, 1e-9));
+    expect(east.pointerY, closeTo(0.0, 1e-9));
+    expect(east.centers[5].x, closeTo(-1.0, 1e-9));
+    final west = windSockCompassShapeFor(
+      speedMps: mpsFromKnots(15),
+      direction: 270,
+    );
+    expect(west.pointerX, closeTo(1.0, 1e-9));
+    expect(west.centers[5].x, closeTo(1.0, 1e-9));
+  });
+
+  test('the unfilled bands droop as a tail below the pointer tip', () {
+    // 6 knots: two bands lie level as the pointer, three droop as the tail.
+    final shape = windSockCompassShapeFor(
+      speedMps: mpsFromKnots(6),
+      direction: 0,
+    );
+    expect(shape.filledCount, 2);
+    final pointerTip = shape.centers[2];
+    expect(pointerTip.z, closeTo(0.0, 1e-9));
+    expect(pointerTip.y, closeTo(-0.4, 1e-9));
+    // The tail bends down and to the left of a downward pointer (north wind).
+    for (var i = 3; i <= windSockBandCount; i++) {
+      expect(shape.centers[i].x, lessThan(shape.centers[i - 1].x));
+      expect(shape.centers[i].z, lessThan(-0.001));
+      expect(shape.centers[i].y, lessThan(shape.centers[i - 1].y));
+    }
+    final tipScreen = windSockCompassProject(
+      shape.centers[5].x,
+      shape.centers[5].y,
+      shape.centers[5].z,
+    );
+    final pointerScreen = windSockCompassProject(
+      pointerTip.x,
+      pointerTip.y,
+      pointerTip.z,
+    );
+    expect(tipScreen.$2, greaterThan(pointerScreen.$2));
+    // The tail directions are unit vectors that end pointing down.
+    final dirs = windSockCompassTailDirections(0, 3);
+    expect(dirs.length, 3);
+    for (final dir in dirs) {
+      final length = math.sqrt(dir.$1 * dir.$1 + dir.$2 * dir.$2);
+      expect(length, closeTo(1.0, 1e-9));
+    }
+    expect(dirs.last.$2, greaterThan(dirs.first.$2));
+  });
+
+  test('a south wind tail drapes beside the upward pointer', () {
+    // A south wind points the pointer up the screen. The tail turns to the
+    // side of the pointer that points down, so the tail stays visible.
+    final dirs = windSockCompassTailDirections(180, 1);
+    expect(dirs.single.$1, greaterThan(0.0));
+    expect(dirs.single.$2, greaterThan(0.0));
+    final shape = windSockCompassShapeFor(
+      speedMps: mpsFromKnots(6),
+      direction: 180,
+    );
+    final pointerTip = shape.centers[2];
+    expect(pointerTip.y, closeTo(0.4, 1e-9));
+    expect(shape.centers[3].x, greaterThan(0.05));
+    expect(shape.centers[5].x, greaterThan(shape.centers[3].x));
+    final tipScreen = windSockCompassProject(
+      shape.centers[5].x,
+      shape.centers[5].y,
+      shape.centers[5].z,
+    );
+    final pointerScreen = windSockCompassProject(
+      pointerTip.x,
+      pointerTip.y,
+      pointerTip.z,
+    );
+    expect(tipScreen.$2, greaterThan(pointerScreen.$2));
+  });
+
+  test('every direction droops the tail below the pointer', () {
+    for (var degrees = 0; degrees < 360; degrees += 45) {
+      for (final knots in <double>[3, 6, 9, 12]) {
+        final shape = windSockCompassShapeFor(
+          speedMps: mpsFromKnots(knots),
+          direction: degrees.toDouble(),
+        );
+        final filled = shape.filledCount;
+        expect(filled, windSockFilledBandCountForKnots(knots));
+        expect(filled, lessThan(windSockBandCount));
+        final pointerTip = shape.centers[filled];
+        expect(pointerTip.z, closeTo(0.0, 1e-9));
+        final pointerScreen = windSockCompassProject(
+          pointerTip.x,
+          pointerTip.y,
+          pointerTip.z,
+        );
+        final tip = shape.centers[windSockBandCount];
+        final tipScreen = windSockCompassProject(tip.x, tip.y, tip.z);
+        expect(tipScreen.$2, greaterThan(pointerScreen.$2 + 0.01));
+        // The tail at every speed ends pointing almost straight down.
+        final dirs = windSockCompassTailDirections(
+          degrees.toDouble(),
+          windSockBandCount - filled,
+        );
+        expect(dirs.length, windSockBandCount - filled);
+        expect(dirs.last.$2, greaterThan(0.8));
+      }
+    }
+  });
+
+  test('a calm compass sock droops down the screen from the hub', () {
+    final calm = windSockCompassShapeFor(speedMps: 0, direction: 90);
+    expect(calm.filledCount, 0);
+    // FB Changed (20261216): a calm sock now droops down the screen from the
+    // hub instead of hanging straight at the camera, so the limp sock stays
+    // visible in the near top-down view. The old straight-down checks are
+    // kept, commented, for history.
+    // for (var i = 1; i <= windSockBandCount; i++) {
+    //   final c = calm.centers[i];
+    //   expect(c.x, closeTo(0.0, 1e-9));
+    //   expect(c.y, closeTo(0.0, 1e-9));
+    //   expect(c.z, closeTo(-0.2 * i, 1e-9));
+    // }
+    // expect(calm.mouthNormal.z, closeTo(1.0, 1e-9));
+    // expect(calm.tailNormal.z, closeTo(-1.0, 1e-9));
+    for (var i = 1; i <= windSockBandCount; i++) {
+      final c = calm.centers[i];
+      final screen = windSockCompassProject(c.x, c.y, c.z);
+      expect(screen.$2, greaterThan(0.0));
+      expect(screen.$1, lessThan(0.0));
+      expect(c.z, lessThan(0.0));
+      expect(c.z.isFinite, isTrue);
+    }
+    expect(calm.pointerX, 0.0);
+    expect(calm.pointerY, 1.0);
+    expect(calm.tailNormal.z, lessThan(0.0));
+    final tipScreen = windSockCompassProject(
+      calm.centers[5].x,
+      calm.centers[5].y,
+      calm.centers[5].z,
+    );
+    // The tip hangs well down the screen, so the limp sock is easy to see.
+    // Five bands of 0.2 units reach about 0.75 units down the screen. The old
+    // 0.9 line is kept, commented, for history.
+    // expect(tipScreen.$2, greaterThan(0.9));
+    expect(tipScreen.$2, greaterThan(0.5));
+    final tiny = windSockCompassShapeFor(
+      speedMps: mpsFromKnots(2.9),
+      direction: 0,
+    );
+    expect(tiny.filledCount, 0);
+    final bad = windSockCompassShapeFor(
+      speedMps: double.nan,
+      direction: 0,
+    );
+    expect(bad.filledCount, 0);
+  });
+
+  test('bad compass inputs stay safe and never crash', () {
+    final badDirection = windSockCompassShapeFor(
+      speedMps: mpsFromKnots(15),
+      direction: double.nan,
+    );
+    expect(badDirection.filledCount, 0);
+    expect(badDirection.centers.length, windSockBandCount + 1);
+    final badTilt = windSockCompassShapeFor(
+      speedMps: mpsFromKnots(15),
+      direction: 0,
+      tiltDegrees: double.nan,
+    );
+    expect(badTilt.filledCount, 5);
+    for (final shape in <WindSockCompassShape>[badDirection, badTilt]) {
+      for (final ring in shape.rings) {
+        for (final point in ring) {
+          expect(point.point.x.isFinite, isTrue);
+          expect(point.point.y.isFinite, isTrue);
+          expect(point.point.z.isFinite, isTrue);
+          expect(point.radial.x.isFinite, isTrue);
+          expect(point.radial.y.isFinite, isTrue);
+          expect(point.radial.z.isFinite, isTrue);
+        }
+      }
+    }
+    final extreme = windSockCompassShapeFor(
+      speedMps: double.infinity,
+      direction: 720,
+      tiltDegrees: 80,
+    );
+    expect(extreme.filledCount, 0);
+    // FB Changed (20261216): a calm sock now droops down the screen, so its
+    // tip is not a straight world drop of one unit. The old line is kept,
+    // commented, for history.
+    // expect(extreme.centers[5].z, closeTo(-1.0, 1e-9));
+    expect(extreme.centers[5].x.isFinite, isTrue);
+    expect(extreme.centers[5].y.isFinite, isTrue);
+    expect(extreme.centers[5].z.isFinite, isTrue);
+    expect(extreme.centers[5].z, lessThan(-0.1));
+    final lowTilt = windSockCompassShapeFor(
+      speedMps: mpsFromKnots(15),
+      direction: 0,
+      tiltDegrees: -20,
+    );
+    expect(lowTilt.filledCount, 5);
+    expect(lowTilt.centers[5].x.isFinite, isTrue);
+    expect(windSockCompassProject(double.nan, 0, 0), (0.0, 0.0, 0.0));
+    expect(
+      windSockCompassProject(0, 0, 0, tiltDegrees: double.infinity),
+      (0.0, 0.0, 0.0),
+    );
+    expect(windSockCompassPointerScreen(double.nan), (0.0, 1.0));
+    final dirs = windSockCompassTailDirections(double.nan, 3);
+    expect(dirs.length, 3);
+    for (final dir in dirs) {
+      expect(dir, (0.0, 1.0));
+    }
+    expect(windSockCompassTailDirections(0, 0).length, 1);
+  });
 }

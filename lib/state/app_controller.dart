@@ -950,6 +950,23 @@ class AppController extends ChangeNotifier {
     const Duration(minutes: 6),
   );
 
+  // FB Changed (20261216): the PiConsole method. It uses the reading nearest
+  // to three hours ago (within five minutes) and divides the change by the
+  // actual hours between that reading and now. The result is in °C per hour.
+  double? get temperatureRate3h {
+    final current = observation;
+    if (current == null) {
+      return null;
+    }
+    return temperatureRateFromHistory(
+      temperatureHistory,
+      current.time,
+      current.temperature,
+      const Duration(hours: 3),
+      const Duration(minutes: 5),
+    );
+  }
+
   double? _temperatureChangeOver(Duration span, Duration tolerance) {
     final current = observation;
     if (current == null) {
@@ -3698,6 +3715,50 @@ double? temperatureChangeFromHistory(
     return null;
   }
   return currentTemperature - closest.value;
+}
+
+// FB Changed (20261216): the PiConsole 3h rate. It finds the station row
+// nearest to three hours ago, then divides the temperature change by the
+// actual hours between that row and the current reading. The result is in °C
+// per hour. PiConsole uses a five minute window for the three hour row, so
+// the same window is used here. A gap gives null instead of a false rate.
+double? temperatureRateFromHistory(
+  List<PressurePoint> history,
+  DateTime now,
+  double currentTemperature,
+  Duration span,
+  Duration tolerance,
+) {
+  if (!currentTemperature.isFinite) {
+    return null;
+  }
+  final target = now.subtract(span);
+  PressurePoint? closest;
+  var best = tolerance;
+  for (final point in history) {
+    if (!point.value.isFinite) {
+      continue;
+    }
+    final gap = point.time.difference(target).abs();
+    // FB Changed (20261216): PiConsole accepts a row only when it is less
+    // than five minutes from the target. The old <= line is kept, commented,
+    // for history.
+    // if (gap <= best) {
+    if (gap < best) {
+      best = gap;
+      closest = point;
+    }
+  }
+  if (closest == null ||
+      closest.time.isAfter(now.add(const Duration(minutes: 1)))) {
+    return null;
+  }
+  final hours = now.difference(closest.time).inMilliseconds / 3600000.0;
+  if (!hours.isFinite || hours <= 0) {
+    return null;
+  }
+  final rate = (currentTemperature - closest.value) / hours;
+  return rate.isFinite ? rate : null;
 }
 
 // FB Changed (20261214): the first row with the highest or the lowest

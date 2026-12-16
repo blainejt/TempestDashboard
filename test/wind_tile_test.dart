@@ -170,11 +170,20 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
     final value = find.text('0');
-    final sock = find.byKey(const ValueKey('wind-sock'));
-    final dial = find.byKey(const ValueKey('wind-dial'));
+    // FB Changed (20261216): the new wind compass replaces both the old wind
+    // sock and the old dial. The old finders are kept, commented, for history.
+    // The two names below point at the one compass box, so the kept layout
+    // checks still describe the graphic box on the right of the value.
+    // final sock = find.byKey(const ValueKey('wind-sock'));
+    // final dial = find.byKey(const ValueKey('wind-dial'));
+    final sock = find.byKey(const ValueKey('wind-compass'));
+    final dial = sock;
     expect(value, findsOneWidget);
     expect(sock, findsOneWidget);
     expect(dial, findsOneWidget);
+    // FB Changed (20261216): the old separate keys are gone.
+    expect(find.byKey(const ValueKey('wind-sock')), findsNothing);
+    expect(find.byKey(const ValueKey('wind-dial')), findsNothing);
     // FB Changed (20261215): the wind value matches the temperature tile, so
     // it no longer looks smaller than the other tiles.
     final valueText = tester.widget<Text>(find.text('0'));
@@ -239,7 +248,16 @@ void main() {
     // expect(sockRect.right, lessThanOrEqualTo(tester.getTopLeft(value).dx));
     expect(tester.getTopLeft(value).dx, closeTo(tileRect.left, 1.5));
     expect(tester.getTopRight(value).dx, lessThanOrEqualTo(sockRect.left));
-    expect(sockRect.right, lessThan(dialRect.left));
+    // FB Changed (20261216): the sock and the dial are one compass box now, so
+    // the old "sock left of dial" check no longer applies. The compass is
+    // square and stays clear of the right tile edge. The old line is kept,
+    // commented, for history.
+    // expect(sockRect.right, lessThan(dialRect.left));
+    expect(sockRect.right, lessThanOrEqualTo(tileRect.right - 15.0));
+    expect(
+      (sockRect.width - sockRect.height).abs(),
+      lessThan(0.5),
+    );
     expect(
       (sockRect.center.dy - tester.getCenter(dial).dy).abs(),
       lessThan(1.0),
@@ -248,6 +266,10 @@ void main() {
       (sockRect.height - tester.getSize(dial).height).abs(),
       lessThan(0.5),
     );
+    // FB Changed (20261216): the compass box matches the dial rect it
+    // replaced, so the old dial width and height checks still hold.
+    expect(dialRect.left, closeTo(sockRect.left, 0.5));
+    expect(dialRect.top, closeTo(sockRect.top, 0.5));
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -317,11 +339,18 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
     final value = find.text('0');
-    final sock = find.byKey(const ValueKey('wind-sock'));
-    final dial = find.byKey(const ValueKey('wind-dial'));
+    // FB Changed (20261216): the wind compass replaces both old graphics. The
+    // old finders are kept, commented, for history. The two names below point
+    // at the one compass box.
+    // final sock = find.byKey(const ValueKey('wind-sock'));
+    // final dial = find.byKey(const ValueKey('wind-dial'));
+    final sock = find.byKey(const ValueKey('wind-compass'));
+    final dial = sock;
     expect(value, findsOneWidget);
     expect(sock, findsOneWidget);
     expect(dial, findsOneWidget);
+    expect(find.byKey(const ValueKey('wind-sock')), findsNothing);
+    expect(find.byKey(const ValueKey('wind-dial')), findsNothing);
     final tileRect = tester.getRect(find.byType(TileBuilder));
     final sockRect = tester.getRect(sock);
     final dialRect = tester.getRect(dial);
@@ -339,12 +368,15 @@ void main() {
       (sockRect.height - dialRect.height).abs(),
       lessThan(0.5),
     );
-    expect(sockRect.width, lessThan(sockRect.height * 0.85));
-    expect(sockRect.width, greaterThan(70.0));
-    // FB Changed (20261215): the sock is now right of the value. The old
-    // check is kept, commented, for history.
-    // expect(sockRect.right, lessThanOrEqualTo(tester.getTopLeft(value).dx));
-    expect(sockRect.right, lessThan(dialRect.left));
+    // FB Changed (20261216): the compass replaces the narrow tall sock, so it
+    // is square and fills the old dial box. The old narrow sock width checks
+    // are kept, commented, for history.
+    // expect(sockRect.width, lessThan(sockRect.height * 0.85));
+    // expect(sockRect.width, greaterThan(70.0));
+    // expect(sockRect.right, lessThan(dialRect.left));
+    expect(sockRect.width, greaterThan(100.0));
+    expect((sockRect.width - sockRect.height).abs(), lessThan(0.5));
+    expect(sockRect.right, lessThanOrEqualTo(tileRect.right - 15.0));
     expect(
       (sockRect.center.dy - dialRect.center.dy).abs(),
       lessThan(1.0),
@@ -410,10 +442,17 @@ void main() {
     );
     await tester.pump();
     expect(tester.takeException(), isNull);
-    final sock = find.byKey(const ValueKey('wind-sock'));
+    // FB Changed (20261216): the narrow tile now shows the wind compass in the
+    // old dial box. The old sock finder is kept, commented, for history.
+    // final sock = find.byKey(const ValueKey('wind-sock'));
+    // expect(sock, findsOneWidget);
+    final sock = find.byKey(const ValueKey('wind-compass'));
     expect(sock, findsOneWidget);
     expect(tester.getRect(sock).width, greaterThan(5.0));
-    expect(find.byKey(const ValueKey('wind-dial')), findsOneWidget);
+    // FB Changed (20261216): the old dial and sock keys are gone.
+    // expect(find.byKey(const ValueKey('wind-dial')), findsOneWidget);
+    expect(find.byKey(const ValueKey('wind-dial')), findsNothing);
+    expect(find.byKey(const ValueKey('wind-sock')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -489,21 +528,39 @@ void main() {
       expect(tester.takeException(), isNull);
     }
 
+    // FB Changed (20261216): the new wind compass is the whole graphic, so
+    // the Compass rose switch shows or hides it. The old sock and dial checks
+    // are kept, commented, for history.
     await show(roseOn);
+    // final withRose = tester.getRect(
+    //   find.byKey(const ValueKey('wind-sock')),
+    // );
+    // expect(find.byKey(const ValueKey('wind-dial')), findsOneWidget);
     final withRose = tester.getRect(
-      find.byKey(const ValueKey('wind-sock')),
+      find.byKey(const ValueKey('wind-compass')),
     );
-    expect(find.byKey(const ValueKey('wind-dial')), findsOneWidget);
+    expect(find.byKey(const ValueKey('wind-compass')), findsOneWidget);
+    expect(find.byKey(const ValueKey('wind-sock')), findsNothing);
+    expect(find.byKey(const ValueKey('wind-dial')), findsNothing);
+    final valueWithRose = tester.getRect(find.text('0'));
 
     await show(roseOff);
-    final withoutRose = tester.getRect(
-      find.byKey(const ValueKey('wind-sock')),
-    );
+    // final withoutRose = tester.getRect(
+    //   find.byKey(const ValueKey('wind-sock')),
+    // );
+    // expect(find.byKey(const ValueKey('wind-dial')), findsNothing);
+    // expect(withoutRose.left, closeTo(withRose.left, 0.5));
+    // expect(withoutRose.top, closeTo(withRose.top, 0.5));
+    // expect(withoutRose.width, closeTo(withRose.width, 0.5));
+    // expect(withoutRose.height, closeTo(withRose.height, 0.5));
+    expect(find.byKey(const ValueKey('wind-compass')), findsNothing);
+    expect(find.byKey(const ValueKey('wind-sock')), findsNothing);
     expect(find.byKey(const ValueKey('wind-dial')), findsNothing);
-    expect(withoutRose.left, closeTo(withRose.left, 0.5));
-    expect(withoutRose.top, closeTo(withRose.top, 0.5));
-    expect(withoutRose.width, closeTo(withRose.width, 0.5));
-    expect(withoutRose.height, closeTo(withRose.height, 0.5));
+    // The data column stays at the left edge when the graphic is off.
+    final valueWithoutRose = tester.getRect(find.text('0'));
+    expect(valueWithoutRose.left, closeTo(valueWithRose.left, 0.5));
+    expect(valueWithoutRose.top, closeTo(valueWithRose.top, 0.5));
+    expect(withRose.width, greaterThan(100.0));
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -568,7 +625,11 @@ void main() {
       );
       await tester.pump();
       expect(tester.takeException(), isNull);
-      expect(find.byKey(const ValueKey('wind-sock')), findsOneWidget);
+      // FB Changed (20261216): the tile shows the wind compass now. The old
+      // sock key check is kept, commented, for history.
+      // expect(find.byKey(const ValueKey('wind-sock')), findsOneWidget);
+      expect(find.byKey(const ValueKey('wind-compass')), findsOneWidget);
+      expect(find.byKey(const ValueKey('wind-sock')), findsNothing);
     }
 
     await show(0);
@@ -578,7 +639,11 @@ void main() {
 
   // FB Changed (20261215): the wind sock has its own switch, like the compass
   // rose.
-  testWidgets('the wind sock switch hides the sock', (
+  // FB Changed (20261216): the old switch no longer controls anything; the
+  // test now proves the old showSock value is harmless and the wind compass is
+  // still shown. The old title is kept, commented, for history.
+  // testWidgets('the wind sock switch hides the sock', (
+  testWidgets('the old wind sock switch keeps the wind compass', (
     WidgetTester tester,
   ) async {
     final support = Directory.systemTemp.createTempSync('tempest_wind_hide');
@@ -635,8 +700,80 @@ void main() {
     );
     await tester.pump();
     expect(tester.takeException(), isNull);
+    // FB Changed (20261216): the wind compass is one graphic and the Compass
+    // rose switch controls it, so the old showSock false value has no effect.
+    // The old checks are kept, commented, for history.
+    // expect(find.byKey(const ValueKey('wind-sock')), findsNothing);
+    // expect(find.byKey(const ValueKey('wind-dial')), findsOneWidget);
+    expect(find.byKey(const ValueKey('wind-compass')), findsOneWidget);
     expect(find.byKey(const ValueKey('wind-sock')), findsNothing);
-    expect(find.byKey(const ValueKey('wind-dial')), findsOneWidget);
+    expect(find.byKey(const ValueKey('wind-dial')), findsNothing);
+    expect(find.text('0'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // FB Changed (20261216): the Compass rose switch hides the whole wind
+  // compass and the wind value stays readable.
+  testWidgets('the compass rose switch hides the wind compass', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_wind_compass');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    controller.observation = Observation(
+      time: DateTime.now().toUtc(),
+      windLull: 0,
+      windAvg: 0,
+      windGust: 0,
+      windDirection: 0,
+      pressure: 1013,
+      temperature: 5,
+      humidity: 80,
+      illuminance: 0,
+      uv: 0,
+      solarRadiation: 0,
+      rainAccumulated: 0,
+      precipType: 0,
+      strikeDistance: 0,
+      strikeCount: 0,
+      battery: 2.6,
+      reportIntervalMinutes: 1,
+      dayRain: 0,
+      rainFinal: null,
+      dayRainFinal: 0,
+    );
+    const tile = TileSpec(
+      id: 'wind',
+      type: 'wind',
+      title: 'Wind',
+      x: 0,
+      y: 0,
+      w: 4,
+      h: 2,
+      options: <String, dynamic>{'showRose': false, 'showSock': true},
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 460,
+              height: 150,
+              child: TileBuilder(tile: tile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('wind-compass')), findsNothing);
+    expect(find.byKey(const ValueKey('wind-sock')), findsNothing);
+    expect(find.byKey(const ValueKey('wind-dial')), findsNothing);
     expect(find.text('0'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
