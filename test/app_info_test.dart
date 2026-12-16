@@ -30,11 +30,56 @@ import 'package:tempest_dashboard/ui/shell/dashboard.dart';
 import 'package:tempest_dashboard/ui/theme/theme_spec.dart';
 
 void main() {
-  test('the app name is Tempest Dashboard and the caption shows the version', () {
+  // FB Changed (20261216): the caption shows only the app name now. The old
+  // test name is kept, commented, for history.
+  // test('the app name is Tempest Dashboard and the caption shows the version', () {
+  test('the app name is Tempest Dashboard and the caption shows only the name', () {
     expect(appName, 'Tempest Dashboard');
-    expect(appCaption, 'Tempest Dashboard $appVersionLabel');
+    // FB Changed (20261216): the caption no longer holds the version. The old
+    // check is kept, commented, for history.
+    // expect(appCaption, 'Tempest Dashboard $appVersionLabel');
+    expect(appCaption, appName);
+    expect(appCaption, 'Tempest Dashboard');
     expect(appVersionLabel, 'v$appVersion');
+    // FB Changed (20261216): the app version is 0.0.1 now.
+    expect(appVersion, '0.0.1');
     expect(appVersion, matches(RegExp(r'^\d+\.\d+\.\d+$')));
+  });
+
+  // FB Changed (20261216): the release stage comes from the version number:
+  // Beta below 0.5.0, Alpha from 0.5.0 up below 1.0.0, and no label from 1.0.0.
+  // FB Changed (20261216): the stage order is fixed now: Alpha below 0.5.0,
+  // Beta from 0.5.0 up below 1.0.0, and no label from 1.0.0 up. The old test
+  // is kept, commented, for history.
+  // test('the release stage follows the version number', () {
+  //   expect(versionStage('0.0.1'), 'Beta');
+  //   expect(versionStage('0.4.9'), 'Beta');
+  //   expect(versionStage('0.5.0'), 'Alpha');
+  //   expect(versionStage('0.9.9'), 'Alpha');
+  //   expect(versionStage('1.0.0'), '');
+  //   expect(versionStage('2.3.4'), '');
+  //   expect(versionStage('0.0.1+5'), 'Beta');
+  //   expect(versionStage('v0.6.0'), 'Alpha');
+  //   expect(versionStage('bad'), '');
+  //   expect(versionStage(''), '');
+  //   expect(appStage, 'Beta');
+  //   expect(appVersionWithStage, 'v0.0.1 Beta');
+  //   expect(appVersionTooltip, 'Tempest Dashboard v0.0.1 Beta');
+  // });
+  test('the release stage follows the version number', () {
+    expect(versionStage('0.0.1'), 'Alpha');
+    expect(versionStage('0.4.9'), 'Alpha');
+    expect(versionStage('0.5.0'), 'Beta');
+    expect(versionStage('0.9.9'), 'Beta');
+    expect(versionStage('1.0.0'), '');
+    expect(versionStage('2.3.4'), '');
+    expect(versionStage('0.0.1+5'), 'Alpha');
+    expect(versionStage('v0.6.0'), 'Beta');
+    expect(versionStage('bad'), '');
+    expect(versionStage(''), '');
+    expect(appStage, 'Alpha');
+    expect(appVersionWithStage, 'v0.0.1 Alpha');
+    expect(appVersionTooltip, 'Tempest Dashboard v0.0.1 Alpha');
   });
 
   test('the app version matches pubspec.yaml', () {
@@ -55,9 +100,18 @@ void main() {
     expect(isNewerVersion('1.0.0.1'), isTrue);
     expect(isNewerVersion('v1.2.3'), isTrue);
     expect(isNewerVersion('1.2.3+7'), isTrue);
-    expect(isNewerVersion('1.0.0'), isFalse);
-    expect(isNewerVersion('1.0'), isFalse);
-    expect(isNewerVersion('0.9.9'), isFalse);
+    // FB Changed (20261216): the default current version is 0.0.1 now, so the
+    // same-version checks pass 1.0.0 as the current version. The old lines
+    // are kept, commented, for history.
+    // expect(isNewerVersion('1.0.0'), isFalse);
+    // expect(isNewerVersion('1.0'), isFalse);
+    // expect(isNewerVersion('0.9.9'), isFalse);
+    expect(isNewerVersion('1.0.0', current: '1.0.0'), isFalse);
+    expect(isNewerVersion('1.0', current: '1.0.0'), isFalse);
+    expect(isNewerVersion('0.9.9', current: '1.0.0'), isFalse);
+    expect(isNewerVersion('0.0.1'), isFalse);
+    expect(isNewerVersion('0.0.0'), isFalse);
+    expect(isNewerVersion('0.0.2'), isTrue);
     expect(isNewerVersion('bad'), isFalse);
     expect(isNewerVersion(''), isFalse);
     expect(isNewerVersion('1.-1.0'), isFalse);
@@ -67,7 +121,10 @@ void main() {
 
   // FB Changed (20261215): the top bar shows the app name when the station
   // has no name, and the version sits in the caption on the right.
-  testWidgets('the dashboard caption shows the app name and version', (
+  // FB Changed (20261216): the top bar now shows the version with its release
+  // stage. The old test name is kept, commented, for history.
+  // testWidgets('the dashboard caption shows the app name and version', (
+  testWidgets('the dashboard top bar shows the app name, version and stage', (
     WidgetTester tester,
   ) async {
     final support = Directory.systemTemp.createTempSync('tempest_caption');
@@ -120,8 +177,17 @@ void main() {
     expect(find.text('Tempest Dashboard'), findsOneWidget);
     // The version sits in the caption, with the full name and version in its
     // tooltip.
-    expect(find.text(appVersionLabel), findsOneWidget);
-    expect(find.byTooltip(appCaption), findsOneWidget);
+    // FB Changed (20261216): the version text now adds the release stage,
+    // and the hover text gives the app name, version and stage. The old
+    // checks are kept, commented, for history.
+    // expect(find.text(appVersionLabel), findsOneWidget);
+    // expect(find.byTooltip(appCaption), findsOneWidget);
+    expect(find.text(appVersionWithStage), findsOneWidget);
+    // FB Changed (20261216): the stage for 0.0.1 is "Alpha" now. The old
+    // check is kept, commented, for history.
+    // expect(find.text('v0.0.1 Beta'), findsOneWidget);
+    expect(find.text('v0.0.1 Alpha'), findsOneWidget);
+    expect(find.byTooltip(appVersionTooltip), findsOneWidget);
     // Remove the screen, so the clock timer stops before the test ends.
     await tester.pumpWidget(const SizedBox.shrink());
   });

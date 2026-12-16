@@ -84,6 +84,7 @@ Future<void> _prepareWindow() async {
       center: true,
       // FB Changed (20261215): the caption shows Tempest Dashboard and the
       // version. The old title is kept, commented, for history.
+      // FB Changed (20261216): the caption shows only the app name now.
       // title: 'Tempest Console',
       title: appCaption,
       backgroundColor: Color(0xFF050B12),

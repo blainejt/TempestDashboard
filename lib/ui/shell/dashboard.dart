@@ -12,6 +12,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app.dart';
 // FB Changed (20261215): the caption shows the app name and version.
+// FB Changed (20261216): the caption shows only the app name now; the top
+// bar shows the version and release stage.
 import '../../core/app_info.dart';
 import '../../core/health.dart';
 import '../../core/profile.dart';
@@ -200,12 +202,20 @@ class _TopBar extends StatelessWidget {
                       // FB Changed (20261215): the app version sits in the
                       // top caption, left of the two buttons. The tooltip
                       // gives the full app name and version.
+                      // FB Changed (20261216): the version text now adds the
+                      // release stage, for example "v0.0.1 Beta". The hover
+                      // text gives the app name, version and stage. The old
+                      // lines are kept, commented, for history.
+                      // FB Changed (20261216): 0.0.1 is in Alpha now, so the
+                      // top bar shows "v0.0.1 Alpha".
                       Tooltip(
-                        message: appCaption,
+                        // message: appCaption,
+                        message: appVersionTooltip,
                         child: Padding(
                           padding: const EdgeInsets.only(right: 8),
                           child: Text(
-                            appVersionLabel,
+                            // appVersionLabel,
+                            appVersionWithStage,
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w500,

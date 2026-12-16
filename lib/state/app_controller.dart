@@ -448,7 +448,10 @@ class AppController extends ChangeNotifier {
     // FB Changed (20261215): the app name is Tempest Dashboard now. The old
     // log text is kept, commented, for history.
     // AppLog.instance.info('Tempest Console starting');
-    AppLog.instance.info('$appName starting $appVersionLabel');
+    // FB Changed (20261216): the log line now includes the release stage.
+    // The old line is kept, commented, for history.
+    // AppLog.instance.info('$appName starting $appVersionLabel');
+    AppLog.instance.info('$appName starting $appVersionWithStage');
     profile = await Profile.load(File('${paths.supportDir.path}/profile.json'));
     token = await _secrets.read(paths.tokenFile);
     openAqKey = await _secrets.read(paths.openAqKeyFile);
