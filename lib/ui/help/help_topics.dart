@@ -294,6 +294,11 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'Options: switches for the compass rose and the wind sock, and the '
         'tile\'s own wind unit. The compass letters follow the Text size.',
     */
+    // FB Changed (20261215): the help now explains the five fixed bands, the
+    // filled bands lifting while empty bands hang limp, and the raised view
+    // that shows north and south winds in depth. The old body is kept,
+    // commented, for history.
+    /*
     body: 'Wind speed and direction from your station, the compass rose and '
         'the highest gust today. In a wide tile the wind data sits on the '
         'left and the wind sock sits on the right of the data, at the height '
@@ -308,6 +313,94 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'knots or more. Two strings hold the sock away from the pole, and the '
         'sock turns around the pole to point downwind. The sock is drawn in a '
         'slight 3D view, so the lift shows for every wind direction.\n\n'
+        'Options: switches for the compass rose and the wind sock, and the '
+        'tile\'s own wind unit. The compass letters follow the Text size.',
+    */
+    // FB Changed (20261216): the help now says the stripes go all the way
+    // around the cloth and that the raised view leans the filled bands at low
+    // speed, so the near and far depth is clear. The old body is kept,
+    // commented, for history.
+    /*
+    body: 'Wind speed and direction from your station, the compass rose and '
+        'the highest gust today. In a wide tile the wind data sits on the '
+        'left and the wind sock sits on the right of the data, at the height '
+        'of the compass rose, with the cloth at the top of the pole. The sock '
+        'keeps the same place when the compass rose is off. In a narrow tile '
+        'the sock sits beside the wind speed.\n\n'
+        'The wind sock always has five bands, orange, white, orange, white, '
+        'orange, from the mouth to the tail. The wind fills the bands from the '
+        'mouth: one band at 3 knots, then one more for each 3 knots, and all '
+        'five at 15 knots or more. A filled band lifts with the wind; an empty '
+        'band hangs limp from the band before it, so at 3 knots only the first '
+        'band is up and the other four hang down.\n\n'
+        'The lift follows the wind in knots. It hangs limp below 3 knots, sits '
+        '15 to 30 degrees off the pole at 3 to 6 knots, about 45 degrees at 7 '
+        'to 8 knots, 60 to 75 degrees at 10 to 12 knots, and is level at 15 '
+        'knots or more. Two strings hold the mouth away from the pole, and the '
+        'sock turns downwind.\n\n'
+        'The sock is drawn from a raised view that looks down at the pole. A '
+        'north wind comes toward you in front of the pole, and a south wind '
+        'goes away behind the pole. East and west winds point left and right.\n\n'
+        'Options: switches for the compass rose and the wind sock, and the '
+        'tile\'s own wind unit. The compass letters follow the Text size.',
+    */
+    // FB Changed (20261216): the help now separates the cloth lift from the
+    // extra lean in the raised view and names the mouth hoop. The old body is
+    // kept, commented, for history.
+    /*
+    body: 'Wind speed and direction from your station, the compass rose and '
+        'the highest gust today. In a wide tile the wind data sits on the '
+        'left and the wind sock sits on the right of the data, at the height '
+        'of the compass rose, with the cloth at the top of the pole. The sock '
+        'keeps the same place when the compass rose is off. In a narrow tile '
+        'the sock sits beside the wind speed.\n\n'
+        'The wind sock always has five bands, orange, white, orange, white, '
+        'orange, from the mouth to the tail. The bands are rings around the '
+        'cloth, so the stripes show from every side. The wind fills the bands '
+        'from the mouth: one band at 3 knots, then one more for each 3 knots, '
+        'and all five at 15 knots or more. A filled band lifts with the wind; '
+        'an empty band hangs limp from the band before it, so at 3 knots only '
+        'the first band is up and the other four hang down.\n\n'
+        'The lift follows the wind in knots. It hangs limp below 3 knots, sits '
+        '15 to 30 degrees off the pole at 3 to 6 knots, about 45 degrees at 7 '
+        'to 8 knots, 60 to 75 degrees at 10 to 12 knots, and is level at 15 '
+        'knots or more. Two strings hold the mouth away from the pole, and the '
+        'sock turns downwind.\n\n'
+        'The sock is drawn from a raised view that looks down at the pole. A '
+        'north wind comes toward you in front of the pole, and a south wind '
+        'goes away behind the pole. East and west winds point left and right. '
+        'At 3 to 6 knots the raised view leans the filled bands a little more '
+        'and draws a toward sock larger and an away sock smaller, so the near '
+        'and far depth is clear. The empty bands still hang limp.\n\n'
+        'Options: switches for the compass rose and the wind sock, and the '
+        'tile\'s own wind unit. The compass letters follow the Text size.',
+    */
+    body: 'Wind speed and direction from your station, the compass rose and '
+        'the highest gust today. In a wide tile the wind data sits on the '
+        'left and the wind sock sits on the right of the data, at the height '
+        'of the compass rose, with the cloth at the top of the pole. The sock '
+        'keeps the same place when the compass rose is off. In a narrow tile '
+        'the sock sits beside the wind speed.\n\n'
+        'The wind sock always has five bands, orange, white, orange, white, '
+        'orange, from the mouth to the tail. The bands are rings around the '
+        'cloth, so the stripes show from every side. The wind fills the bands '
+        'from the mouth: one band at 3 knots, then one more for each 3 knots, '
+        'and all five at 15 knots or more. A filled band lifts with the wind; '
+        'an empty band hangs limp from the band before it, so at 3 knots only '
+        'the first band is up and the other four hang down.\n\n'
+        'The cloth lift follows the wind in knots. The cloth hangs limp below '
+        '3 knots, lifts 15 to 30 degrees off the pole at 3 to 6 knots, about '
+        '45 degrees at 7 to 8 knots, 60 to 75 degrees at 10 to 12 knots, and '
+        'is level at 15 knots or more. Two strings hold the mouth away from '
+        'the pole, and the sock turns downwind.\n\n'
+        'The sock is drawn from a raised view that looks down at the pole. A '
+        'north wind comes toward you in front of the pole, and a south wind '
+        'goes away behind the pole. East and west winds point left and right. '
+        'At 3 to 6 knots the raised view leans the filled bands a little more '
+        'than the cloth lift and draws a toward sock larger and an away sock '
+        'smaller, so the near and far depth is clear. The mouth hoop opens '
+        'toward you for a toward wind and shows its closed back for an away '
+        'wind. The empty bands still hang limp.\n\n'
         'Options: switches for the compass rose and the wind sock, and the '
         'tile\'s own wind unit. The compass letters follow the Text size.',
   ),
@@ -357,6 +450,10 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'size changes the labels and the numbers drawn in the graph or '
         'gauge.',
     */
+    // FB Changed (20261215): the help says inches of mercury use two decimal
+    // places on every pressure number. The old body is kept, commented, for
+    // history.
+    /*
     body: 'The barometric pressure at your station, reduced to sea level, in '
         'the chosen unit. This is the same sea level value the Tempest app '
         'and PiConsole show, not the raw station pressure. The 1 hour and 3 '
@@ -364,6 +461,48 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'rows. When one minute rows are not available, five minute rows are '
         'the fallback, and the tile returns to one minute rows as soon as '
         'they are available again.\n\n'
+        'The picture is a line graph of the recent pressure or a round '
+        'gauge. The graph has its own low, middle and high numbers and the '
+        'time at each end. A three character gap separates the value text '
+        'from the graph or gauge.\n\n'
+        'Options: Display picks Line graph or Gauge, and the tile\'s own '
+        'pressure unit. The value size changes the big number. The text '
+        'size changes the labels and the numbers drawn in the graph or '
+        'gauge.',
+    */
+    // FB Changed (20261216): the help says inches of mercury use three decimal
+    // places on every pressure number, like the Tempest app. The old body is
+    // kept, commented, for history.
+    /*
+    body: 'The barometric pressure at your station, reduced to sea level, in '
+        'the chosen unit. This is the same sea level value the Tempest app '
+        'and PiConsole show, not the raw station pressure. The 1 hour and 3 '
+        'hour trends and today\'s high and low use the station\'s one minute '
+        'rows. When one minute rows are not available, five minute rows are '
+        'the fallback, and the tile returns to one minute rows as soon as '
+        'they are available again.\n\n'
+        'When the pressure unit is inches of mercury, the value, the graph or '
+        'gauge scale, the trend rows and the high and low all show two decimal '
+        'places.\n\n'
+        'The picture is a line graph of the recent pressure or a round '
+        'gauge. The graph has its own low, middle and high numbers and the '
+        'time at each end. A three character gap separates the value text '
+        'from the graph or gauge.\n\n'
+        'Options: Display picks Line graph or Gauge, and the tile\'s own '
+        'pressure unit. The value size changes the big number. The text '
+        'size changes the labels and the numbers drawn in the graph or '
+        'gauge.',
+    */
+    body: 'The barometric pressure at your station, reduced to sea level, in '
+        'the chosen unit. This is the same sea level value the Tempest app '
+        'and PiConsole show, not the raw station pressure. The 1 hour and 3 '
+        'hour trends and today\'s high and low use the station\'s one minute '
+        'rows. When one minute rows are not available, five minute rows are '
+        'the fallback, and the tile returns to one minute rows as soon as '
+        'they are available again.\n\n'
+        'When the pressure unit is inches of mercury, the value, the graph or '
+        'gauge scale, the trend rows and the high and low all show three '
+        'decimal places.\n\n'
         'The picture is a line graph of the recent pressure or a round '
         'gauge. The graph has its own low, middle and high numbers and the '
         'time at each end. A three character gap separates the value text '

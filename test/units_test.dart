@@ -51,9 +51,21 @@ void main() {
     expect(mbar.pressureLabel(1013.2), '1013.2 mbar');
     expect(hpa.pressureLabel(1013.2), '1013.2 hPa');
     expect(inhg.pressure(1013.2), closeTo(29.92, 0.01));
-    expect(inhg.pressureLabel(1013.2), '29.92 inHg');
+    // FB Changed (20261216): inHg values and scale labels now keep three
+    // decimal places. The old lines are kept, commented, for history.
+    // expect(inhg.pressureLabel(1013.2), '29.92 inHg');
+    expect(inhg.pressureDigits, 3);
+    expect(inhg.pressureLabel(1013.2), '29.920 inHg');
     expect(mmhg.pressure(1013.2), closeTo(759.96, 0.1));
     expect(mmhg.pressureLabel(1013.2), '760.0 mmHg');
+    // FB Changed (20261215): the graph and gauge scale labels use whole
+    // numbers for mbar, hPa and mmHg, and two decimal places for inHg.
+    // FB Changed (20261216): inHg scale labels now use three decimal places.
+    expect(mbar.pressureScaleLabel(1013.2), '1013');
+    expect(hpa.pressureScaleLabel(1013.2), '1013');
+    // expect(inhg.pressureScaleLabel(1013.2), '29.92');
+    expect(inhg.pressureScaleLabel(1013.2), '29.920');
+    expect(mmhg.pressureScaleLabel(1013.2), '760');
   });
 
   test('compass points', () {

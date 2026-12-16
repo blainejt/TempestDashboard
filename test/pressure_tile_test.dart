@@ -116,7 +116,10 @@ void main() {
     await show(gaugeTile);
     expect(tester.takeException(), isNull);
     // 1013.2 mbar is 29.92 inches of mercury.
-    expect(find.text('29.92'), findsOneWidget);
+    // FB Changed (20261216): inHg keeps three decimal places. The old line is
+    // kept, commented, for history.
+    // expect(find.text('29.92'), findsOneWidget);
+    expect(find.text('29.920'), findsOneWidget);
     expect(find.text('inHg'), findsOneWidget);
     expect(find.textContaining('hPa'), findsNothing);
     // FB Changed (20261214): both trends sit under the current value, above
@@ -138,6 +141,10 @@ void main() {
     expect(find.text('1h'), findsOneWidget);
     expect(find.text('3h'), findsOneWidget);
     expect(find.text('Rising'), findsNWidgets(2));
+    // FB Changed (20261216): the value text now reads 29.920 and the high,
+    // low and trend rows keep three decimal places. The old lines are kept,
+    // commented, for history.
+    /*
     expect(
       tester.getTopLeft(find.text('1h')).dy,
       greaterThan(tester.getTopLeft(find.text('29.92')).dy),
@@ -149,6 +156,18 @@ void main() {
     // three hour row 1.5 mbar.
     expect(find.textContaining('+0.01 inHg'), findsOneWidget);
     expect(find.textContaining('+0.04 inHg'), findsOneWidget);
+    */
+    expect(
+      tester.getTopLeft(find.text('1h')).dy,
+      greaterThan(tester.getTopLeft(find.text('29.920')).dy),
+    );
+    // 1014.6 mbar is 29.961 inches, 1009.8 mbar is 29.819.
+    expect(find.textContaining('H 29.961 '), findsOneWidget);
+    expect(find.textContaining('L 29.819 '), findsOneWidget);
+    // The one hour row shows a one hour change: 0.5 mbar is 0.015 inHg in the
+    // hour, and 1.5 mbar is 0.044 inHg over three hours.
+    expect(find.textContaining('+0.015 inHg'), findsOneWidget);
+    expect(find.textContaining('+0.044 inHg'), findsOneWidget);
 
     await show(lineTile);
     expect(tester.takeException(), isNull);

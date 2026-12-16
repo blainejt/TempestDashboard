@@ -140,12 +140,33 @@ class Units {
     }
   }
 
-  /// Inches of mercury need two places to tell 29.92 from 29.93.
-  int get pressureDigits => pressureUnit == PressureUnit.inhg ? 2 : 1;
+  // FB Changed (20261216): old doc line kept, commented, for history.
+  // /// Inches of mercury need two places to tell 29.92 from 29.93.
+  /// Inches of mercury show three decimal places, like the Tempest app.
+  // FB Changed (20261216): inches of mercury show three decimal places, like
+  // the Tempest app, so 29.920 keeps the third digit the station reports. The
+  // old line is kept, commented, for history.
+  // int get pressureDigits => pressureUnit == PressureUnit.inhg ? 2 : 1;
+  int get pressureDigits => pressureUnit == PressureUnit.inhg ? 3 : 1;
 
   String pressureLabel(double mbar, {int? digits}) =>
       '${pressure(mbar).toStringAsFixed(digits ?? pressureDigits)} '
       '$pressureSuffix';
+
+  // FB Changed (20261216): old doc lines kept, commented, for history.
+  // /// FB Changed (20261215): the short scale numbers drawn on the pressure
+  // /// graph and gauge. mbar, hPa and mmHg use whole numbers; inHg uses two
+  // /// decimal places, so 29.92 reads 29.92 on the scale like the main value
+  // /// and the trend rows.
+  /// FB Changed (20261216): the short scale numbers drawn on the pressure
+  /// graph and gauge. mbar, hPa and mmHg use whole numbers; inHg uses three
+  /// decimal places, so 29.920 reads the same on the scale as the main value
+  /// and the trend rows.
+  String pressureScaleLabel(double mbar) {
+    // final digits = pressureUnit == PressureUnit.inhg ? 2 : 0;
+    final digits = pressureUnit == PressureUnit.inhg ? 3 : 0;
+    return pressure(mbar).toStringAsFixed(digits);
+  }
 
   /// Beaufort number from a wind speed in m/s.
   int beaufort(double metersPerSecond) {

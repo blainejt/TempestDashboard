@@ -2,7 +2,25 @@
 // FB Changed (20261214): added this test for the measured one hour and ten
 // minute temperature trend.
 
+// FB Changed (20261216): the 24 hour difference test needs a controller, a
+// temporary support folder and the station observation model.
+import 'dart:convert';
+import 'dart:io';
+
+// FB Changed (20261216): the end to end trend test renders the tile too.
+// The SDK marks the material import path; the widgets still build.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+// FB Changed (20261216): the end to end trend test mocks the WeatherFlow
+// history responses.
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+// FB Changed (20261216): the 24 hour difference test uses the app folders and
+// the observation model.
+import 'package:tempest_dashboard/core/paths.dart';
+import 'package:tempest_dashboard/data/weatherflow/models.dart';
 // FB Changed (20261214): the day extreme choice needs the history row type.
 // FB Changed (20261215): the package name is tempest_dashboard now. The old
 // package imports are kept, commented, for history.
@@ -12,6 +30,9 @@ import 'package:tempest_dashboard/data/weatherflow/weatherflow_client.dart';
 import 'package:tempest_dashboard/state/app_controller.dart';
 // FB Changed (20261215): the trend test checks the Fahrenheit label too.
 import 'package:tempest_dashboard/core/units.dart';
+// FB Changed (20261216): the end to end test renders the temperature tile.
+import 'package:tempest_dashboard/ui/layout/layout_spec.dart';
+import 'package:tempest_dashboard/ui/tiles/tiles.dart';
 
 void main() {
   test('the nearest measured samples give the 1h and 10m changes', () {
@@ -263,5 +284,369 @@ void main() {
     expect(seaLevelPressureFrom(0, 353.541, 2.286), isNull);
     expect(seaLevelPressureFrom(975.7, double.nan, 2.286), isNull);
     expect(seaLevelPressureFrom(975.7, 0, 0), 975.7);
+  });
+
+  // FB Changed (20261215): the history seed reduces a raw station pressure
+  // row with the station height, so it matches the live sea level value and
+  // does not create a huge false pressure trend. A sea level row is used as
+  // is, and a bad row gives null.
+  test('a history row on station pressure reduces to sea level', () {
+    final minute = DateTime.utc(2026, 12, 15, 16, 0);
+    // FB Changed (20261215): DateTime.utc is not const, so the sample uses
+    // final. The const line is kept, commented, for history.
+    // const raw = TemperatureSample(
+    final raw = TemperatureSample(
+      DateTime.utc(2026, 12, 15, 16, 0),
+      7.5,
+      pressure: 975.7,
+      pressureIsStation: true,
+    );
+    final reduced = seaLevelPressureForHistorySample(
+      raw,
+      elevation: 353.541,
+      height: 2.286,
+    );
+    expect(reduced, isNotNull);
+    expect(reduced!, closeTo(1017.88, 0.05));
+    final sea = TemperatureSample(minute, 7.5, pressure: 1017.9);
+    expect(
+      seaLevelPressureForHistorySample(
+        sea,
+        elevation: 353.541,
+        height: 2.286,
+      ),
+      1017.9,
+    );
+    // FB Changed (20261215): a final sample replaces the non-const DateTime
+    // sample. The old line is kept, commented, for history.
+    // const bad = TemperatureSample(
+    final bad = TemperatureSample(
+      DateTime.utc(2026, 12, 15, 16, 0),
+      7.5,
+      pressure: double.nan,
+      pressureIsStation: true,
+    );
+    expect(
+      seaLevelPressureForHistorySample(
+        bad,
+        elevation: 353.541,
+        height: 2.286,
+      ),
+      isNull,
+    );
+    // FB Changed (20261215): a final sample replaces the non-const DateTime
+    // sample. The old line is kept, commented, for history.
+    // const none = TemperatureSample(
+    final none = TemperatureSample(
+      DateTime.utc(2026, 12, 15, 16, 0),
+      7.5,
+    );
+    expect(
+      seaLevelPressureForHistorySample(
+        none,
+        elevation: 353.541,
+        height: 2.286,
+      ),
+      isNull,
+    );
+    // FB Changed (20261215): without station elevation the raw station
+    // pressure is kept as the history value, the same fallback the live tile
+    // uses, so the history is not dropped.
+    expect(
+      seaLevelPressureForHistorySample(
+        raw,
+        elevation: null,
+        height: null,
+      ),
+      975.7,
+    );
+  });
+
+  // FB Changed (20261215): a bad current temperature gives no trend, and a
+  // bad history row is skipped instead of making a NaN trend.
+  test('a bad temperature value gives no trend', () {
+    final now = DateTime.utc(2026, 12, 15, 12);
+    final history = <PressurePoint>[
+      PressurePoint(now.subtract(const Duration(hours: 1)), double.nan),
+      PressurePoint(now.subtract(const Duration(hours: 1)), 9.0),
+    ];
+    expect(
+      temperatureChangeFromHistory(
+        history,
+        now,
+        10.0,
+        const Duration(hours: 1),
+        const Duration(minutes: 10),
+      ),
+      1.0,
+    );
+    expect(
+      temperatureChangeFromHistory(
+        history,
+        now,
+        double.nan,
+        const Duration(hours: 1),
+        const Duration(minutes: 10),
+      ),
+      isNull,
+    );
+    // FB Changed (20261215): a bad day row is skipped, a flat low keeps its
+    // first minute, and a day with only bad rows gives no extreme.
+    final daySamples = <TemperatureSample>[
+      TemperatureSample(now, double.nan),
+      TemperatureSample(now.subtract(const Duration(minutes: 5)), 8.0),
+      TemperatureSample(now.subtract(const Duration(minutes: 10)), 8.0),
+      TemperatureSample(now.subtract(const Duration(minutes: 15)), 12.0),
+    ];
+    final high = dayExtremeFrom(daySamples, high: true);
+    expect(high, isNotNull);
+    expect(high!.value, 12.0);
+    expect(high.time, now.subtract(const Duration(minutes: 15)));
+    final low = dayExtremeFrom(daySamples, high: false);
+    expect(low, isNotNull);
+    expect(low!.value, 8.0);
+    expect(low.time, now.subtract(const Duration(minutes: 5)));
+    expect(
+      dayExtremeFrom(
+        <TemperatureSample>[TemperatureSample(now, double.nan)],
+        high: true,
+      ),
+      isNull,
+    );
+  });
+
+  // FB Changed (20261216): the 24 hour difference picks the row nearest the
+  // current reading time minus 24 hours from the full yesterday window, not a
+  // value frozen at the last history refresh. The saved single value stays
+  // the fallback when the window is empty.
+  test('the 24 hour difference follows the reading time', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_temp_24h');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    final now = DateTime.utc(2026, 12, 16, 2);
+    Observation observation(double temperature, DateTime time) => Observation(
+      time: time,
+      windLull: 0,
+      windAvg: 0,
+      windGust: 0,
+      windDirection: 0,
+      pressure: 1013.2,
+      temperature: temperature,
+      humidity: 60,
+      illuminance: 0,
+      uv: 0,
+      solarRadiation: 0,
+      rainAccumulated: 0,
+      precipType: 0,
+      strikeDistance: 0,
+      strikeCount: 0,
+      battery: 2.6,
+      reportIntervalMinutes: 1,
+      dayRain: 0,
+      rainFinal: null,
+      dayRainFinal: 0,
+    );
+    controller.observation = observation(10.0, now);
+    controller.temperature24hAgo = 4.0;
+    controller.temperature24hSamples
+      ..clear()
+      ..add(
+        PressurePoint(
+          now.subtract(const Duration(hours: 24, minutes: 20)),
+          4.0,
+        ),
+      )
+      ..add(PressurePoint(now.subtract(const Duration(hours: 24)), 5.8))
+      ..add(
+        PressurePoint(
+          now.subtract(const Duration(hours: 23, minutes: 40)),
+          6.0,
+        ),
+      );
+    // At the load time the same minute yesterday reads 5.8 C, not the saved
+    // 4.0 C, so the 24 hour difference is +4.2 C.
+    expect(controller.temperatureChange24h, closeTo(4.2, 0.0001));
+    // Twenty minutes later the matching minute moves to the 6.0 C row.
+    final later = now.add(const Duration(minutes: 20));
+    controller.observation = observation(10.0, later);
+    expect(controller.temperatureChange24h, closeTo(4.0, 0.0001));
+    // With no window rows the saved single value is still the fallback.
+    controller.temperature24hSamples.clear();
+    expect(controller.temperatureChange24h, closeTo(6.0, 0.0001));
+  });
+
+  // FB Changed (20261216): run the real station lookup and history load
+  // against a mocked WeatherFlow client with one minute rows. The current
+  // reading is 10.0 C, the same minute one hour ago is 11.3 C and the same
+  // minute yesterday is 5.8 C, so the tile must show 24hr diff +7.6 F and
+  // 1h -2.3 F.
+  testWidgets(
+    'the history load gives the expected 24h and 1h changes',
+    (WidgetTester tester) async {
+    final support = Directory.systemTemp.createTempSync('tempest_temp_e2e');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final now = DateTime.now().toUtc();
+    final stamp = now.millisecondsSinceEpoch ~/ 1000;
+    final currentTime = DateTime.fromMillisecondsSinceEpoch(
+      stamp * 1000,
+      isUtc: true,
+    );
+    double tempAt(DateTime t) {
+      final seconds = t.difference(currentTime).inSeconds;
+      if (seconds.abs() <= 30 * 60) {
+        return 10.0;
+      }
+      if ((seconds + 3600).abs() <= 15 * 60) {
+        return 11.3;
+      }
+      if ((seconds + 24 * 3600).abs() <= 45 * 60) {
+        return 5.8;
+      }
+      return 9.0;
+    }
+
+    final client = MockClient((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/stations')) {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'stations': <dynamic>[
+              <String, dynamic>{
+                'station_id': 134458,
+                'name': 'Test Station',
+                'latitude': 40.0,
+                'longitude': -89.0,
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      if (path.contains('/observations/station/')) {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'obs': <String, dynamic>{
+              'timestamp': stamp,
+              'station_pressure': 975.7,
+              'sea_level_pressure': 1017.9,
+              'air_temperature': 10.0,
+              'relative_humidity': 60.0,
+              'wind_lull': 0.0,
+              'wind_avg': 0.0,
+              'wind_gust': 0.0,
+              'wind_direction': 0.0,
+              'brightness': 0.0,
+              'uv': 0.0,
+              'solar_radiation': 0.0,
+              'precip': 0.0,
+              'precip_accum_local_day': 0.0,
+              'battery': 2.6,
+              'report_interval': 1,
+            },
+          }),
+          200,
+        );
+      }
+      if (path.contains('/observations/stn/')) {
+        final start =
+            int.tryParse(request.url.queryParameters['time_start'] ?? '') ?? 0;
+        final end =
+            int.tryParse(request.url.queryParameters['time_end'] ?? '') ?? 0;
+        final bucket =
+            int.tryParse(request.url.queryParameters['bucket'] ?? '5') ?? 5;
+        final fields =
+            (request.url.queryParameters['ob_fields'] ??
+                    'timestamp,air_temp,station_pressure,sea_level_pressure')
+                .split(',');
+        final rows = <dynamic>[];
+        for (var t = start; t <= end; t += bucket * 60) {
+          final time = DateTime.fromMillisecondsSinceEpoch(
+            t * 1000,
+            isUtc: true,
+          );
+          final row = <dynamic>[];
+          for (final field in fields) {
+            switch (field) {
+              case 'timestamp':
+                row.add(t);
+              case 'air_temp':
+                row.add(tempAt(time));
+              case 'station_pressure':
+                row.add(975.7);
+              case 'sea_level_pressure':
+                row.add(1017.9);
+              default:
+                row.add(null);
+            }
+          }
+          rows.add(row);
+        }
+        return http.Response(
+          jsonEncode(<String, dynamic>{'ob_fields': fields, 'obs': rows}),
+          200,
+        );
+      }
+      return http.Response('{"error":"test"}', 500);
+    });
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+      weatherFlowClientFor: (_) =>
+          WeatherFlowClient(token: 'test-token', client: client),
+    );
+    addTearDown(controller.dispose);
+    // FB Changed (20261216): the network work runs outside the fake clock, so
+    // the mocked responses flow through the real history load.
+    await tester.runAsync(() async {
+      controller.token = 'test-token';
+      await controller.updateProfile(stationId: '134458');
+      await pumpEventQueue(times: 50);
+    });
+    expect(controller.observation, isNotNull);
+    expect(controller.observation!.temperature, closeTo(10.0, 0.0001));
+    expect(controller.temperatureChange24h, isNotNull);
+    expect(controller.temperatureChange24h!, closeTo(4.2, 0.02));
+    expect(controller.temperatureChange1h, isNotNull);
+    expect(controller.temperatureChange1h!, closeTo(-1.3, 0.02));
+    const fahrenheit = Units(temp: TempUnit.fahrenheit);
+    expect(
+      fahrenheit.temperatureDeltaLabel(controller.temperatureChange24h!.abs()),
+      '7.6°F',
+    );
+    expect(
+      fahrenheit.temperatureDeltaLabel(controller.temperatureChange1h!.abs()),
+      '2.3°F',
+    );
+    // FB Changed (20261216): the tile itself shows the same two numbers.
+    const tile = TileSpec(
+      id: 'temp',
+      type: 'temperature',
+      title: 'Temperature',
+      x: 0,
+      y: 0,
+      w: 2,
+      h: 2,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 220,
+              height: 170,
+              child: TileBuilder(tile: tile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('24hr diff +7.6°F'), findsOneWidget);
+    expect(find.textContaining('1h -2.3°F'), findsOneWidget);
   });
 }

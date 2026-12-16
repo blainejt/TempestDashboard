@@ -507,6 +507,75 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  // FB Changed (20261216): the painter draws the mouth hoop for a toward sock
+  // and the closed back for an away sock. The tile must build for both at a
+  // low speed, with the five bands and the limp tail.
+  testWidgets('the low speed sock paints toward and away', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_wind_low');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    const tile = TileSpec(
+      id: 'wind',
+      type: 'wind',
+      title: 'Wind',
+      x: 0,
+      y: 0,
+      w: 4,
+      h: 2,
+    );
+    const threeKnots = 3 / 1.9438444924406;
+    Future<void> show(double direction) async {
+      controller.observation = Observation(
+        time: DateTime.now().toUtc(),
+        windLull: threeKnots * 0.8,
+        windAvg: threeKnots,
+        windGust: threeKnots * 1.2,
+        windDirection: direction,
+        pressure: 1013,
+        temperature: 5,
+        humidity: 80,
+        illuminance: 0,
+        uv: 0,
+        solarRadiation: 0,
+        rainAccumulated: 0,
+        precipType: 0,
+        strikeDistance: 0,
+        strikeCount: 0,
+        battery: 2.6,
+        reportIntervalMinutes: 1,
+        dayRain: 0,
+        rainFinal: null,
+        dayRainFinal: 0,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 460,
+                height: 150,
+                child: TileBuilder(tile: tile, controller: controller),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const ValueKey('wind-sock')), findsOneWidget);
+    }
+
+    await show(0);
+    await show(180);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   // FB Changed (20261215): the wind sock has its own switch, like the compass
   // rose.
   testWidgets('the wind sock switch hides the sock', (

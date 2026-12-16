@@ -93,4 +93,23 @@ void main() {
     expect(trend!.changePer, closeTo(0.3, 0.01));
     expect(trend.tendency, PressureTendency.rising);
   });
+
+  // FB Changed (20261215): a sample with a bad pressure value is skipped
+  // instead of poisoning the trend. One finite sample gives no trend.
+  test('a bad pressure sample is skipped', () {
+    expect(
+      pressureTrendFor(<PressureSample>[
+        sample(0, 1010),
+        sample(180, double.nan),
+      ]),
+      isNull,
+    );
+    final trend = pressureTrendFor(<PressureSample>[
+      sample(0, 1010),
+      sample(90, double.nan),
+      sample(180, 1012),
+    ]);
+    expect(trend, isNotNull);
+    expect(trend!.changePer, closeTo(2, 0.01));
+  });
 }

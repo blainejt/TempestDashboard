@@ -27,13 +27,26 @@ class WeatherFlowException implements Exception {
 class TemperatureSample {
   // FB Changed (20261213): old line kept for history.
   // const TemperatureSample(this.time, this.value);
-  const TemperatureSample(this.time, this.value, {this.pressure});
+  // FB Changed (20261215): old constructor kept for history.
+  // const TemperatureSample(this.time, this.value, {this.pressure});
+  // FB Changed (20261215): a history row can say that its pressure is raw
+  // station pressure, so the controller can reduce it to sea level like the
+  // live value instead of mixing the two.
+  const TemperatureSample(
+    this.time,
+    this.value, {
+    this.pressure,
+    this.pressureIsStation = false,
+  });
 
   final DateTime time;
   final double value;
   // FB Changed (20261213): the same station history row can carry pressure, so
   // the pressure trend has data as soon as the app starts.
   final double? pressure;
+  // FB Changed (20261215): true when pressure came from the station_pressure
+  // column and still needs the sea level reduction.
+  final bool pressureIsStation;
 }
 
 class WeatherFlowClient {
@@ -180,9 +193,14 @@ class WeatherFlowClient {
         // fixed line is kept for history.
         // 'bucket': '5',
         'bucket': '$bucket',
-        // FB Changed (20261214): the optional field list uses the documented
-        // obs_fields parameter. No list means the station's default fields.
-        if (wantedFields != null) 'obs_fields': wantedFields.join(','),
+        // // FB Changed (20261214): the optional field list uses the documented
+        // // obs_fields parameter. No list means the station's default fields.
+        // FB Changed (20261216): the official station history page and schema
+        // name the query parameter ob_fields. No list means the station's
+        // default fields. The old obs_fields line is kept, commented, for
+        // history.
+        // if (wantedFields != null) 'obs_fields': wantedFields.join(','),
+        if (wantedFields != null) 'ob_fields': wantedFields.join(','),
       },
     );
     final fields = json['ob_fields'];
@@ -224,15 +242,26 @@ class WeatherFlowClient {
       return false;
     }
 
+    // FB Changed (20261215): remember when the chosen pressure column is raw
+    // station pressure, so the controller can reduce it to sea level. The old
+    // lines are kept, commented, for history.
+    // var pressureIndex = fields.indexOf('sea_level_pressure');
+    // if (!hasPositive(pressureIndex)) {
+    //   pressureIndex = fields.indexOf('station_pressure');
+    // }
     var pressureIndex = fields.indexOf('sea_level_pressure');
+    var pressureIsStation = false;
     if (!hasPositive(pressureIndex)) {
       pressureIndex = fields.indexOf('station_pressure');
+      pressureIsStation = pressureIndex >= 0;
     }
     if (!hasPositive(pressureIndex)) {
       pressureIndex = fields.indexOf('pressure');
+      pressureIsStation = false;
     }
     if (!hasPositive(pressureIndex)) {
       pressureIndex = -1;
+      pressureIsStation = false;
     }
     final result = <TemperatureSample>[];
     for (final row in obs) {
@@ -258,11 +287,14 @@ class WeatherFlowClient {
         final pressureValue = rawPressure is num && rawPressure > 0
             ? rawPressure.toDouble()
             : null;
+        // FB Changed (20261215): carry whether the pressure still needs the
+        // sea level reduction. The old argument list is kept above.
         result.add(TemperatureSample(
           DateTime.fromMillisecondsSinceEpoch(seconds.toInt() * 1000,
               isUtc: true),
           value.toDouble(),
           pressure: pressureValue,
+          pressureIsStation: pressureIsStation && pressureValue != null,
         ));
       }
     }

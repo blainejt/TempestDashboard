@@ -352,6 +352,11 @@ class AppController extends ChangeNotifier {
   // can show a measured 24-hour change even before the forecast loads.
   final List<PressurePoint> temperatureHistory = <PressurePoint>[];
   double? temperature24hAgo;
+  // FB Changed (20261216): the station rows from the hour around the same
+  // time yesterday. The 24 hour difference picks the row nearest the current
+  // reading time minus 24 hours, so it keeps the right minute between the half
+  // hour history refreshes. The old single value above stays as the fallback.
+  final List<PressurePoint> temperature24hSamples = <PressurePoint>[];
   DayExtreme? todayHighMeasured;
   DayExtreme? todayLowMeasured;
 
@@ -799,9 +804,17 @@ class AppController extends ChangeNotifier {
         keep: const Duration(hours: 26),
       );
     }
-    temperatureHistory.add(
-      PressurePoint(observation.time, observation.temperature),
-    );
+    // FB Changed (20261215): a bad temperature value must not enter the trend
+    // history and poison the tile. The old line is kept, commented, for
+    // history.
+    // temperatureHistory.add(
+    //   PressurePoint(observation.time, observation.temperature),
+    // );
+    if (observation.temperature.isFinite) {
+      temperatureHistory.add(
+        PressurePoint(observation.time, observation.temperature),
+      );
+    }
     while (temperatureHistory.length > 2000) {
       temperatureHistory.removeAt(0);
     }
@@ -829,9 +842,33 @@ class AppController extends ChangeNotifier {
     if (current == null) {
       return null;
     }
+    // FB Changed (20261215): a bad current temperature gives no 24 hour change
+    // instead of a NaN on the tile.
+    if (!current.temperature.isFinite) {
+      return null;
+    }
     // FB Changed (20261213): the station history gives a real value from 24
     // hours ago. It is the best choice when the request succeeds.
-    if (temperature24hAgo != null) {
+    // FB Changed (20261215): ignore a bad stored value instead of returning
+    // NaN. The old if block is kept, commented, for history.
+    // if (temperature24hAgo != null) {
+    //   return current.temperature - temperature24hAgo!;
+    // }
+    // FB Changed (20261216): pick the station row nearest the current reading
+    // time minus 24 hours from the full yesterday window first, so the
+    // difference follows the clock between half hour refreshes. An empty or
+    // short window falls back to the saved single value below.
+    final windowChange = temperatureChangeFromHistory(
+      temperature24hSamples,
+      current.time,
+      current.temperature,
+      const Duration(hours: 24),
+      const Duration(minutes: 15),
+    );
+    if (windowChange != null) {
+      return windowChange;
+    }
+    if (temperature24hAgo != null && temperature24hAgo!.isFinite) {
       return current.temperature - temperature24hAgo!;
     }
     // FB Changed (20261215): a measured value from this session comes before
@@ -884,7 +921,12 @@ class AppController extends ChangeNotifier {
           closest = hour;
         }
       }
-      if (closest != null && best <= const Duration(hours: 3)) {
+      // FB Changed (20261215): a bad forecast value gives no change, not NaN.
+      // The old if line is kept, commented, for history.
+      // if (closest != null && best <= const Duration(hours: 3)) {
+      if (closest != null &&
+          closest.temperature.isFinite &&
+          best <= const Duration(hours: 3)) {
         return current.temperature - closest.temperature;
       }
     }
@@ -927,11 +969,20 @@ class AppController extends ChangeNotifier {
   /// reading can also set a new high between history refreshes.
   DayExtreme? get todayHigh {
     final measured = todayHighMeasured;
-    final base = measured != null && _isToday(measured.time)
+    // FB Changed (20261215): ignore a measured high with a bad value. The old
+    // condition is kept, commented, for history.
+    // final base = measured != null && _isToday(measured.time)
+    final base = measured != null &&
+            measured.value.isFinite &&
+            _isToday(measured.time)
         ? measured
         : _hourlyHigh();
     final current = observation;
     if (current == null) {
+      return base;
+    }
+    // FB Changed (20261215): a bad live reading must not become the high.
+    if (!current.temperature.isFinite) {
       return base;
     }
     if (base == null || current.temperature > base.value) {
@@ -943,11 +994,20 @@ class AppController extends ChangeNotifier {
   /// Today's low, with the same history plus forecast coverage.
   DayExtreme? get todayLow {
     final measured = todayLowMeasured;
-    final base = measured != null && _isToday(measured.time)
+    // FB Changed (20261215): ignore a measured low with a bad value. The old
+    // condition is kept, commented, for history.
+    // final base = measured != null && _isToday(measured.time)
+    final base = measured != null &&
+            measured.value.isFinite &&
+            _isToday(measured.time)
         ? measured
         : _hourlyLow();
     final current = observation;
     if (current == null) {
+      return base;
+    }
+    // FB Changed (20261215): a bad live reading must not become the low.
+    if (!current.temperature.isFinite) {
       return base;
     }
     if (base == null || current.temperature < base.value) {
@@ -961,11 +1021,28 @@ class AppController extends ChangeNotifier {
     if (hours.isEmpty) {
       return null;
     }
+    // FB Changed (20261215): skip a forecast hour with a bad temperature. The
+    // old loop is kept, commented, for history.
+    /*
     var best = hours.first;
     for (final hour in hours) {
       if (hour.temperature > best.temperature) {
         best = hour;
       }
+    }
+    return DayExtreme(best.temperature, best.time);
+    */
+    ForecastHour? best;
+    for (final hour in hours) {
+      if (!hour.temperature.isFinite) {
+        continue;
+      }
+      if (best == null || hour.temperature > best.temperature) {
+        best = hour;
+      }
+    }
+    if (best == null) {
+      return null;
     }
     return DayExtreme(best.temperature, best.time);
   }
@@ -975,11 +1052,28 @@ class AppController extends ChangeNotifier {
     if (hours.isEmpty) {
       return null;
     }
+    // FB Changed (20261215): skip a forecast hour with a bad temperature. The
+    // old loop is kept, commented, for history.
+    /*
     var best = hours.first;
     for (final hour in hours) {
       if (hour.temperature < best.temperature) {
         best = hour;
       }
+    }
+    return DayExtreme(best.temperature, best.time);
+    */
+    ForecastHour? best;
+    for (final hour in hours) {
+      if (!hour.temperature.isFinite) {
+        continue;
+      }
+      if (best == null || hour.temperature < best.temperature) {
+        best = hour;
+      }
+    }
+    if (best == null) {
+      return null;
     }
     return DayExtreme(best.temperature, best.time);
   }
@@ -2099,11 +2193,22 @@ class AppController extends ChangeNotifier {
       //   now.toUtc().subtract(const Duration(hours: 24, minutes: 15)),
       //   now.toUtc().subtract(const Duration(hours: 23, minutes: 45)),
       // );
+      // FB Changed (20261216): read a full hour around the same time
+      // yesterday, from 24h30m ago to 23h30m ago. The extra room keeps the
+      // matching minute inside the fetched rows while the clock moves between
+      // half hour refreshes. The old 30 minute window is kept, commented, for
+      // history.
+      // final yesterdayStart = now.toUtc().subtract(
+      //   const Duration(hours: 24, minutes: 15),
+      // );
+      // final yesterdayEnd = now.toUtc().subtract(
+      //   const Duration(hours: 23, minutes: 45),
+      // );
       final yesterdayStart = now.toUtc().subtract(
-        const Duration(hours: 24, minutes: 15),
+        const Duration(hours: 24, minutes: 30),
       );
       final yesterdayEnd = now.toUtc().subtract(
-        const Duration(hours: 23, minutes: 45),
+        const Duration(hours: 23, minutes: 30),
       );
       var yesterday = const <TemperatureSample>[];
       try {
@@ -2160,6 +2265,16 @@ class AppController extends ChangeNotifier {
           }
         }
         temperature24hAgo = closest.value;
+        // FB Changed (20261216): keep every usable row from the window, so the
+        // 24 hour change can pick the exact minute for the current reading
+        // time on each rebuild. A bad value is skipped.
+        temperature24hSamples
+          ..clear()
+          ..addAll(
+            yesterday
+                .where((sample) => sample.value.isFinite)
+                .map((sample) => PressurePoint(sample.time, sample.value)),
+          );
       }
       final startOfDay = DateTime(now.year, now.month, now.day);
       // FB Changed (20261215): one UTC midnight value is shared by the trend
@@ -2468,6 +2583,12 @@ class AppController extends ChangeNotifier {
       // high and low from the one minute rows first. A five minute row is
       // used only when no one minute row holds that minute. The old five
       // minute pressure blocks above are kept, commented, for history.
+      // FB Changed (20261215): when a history row carries only raw station
+      // pressure, reduce it to sea level with the station height before it
+      // enters the pressure history. This keeps the history and the live tile
+      // on the same pressure basis instead of showing a huge false trend. The
+      // old raw pressure lines are kept, commented, for history.
+      /*
       final uniqueRows = minuteSamples(granular);
       if (uniqueRows.length >= 2) {
         final cutoff = now.toUtc().subtract(
@@ -2497,6 +2618,121 @@ class AppController extends ChangeNotifier {
         pressureDayHistory
           ..clear()
           ..addAll(dayPressure);
+      }
+      */
+      final uniqueRows = minuteSamples(granular);
+      double? historyPressureFor(TemperatureSample sample) =>
+          seaLevelPressureForHistorySample(
+            sample,
+            elevation: station?.elevation,
+            height: station?.deviceAgl,
+          );
+      if (uniqueRows.length >= 2) {
+        final cutoff = now.toUtc().subtract(
+          const Duration(hours: 3, minutes: 30),
+        );
+        final seeded = <PressurePoint>[];
+        for (final sample in uniqueRows) {
+          final pressure = historyPressureFor(sample);
+          if (pressure != null && sample.time.toUtc().isAfter(cutoff)) {
+            seeded.add(PressurePoint(sample.time, pressure));
+          }
+        }
+        if (seeded.length >= 2) {
+          // FB Changed (20261215): keep recent live pressure points that the
+          // station history has not reached yet, so a refresh does not drop
+          // them from the trend or the graph. A later reading in the same UTC
+          // minute replaces the earlier row.
+          final live = pressureHistory
+              .where(
+                (point) =>
+                    point.value.isFinite &&
+                    point.value > 0 &&
+                    point.time.toUtc().isAfter(cutoff),
+              )
+              .toList(growable: false);
+          final merged = <PressurePoint>[...seeded];
+          for (final point in live) {
+            final minute =
+                point.time.toUtc().millisecondsSinceEpoch ~/ 60000;
+            final index = merged.indexWhere(
+              (row) =>
+                  row.time.toUtc().millisecondsSinceEpoch ~/ 60000 == minute,
+            );
+            if (index >= 0) {
+              if (!point.time.isBefore(merged[index].time)) {
+                merged[index] = point;
+              }
+            } else {
+              merged.add(point);
+            }
+          }
+          merged.sort((a, b) => a.time.compareTo(b.time));
+          pressureHistory
+            ..clear()
+            ..addAll(merged);
+          // FB Changed (20261215): when the station list has no height, keep
+          // the newest sea level row from history, so a socket report can use
+          // it instead of falling back to raw station pressure.
+          // FB Changed (20261215): use the null aware assignment the analyzer
+          // asks for. The old if block is kept, commented, for history.
+          // if (_lastSeaLevelPressure == null) {
+          //   _lastSeaLevelPressure = seeded.last.value;
+          // }
+          _lastSeaLevelPressure ??= seeded.last.value;
+        }
+      }
+      // FB Changed (20261215): today's high and low also use the sea level
+      // pressure from history. The old raw pressure lines are kept above,
+      // commented, for history.
+      final dayPressure = <PressurePoint>[];
+      for (final sample in uniqueRows) {
+        final pressure = historyPressureFor(sample);
+        if (pressure != null && _isToday(sample.time)) {
+          dayPressure.add(PressurePoint(sample.time, pressure));
+        }
+      }
+      // FB Changed (20261215): keep recent live pressure points for today
+      // that the station history has not reached yet, so a refresh does not
+      // drop a new daily high or low from the day rows. A later reading in the
+      // same UTC minute replaces the earlier row. The old block, which cleared
+      // the day rows, is kept above (in the old five minute comment) and
+      // below, commented, for history.
+      /*
+      if (dayPressure.isNotEmpty) {
+        pressureDayHistory
+          ..clear()
+          ..addAll(dayPressure);
+      }
+      */
+      if (dayPressure.isNotEmpty) {
+        final liveDay = pressureDayHistory
+            .where(
+              (point) =>
+                  point.value.isFinite &&
+                  point.value > 0 &&
+                  _isToday(point.time),
+            )
+            .toList(growable: false);
+        final mergedDay = <PressurePoint>[...dayPressure];
+        for (final point in liveDay) {
+          final minute = point.time.toUtc().millisecondsSinceEpoch ~/ 60000;
+          final index = mergedDay.indexWhere(
+            (row) =>
+                row.time.toUtc().millisecondsSinceEpoch ~/ 60000 == minute,
+          );
+          if (index >= 0) {
+            if (!point.time.isBefore(mergedDay[index].time)) {
+              mergedDay[index] = point;
+            }
+          } else {
+            mergedDay.add(point);
+          }
+        }
+        mergedDay.sort((a, b) => a.time.compareTo(b.time));
+        pressureDayHistory
+          ..clear()
+          ..addAll(mergedDay);
       }
       // FB Changed (20261215): the minute choice and the sort moved into
       // trendHistoryFrom, so a test checks the same rule the tile uses. The
@@ -3013,6 +3249,9 @@ class AppController extends ChangeNotifier {
     todayHighMeasured = null;
     todayLowMeasured = null;
     temperatureHistory.clear();
+    // FB Changed (20261216): the yesterday rows go with the rest of the
+    // station history.
+    temperature24hSamples.clear();
     // FB Changed (20261212): socket state must not stay 'live' after a reset.
     socketState = SocketState.stopped;
     socketMessage = null;
@@ -3096,6 +3335,9 @@ class AppController extends ChangeNotifier {
       todayHighMeasured = null;
       todayLowMeasured = null;
       temperatureHistory.clear();
+      // FB Changed (20261216): the yesterday rows belong to the old station
+      // too.
+      temperature24hSamples.clear();
       // FB Changed (20261214): the saved lightning values belong to the old
       // station too.
       _lastStrikes1h = null;
@@ -3326,6 +3568,32 @@ double? seaLevelPressureFrom(
   return result.isFinite && result > 0 ? result : null;
 }
 
+/// FB Changed (20261215): the sea level pressure for one station history row.
+/// A row that already carries sea_level_pressure is used as is. A row that
+/// carries raw station_pressure is reduced with the station elevation and the
+/// device height, the same way as a live socket report, so the history and the
+/// live tile never mix the two pressure bases. A bad row gives null, never a
+/// crash. Public so a test checks the same rule as the tile.
+double? seaLevelPressureForHistorySample(
+  TemperatureSample sample, {
+  double? elevation,
+  double? height,
+}) {
+  final value = sample.pressure;
+  if (value == null || !value.isFinite || value <= 0) {
+    return null;
+  }
+  if (!sample.pressureIsStation) {
+    return value;
+  }
+  // FB Changed (20261215): when the station has no elevation, keep the raw
+  // station pressure as the history value, the same fallback the live tile
+  // uses, instead of dropping every history row. The old return line is kept,
+  // commented, for history.
+  // return seaLevelPressureFrom(value, elevation, height);
+  return seaLevelPressureFrom(value, elevation, height) ?? value;
+}
+
 /// FB Changed (20261215): keep one station row per UTC minute. The first
 /// row for a minute wins, so one minute rows win over the five minute
 /// fallback rows. The result is sorted by time. Public so a test checks the
@@ -3406,10 +3674,19 @@ double? temperatureChangeFromHistory(
   Duration span,
   Duration tolerance,
 ) {
+  // FB Changed (20261215): a bad current value gives no trend, and a bad
+  // history value is skipped, so a NaN never reaches the tile.
+  if (!currentTemperature.isFinite) {
+    return null;
+  }
   final target = now.subtract(span);
   PressurePoint? closest;
   var best = tolerance;
   for (final point in history) {
+    // FB Changed (20261215): skip a history row with a bad value.
+    if (!point.value.isFinite) {
+      continue;
+    }
     final gap = point.time.difference(target).abs();
     if (gap <= best) {
       best = gap;
@@ -3434,6 +3711,9 @@ DayExtreme? dayExtremeFrom(
   if (samples.isEmpty) {
     return null;
   }
+  // FB Changed (20261215): skip a row with a bad temperature, so a NaN cannot
+  // become the day high or low. The old loop is kept, commented, for history.
+  /*
   var best = samples.first;
   for (final sample in samples) {
     final better = high
@@ -3442,6 +3722,27 @@ DayExtreme? dayExtremeFrom(
     if (better) {
       best = sample;
     }
+  }
+  return DayExtreme(best.value, best.time);
+  */
+  TemperatureSample? best;
+  for (final sample in samples) {
+    if (!sample.value.isFinite) {
+      continue;
+    }
+    if (best == null) {
+      best = sample;
+      continue;
+    }
+    final better = high
+        ? sample.value > best.value
+        : sample.value < best.value;
+    if (better) {
+      best = sample;
+    }
+  }
+  if (best == null) {
+    return null;
   }
   return DayExtreme(best.value, best.time);
 }
