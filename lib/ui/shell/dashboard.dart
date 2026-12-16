@@ -271,7 +271,11 @@ class _TopClockState extends State<_TopClock> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          clock(now, hour12: widget.profile.hour12),
+          // FB Changed (20261216): the clock at the top of the screen now
+          // shows seconds, so it matches the clock tile option and ticks every
+          // second. The old line is kept, commented, for history.
+          // clock(now, hour12: widget.profile.hour12),
+          clock(now, seconds: true, hour12: widget.profile.hour12),
           style: const TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w600,

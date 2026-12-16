@@ -69,10 +69,16 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
   ),
   'time': HelpTopic(
     title: 'Time and date',
+    // FB Changed (20261216): the top clock now always shows seconds. The old
+    // body is kept, commented, for history.
+    // body: 'Clock: 24-hour (13:05) or 12-hour (1:05 PM).\n\n'
+    //     'Date: the order of the day, month and year.\n\n'
+    //     'The top clock, tile times and update times all follow these two '
+    //     'choices.',
     body: 'Clock: 24-hour (13:05) or 12-hour (1:05 PM).\n\n'
         'Date: the order of the day, month and year.\n\n'
-        'The top clock, tile times and update times all follow these two '
-        'choices.',
+        'The top clock shows hours, minutes and seconds. It follows the 12 or '
+        '24 hour choice. Tile times and update times follow these two choices.',
   ),
   'theme': HelpTopic(
     title: 'Theme and layout',
@@ -206,6 +212,10 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'Options: switches for High and low, 24hr diff, Feels like and Dew '
         'point, and the tile\'s own temperature unit.',
     */
+    // FB Changed (20261216): the help now gives both trend formulas, the
+    // reason the numbers differ and the PiConsole 3h rate switch. The old body
+    // is kept, commented, for history.
+    /*
     body: 'The outside temperature from your station, with the feels like '
         'and dew point lines, today\'s high and low, and the change over the '
         'last 24 hours.\n\n'
@@ -220,6 +230,37 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'hour ago. It is not an average rate over a longer time.\n\n'
         'Options: switches for High and low, 24hr diff, Feels like and Dew '
         'point, and the tile\'s own temperature unit.',
+    */
+    body: 'The outside temperature from your station, with the feels like '
+        'and dew point lines, today\'s high and low, and the change over the '
+        'last 24 hours.\n\n'
+        'Trends shows the measured change over the last 10 minutes and the '
+        'last hour, from the station\'s one minute rows. The 24hr diff uses '
+        'the one minute row for the same time yesterday. When one minute rows '
+        'are not available, five minute rows are the fallback, and the tile '
+        'returns to one minute rows as soon as they are available again. If '
+        'the station history cannot be read, the tile uses the measured '
+        'session history or the nearest forecast hour as the last fallback.\n\n'
+        'The 1h line is the app method: now minus the reading 1 hour ago. '
+        'A 1h value of +3.0°F means the air is 3.0°F warmer than it was one '
+        'hour ago. It is a 1 hour change, not an average rate over a longer '
+        'time.\n\n'
+        // FB Changed (20261216): the option label no longer says PiConsole.
+        // The old line is kept, commented, for history.
+        // 'The PiConsole 3h rate switch adds a 3h line and is off by default. '
+        'The 3h rate switch adds a 3h line and is off by default. '
+        'The 3h line is the PiConsole method: (now minus the reading 3 hours '
+        'ago) divided by the actual hours between the two readings. A 3h '
+        'value of +3.8°F/hr means the air rose 3.8°F per hour on average over '
+        'those 3 hours. PiConsole and this app use the same station data. The '
+        'numbers differ because the 1h line is a 1 hour change and the 3h '
+        'line is a 3 hour average rate. The 1h line reacts faster to a new '
+        'change; the 3h line smooths a short spike over 3 hours.\n\n'
+        // FB Changed (20261216): the option label no longer says PiConsole.
+        // The old line is kept, commented, for history.
+        // 'Options: switches for High and low, 24hr diff, PiConsole 3h rate, '
+        'Options: switches for High and low, 24hr diff, 3h rate, '
+        'Feels like and Dew point, and the tile\'s own temperature unit.',
   ),
   'tile_wind': HelpTopic(
     title: 'Wind tile',
@@ -375,6 +416,11 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'Options: switches for the compass rose and the wind sock, and the '
         'tile\'s own wind unit. The compass letters follow the Text size.',
     */
+    // FB Changed (20261216): the tile now shows one wind compass: the compass
+    // rose with the sock as its pointer. The filled bands lie level downwind
+    // and the unfilled bands droop as a tail. The old body is kept, commented,
+    // for history.
+    /*
     body: 'Wind speed and direction from your station, the compass rose and '
         'the highest gust today. In a wide tile the wind data sits on the '
         'left and the wind sock sits on the right of the data, at the height '
@@ -403,6 +449,34 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'wind. The empty bands still hang limp.\n\n'
         'Options: switches for the compass rose and the wind sock, and the '
         'tile\'s own wind unit. The compass letters follow the Text size.',
+    */
+    body: 'Wind speed and direction from your station, the highest gust '
+        'today, and a wind compass on the right of the data. The compass is '
+        'the compass rose with one wind sock as its pointer.\n\n'
+        'The sock always has five bands, orange, white, orange, white, '
+        'orange, from the hub to the tail. The wind fills the bands from the '
+        'hub: one band at 3 knots, then one more for each 3 knots, and all '
+        'five at 15 knots or more. The filled bands lie level downwind as the '
+        'pointer, so the pointer points to where the wind goes and its length '
+        'shows the wind value. The unfilled bands droop down from the tip as a '
+        // FB Changed (20261216): a calm sock now droops down the screen from
+        // the hub, so it stays visible in the top-down view. The old lines are
+        // kept, commented, for history.
+        // 'limp tail. So a sock that is not fully extended shows its tail, and a '
+        // 'calm wind below 3 knots hangs all five bands down at the hub.\n\n'
+        'limp tail. So a sock that is not fully extended shows its tail, and a '
+        'calm wind below 3 knots droops all five bands down from the hub.\n\n'
+        'The rose has ticks, the compass letters and an orange marker on the '
+        'rim at the point the wind comes from. The compass letter for that '
+        'point also turns orange.\n\n'
+        // FB Changed (20261216): the switch is named Wind compass now. The old
+        // option lines are kept, commented, for history.
+        // 'Options: switch for the compass rose, which shows or hides the whole '
+        // 'wind compass, and the tile\'s own wind unit. The compass letters '
+        // 'follow the Text size.',
+        'Options: switch for the wind compass, which shows or hides the whole '
+        'graphic, and the tile\'s own wind unit. The compass letters follow '
+        'the Text size.',
   ),
   'tile_rain': HelpTopic(
     title: 'Rain tile',
@@ -603,9 +677,17 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
   ),
   'tile_clock': HelpTopic(
     title: 'Clock tile',
+    // FB Changed (20261216): the clock tile now ticks every second and the
+    // Seconds option shows live seconds. The old body is kept, commented, for
+    // history.
+    // body: 'The local time and date.\n\n'
+    //     'Option: Seconds shows or hides the seconds. The 12 or 24 hour clock '
+    //     'and the date style come from Settings, Time and date.',
     body: 'The local time and date.\n\n'
-        'Option: Seconds shows or hides the seconds. The 12 or 24 hour clock '
-        'and the date style come from Settings, Time and date.',
+        'Option: Seconds shows or hides the seconds on the clock tile. The '
+        'clock tile ticks every second. The top clock always shows seconds. '
+        'The 12 or 24 hour clock and the date style come from Settings, Time '
+        'and date.',
   ),
   'tile_status': HelpTopic(
     title: 'Source status tile',

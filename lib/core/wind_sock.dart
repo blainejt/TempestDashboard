@@ -987,3 +987,432 @@ WindSockShape windSockShapeFor({
     axisY: axisY,
   );
 }
+
+// ---------------------------------------------------------------------------
+// FB Changed (20261216): the wind tile now uses the compass view chosen from
+// the test page. The camera looks almost straight down on a compass rose. The
+// filled bands lie level as a pointer that shows the wind value, and the
+// unfilled bands droop from the tip as a limp tail, so a sock that is not
+// fully extended still shows its tail. The maths is pure, so the painter and
+// the tests share one geometry. The old raised-view shape above stays as is
+// for the old sock painter and its tests.
+// ---------------------------------------------------------------------------
+
+/// FB Changed (20261216): the compass view tilt from straight down, in
+/// degrees. A small tilt keeps the rose round and gives the sock a hint of
+/// depth.
+const double windSockCompassTiltDegrees = 12.0;
+
+/// FB Changed (20261216): the rose radius and the sock scale as parts of the
+/// smaller side of the drawing box. A full five-band pointer reaches about 93
+/// per cent of the rose radius, like the test page.
+const double windSockCompassRoseFraction = 0.385;
+const double windSockCompassScaleFraction = 0.36;
+
+/// FB Changed (20261216): one band length, the mouth radius and the tip radius
+/// in sock drawing units.
+const double windSockCompassBandLength = 0.2;
+const double windSockCompassMouthRadius = 0.15;
+const double windSockCompassTipRadius = 0.052;
+
+/// FB Changed (20261216): the number of steps around each tube ring.
+const int windSockCompassRingSteps = 24;
+
+/// FB Changed (20261216): the tail bands are drawn at full band length, so
+/// the limp tail reads clearly at every tilt and tile size. The old 0.72
+/// value from the first tail test is kept, commented, for history.
+// const double windSockCompassTailLengthFactor = 0.72;
+const double windSockCompassTailLengthFactor = 1.0;
+
+/// FB Changed (20261216): one 3D point or vector in the compass sock.
+class WindSockVector {
+  const WindSockVector(this.x, this.y, this.z);
+
+  final double x;
+  final double y;
+  final double z;
+}
+
+/// FB Changed (20261216): one point on a tube ring and its outward radial.
+class WindSockRingPoint {
+  const WindSockRingPoint(this.point, this.radial);
+
+  final WindSockVector point;
+  final WindSockVector radial;
+}
+
+/// FB Changed (20261216): the full compass sock shape. The bands run from the
+/// hub to the tail tip. The first [filledCount] bands lie level downwind as
+/// the pointer; the rest droop down as the limp tail. When calm, all five
+/// bands droop down the screen from the hub. The pointer length is always
+/// [filledCount] bands. (The old calm note, "or hang straight down when
+/// calm", is kept here for history.)
+class WindSockCompassShape {
+  const WindSockCompassShape({
+    required this.bands,
+    required this.filledCount,
+    required this.centers,
+    required this.radii,
+    required this.rings,
+    required this.mouthNormal,
+    required this.tailNormal,
+    required this.towardCamera,
+    required this.pointerX,
+    required this.pointerY,
+  });
+
+  final int bands;
+  final int filledCount;
+  final List<WindSockVector> centers;
+  final List<double> radii;
+  final List<List<WindSockRingPoint>> rings;
+  final WindSockVector mouthNormal;
+  final WindSockVector tailNormal;
+  final WindSockVector towardCamera;
+
+  /// Screen unit direction from the hub to the pointer tip, with x right and
+  /// y down. Calm gives (0, 1), straight down.
+  final double pointerX;
+  final double pointerY;
+}
+
+/// FB Changed (20261216): small vector helpers for the compass sock geometry.
+WindSockVector _windSockVAdd(WindSockVector a, WindSockVector b) =>
+    WindSockVector(a.x + b.x, a.y + b.y, a.z + b.z);
+
+WindSockVector _windSockVSub(WindSockVector a, WindSockVector b) =>
+    WindSockVector(a.x - b.x, a.y - b.y, a.z - b.z);
+
+WindSockVector _windSockVMul(WindSockVector a, double scale) =>
+    WindSockVector(a.x * scale, a.y * scale, a.z * scale);
+
+double _windSockVDot(WindSockVector a, WindSockVector b) =>
+    a.x * b.x + a.y * b.y + a.z * b.z;
+
+WindSockVector _windSockVCross(WindSockVector a, WindSockVector b) =>
+    WindSockVector(
+      a.y * b.z - a.z * b.y,
+      a.z * b.x - a.x * b.z,
+      a.x * b.y - a.y * b.x,
+    );
+
+double _windSockVLen(WindSockVector a) =>
+    math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
+
+WindSockVector _windSockVNorm(WindSockVector a, WindSockVector fallback) {
+  final length = _windSockVLen(a);
+  if (!length.isFinite || length <= 1e-9) {
+    return fallback;
+  }
+  return _windSockVMul(a, 1.0 / length);
+}
+
+/// FB Changed (20261216): project a compass world vector onto the screen.
+/// The world axes are east, north and up. The result is the screen x (right),
+/// screen y (down) and depth, in sock drawing units. With tilt 0 the camera
+/// looks straight down and the rose stays round. A bad value gives zero,
+/// never a crash.
+(double, double, double) windSockCompassProject(
+  double east,
+  double north,
+  double up, {
+  double tiltDegrees = windSockCompassTiltDegrees,
+}) {
+  if (!east.isFinite ||
+      !north.isFinite ||
+      !up.isFinite ||
+      !tiltDegrees.isFinite) {
+    return (0.0, 0.0, 0.0);
+  }
+  final safeTilt = tiltDegrees.clamp(0.0, 45.0).toDouble();
+  final e = (90.0 - safeTilt) * math.pi / 180.0;
+  final sinE = math.sin(e);
+  final cosE = math.cos(e);
+  final x = east;
+  final y = -(north * sinE + up * cosE);
+  final depth = north * cosE - up * sinE;
+  return (x, y, depth);
+}
+
+/// FB Changed (20261216): the screen unit direction of the level pointer for
+/// a wind direction, with x right and y down. The sock points downwind, so a
+/// north wind points down the screen and a south wind points up. A bad value
+/// gives straight down, never a crash.
+(double, double) windSockCompassPointerScreen(
+  double direction, {
+  double tiltDegrees = windSockCompassTiltDegrees,
+}) {
+  if (!direction.isFinite) {
+    return (0.0, 1.0);
+  }
+  final safeTilt = tiltDegrees.isFinite
+      ? tiltDegrees.clamp(0.0, 45.0).toDouble()
+      : windSockCompassTiltDegrees;
+  final bearing = (direction + 180.0) * math.pi / 180.0;
+  final east = math.sin(bearing);
+  final north = math.cos(bearing);
+  final e = (90.0 - safeTilt) * math.pi / 180.0;
+  final px = east;
+  final py = -north * math.sin(e);
+  final length = math.sqrt(px * px + py * py);
+  if (!length.isFinite || length <= 1e-9) {
+    return (0.0, 1.0);
+  }
+  return (px / length, py / length);
+}
+
+/// FB Changed (20261216): the screen directions of the drooping tail bands,
+/// one for each unfilled band, with x right and y down. The first tail band
+/// turns to the side of the pointer that points more downward on screen, and
+/// the tail bends toward straight down along its length. So an upward pointer
+/// (a south wind) shows a limp tail that drapes beside it instead of covering
+/// the pointer. A bad value gives straight down bands, never a crash.
+List<(double, double)> windSockCompassTailDirections(
+  double direction,
+  int tailCount, {
+  double tiltDegrees = windSockCompassTiltDegrees,
+}) {
+  final count = tailCount < 1 ? 1 : tailCount;
+  if (!direction.isFinite || !tiltDegrees.isFinite) {
+    return List<(double, double)>.generate(count, (_) => (0.0, 1.0));
+  }
+  final pointer = windSockCompassPointerScreen(
+    direction,
+    tiltDegrees: tiltDegrees,
+  );
+  final px = pointer.$1;
+  final py = pointer.$2;
+  // Right of the pointer on a screen with y down is (-py, px).
+  final rx = -py;
+  final ry = px;
+  final lx = py;
+  final ly = -px;
+  var qx = rx;
+  var qy = ry;
+  if (ly > ry + 1e-6) {
+    qx = lx;
+    qy = ly;
+  }
+  final result = <(double, double)>[];
+  for (var i = 0; i < count; i++) {
+    final t = count <= 1 ? 1.0 : i / (count - 1);
+    final side = count <= 1 ? 0.55 : 0.95 + (0.12 - 0.95) * t;
+    final down = count <= 1 ? 1.0 : 0.42 + (1.0 - 0.42) * t;
+    final tx = qx * side;
+    final ty = qy * side + down;
+    final length = math.sqrt(tx * tx + ty * ty);
+    if (!length.isFinite || length <= 1e-9) {
+      result.add((0.0, 1.0));
+    } else {
+      result.add((tx / length, ty / length));
+    }
+  }
+  return result;
+}
+
+/// FB Changed (20261216): the compass sock shape for a measured wind. The
+/// first filled bands lie level downwind as the pointer; the unfilled bands
+/// droop from the tip as a tail at full band length. A calm wind droops all
+/// five bands down the screen from the hub, so the limp sock stays visible in
+/// the top-down view. A bad value gives a calm sock, never a crash. (The old
+/// calm note, "hangs all five bands straight down at the hub", is kept here
+/// for history.)
+WindSockCompassShape windSockCompassShapeFor({
+  required double speedMps,
+  required double direction,
+  double tiltDegrees = windSockCompassTiltDegrees,
+}) {
+  const int bandCount = windSockBandCount;
+  const int steps = windSockCompassRingSteps;
+  final safeTilt = tiltDegrees.isFinite
+      ? tiltDegrees.clamp(0.0, 45.0).toDouble()
+      : windSockCompassTiltDegrees;
+  final hasDirection = direction.isFinite;
+  final knots = hasDirection ? windSockKnotsFor(speedMps) : 0.0;
+  final filledCount = hasDirection
+      ? windSockFilledBandCountForKnots(knots)
+      : 0;
+  final e = (90.0 - safeTilt) * math.pi / 180.0;
+  final sinE = math.sin(e);
+  final cosE = math.cos(e);
+  final towardCamera = WindSockVector(0.0, -cosE, sinE);
+  final axes = <WindSockVector>[];
+  if (filledCount > 0) {
+    // A compass bearing on a screen with y down: the sock points downwind.
+    final bearing = (direction + 180.0) * math.pi / 180.0;
+    final east = math.sin(bearing);
+    final north = math.cos(bearing);
+    final liftAxis = WindSockVector(east, north, 0.0);
+    final tailDirs = windSockCompassTailDirections(
+      direction,
+      bandCount - filledCount,
+      tiltDegrees: safeTilt,
+    );
+    for (var b = 0; b < bandCount; b++) {
+      if (b < filledCount) {
+        axes.add(liftAxis);
+      } else {
+        final index = math.min(b - filledCount, tailDirs.length - 1);
+        final dir = tailDirs[index];
+        // Project the screen droop back to a world vector that is
+        // perpendicular to the view, so the tail draws at the intended screen
+        // direction and length.
+        axes.add(
+          WindSockVector(
+            dir.$1 * windSockCompassTailLengthFactor,
+            -dir.$2 * sinE * windSockCompassTailLengthFactor,
+            -dir.$2 * cosE * windSockCompassTailLengthFactor,
+          ),
+        );
+      }
+    }
+  } else {
+    // FB Changed (20261216): a calm sock is fully limp. The compass view looks
+    // almost straight down, so a sock that hangs straight down toward the
+    // camera would hide behind the hub and show only as a dot. Instead all
+    // five unfilled bands droop down the screen from the hub with the same
+    // droop math as the tail, so the limp sock is easy to see. The old calm
+    // lines that hang straight down are kept, commented, for history.
+    // for (var b = 0; b < bandCount; b++) {
+    //   axes.add(const WindSockVector(0.0, 0.0, -1.0));
+    // }
+    final calmDirs = windSockCompassTailDirections(
+      0.0,
+      bandCount,
+      tiltDegrees: safeTilt,
+    );
+    for (var b = 0; b < bandCount; b++) {
+      final index = math.min(b, calmDirs.length - 1);
+      final dir = calmDirs[index];
+      axes.add(
+        WindSockVector(
+          dir.$1 * windSockCompassTailLengthFactor,
+          -dir.$2 * sinE * windSockCompassTailLengthFactor,
+          -dir.$2 * cosE * windSockCompassTailLengthFactor,
+        ),
+      );
+    }
+  }
+
+  // Joint centres from the hub along each band axis.
+  final centers = <WindSockVector>[const WindSockVector(0.0, 0.0, 0.0)];
+  for (var b = 0; b < bandCount; b++) {
+    final c = centers[b];
+    final a = axes[b];
+    centers.add(
+      WindSockVector(
+        c.x + a.x * windSockCompassBandLength,
+        c.y + a.y * windSockCompassBandLength,
+        c.z + a.z * windSockCompassBandLength,
+      ),
+    );
+  }
+
+  // Ring radii taper from the mouth to the tip across all five bands, so a
+  // short pointer is wider at its end and a long tail narrows to the tip.
+  final radii = <double>[];
+  for (var j = 0; j <= bandCount; j++) {
+    radii.add(
+      windSockCompassMouthRadius +
+          (windSockCompassTipRadius - windSockCompassMouthRadius) *
+              (j / windSockBandCount),
+    );
+  }
+
+  // Band axes along the tube, smoothed at each bend.
+  final tangents = <WindSockVector>[];
+  const downFallback = WindSockVector(0.0, 0.0, -1.0);
+  for (var j = 0; j <= bandCount; j++) {
+    if (j == 0) {
+      tangents.add(_windSockVNorm(axes[0], downFallback));
+    } else if (j == bandCount) {
+      tangents.add(_windSockVNorm(axes[bandCount - 1], downFallback));
+    } else {
+      final sum = _windSockVAdd(axes[j - 1], axes[j]);
+      tangents.add(_windSockVNorm(sum, _windSockVNorm(axes[j], downFallback)));
+    }
+  }
+
+  // Frames around the tube. Each frame holds U and W, the two axes of the
+  // ring plane. The frame follows the last one, so the bands do not twist.
+  final frames = <List<WindSockVector>>[];
+  WindSockVector? prevU;
+  for (var j = 0; j <= bandCount; j++) {
+    final t = _windSockVNorm(tangents[j], downFallback);
+    WindSockVector? u;
+    if (prevU != null) {
+      final p = _windSockVSub(
+        prevU,
+        _windSockVMul(t, _windSockVDot(prevU, t)),
+      );
+      if (_windSockVLen(p) > 1e-6) {
+        u = _windSockVNorm(p, prevU);
+      }
+    }
+    if (u == null) {
+      var ref = const WindSockVector(0.0, 1.0, 0.0);
+      if (_windSockVDot(t, ref).abs() > 0.9) {
+        ref = const WindSockVector(1.0, 0.0, 0.0);
+      }
+      var candidate = _windSockVNorm(
+        _windSockVCross(t, ref),
+        const WindSockVector(1.0, 0.0, 0.0),
+      );
+      if (_windSockVLen(candidate) < 0.5) {
+        candidate = _windSockVNorm(
+          _windSockVCross(t, const WindSockVector(0.0, 0.0, 1.0)),
+          const WindSockVector(1.0, 0.0, 0.0),
+        );
+      }
+      u = candidate;
+    }
+    final w = _windSockVNorm(
+      _windSockVCross(t, u),
+      const WindSockVector(1.0, 0.0, 0.0),
+    );
+    frames.add(<WindSockVector>[u, w]);
+    prevU = u;
+  }
+
+  // Rings of points around each joint.
+  final rings = <List<WindSockRingPoint>>[];
+  for (var j = 0; j <= bandCount; j++) {
+    final frame = frames[j];
+    final ring = <WindSockRingPoint>[];
+    for (var a = 0; a < steps; a++) {
+      final theta = (a / steps) * 2 * math.pi;
+      final radial = _windSockVAdd(
+        _windSockVMul(frame[0], math.cos(theta)),
+        _windSockVMul(frame[1], math.sin(theta)),
+      );
+      ring.add(
+        WindSockRingPoint(
+          _windSockVAdd(centers[j], _windSockVMul(radial, radii[j])),
+          radial,
+        ),
+      );
+    }
+    rings.add(ring);
+  }
+
+  final mouthNormal = _windSockVMul(
+    _windSockVNorm(axes[0], downFallback),
+    -1.0,
+  );
+  final tailNormal = _windSockVNorm(axes[bandCount - 1], downFallback);
+  final pointer = filledCount > 0
+      ? windSockCompassPointerScreen(direction, tiltDegrees: safeTilt)
+      : (0.0, 1.0);
+  return WindSockCompassShape(
+    bands: bandCount,
+    filledCount: filledCount,
+    centers: centers,
+    radii: radii,
+    rings: rings,
+    mouthNormal: mouthNormal,
+    tailNormal: tailNormal,
+    towardCamera: towardCamera,
+    pointerX: pointer.$1,
+    pointerY: pointer.$2,
+  );
+}

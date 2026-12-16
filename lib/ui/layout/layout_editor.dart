@@ -1065,6 +1065,16 @@ class _TileRow extends StatelessWidget {
             tile.optionBool('showDelta', true),
             (value) => onOption('showDelta', value),
           ),
+          // FB Changed (20261216): optional PiConsole 3h average rate line.
+          // The switch is off by default, so the tile keeps the 1h change.
+          _check(
+            // FB Changed (20261216): the option label no longer says PiConsole.
+            // The old label is kept, commented, for history.
+            // 'PiConsole 3h rate',
+            '3h rate',
+            tile.optionBool('showPiConsoleTrend', false),
+            (value) => onOption('showPiConsoleTrend', value),
+          ),
           // FB Changed (20261213): the temperature tile has a feels like line
           // now, with the same switch as the current tile.
           _check(
@@ -1096,18 +1106,30 @@ class _TileRow extends StatelessWidget {
         ];
       case 'wind':
         return <Widget>[
+          // FB Changed (20261216): the switch now shows or hides the whole
+          // wind compass (compass rose with the sock pointer), so its label
+          // says so. The old label is kept, commented, for history.
+          // _check(
+          //   'Compass rose',
+          //   tile.optionBool('showRose', true),
+          //   (value) => onOption('showRose', value),
+          // ),
           _check(
-            'Compass rose',
+            'Wind compass',
             tile.optionBool('showRose', true),
             (value) => onOption('showRose', value),
           ),
           // FB Changed (20261215): the wind sock has its own switch, like the
           // compass rose.
-          _check(
-            'Wind sock',
-            tile.optionBool('showSock', true),
-            (value) => onOption('showSock', value),
-          ),
+          // FB Changed (20261216): the wind sock and the compass rose are one
+          // wind compass now, so the Compass rose switch above controls the
+          // whole graphic. The old separate wind sock switch is kept,
+          // commented, for history.
+          // _check(
+          //   'Wind sock',
+          //   tile.optionBool('showSock', true),
+          //   (value) => onOption('showSock', value),
+          // ),
           // FB Changed (20261214): this tile's own wind unit.
           _unitMenu(
             'windUnit',
