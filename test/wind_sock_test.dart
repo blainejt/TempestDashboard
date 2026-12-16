@@ -422,4 +422,454 @@ void main() {
     expect(far.$1, closeTo(0, 0.001));
     expect(far.$2, closeTo(1, 0.001));
   });
+
+  // FB Changed (20261215): the sock now always has five bands in the fixed
+  // order orange, white, orange, white, orange. The wind fills them from the
+  // mouth, one band at 3 knots and all five at 15 knots, and empty bands hang
+  // limp from the band before them. The tests above cover the kept historical
+  // helpers; the tests below cover the flexible shape and the raised view
+  // used by the tile.
+  test('the sock always has five bands in the fixed colour order', () {
+    expect(windSockBandCount, 5);
+    expect(windSockBandIsWhite, <bool>[false, true, false, true, false]);
+    for (final value in [0.0, 2.9, 3.0, 6.0, 9.0, 12.0, 15.0, 30.0]) {
+      final shape = windSockShapeFor(
+        speedMps: mpsFromKnots(value),
+        direction: 270,
+        width: 96.2,
+        height: 130.0,
+      );
+      expect(shape.bands.length, 5);
+      expect(
+        shape.bands.map((band) => band.isWhite).toList(),
+        <bool>[false, true, false, true, false],
+      );
+    }
+    final bad = windSockShapeFor(
+      speedMps: mpsFromKnots(15),
+      direction: double.nan,
+      width: 96.2,
+      height: 130.0,
+    );
+    expect(bad.bands.length, 5);
+    expect(bad.filledCount, 0);
+    final empty = windSockShapeFor(
+      speedMps: 5,
+      direction: 270,
+      width: 0,
+      height: 0,
+    );
+    expect(empty.bands, isEmpty);
+  });
+
+  test('the wind fills one band for each 3 knots from the mouth', () {
+    expect(windSockFilledBandCountForKnots(0), 0);
+    expect(windSockFilledBandCountForKnots(2.9), 0);
+    expect(windSockFilledBandCountForKnots(3), 1);
+    expect(windSockFilledBandCountForKnots(5.9), 1);
+    expect(windSockFilledBandCountForKnots(6), 2);
+    expect(windSockFilledBandCountForKnots(9), 3);
+    expect(windSockFilledBandCountForKnots(12), 4);
+    expect(windSockFilledBandCountForKnots(15), 5);
+    expect(windSockFilledBandCountForKnots(30), 5);
+    expect(windSockFilledBandCountForKnots(double.nan), 0);
+    expect(windSockFilledBandCountForKnots(double.infinity), 0);
+    expect(windSockFilledBandCountForKnots(-4), 0);
+    // FB Changed (20261215): the old stripe helper now returns the same count.
+    expect(windSockStripeCountForKnots(3), 1);
+    expect(windSockStripeCountForKnots(15), 5);
+  });
+
+  test('at 3 knots only the first band lifts and the rest hang limp', () {
+    const width = 96.2;
+    const height = 130.0;
+    for (final direction in [
+      0.0,
+      45.0,
+      90.0,
+      135.0,
+      180.0,
+      225.0,
+      270.0,
+      315.0,
+    ]) {
+      final shape = windSockShapeFor(
+        speedMps: mpsFromKnots(3),
+        direction: direction,
+        width: width,
+        height: height,
+      );
+      expect(shape.filledCount, 1);
+      expect(shape.bands.where((band) => band.filled).length, 1);
+      expect(shape.bands.first.filled, isTrue);
+      for (var i = 1; i < shape.bands.length; i++) {
+        final band = shape.bands[i];
+        expect(band.filled, isFalse);
+        final dx =
+            (band.tipA.x + band.tipB.x - band.mouthA.x - band.mouthB.x) / 2;
+        final dy =
+            (band.tipA.y + band.tipB.y - band.mouthA.y - band.mouthB.y) / 2;
+        // FB Changed (20261215): perspective shifts a hanging band's x by a
+        // small fraction of a pixel, so the sideways guard allows that while
+        // still proving the band hangs down. The old 0.01 line is kept,
+        // commented, for history.
+        // expect(dx.abs(), lessThan(0.01));
+        expect(dx.abs(), lessThan(0.2));
+        expect(dy, greaterThan(0));
+      }
+    }
+    final west3 = windSockShapeFor(
+      speedMps: mpsFromKnots(3),
+      direction: 270,
+      width: width,
+      height: height,
+    );
+    final first = west3.bands.first;
+    final firstDx =
+        (first.tipA.x + first.tipB.x - first.mouthA.x - first.mouthB.x) / 2;
+    final firstDy =
+        (first.tipA.y + first.tipB.y - first.mouthA.y - first.mouthB.y) / 2;
+    expect(firstDx, greaterThan(0));
+    expect(firstDy, greaterThan(0));
+    expect(firstDy, greaterThan(firstDx));
+  });
+
+  test('the aerial view sends north toward the viewer and south away', () {
+    const width = 96.2;
+    const height = 130.0;
+    final north = windSockShapeFor(
+      speedMps: mpsFromKnots(15),
+      direction: 0,
+      width: width,
+      height: height,
+    );
+    final south = windSockShapeFor(
+      speedMps: mpsFromKnots(15),
+      direction: 180,
+      width: width,
+      height: height,
+    );
+    // North wind blows south, toward the viewer: the sock points down the
+    // screen in front of the pole. South wind blows north, away from the
+    // viewer: the sock points up the screen behind the pole.
+    expect(north.depth, greaterThan(0));
+    expect(south.depth, lessThan(0));
+    // FB Changed (20261215): the raised view now turns slightly to the side,
+    // so the south wind points up and right and the north wind points down
+    // and left. The old straight vertical lines are kept, commented, for
+    // history.
+    // expect(north.axisX.abs(), lessThan(0.001));
+    // expect(south.axisX.abs(), lessThan(0.001));
+    expect(north.axisX, lessThan(-0.1));
+    expect(north.axisY, greaterThan(0.5));
+    expect(south.axisX, greaterThan(0.1));
+    expect(south.axisY, lessThan(-0.5));
+    expect(north.behindPole, isFalse);
+    expect(south.behindPole, isTrue);
+    expect(north.filledCount, 5);
+    expect(south.filledCount, 5);
+    final northTip = north.bands.last;
+    final southTip = south.bands.last;
+    final northTipY = (northTip.tipA.y + northTip.tipB.y) / 2;
+    final southTipY = (southTip.tipA.y + southTip.tipB.y) / 2;
+    final northMouthY =
+        (north.bands.first.mouthA.y + north.bands.first.mouthB.y) / 2;
+    final southMouthY =
+        (south.bands.first.mouthA.y + south.bands.first.mouthB.y) / 2;
+    expect(northTipY, greaterThan(northMouthY));
+    expect(southTipY, lessThan(southMouthY));
+    final west = windSockShapeFor(
+      speedMps: mpsFromKnots(15),
+      direction: 270,
+      width: width,
+      height: height,
+    );
+    final east = windSockShapeFor(
+      speedMps: mpsFromKnots(15),
+      direction: 90,
+      width: width,
+      height: height,
+    );
+    // FB Changed (20261215): east and west winds stay nearly level in the
+    // turned view, with a small droop. The old exact level lines are kept,
+    // commented, for history.
+    // expect(west.axisX, greaterThan(0.9));
+    // expect(west.axisY.abs(), lessThan(0.001));
+    // expect(east.axisX, lessThan(-0.9));
+    // expect(east.axisY.abs(), lessThan(0.001));
+    expect(west.axisX, greaterThan(0.8));
+    expect(west.axisY.abs(), lessThan(0.35));
+    expect(east.axisX, lessThan(-0.8));
+    expect(east.axisY.abs(), lessThan(0.35));
+    expect(windSockProjectWorld(0, -1, 0).$3, greaterThan(0));
+    expect(windSockProjectWorld(0, 1, 0).$3, lessThan(0));
+  });
+
+  // FB Changed (20261215): away winds at 6 to 10 knots must not fold into a
+  // sliver behind the pole. The filled bands point up and into the screen and
+  // the limp bands hang down.
+  test('a south wind keeps a visible shape at 6 to 10 knots', () {
+    for (final knots in <double>[6, 7, 8, 9, 10]) {
+      final shape = windSockShapeFor(
+        speedMps: knots / metresPerSecondToKnots,
+        direction: 180,
+        width: 96.2,
+        height: 130.0,
+      );
+      expect(shape.filledCount, windSockFilledBandCountForKnots(knots));
+      expect(shape.behindPole, isTrue);
+      // FB Changed (20261215): with the floor removed the south wind moves
+      // from a slight droop to a slight lift as it fills. Check that every
+      // filled band is visible and the limp bands hang down. The old straight
+      // up checks are kept, commented, for history.
+      // expect(shape.axisY, lessThan(-0.9));
+      // expect(shape.axisY, lessThan(-0.7));
+      // expect(shape.axisX, greaterThan(0.1));
+      expect(shape.axisX.isFinite, isTrue);
+      expect(shape.axisY.isFinite, isTrue);
+      final filled = shape.bands.where((band) => band.filled).toList();
+      final limp = shape.bands.where((band) => !band.filled).toList();
+      expect(filled, isNotEmpty);
+      expect(limp, isNotEmpty);
+      var filledSpan = 0.0;
+      for (final band in filled) {
+        final midMouthX = (band.mouthA.x + band.mouthB.x) / 2;
+        final midTipX = (band.tipA.x + band.tipB.x) / 2;
+        final midMouthY = (band.mouthA.y + band.mouthB.y) / 2;
+        final midTipY = (band.tipA.y + band.tipB.y) / 2;
+        final dx = midTipX - midMouthX;
+        final dy = midTipY - midMouthY;
+        expect(dx.abs() + dy.abs(), greaterThan(0.8));
+        filledSpan += dx.abs() + dy.abs();
+      }
+      expect(filledSpan, greaterThan(5.0));
+      for (final band in limp) {
+        final midMouthY = (band.mouthA.y + band.mouthB.y) / 2;
+        final midTipY = (band.tipA.y + band.tipB.y) / 2;
+        expect(midTipY, greaterThan(midMouthY));
+      }
+    }
+    final south3 = windSockShapeFor(
+      speedMps: 3 / metresPerSecondToKnots,
+      direction: 180,
+      width: 96.2,
+      height: 130.0,
+    );
+    final north3 = windSockShapeFor(
+      speedMps: 3 / metresPerSecondToKnots,
+      direction: 0,
+      width: 96.2,
+      height: 130.0,
+    );
+    expect(south3.filledCount, 1);
+    expect(south3.behindPole, isTrue);
+    expect(north3.filledCount, 1);
+    expect(north3.behindPole, isFalse);
+    final firstSouth = south3.bands.first;
+    final southMouthX =
+        (firstSouth.mouthA.x + firstSouth.mouthB.x) / 2;
+    final southTipX = (firstSouth.tipA.x + firstSouth.tipB.x) / 2;
+    final southMouthY =
+        (firstSouth.mouthA.y + firstSouth.mouthB.y) / 2;
+    final southTipY = (firstSouth.tipA.y + firstSouth.tipB.y) / 2;
+    // FB Changed (20261215): at 3 knots the first south band leans right
+    // toward the way the wind goes and the tail hangs. The old up check is
+    // kept, commented, for history.
+    // expect(southTipY, lessThan(southMouthY));
+    expect(southTipX, greaterThan(southMouthX + 0.2));
+    expect(southTipY, greaterThan(southMouthY));
+    final calmSouth = windSockShapeFor(
+      speedMps: 0,
+      direction: 180,
+      width: 96.2,
+      height: 130.0,
+    );
+    expect(calmSouth.filledCount, 0);
+    expect(calmSouth.behindPole, isFalse);
+  });
+
+  // FB Changed (20261216): at 3 to 6 knots the raised view must show a north
+  // wind toward the viewer and a south wind away from the viewer. The five
+  // bands stay full width, so the stripes show from every side, and the empty
+  // bands still hang limp.
+  test('low speed north and south socks show their depth', () {
+    const width = 96.2;
+    const height = 130.0;
+    double mouthWidth(WindSockShape shape) {
+      final band = shape.bands.first;
+      final dx = band.mouthA.x - band.mouthB.x;
+      final dy = band.mouthA.y - band.mouthB.y;
+      return math.sqrt(dx * dx + dy * dy);
+    }
+
+    double tipWidth(WindSockBand band) {
+      final dx = band.tipA.x - band.tipB.x;
+      final dy = band.tipA.y - band.tipB.y;
+      return math.sqrt(dx * dx + dy * dy);
+    }
+
+    double bandArea(WindSockBand band) {
+      final points = <(double, double)>[
+        (band.mouthA.x, band.mouthA.y),
+        (band.tipA.x, band.tipA.y),
+        (band.tipB.x, band.tipB.y),
+        (band.mouthB.x, band.mouthB.y),
+      ];
+      var sum = 0.0;
+      for (var i = 0; i < points.length; i++) {
+        final a = points[i];
+        final b = points[(i + 1) % points.length];
+        sum += a.$1 * b.$2 - b.$1 * a.$2;
+      }
+      return sum.abs() / 2;
+    }
+
+    double tipY(WindSockShape shape) {
+      final band = shape.bands.last;
+      return (band.tipA.y + band.tipB.y) / 2;
+    }
+
+    for (final knots in <double>[3, 4.5, 6]) {
+      final north = windSockShapeFor(
+        speedMps: knots / metresPerSecondToKnots,
+        direction: 0,
+        width: width,
+        height: height,
+      );
+      final south = windSockShapeFor(
+        speedMps: knots / metresPerSecondToKnots,
+        direction: 180,
+        width: width,
+        height: height,
+      );
+      expect(north.filledCount, windSockFilledBandCountForKnots(knots));
+      expect(south.filledCount, north.filledCount);
+      // The toward sock is in front and the away sock is behind the pole.
+      expect(north.depth, greaterThan(0));
+      expect(south.depth, lessThan(0));
+      expect(north.behindPole, isFalse);
+      expect(south.behindPole, isTrue);
+      // The toward sock leans left and down; the away sock leans right and
+      // is shorter on screen, so the near and far sides read at a glance.
+      expect(north.axisX, lessThan(-0.15));
+      expect(south.axisX, greaterThan(0.3));
+      expect(south.axisY, lessThan(north.axisY));
+      expect(mouthWidth(north), greaterThan(mouthWidth(south) * 1.1));
+      expect(tipY(north), greaterThan(tipY(south)));
+      for (final shape in <WindSockShape>[north, south]) {
+        expect(shape.bands.length, windSockBandCount);
+        for (var i = 0; i < shape.bands.length; i++) {
+          final band = shape.bands[i];
+          // The colour follows the band position, not the side, so the
+          // stripes go all the way around the cloth.
+          expect(band.isWhite, windSockBandIsWhite[i]);
+          expect(mouthWidth(shape), greaterThan(0.5));
+          expect(tipWidth(band), greaterThan(0.5));
+          expect(bandArea(band), greaterThan(0.5));
+          if (!band.filled) {
+            final midMouthX = (band.mouthA.x + band.mouthB.x) / 2;
+            final midTipX = (band.tipA.x + band.tipB.x) / 2;
+            final midMouthY = (band.mouthA.y + band.mouthB.y) / 2;
+            final midTipY = (band.tipA.y + band.tipB.y) / 2;
+            expect((midTipX - midMouthX).abs(), lessThan(0.2));
+            expect(midTipY, greaterThan(midMouthY));
+          }
+        }
+      }
+    }
+    expect(windSockLowLiftDepthWeightForKnots(3), 1.0);
+    expect(windSockLowLiftDepthWeightForKnots(6), closeTo(0.5, 0.001));
+    expect(windSockLowLiftDepthWeightForKnots(7), 0.0);
+    expect(windSockLowLiftDepthWeightForKnots(-4), 0.0);
+    expect(windSockLowLiftDepthWeightForKnots(double.nan), 0.0);
+    expect(windSockLowLiftDepthWeightForKnots(double.infinity), 0.0);
+  });
+
+  // FB Changed (20261216): every direction keeps the five full width bands at
+  // low speed, so the stripes are visible from the top, bottom, left and
+  // right, not only from one side.
+  test('the five stripes show from every side at low speed', () {
+    const width = 96.2;
+    const height = 130.0;
+    for (final knots in <double>[3, 4.5, 6]) {
+      for (var degrees = 0; degrees < 360; degrees += 45) {
+        final shape = windSockShapeFor(
+          speedMps: knots / metresPerSecondToKnots,
+          direction: degrees.toDouble(),
+          width: width,
+          height: height,
+        );
+        expect(shape.bands.length, windSockBandCount);
+        for (var i = 0; i < shape.bands.length; i++) {
+          final band = shape.bands[i];
+          expect(band.isWhite, windSockBandIsWhite[i]);
+          final mouthDx = band.mouthA.x - band.mouthB.x;
+          final mouthDy = band.mouthA.y - band.mouthB.y;
+          final tipDx = band.tipA.x - band.tipB.x;
+          final tipDy = band.tipA.y - band.tipB.y;
+          expect(math.sqrt(mouthDx * mouthDx + mouthDy * mouthDy),
+              greaterThan(0.5));
+          expect(math.sqrt(tipDx * tipDx + tipDy * tipDy), greaterThan(0.5));
+        }
+      }
+    }
+  });
+
+  test('every speed, direction and box keeps all five bands inside', () {
+    const boxes = <(double, double)>[
+      (96.2, 130.0),
+      (72.0, 96.0),
+      (58.0, 58.0),
+      (36.0, 36.0),
+      (88.0, 88.0),
+      (100.0, 132.0),
+    ];
+    for (final box in boxes) {
+      final width = box.$1;
+      final height = box.$2;
+      final scale = (height / 64.0).clamp(0.5, 3.0).toDouble();
+      final margin = 2.0 * scale;
+      for (final value in [
+        0.0,
+        2.0,
+        3.0,
+        6.0,
+        7.0,
+        10.0,
+        12.0,
+        15.0,
+        30.0,
+      ]) {
+        for (var degrees = 0; degrees < 360; degrees += 15) {
+          for (final progress in [0.0, 0.3, 0.7]) {
+            final shape = windSockShapeFor(
+              speedMps: mpsFromKnots(value),
+              direction: degrees.toDouble(),
+              width: width,
+              height: height,
+              progress: progress,
+            );
+            expect(shape.bands.length, 5);
+            expect(
+              shape.filledCount,
+              windSockFilledBandCountForKnots(value),
+            );
+            for (final band in shape.bands) {
+              for (final point in [
+                band.mouthA,
+                band.mouthB,
+                band.tipA,
+                band.tipB,
+              ]) {
+                expect(point.x, greaterThanOrEqualTo(margin - 0.01));
+                expect(point.x, lessThanOrEqualTo(width - margin + 0.01));
+                expect(point.y, greaterThanOrEqualTo(margin - 0.01));
+                expect(point.y, lessThanOrEqualTo(height - margin + 0.01));
+              }
+            }
+          }
+        }
+      }
+    }
+  });
 }

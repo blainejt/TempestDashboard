@@ -74,6 +74,13 @@ PressureTrend? pressureTrendFor(
   }
   final sorted = List<PressureSample>.of(samples)
     ..sort((a, b) => a.time.compareTo(b.time));
+  // FB Changed (20261215): drop a sample with a bad pressure value, so one
+  // bad row cannot poison the trend. The old list of one sample check stays
+  // above for history.
+  sorted.removeWhere((sample) => !sample.value.isFinite);
+  if (sorted.length < 2) {
+    return null;
+  }
   final last = sorted.last;
   final target = last.time.subtract(window);
   var anchor = sorted.first;

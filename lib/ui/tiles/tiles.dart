@@ -1627,6 +1627,105 @@ class _WindSockPainter extends CustomPainter {
       size.width / 2,
       size.height * windSockPivotFraction,
     );
+    // FB Changed (20261215): the sock now has five fixed orange and white
+    // bands. The wind fills them from the mouth; empty bands hang limp. The
+    // shape comes from windSockShapeFor, which looks down from above so a
+    // north wind comes toward the viewer and a south wind goes away behind
+    // the pole. The old rigid stripe drawing is kept below, commented, for
+    // history.
+    final sockShape = windSockShapeFor(
+      speedMps: speedMps,
+      direction: direction,
+      width: size.width,
+      height: size.height,
+      progress: progress,
+    );
+    void paintSock() {
+      final bands = sockShape.bands;
+      if (bands.isEmpty) {
+        return;
+      }
+      final stringPaint = Paint()
+        ..color = Colors.white.withValues(alpha: 0.6)
+        ..strokeWidth = math.max(0.8, 0.9 * scale)
+        ..strokeCap = StrokeCap.round;
+      final mouth = bands.first;
+      final mouthA = Offset(mouth.mouthA.x, mouth.mouthA.y);
+      final mouthB = Offset(mouth.mouthB.x, mouth.mouthB.y);
+      canvas.drawLine(pivot, mouthA, stringPaint);
+      canvas.drawLine(pivot, mouthB, stringPaint);
+      final orange = Paint()..color = const Color(0xFFFF8A3D);
+      final white = Paint()..color = Colors.white.withValues(alpha: 0.92);
+      Path bandPath(WindSockBand band) => Path()
+        ..moveTo(band.mouthA.x, band.mouthA.y)
+        ..lineTo(band.tipA.x, band.tipA.y)
+        ..lineTo(band.tipB.x, band.tipB.y)
+        ..lineTo(band.mouthB.x, band.mouthB.y)
+        ..close();
+      for (final band in bands) {
+        canvas.drawPath(bandPath(band), band.isWhite ? white : orange);
+      }
+      final outline = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.8 * scale
+        ..color = colour.withValues(alpha: 0.9);
+      for (final band in bands) {
+        canvas.drawPath(bandPath(band), outline);
+      }
+      canvas.drawLine(mouthA, mouthB, outline);
+      // FB Changed (20261216): the mouth hoop shows the near or far depth.
+      // A toward sock opens its mouth to the viewer; an away sock shows the
+      // closed back of the mouth. The hoop is a ring, so the stripes still
+      // wrap around the cloth from every side.
+      final mouthCentre = Offset(
+        (mouthA.dx + mouthB.dx) / 2,
+        (mouthA.dy + mouthB.dy) / 2,
+      );
+      final mouthEdge = mouthB - mouthA;
+      final mouthWidth = mouthEdge.distance;
+      final tailMid = Offset(
+        (mouth.tipA.x + mouth.tipB.x) / 2,
+        (mouth.tipA.y + mouth.tipB.y) / 2,
+      );
+      final mouthAxis = tailMid - mouthCentre;
+      if (mouthWidth > 0.5 && mouthAxis.distance > 0.5) {
+        final angle = math.atan2(mouthEdge.dy, mouthEdge.dx);
+        final toward = sockShape.depth;
+        final open = toward.isFinite && toward > 0.05;
+        final minor = open
+            ? mouthWidth * (0.15 + 0.35 * toward.clamp(0.0, 1.0))
+            : mouthWidth * 0.06;
+        canvas.save();
+        canvas.translate(mouthCentre.dx, mouthCentre.dy);
+        canvas.rotate(angle);
+        final opening = Rect.fromCenter(
+          center: Offset.zero,
+          width: mouthWidth,
+          height: minor * 2,
+        );
+        if (open) {
+          canvas.drawOval(
+            opening,
+            Paint()..color = Colors.black.withValues(alpha: 0.5),
+          );
+        }
+        canvas.drawOval(
+          opening,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = math.max(0.8, 1.0 * scale)
+            ..color = colour.withValues(alpha: 0.95),
+        );
+        canvas.restore();
+      }
+    }
+
+    // FB Changed (20261215): a sock that points away from the viewer is drawn
+    // behind the pole, so the pole passes in front of it. A sock that points
+    // toward the viewer is drawn after the pole, in front of it.
+    if (sockShape.behindPole) {
+      paintSock();
+    }
     // FB Changed (20261215): the mast runs from the top of the pole (where
     // the sock attaches) to the base. The old top-of-box start is kept,
     // commented, for history.
@@ -1649,7 +1748,14 @@ class _WindSockPainter extends CustomPainter {
       Offset(pivot.dx + 4 * scale, size.height - 3),
       pole,
     );
+    if (!sockShape.behindPole) {
+      paintSock();
+    }
 
+    // FB Changed (20261215): the old rigid cloth with a changing number of
+    // white stripes is kept, commented, for history. The flexible five band
+    // sock is drawn by paintSock above.
+    /*
     // FB Changed (20261215): the sock now follows the knot table. The old
     // stage lines are kept, commented, for history.
     // final extension = windSockExtensionFor(stage);
@@ -1848,6 +1954,7 @@ class _WindSockPainter extends CustomPainter {
     canvas.drawPath(sock, outline);
     // The ring at the mouth makes the shape read as a sock, not a flag.
     canvas.drawLine(mouthA, mouthB, outline);
+    */
   }
 
   @override
@@ -4165,12 +4272,26 @@ class _PressureTile extends StatelessWidget {
   }
 }
 
-/// FB Changed (20261214): a short scale label in the tile's pressure unit.
-/// Whole numbers for millibar, hectopascal and millimetres of mercury; one
-/// place for inches of mercury, where 29.9 would hide a real change.
+// FB Changed (20261216): old doc lines kept, commented, for history.
+// /// FB Changed (20261214): a short scale label in the tile's pressure unit.
+// /// Whole numbers for millibar, hectopascal and millimetres of mercury; one
+// /// place for inches of mercury, where 29.9 would hide a real change.
+// /// FB Changed (20261215): inches of mercury now keep two decimal places on
+// /// the graph and gauge scales, like the value and the trend rows. The old
+// /// one place lines are kept, commented, for history.
+// String _pressureScale(Units units, double mbar) {
+//   final digits = units.pressureUnit == PressureUnit.inhg ? 1 : 0;
+//   return units.pressure(mbar).toStringAsFixed(digits);
+// }
+/// FB Changed (20261216): a short scale label in the tile's pressure unit.
+/// Whole numbers for mbar, hPa and mmHg; inHg uses three decimal places, like
+/// the value and the trend rows.
 String _pressureScale(Units units, double mbar) {
-  final digits = units.pressureUnit == PressureUnit.inhg ? 1 : 0;
-  return units.pressure(mbar).toStringAsFixed(digits);
+  // FB Changed (20261215): Units picks zero places for mbar, hPa and mmHg and
+  // two places for inHg, so every pressure number in the tile agrees.
+  // FB Changed (20261216): Units now picks three places for inHg, so every
+  // pressure number in the tile agrees.
+  return units.pressureScaleLabel(mbar);
 }
 
 class _GaugePainter extends CustomPainter {
@@ -4266,6 +4387,11 @@ class _GaugePainter extends CustomPainter {
     );
     canvas.drawCircle(centre, 2.5, Paint()..color = colour);
     // FB Changed (20261214): print the two ends of the scale.
+    // FB Changed (20261216): three decimal inHg numbers can be wider than the
+    // dial. The font shrinks until the left, middle and right numbers fit on
+    // one row, and the middle number is dropped if even the small font cannot
+    // hold all three. The old lines are kept, commented, for history.
+    /*
     final style = TextStyle(
       // FB Changed (20261215): the number size follows the text size, up to
       // what the dial height can hold.
@@ -4287,6 +4413,53 @@ class _GaugePainter extends CustomPainter {
     // like the line graph.
     if (midLabel.isNotEmpty) {
       final midWide = _measure(midLabel, style);
+      _drawLabel(
+        canvas,
+        midLabel,
+        style,
+        Offset(size.width / 2 - midWide / 2, labelY),
+      );
+    }
+    */
+    var fontSize = math.min(7.5 * labelScale, size.height * 0.2);
+    var style = TextStyle(
+      fontSize: fontSize,
+      color: colour.withValues(alpha: 0.8),
+    );
+    var minWide = _measure(minLabel, style);
+    var midWide = _measure(midLabel, style);
+    var maxWide = _measure(maxLabel, style);
+    var showMid = midLabel.isNotEmpty;
+    const gap = 4.0;
+    var total = minWide + maxWide +
+        (showMid ? midWide + gap * 2 : gap);
+    if (total > size.width && total > 0) {
+      final fit = math.max(0.1, (size.width - 2) / total);
+      fontSize = fontSize * fit;
+      style = TextStyle(
+        fontSize: fontSize,
+        color: colour.withValues(alpha: 0.8),
+      );
+      minWide = _measure(minLabel, style);
+      midWide = _measure(midLabel, style);
+      maxWide = _measure(maxLabel, style);
+      total = minWide + maxWide +
+          (showMid ? midWide + gap * 2 : gap);
+    }
+    if (showMid && minWide + midWide + maxWide + gap * 2 > size.width) {
+      showMid = false;
+    }
+    final labelY = size.height - fontSize * 1.3 - 1;
+    _drawLabel(canvas, minLabel, style, Offset(1, labelY));
+    _drawLabel(
+      canvas,
+      maxLabel,
+      style,
+      Offset(size.width - maxWide - 1, labelY),
+    );
+    // FB Changed (20261214): the middle number, so the dial has three numbers
+    // like the line graph.
+    if (showMid) {
       _drawLabel(
         canvas,
         midLabel,
@@ -4373,9 +4546,45 @@ class _SparkPainter extends CustomPainter {
     // final path = Path();
     // FB Changed (20261215): the value and time strips grow with the text
     // size, up to a share of the box.
+    // FB Changed (20261216): size the value strip from the widest scale
+    // number and shrink the font when three decimal inHg numbers would take
+    // more than half the box. The old fixed strip lines are kept, commented,
+    // for history.
+    // final valueStrip = maxLabel.isEmpty
+    //     ? 0.0
+    //     : math.min(30.0 * labelScale, size.width * 0.4);
+    var valueFontSize = math.min(6.5 * labelScale, size.height * 0.15);
+    var valueStyle = TextStyle(
+      fontSize: valueFontSize,
+      color: colour.withValues(alpha: 0.8),
+    );
+    var widestValue = maxLabel.isEmpty
+        ? 0.0
+        : math.max(
+            _measure(maxLabel, valueStyle),
+            math.max(
+              _measure(midLabel, valueStyle),
+              _measure(minLabel, valueStyle),
+            ),
+          );
+    final maxStrip = size.width * 0.5;
+    if (widestValue + 3 > maxStrip && widestValue > 0) {
+      valueFontSize = valueFontSize * (maxStrip - 3) / widestValue;
+      valueStyle = TextStyle(
+        fontSize: valueFontSize,
+        color: colour.withValues(alpha: 0.8),
+      );
+      widestValue = math.max(
+        _measure(maxLabel, valueStyle),
+        math.max(
+          _measure(midLabel, valueStyle),
+          _measure(minLabel, valueStyle),
+        ),
+      );
+    }
     final valueStrip = maxLabel.isEmpty
         ? 0.0
-        : math.min(30.0 * labelScale, size.width * 0.4);
+        : math.min(widestValue + 3, maxStrip);
     final timeStyle = TextStyle(
       fontSize: math.min(6.5 * labelScale, size.height * 0.2),
       color: colour.withValues(alpha: 0.75),
@@ -4421,6 +4630,9 @@ class _SparkPainter extends CustomPainter {
         ..color = colour,
     );
     // FB Changed (20261214): the top and bottom of the line, in the unit.
+    // FB Changed (20261216): use the fitted style from above. The old lines
+    // are kept, commented, for history.
+    /*
     final style = TextStyle(
       // FB Changed (20261215): the number size follows the text size, up to a
       // share that leaves room for the time strip below.
@@ -4428,6 +4640,9 @@ class _SparkPainter extends CustomPainter {
       color: colour.withValues(alpha: 0.8),
     );
     final valueFont = style.fontSize ?? 6.5;
+    */
+    final style = valueStyle;
+    final valueFont = valueFontSize;
     _drawLabel(canvas, maxLabel, style, Offset(plotWidth + 2, 0));
     // FB Changed (20261214): the middle of the scale, so the line has three
     // numbers.

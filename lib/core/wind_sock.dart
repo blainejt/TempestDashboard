@@ -304,7 +304,11 @@ double windSockMouthForKnots(double knots) {
 
 // FB Changed (20261215): the sock geometry is pure so tests can check it. The
 // cloth attaches at the top of the pole, at this part of the sock box height.
-const double windSockPivotFraction = 0.22;
+// FB Changed (20261215): lower the pivot a little so an away sock has room to
+// point up the box with five readable bands. The old 0.22 line is kept,
+// commented, for history.
+// const double windSockPivotFraction = 0.22;
+const double windSockPivotFraction = 0.32;
 
 // FB Changed (20261215): the cloth length never exceeds this part of the sock
 // box height.
@@ -314,6 +318,10 @@ const double windSockMaxLengthFraction = 0.45;
 /// speed in knots. Each fully extended stripe is about 3 knots: one at 3, two
 /// at 6, three at 9, four at 12 and five at 15 or more. A calm or bad wind has
 /// no extended stripe.
+/// FB Changed (20261215): the sock always has five bands now, and this count
+/// is the number of bands the wind fills. The old body is kept, commented, for
+/// history; the new body reads the filled band helper below.
+/*
 int windSockStripeCountForKnots(double knots) {
   if (!knots.isFinite || knots < 3) {
     return 0;
@@ -331,6 +339,12 @@ int windSockStripeCountForKnots(double knots) {
     return 4;
   }
   return 5;
+}
+*/
+int windSockStripeCountForKnots(double knots) {
+  // FB Changed (20261215): kept for old callers and tests; the count is now
+  // the number of wind filled bands out of the five fixed bands.
+  return windSockFilledBandCountForKnots(knots);
 }
 
 /// FB Changed (20261215): the gap between the pole top and the sock mouth. The
@@ -400,4 +414,576 @@ double windSockFittedLength({
     return 0.0;
   }
   return fitted > 0 ? fitted : 0.0;
+}
+
+// FB Changed (20261215): a real wind sock always has five cloth bands in the
+// fixed order orange, white, orange, white, orange. The wind fills the bands
+// from the mouth toward the tail. A filled band lifts with the wind; an empty
+// band hangs limp from the band before it. The view looks down from above,
+// like an airplane, so a wind from the north projects toward the viewer in
+// front of the pole and a wind from the south projects away behind it.
+// These helpers keep the shape pure so the painter and the tests share one
+// geometry.
+
+/// FB Changed (20261215): the fixed number of bands on every sock.
+const int windSockBandCount = 5;
+
+/// FB Changed (20261215): the fixed band colours. False is orange and true is
+/// white, giving orange, white, orange, white, orange from mouth to tail.
+const List<bool> windSockBandIsWhite = <bool>[false, true, false, true, false];
+
+/// FB Changed (20261215): the downward view angle in degrees. The camera sits
+/// above the pole and to the south, like a look down from an airplane.
+const double windSockAerialElevationDegrees = 40.0;
+
+// FB Changed (20261215): the view turns slightly to the right of due south,
+// like an airplane looking down at a small angle. This keeps a south wind
+// from lining up with the view, so the filled bands stay visible and a limp
+// tail does not cover them. The old zero line is kept, commented, for history.
+// const double windSockAerialYawDegrees = 0.0;
+// FB Changed (20261216): the global view stays at 18 degrees, the accepted
+// look at higher speeds. The low speed yaw boost below turns the filled
+// bands a little more at 3 to 6 knots. The old 26 degree line is kept,
+// commented, for history.
+// const double windSockAerialYawDegrees = 26.0;
+const double windSockAerialYawDegrees = 18.0;
+
+// FB Changed (20261216): extra view turn for the filled bands at low speed.
+// It fades to zero at 7 knots, where the sock has lifted enough to show its
+// depth by itself.
+const double windSockLowLiftYawDegrees = 8.0;
+
+// FB Changed (20261216): extra lean the raised view gives the filled bands
+// at low speed, in degrees. Below 7 knots the sock hangs near the pole and
+// north and south winds looked almost the same downward shape. The extra
+// lean shows which way the filled bands reach in depth. The limp bands still
+// hang straight down and the five bands stay in place.
+const double windSockLowLiftLeanDegrees = 16.0;
+
+// FB Changed (20261216): how much larger the toward-viewer sock is drawn at
+// low speed, and how much smaller the away-from-viewer sock is drawn.
+// FB Changed (20261216): the size cue fades to zero at 7 knots, where the
+// sock has lifted enough to show its depth by itself. The old "lift fades"
+// lines are kept, commented, for history.
+// The lift fades to zero at 7 knots, where the sock has lifted enough to show
+// its depth by itself.
+const double windSockLowLiftDepthScale = 0.14;
+
+/// FB Changed (20261215): the longest cloth as a part of the sock box height
+/// and width. The shape is shrunk until every corner stays inside the box.
+/// FB Changed (20261215): a slightly longer cloth makes each band longer than
+/// it is wide, so the stripes read as a sock and not as short slabs. The old
+/// 0.38 and 0.42 lines are kept, commented, for history.
+// const double windSockClothHeightFraction = 0.38;
+// const double windSockClothWidthFraction = 0.42;
+const double windSockClothHeightFraction = 0.45;
+const double windSockClothWidthFraction = 0.54;
+
+/// FB Changed (20261215): half the mouth and tail widths in drawing scale.
+/// The mouth keeps the same size at every speed, like a real sock hoop.
+const double windSockMouthHalfScale = 6.0;
+const double windSockTipHalfScale = 2.2;
+
+/// FB Changed (20261215): a small perspective growth toward the viewer, in
+/// drawing units, so a north wind sock looks closer and a south wind sock
+/// looks farther away.
+const double windSockPerspectivePerUnit = 0.006;
+
+/// FB Changed (20261215): one point of the sock shape in drawing units.
+class WindSockPoint {
+  const WindSockPoint(this.x, this.y);
+
+  final double x;
+  final double y;
+}
+
+/// FB Changed (20261215): one cloth band with its four corners.
+class WindSockBand {
+  const WindSockBand({
+    required this.mouthA,
+    required this.mouthB,
+    required this.tipA,
+    required this.tipB,
+    required this.isWhite,
+    required this.filled,
+  });
+
+  final WindSockPoint mouthA;
+  final WindSockPoint mouthB;
+  final WindSockPoint tipA;
+  final WindSockPoint tipB;
+  final bool isWhite;
+  final bool filled;
+}
+
+/// FB Changed (20261215): the full sock shape in the sock box. The bands run
+/// from mouth to tail. The axis and depth describe the wind filled part, so
+/// tests can check the turn and the north/south depth.
+/// FB Changed (20261216): depth is the horizontal toward/away part of the
+/// shown cloth, so it is positive for a north wind and negative for a south
+/// wind at every speed. The old full depth note is kept above for history.
+class WindSockShape {
+  const WindSockShape({
+    required this.pivotX,
+    required this.pivotY,
+    required this.bands,
+    required this.behindPole,
+    required this.filledCount,
+    required this.depth,
+    required this.axisX,
+    required this.axisY,
+  });
+
+  final double pivotX;
+  final double pivotY;
+  final List<WindSockBand> bands;
+  final bool behindPole;
+  final int filledCount;
+  final double depth;
+  final double axisX;
+  final double axisY;
+}
+
+/// FB Changed (20261216): how strongly the raised view shows the near and far
+/// depth at low wind speeds. 1 from 0 to 3 knots, 0.5 at 6 knots and 0 at 7
+/// knots or more. A bad value gives 0, never a crash.
+double windSockLowLiftDepthWeightForKnots(double knots) {
+  // FB Changed (20261216): the old condition is kept, commented, for history.
+  // if (!knots.isFinite || knots >= 7) {
+  if (!knots.isFinite || knots < 0 || knots >= 7) {
+    return 0.0;
+  }
+  if (knots < 3) {
+    return 1.0;
+  }
+  final lift = windSockLiftDegreesForKnots(knots);
+  final weight = (45 - lift) / 30;
+  if (!weight.isFinite) {
+    return 0.0;
+  }
+  return weight.clamp(0.0, 1.0).toDouble();
+}
+
+/// FB Changed (20261215): how many bands the wind fills for a speed in knots.
+/// One band at 3 knots, then one more for each 3 knots, and all five at 15
+/// knots or more. A calm or bad value fills no band.
+int windSockFilledBandCountForKnots(double knots) {
+  if (!knots.isFinite || knots < 3) {
+    return 0;
+  }
+  if (knots < 6) {
+    return 1;
+  }
+  if (knots < 9) {
+    return 2;
+  }
+  if (knots < 12) {
+    return 3;
+  }
+  if (knots < 15) {
+    return 4;
+  }
+  return windSockBandCount;
+}
+
+/// FB Changed (20261215): project a world vector onto the screen for the
+/// elevated view. The world axes are east, north and up. The result is the
+/// screen x (right), screen y (down) and depth (positive toward the viewer).
+/// A north wind blows south, so it points toward the viewer; a south wind
+/// blows north, so it points away. A bad value gives zero, never a crash.
+(double, double, double) windSockProjectWorld(
+  double east,
+  double north,
+  double up, {
+  double elevationDegrees = windSockAerialElevationDegrees,
+}) {
+  if (!east.isFinite ||
+      !north.isFinite ||
+      !up.isFinite ||
+      !elevationDegrees.isFinite) {
+    return (0.0, 0.0, 0.0);
+  }
+  final elevation = elevationDegrees * math.pi / 180;
+  final sinEl = math.sin(elevation);
+  final cosEl = math.cos(elevation);
+  final x = east;
+  final y = -(north * sinEl + up * cosEl);
+  final depth = -north * cosEl + up * sinEl;
+  return (x, y, depth);
+}
+
+/// FB Changed (20261215): the flexible five band sock shape for a measured
+/// wind and direction. Every call returns five bands in the fixed colour
+/// order. Filled bands follow the lifted wind direction; empty bands hang
+/// straight down from the joint before them. The cloth is scaled down until
+/// every corner stays inside the box with a small margin. A bad direction
+/// hangs a calm sock, and a bad box gives no bands, never a crash.
+/// FB Changed (20261216): at 3 to 6 knots the filled bands lean a little more
+/// in the raised view, and a toward sock is drawn larger and an away sock
+/// smaller, so the near and far depth is clear. The five bands stay full
+/// width, so the stripes show from every side, and the empty bands still hang
+/// limp.
+WindSockShape windSockShapeFor({
+  required double speedMps,
+  required double direction,
+  required double width,
+  required double height,
+  double progress = 0.0,
+}) {
+  final safeWidth = width.isFinite && width > 0 ? width : 0.0;
+  final safeHeight = height.isFinite && height > 0 ? height : 0.0;
+  final pivotX = safeWidth / 2;
+  final pivotY = safeHeight * windSockPivotFraction;
+  if (safeWidth <= 0 || safeHeight <= 0) {
+    return WindSockShape(
+      pivotX: pivotX,
+      pivotY: pivotY,
+      bands: const <WindSockBand>[],
+      behindPole: false,
+      filledCount: 0,
+      depth: 0.0,
+      axisX: 0.0,
+      axisY: 1.0,
+    );
+  }
+  final scale = (safeHeight / 64.0).clamp(0.5, 3.0).toDouble();
+  final margin = 2.0 * scale;
+  final knots = windSockKnotsFor(speedMps);
+  final hasDirection = direction.isFinite;
+  final filledCount = hasDirection
+      ? windSockFilledBandCountForKnots(knots)
+      : 0;
+  final liftDegrees = hasDirection ? windSockLiftDegreesForKnots(knots) : 0.0;
+  final extension = hasDirection ? windSockExtensionForKnots(knots) : 0.0;
+  final safeProgress = progress.isFinite ? progress : 0.0;
+  // A small swing turns the lifted cloth side to side. Progress 0 is still.
+  final swing = extension > 0
+      ? math.sin(safeProgress * 2 * math.pi) * (0.02 + 0.04 * extension)
+      : 0.0;
+  final bearing = (hasDirection ? direction + 180 : 180) * math.pi / 180;
+  final east0 = hasDirection ? math.sin(bearing) : 0.0;
+  final north0 = hasDirection ? math.cos(bearing) : 0.0;
+  final cosSwing = math.cos(swing);
+  final sinSwing = math.sin(swing);
+  final east = east0 * cosSwing - north0 * sinSwing;
+  final north = east0 * sinSwing + north0 * cosSwing;
+  // FB Changed (20261216): the filled bands lean more at low speed so a
+  // north or south sock shows its toward or away depth, while the empty bands
+  // hang straight down. The old fixed lift lines are kept, commented, for
+  // history.
+  /*
+  final lift = liftDegrees * math.pi / 180;
+  final liftSin = math.sin(lift);
+  final liftCos = math.cos(lift);
+  final dirEast = east * liftSin;
+  final dirNorth = north * liftSin;
+  final dirUp = -liftCos;
+  */
+  // FB Changed (20261216): the low speed weight is needed for the view turn
+  // and the filled band lean. The old later definition is kept, commented,
+  // for history.
+  final lowLiftWeight = windSockLowLiftDepthWeightForKnots(knots) *
+      (hasDirection && filledCount > 0 ? 1.0 : 0.0);
+  final shownYawDegrees =
+      windSockAerialYawDegrees + windSockLowLiftYawDegrees * lowLiftWeight;
+  // FB Changed (20261215): turn the horizontal view by the small aerial yaw
+  // before the raised projection, so north and south winds point to opposite
+  // sides as well as in front and behind. The old direct projection line is
+  // kept, commented, for history.
+  // final projected = windSockProjectWorld(dirEast, dirNorth, dirUp);
+  // FB Changed (20261216): the view turn grows a little at low speed. The old
+  // fixed yaw line is kept, commented, for history.
+  // final yawRadians = windSockAerialYawDegrees * math.pi / 180;
+  final yawRadians = shownYawDegrees * math.pi / 180;
+  final yawSin = math.sin(yawRadians);
+  final yawCos = math.cos(yawRadians);
+  (double, double, double) projectAerial(double eastWorld, double northWorld, double upWorld) {
+    final turnedEast = eastWorld * yawCos + northWorld * yawSin;
+    final turnedNorth = northWorld * yawCos - eastWorld * yawSin;
+    return windSockProjectWorld(turnedEast, turnedNorth, upWorld);
+  }
+  // FB Changed (20261216): low speed weight, shown lift, depth and size cue.
+  // FB Changed (20261216): the low speed weight is defined above for the view
+  // turn. The old duplicate lines are kept, commented, for history.
+  // final lowLiftWeight = windSockLowLiftDepthWeightForKnots(knots) *
+  //     (hasDirection && filledCount > 0 ? 1.0 : 0.0);
+  final shownLiftDegrees = liftDegrees > 0
+      ? (liftDegrees + windSockLowLiftLeanDegrees * lowLiftWeight)
+          .clamp(0.0, 90.0)
+          .toDouble()
+      : liftDegrees;
+  final lift = shownLiftDegrees * math.pi / 180;
+  final liftSin = math.sin(lift);
+  final liftCos = math.cos(lift);
+  final dirEast = east * liftSin;
+  final dirNorth = north * liftSin;
+  final dirUp = -liftCos;
+  final projected = projectAerial(dirEast, dirNorth, dirUp);
+  final px = projected.$1;
+  final py = projected.$2;
+  // FB Changed (20261216): depth is the horizontal toward/away part of the
+  // shown cloth, so north is positive and south is negative at every speed.
+  // The old full depth line is kept, commented, for history.
+  // final depth = projected.$3;
+  final horizontalDepth = projectAerial(east, north, 0.0).$3;
+  final depth = horizontalDepth * liftSin;
+  final toward = hasDirection ? -north : 0.0;
+  final sizeCue = (1 +
+          windSockLowLiftDepthScale * lowLiftWeight * toward.clamp(-1.0, 1.0))
+      .clamp(0.75, 1.25)
+      .toDouble();
+  // FB Changed (20261215): an away wind (a south wind blowing north) can line
+  // up with the raised view near 7 to 10 knots and fold into a flat sliver
+  // behind the pole. The filled bands keep a small upward screen step so the
+  // sock clearly points up and into the screen, while the limp bands hang
+  // straight down. The old flat projection lines are kept, commented, for
+  // history.
+  // final screenLength = math.sqrt(px * px + py * py);
+  // final axisX = screenLength.isFinite && screenLength > 1e-9
+  //     ? px / screenLength
+  //     : 0.0;
+  // final axisY = screenLength.isFinite && screenLength > 1e-9
+  //     ? py / screenLength
+  //     : 1.0;
+  // FB Changed (20261215): the away wind floor is removed. With the turned
+  // view the raised projection already keeps the south wind visible, and the
+  // floor folded the first bands back over the tail at low speeds. The old
+  // floor lines are kept, commented, for history.
+  // const double awayMinUp = 0.45;
+  // const double awayMinUp = 0.70;
+  // final stepY = isAway && py > -awayMinUp ? -awayMinUp : py;
+  final isAway = dirNorth > 0.05;
+  // FB Changed (20261215): keep the screen step of the filled bands at least
+  // 78 percent long. The raised view foreshortens a south wind at 8 to 12
+  // knots until each band is shorter than its width, which makes the bands
+  // draw over each other. The old 60 percent and flat step lines are kept,
+  // commented, for history.
+  // final stepX = px;
+  // final stepY = py;
+  // final stepScale = rawLength < 0.60 ? 0.60 / rawLength : 1.0;
+  final rawLength = math.sqrt(px * px + py * py);
+  final stepScale = rawLength.isFinite && rawLength > 1e-9 && rawLength < 0.78
+      ? 0.78 / rawLength
+      : 1.0;
+  final stepX = px * stepScale;
+  final stepY = py * stepScale;
+  final screenLength = math.sqrt(stepX * stepX + stepY * stepY);
+  final axisX = screenLength.isFinite && screenLength > 1e-9
+      ? stepX / screenLength
+      : 0.0;
+  final axisY = screenLength.isFinite && screenLength > 1e-9
+      ? stepY / screenLength
+      : 1.0;
+  // FB Changed (20261215): an away wind sits behind the pole once a band is
+  // filled. The old rule waited for two bands and could put east and west
+  // socks behind the pole because of their downward hang. It is kept,
+  // commented, for history.
+  // final behindPole = filledCount >= 2 && depth < -0.05;
+  final behindPole = filledCount >= 1 && isAway && depth < -0.05;
+  final bridleWorld = windSockBridleFor(extension, scale);
+  final mouthHalf = windSockMouthHalfScale * scale;
+  final tipHalf = windSockTipHalfScale * scale;
+  final targetTotal = math.max(
+    0.0,
+    math.min(
+      safeHeight * windSockClothHeightFraction,
+      safeWidth * windSockClothWidthFraction,
+    ),
+  );
+  var bandWorld = targetTotal / windSockBandCount;
+  var bands = const <WindSockBand>[];
+
+  double perspectiveFor(double value) {
+    final factor = 1 + value * windSockPerspectivePerUnit;
+    if (!factor.isFinite) {
+      return 1.0;
+    }
+    return factor.clamp(0.62, 1.45).toDouble();
+  }
+
+  for (var attempt = 0; attempt < 28; attempt++) {
+    if (!bandWorld.isFinite || bandWorld < 0.01) {
+      break;
+    }
+    final jointX = List<double>.filled(windSockBandCount + 1, 0);
+    final jointY = List<double>.filled(windSockBandCount + 1, 0);
+    final jointScale = List<double>.filled(windSockBandCount + 1, 1);
+    // FB Changed (20261216): the perspective depth follows the horizontal
+    // toward/away part of the filled bands, and moves away as the limp tail
+    // hangs down. The old world position lines are kept, commented, for
+    // history.
+    // var worldEast = dirEast * bridleWorld;
+    // var worldNorth = dirNorth * bridleWorld;
+    // var worldUp = dirUp * bridleWorld;
+    var displayDepth = horizontalDepth * liftSin * bridleWorld;
+    // FB Changed (20261215): the filled bands move along the raised screen
+    // step (with the away wind bias) and the limp bands hang straight down
+    // the screen. Each joint still gets its perspective scale from the world
+    // depth. The old loop, which projected every joint flat, is kept,
+    // commented, for history.
+    /*
+    for (var j = 0; j <= windSockBandCount; j++) {
+      final joint = windSockProjectWorld(worldEast, worldNorth, worldUp);
+      final factor = perspectiveFor(joint.$3);
+      jointX[j] = pivotX + joint.$1 * factor;
+      jointY[j] = pivotY + joint.$2 * factor;
+      jointScale[j] = factor;
+      if (j < windSockBandCount) {
+        if (j < filledCount) {
+          worldEast += dirEast * bandWorld;
+          worldNorth += dirNorth * bandWorld;
+          worldUp += dirUp * bandWorld;
+        } else {
+          // An empty band hangs straight down from the joint before it.
+          worldUp -= bandWorld;
+        }
+      }
+    }
+    */
+    // FB Changed (20261215): take the depth from the turned aerial view. The
+    // old direct call is kept, commented, for history.
+    // final mouthDepth = windSockProjectWorld(
+    //   worldEast,
+    //   worldNorth,
+    //   worldUp,
+    // ).$3;
+    // FB Changed (20261216): the mouth depth and scale use the horizontal
+    // depth and the low speed size cue, so a toward sock is larger and an
+    // away sock is smaller. The old depth and scale lines are kept, commented,
+    // for history.
+    // final mouthDepth = projectAerial(worldEast, worldNorth, worldUp).$3;
+    // jointScale[0] = perspectiveFor(mouthDepth);
+    jointScale[0] = perspectiveFor(displayDepth) * sizeCue;
+    jointX[0] = pivotX + stepX * bridleWorld * jointScale[0];
+    jointY[0] = pivotY + stepY * bridleWorld * jointScale[0];
+    final hangStep = math.cos(
+      windSockAerialElevationDegrees * math.pi / 180,
+    );
+    // FB Changed (20261216): a hanging band moves down, away from the camera,
+    // in the raised view, so the tail shrinks a little with depth.
+    final hangDepth = math.sin(
+      windSockAerialElevationDegrees * math.pi / 180,
+    );
+    for (var j = 0; j < windSockBandCount; j++) {
+      if (j < filledCount) {
+        // FB Changed (20261216): move the display depth along the horizontal
+        // part of the filled band. The old world lines are kept, commented,
+        // for history.
+        // worldEast += dirEast * bandWorld;
+        // worldNorth += dirNorth * bandWorld;
+        // worldUp += dirUp * bandWorld;
+        displayDepth += horizontalDepth * liftSin * bandWorld;
+        jointX[j + 1] = jointX[j] + stepX * bandWorld * jointScale[j];
+        jointY[j + 1] = jointY[j] + stepY * bandWorld * jointScale[j];
+      } else {
+        // An empty band hangs straight down from the joint before it.
+        // FB Changed (20261216): the old worldUp line is kept, commented, for
+        // history.
+        // worldUp -= bandWorld;
+        displayDepth -= hangDepth * bandWorld;
+        jointX[j + 1] = jointX[j];
+        jointY[j + 1] = jointY[j] + hangStep * bandWorld * jointScale[j];
+      }
+      // FB Changed (20261215): take the joint depth from the turned aerial
+      // view. The old direct call is kept, commented, for history.
+      // final joint = windSockProjectWorld(worldEast, worldNorth, worldUp);
+      // FB Changed (20261216): scale each joint from the display depth and the
+      // low speed size cue. The old projection lines are kept, commented, for
+      // history.
+      // final joint = projectAerial(worldEast, worldNorth, worldUp);
+      // jointScale[j + 1] = perspectiveFor(joint.$3);
+      jointScale[j + 1] = perspectiveFor(displayDepth) * sizeCue;
+    }
+    final sideX = List<double>.filled(windSockBandCount, 0);
+    final sideY = List<double>.filled(windSockBandCount, 0);
+    var segmentsOk = true;
+    for (var i = 0; i < windSockBandCount; i++) {
+      final dx = jointX[i + 1] - jointX[i];
+      final dy = jointY[i + 1] - jointY[i];
+      final len = math.sqrt(dx * dx + dy * dy);
+      if (!len.isFinite || len < 1e-6) {
+        segmentsOk = false;
+        break;
+      }
+      sideX[i] = -dy / len;
+      sideY[i] = dx / len;
+    }
+    if (segmentsOk) {
+      final jointSideX = List<double>.filled(windSockBandCount + 1, 0);
+      final jointSideY = List<double>.filled(windSockBandCount + 1, 0);
+      for (var j = 0; j <= windSockBandCount; j++) {
+        if (j == 0) {
+          jointSideX[j] = sideX[0];
+          jointSideY[j] = sideY[0];
+        } else if (j == windSockBandCount) {
+          jointSideX[j] = sideX[windSockBandCount - 1];
+          jointSideY[j] = sideY[windSockBandCount - 1];
+        } else {
+          final sx = sideX[j - 1] + sideX[j];
+          final sy = sideY[j - 1] + sideY[j];
+          final sl = math.sqrt(sx * sx + sy * sy);
+          if (sl.isFinite && sl > 1e-6) {
+            jointSideX[j] = sx / sl;
+            jointSideY[j] = sy / sl;
+          } else {
+            jointSideX[j] = sideX[j];
+            jointSideY[j] = sideY[j];
+          }
+        }
+      }
+      final cornerAX = List<double>.filled(windSockBandCount + 1, 0);
+      final cornerAY = List<double>.filled(windSockBandCount + 1, 0);
+      final cornerBX = List<double>.filled(windSockBandCount + 1, 0);
+      final cornerBY = List<double>.filled(windSockBandCount + 1, 0);
+      var inside = true;
+      const eps = 1e-6;
+      for (var j = 0; j <= windSockBandCount; j++) {
+        final half =
+            (mouthHalf + (tipHalf - mouthHalf) * (j / windSockBandCount)) *
+            jointScale[j];
+        cornerAX[j] = jointX[j] + jointSideX[j] * half;
+        cornerAY[j] = jointY[j] + jointSideY[j] * half;
+        cornerBX[j] = jointX[j] - jointSideX[j] * half;
+        cornerBY[j] = jointY[j] - jointSideY[j] * half;
+        final corners = <(double, double)>[
+          (cornerAX[j], cornerAY[j]),
+          (cornerBX[j], cornerBY[j]),
+        ];
+        for (final corner in corners) {
+          if (corner.$1 < margin - eps ||
+              corner.$1 > safeWidth - margin + eps ||
+              corner.$2 < margin - eps ||
+              corner.$2 > safeHeight - margin + eps) {
+            inside = false;
+          }
+        }
+      }
+      if (inside) {
+        bands = <WindSockBand>[
+          for (var i = 0; i < windSockBandCount; i++)
+            WindSockBand(
+              mouthA: WindSockPoint(cornerAX[i], cornerAY[i]),
+              mouthB: WindSockPoint(cornerBX[i], cornerBY[i]),
+              tipA: WindSockPoint(cornerAX[i + 1], cornerAY[i + 1]),
+              tipB: WindSockPoint(cornerBX[i + 1], cornerBY[i + 1]),
+              isWhite: windSockBandIsWhite[i],
+              filled: i < filledCount,
+            ),
+        ];
+        break;
+      }
+    }
+    bandWorld *= 0.86;
+  }
+
+  return WindSockShape(
+    pivotX: pivotX,
+    pivotY: pivotY,
+    bands: bands,
+    behindPole: behindPole,
+    filledCount: filledCount,
+    depth: depth,
+    axisX: axisX,
+    axisY: axisY,
+  );
 }

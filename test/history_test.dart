@@ -88,12 +88,25 @@ void main() {
 
   // FB Changed (20261214): the station leaves station_pressure out unless the
   // request sends a field list, so the pressure trend seed depends on it.
-  test('a field list is sent as obs_fields', () async {
+  // FB Changed (20261216): the official station history page and schema name
+  // the query parameter ob_fields. The old test name and lines are kept,
+  // commented, for history.
+  // test('a field list is sent as obs_fields', () async {
+  test('a field list is sent as ob_fields', () async {
     final client = MockClient((request) async {
+      // FB Changed (20261216): the wrong key must not be sent. The old block is
+      // kept, commented, for history.
+      /*
       expect(
         request.url.queryParameters['obs_fields'],
         'timestamp,air_temp,station_pressure',
       );
+      */
+      expect(
+        request.url.queryParameters['ob_fields'],
+        'timestamp,air_temp,station_pressure',
+      );
+      expect(request.url.queryParameters.containsKey('obs_fields'), isFalse);
       return http.Response(
         jsonEncode(<String, dynamic>{
           'ob_fields': <String>['timestamp', 'station_pressure', 'air_temp'],
@@ -186,5 +199,56 @@ void main() {
     expect(rows.length, 2);
     expect(rows.first.pressure, 975.7);
     expect(rows.last.pressure, 975.8);
+  });
+
+  // FB Changed (20261215): a row that fell back to station_pressure is marked
+  // for the sea level reduction, and a row with sea_level_pressure is not.
+  test('a station pressure fallback is marked for sea level reduction', () async {
+    var calls = 0;
+    final client = MockClient((request) async {
+      calls++;
+      if (calls == 1) {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'ob_fields': <String>['timestamp', 'air_temp', 'station_pressure'],
+            'obs': <dynamic>[
+              <dynamic>[1797000000, 7.5, 975.7],
+            ],
+          }),
+          200,
+        );
+      }
+      return http.Response(
+        jsonEncode(<String, dynamic>{
+          'ob_fields': <String>[
+            'timestamp',
+            'air_temp',
+            'station_pressure',
+            'sea_level_pressure',
+          ],
+          'obs': <dynamic>[
+            <dynamic>[1797000000, 7.5, 975.7, 1017.9],
+          ],
+        }),
+        200,
+      );
+    });
+    final wf = WeatherFlowClient(token: 'test-token', client: client);
+    final raw = await wf.temperaturesBetween(
+      134458,
+      DateTime.utc(2026, 12, 13, 9),
+      DateTime.utc(2026, 12, 13, 10),
+      wantedFields: const <String>['timestamp', 'air_temp'],
+    );
+    expect(raw.single.pressure, 975.7);
+    expect(raw.single.pressureIsStation, isTrue);
+    final sea = await wf.temperaturesBetween(
+      134458,
+      DateTime.utc(2026, 12, 13, 9),
+      DateTime.utc(2026, 12, 13, 10),
+      wantedFields: const <String>['timestamp', 'air_temp'],
+    );
+    expect(sea.single.pressure, 1017.9);
+    expect(sea.single.pressureIsStation, isFalse);
   });
 }
