@@ -457,9 +457,10 @@ The workflow jobs are:
 | `build-linux-arm64` | `ubuntu-22.04-arm` | `tempest-dashboard-<version>-linux-arm64.tar.gz` |
 | `build-android` | `ubuntu-latest` | `tempest-dashboard-<version>-android.apk` |
 
-The Linux jobs build on Ubuntu 22.04 so the apps need glibc 2.35 or newer at
-most. They then run on Ubuntu 22.04 and newer, Debian 12 and newer, and 64-bit
-Raspberry Pi OS Bookworm and newer.
+The Linux jobs build on Ubuntu 22.04. This keeps the glibc version that the
+apps need at 2.35 or lower. glibc is the core Linux C library. The apps then
+run on Ubuntu 22.04 and newer, Debian 12 and newer, and 64-bit Raspberry Pi OS
+Bookworm and newer.
 
 The Linux arm64 job clones the Flutter git repository at tag `3.50.3` because
 Flutter has no Linux arm64 SDK download. The Flutter tool then downloads the
