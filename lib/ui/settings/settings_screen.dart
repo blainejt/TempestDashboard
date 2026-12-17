@@ -17,6 +17,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // FB Changed (20261215): the OpenAQ button opens the official sign-up page.
 import 'package:url_launcher/url_launcher.dart';
 
+// FB Changed (20261217): the Updates section shows the current version and
+// opens the update dialog.
+import '../../core/app_info.dart';
 import '../../core/share_code.dart';
 import '../../core/time_format.dart';
 import '../../core/units.dart';
@@ -26,6 +29,7 @@ import '../../state/providers.dart';
 import '../help/help_window.dart';
 import '../layout/layout_editor.dart';
 import '../theme/theme_spec.dart';
+import '../update/update_dialog.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -659,6 +663,53 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 'that folder. Edit one, then wait five seconds.',
                 style: TextStyle(fontSize: 11),
               ),
+              // FB Changed (20261217): the Updates section shows the current
+              // version, the last check result and the Check for updates
+              // button. When a newer release exists it also offers the update
+              // dialog.
+              const Divider(height: 32),
+              const _Section('Updates'),
+              Text(
+                'Current version: $appVersionWithStage',
+                style: const TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                _updateStatusText(controller),
+                style: const TextStyle(fontSize: 12),
+              ),
+              // FB Changed (20261217): when a newer release is known and the
+              // last check failed, the reason shows on its own line. The
+              // status line above keeps the update offer.
+              if (controller.availableUpdate != null &&
+                  controller.updateError != null &&
+                  !controller.updateChecking) ...<Widget>[
+                const SizedBox(height: 2),
+                Text(
+                  'Last check failed: ${controller.updateError}',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ],
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: <Widget>[
+                  OutlinedButton.icon(
+                    onPressed: controller.updateChecking
+                        ? null
+                        : () => _checkForUpdates(),
+                    icon: const Icon(Icons.refresh, size: 16),
+                    label: const Text('Check for updates'),
+                  ),
+                  if (controller.availableUpdate != null)
+                    FilledButton.icon(
+                      onPressed: () => _openUpdateDialog(),
+                      icon: const Icon(Icons.system_update_alt, size: 16),
+                      label: const Text('View update'),
+                    ),
+                ],
+              ),
                   ],
                 ),
               ),
@@ -692,6 +743,58 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       }
     } catch (error) {
       _showError(failed);
+    }
+  }
+
+  // FB Changed (20261217): the line under the Updates heading. It shows
+  // Checking while a check runs, the newer version when one is ready, the
+  // last failure in plain words, or the time of the last good check.
+  String _updateStatusText(AppController controller) {
+    if (controller.updateChecking) {
+      return 'Checking for updates…';
+    }
+    final update = controller.availableUpdate;
+    if (update != null) {
+      return 'Update available: ${update.versionLabel}';
+    }
+    final error = controller.updateError;
+    if (error != null) {
+      return 'Could not check for updates: $error';
+    }
+    final checked = controller.updateLastCheckedUtc;
+    if (checked != null) {
+      final local = checked.toLocal();
+      return 'Up to date. Last checked ${dateLabel(local, 'monthDay')} '
+          'at ${clock(local)}.';
+    }
+    return 'Not checked yet.';
+  }
+
+  // FB Changed (20261217): the Check for updates button asks GitHub at once,
+  // even when the last check is less than a day old. The controller keeps the
+  // result in its status fields; a failure here shows a short message.
+  Future<void> _checkForUpdates() async {
+    try {
+      await ref.read(appControllerProvider).checkForUpdatesNow();
+    } catch (error) {
+      _showError('The update check failed.');
+    }
+  }
+
+  // FB Changed (20261217): opens the update dialog above the Settings dialog.
+  // Only called when a newer release is known.
+  Future<void> _openUpdateDialog() async {
+    final update = ref.read(appControllerProvider).availableUpdate;
+    if (update == null) {
+      return;
+    }
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => UpdateDialog(update: update),
+      );
+    } catch (error) {
+      _showError('The update dialog did not open.');
     }
   }
 

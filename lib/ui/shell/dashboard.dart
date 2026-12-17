@@ -18,11 +18,15 @@ import '../../core/app_info.dart';
 import '../../core/health.dart';
 import '../../core/profile.dart';
 import '../../core/time_format.dart';
+// FB Changed (20261217): the top bar shows an update dot and opens the update
+// dialog when a newer release is known.
+import '../../data/update/update_client.dart';
 import '../../state/app_controller.dart';
 import '../../state/providers.dart';
 import '../layout/layout_spec.dart';
 import '../tiles/tiles.dart';
 import '../tiles/tile_frame.dart';
+import '../update/update_dialog.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -65,6 +69,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               onPage: (index) => setState(() => _page = index),
               onSettings: _openSettings,
               onLayout: _openLayoutEditor,
+              // FB Changed (20261217): the top bar needs the newer release,
+              // when one is known, and the callback that opens the update
+              // dialog.
+              update: controller.availableUpdate,
+              onUpdate: _openUpdateDialog,
             ),
             if (controller.setupMessage != null)
               _SetupBanner(message: controller.setupMessage!),
@@ -94,9 +103,43 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   void _openLayoutEditor() {
     SettingsScope.maybeOf(context)?.openLayoutEditor();
   }
+
+  // FB Changed (20261217): opens the update dialog from the orange dot by the
+  // version. A dialog that fails to open shows a short message, never a
+  // crash.
+  Future<void> _openUpdateDialog() async {
+    final update = ref.read(appControllerProvider).availableUpdate;
+    if (update == null || !mounted) {
+      return;
+    }
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => UpdateDialog(update: update),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('The update dialog did not open.')),
+        );
+      }
+    }
+  }
 }
 
 class _TopBar extends StatelessWidget {
+  // FB Changed (20261217): the top bar also gets the newer release, when one
+  // is known, and the callback that opens the update dialog. The old
+  // constructor is kept, commented, for history.
+  // const _TopBar({
+  //   required this.station,
+  //   required this.profile,
+  //   required this.pages,
+  //   required this.page,
+  //   required this.onPage,
+  //   required this.onSettings,
+  //   required this.onLayout,
+  // });
   const _TopBar({
     required this.station,
     required this.profile,
@@ -105,6 +148,8 @@ class _TopBar extends StatelessWidget {
     required this.onPage,
     required this.onSettings,
     required this.onLayout,
+    required this.update,
+    required this.onUpdate,
   });
 
   final String station;
@@ -114,6 +159,11 @@ class _TopBar extends StatelessWidget {
   final ValueChanged<int> onPage;
   final VoidCallback onSettings;
   final VoidCallback onLayout;
+  // FB Changed (20261217): the newer release shown by the orange dot, and the
+  // callback that opens the update dialog. Null update keeps the plain
+  // version text.
+  final UpdateInfo? update;
+  final VoidCallback onUpdate;
 
   @override
   Widget build(BuildContext context) {
@@ -208,22 +258,79 @@ class _TopBar extends StatelessWidget {
                       // lines are kept, commented, for history.
                       // FB Changed (20261216): 0.0.1 is in Alpha now, so the
                       // top bar shows "v0.0.1 Alpha".
-                      Tooltip(
-                        // message: appCaption,
-                        message: appVersionTooltip,
-                        child: Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: Text(
-                            // appVersionLabel,
-                            appVersionWithStage,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              color: Colors.white.withValues(alpha: 0.55),
+                      // FB Changed (20261217): when a newer release is known,
+                      // the version text gets an orange dot and opens the
+                      // update dialog. Without an update it looks and works as
+                      // before. The old fixed version text is kept, commented,
+                      // for history.
+                      // Tooltip(
+                      //   // message: appCaption,
+                      //   message: appVersionTooltip,
+                      //   child: Padding(
+                      //     padding: const EdgeInsets.only(right: 8),
+                      //     child: Text(
+                      //       // appVersionLabel,
+                      //       appVersionWithStage,
+                      //       style: TextStyle(
+                      //         fontSize: 11,
+                      //         fontWeight: FontWeight.w500,
+                      //         color: Colors.white.withValues(alpha: 0.55),
+                      //       ),
+                      //     ),
+                      //   ),
+                      // ),
+                      if (update == null)
+                        Tooltip(
+                          message: appVersionTooltip,
+                          child: Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: Text(
+                              appVersionWithStage,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                                color: Colors.white.withValues(alpha: 0.55),
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        Tooltip(
+                          message: 'Update available: ${update!.versionLabel}',
+                          child: InkWell(
+                            onTap: onUpdate,
+                            borderRadius: BorderRadius.circular(6),
+                            child: Padding(
+                              // FB Changed (20261217): the tap area now fills
+                              // most of the 44 pixel bar, so the update dot is
+                              // easy to hit on a phone as well.
+                              padding: const EdgeInsets.fromLTRB(4, 14, 8, 14),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Container(
+                                    width: 8,
+                                    height: 8,
+                                    decoration: const BoxDecoration(
+                                      color: Color(0xFFFFB347),
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    appVersionWithStage,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w500,
+                                      color:
+                                          Colors.white.withValues(alpha: 0.55),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
                       IconButton(
                         onPressed: onLayout,
                         icon: const Icon(Icons.dashboard_customize_outlined),
