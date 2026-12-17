@@ -143,6 +143,8 @@ first. The sections are:
   press **Save and close**.
 - **Source health**: the state of each data source after its last fetch.
 - **Config folder**: the full path of the app data folder.
+- **Updates**: the current version, **Check for updates** and **View update**
+  when a newer release is ready. See [Updates](#updates).
 
 Press the **i** button near any setting, or in the layout editor next to any
 tile, for built-in help on that part.
@@ -278,6 +280,24 @@ profile protection. Do not share the `secrets` folder.
 | The Alerts tile is empty. | Alert data covers the US (NWS) and Canada (ECCC) only. Check **Settings**, **Source health**. |
 | Another problem. | Open `logs/tempest_dashboard.log` in the config folder. Tokens are not written there. |
 
+## Updates
+
+The app checks GitHub Releases when it starts, at most once every 24 hours,
+and when you press **Check for updates** in Settings. It uses only the public
+GitHub releases address and needs no login.
+
+When a newer release exists, a small orange dot shows next to the version in
+the top bar. Click the version, or press **View update** in Settings, to open
+the update dialog. The dialog shows the new version and its release notes and
+has two buttons: **Later** closes it, and **Open release page** opens the
+release in your browser. Then follow the steps in
+[Download and run](#download-and-run): the `.zip` file on Windows, the
+`.tar.gz` file on Linux and Raspberry Pi, and the `.apk` file on Android.
+
+The app does not install the update by itself yet. If a check fails (no
+internet, or GitHub cannot be reached), no banner shows; the **Updates**
+section in Settings shows the reason under the status line.
+
 ## Build and run from source (Windows)
 
 ### Requirements
@@ -387,6 +407,8 @@ not through Google Play.
 | `lib/app/` | Root app widget and dialog scopes. |
 | `lib/core/` | Version info, profile, paths, validation, units, secrets, astronomy helpers and logging. |
 | `lib/data/` | WeatherFlow REST and WebSocket clients, radar/satellite/alert/storm/air sources and map outlines. |
+| `lib/data/update/` | Update check against GitHub Releases, release notes and the saved check result. |
+| `lib/ui/update/` | The update dialog with the new version, release notes and the release page button. |
 | `lib/state/` | App controller and providers. |
 | `lib/ui/` | Dashboard, settings, layout editor, help topics, themes and tiles. |
 | `config/` | Built-in layouts, themes and data sources. |
@@ -447,6 +469,12 @@ its tag and files cannot be changed. A tag name that had a release cannot be
 used again, even after the release is deleted. To fix a released version,
 make a new release with a new tag name, for example `v0.0.2-alpha`. The title
 still shows the version and stage: **Tempest Dashboard 0.0.2 Alpha**.
+
+The app's update check reads the latest published full release. Mark a
+release as a pre-release on GitHub if the app should not offer it. Keep the
+file names shown in the table above; the app picks its file by the end of the
+name (`-windows-x64.zip`, `-linux-x64.tar.gz`, `-linux-arm64.tar.gz`,
+`-android.apk`). The release notes show in the app's update dialog.
 
 The workflow jobs are:
 

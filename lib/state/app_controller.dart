@@ -40,6 +40,10 @@ import '../data/weatherflow/models.dart';
 import '../data/weatherflow/rain.dart';
 import '../data/weatherflow/weatherflow_client.dart';
 import '../data/weatherflow/weatherflow_socket.dart';
+// FB Changed (20261217): the update check reads the latest GitHub release and
+// keeps its answer in a small cache file.
+import '../data/update/update_cache.dart';
+import '../data/update/update_client.dart';
 import '../ui/layout/layout_spec.dart';
 import '../ui/theme/theme_spec.dart';
 
@@ -49,16 +53,43 @@ class AppController extends ChangeNotifier {
   // client from the token. The old constructor line is kept, commented, for
   // history.
   // AppController({required this.paths, required this.bundle});
+  // FB Changed (20261217): a test can also pass an update client, an update
+  // cache file and a clock, so the update check needs no network and the
+  // once-a-day rule can be tested. The old constructor is kept, commented,
+  // for history.
+  // AppController({
+  //   required this.paths,
+  //   required this.bundle,
+  //   WeatherFlowClient Function(String token)? weatherFlowClientFor,
+  // }) : _weatherFlowClientFor =
+  //          weatherFlowClientFor ??
+  //          ((token) => WeatherFlowClient(token: token));
   AppController({
     required this.paths,
     required this.bundle,
     WeatherFlowClient Function(String token)? weatherFlowClientFor,
+    UpdateClient? updateClient,
+    UpdateCache? updateCache,
+    DateTime Function()? now,
   }) : _weatherFlowClientFor =
            weatherFlowClientFor ??
-           ((token) => WeatherFlowClient(token: token));
+           ((token) => WeatherFlowClient(token: token)),
+       _updateClient = updateClient ?? UpdateClient(),
+       _injectedUpdateCache = updateCache,
+       _now = now ?? DateTime.now;
 
   // FB Changed (20261215): builds the WeatherFlow client for a token.
   final WeatherFlowClient Function(String token) _weatherFlowClientFor;
+
+  // FB Changed (20261217): the update check and its saved answer. Tests can
+  // replace both; the real cache file sits in the updates folder under the
+  // cache folder.
+  final UpdateClient _updateClient;
+  final UpdateCache? _injectedUpdateCache;
+  final DateTime Function() _now;
+  UpdateCache get _updateCache =>
+      _injectedUpdateCache ??
+      UpdateCache(File('${paths.cacheDir.path}/updates/update_check.json'));
 
   final AppPaths paths;
   final AssetBundle bundle;
@@ -381,6 +412,18 @@ class AppController extends ChangeNotifier {
   String? socketMessage;
   String? setupMessage;
   bool ready = false;
+  // FB Changed (20261217): the update state shown by the orange dot in the
+  // top bar and the Updates section in Settings. availableUpdate is the newer
+  // release found for this platform. updateLastCheckedUtc is the time of the
+  // last try, so the app asks GitHub no more than once in 24 hours.
+  // updateError holds the last failure in plain words and is cleared by the
+  // next good check. _disposed stops a late answer from notifying listeners
+  // after the app closes.
+  UpdateInfo? availableUpdate;
+  bool updateChecking = false;
+  String? updateError;
+  DateTime? updateLastCheckedUtc;
+  bool _disposed = false;
 
   Station? station;
 
@@ -486,6 +529,11 @@ class AppController extends ChangeNotifier {
     // FB Changed (20261212): old line kept for history.
     // _startTimers();
     _startTimers(initial: true);
+    // FB Changed (20261217): load the saved update answer and ask GitHub
+    // quietly when that answer is a day old or older. The whole update start
+    // runs after the call returns, so it never blocks the app start and never
+    // shows an error banner.
+    unawaited(startUpdateCheck());
   }
 
   void _registerHealth() {
@@ -3531,6 +3579,128 @@ class AppController extends ChangeNotifier {
     return (next, hash);
   }
 
+  // FB Changed (20261217): the one update entry point used at app start. It
+  // reads the saved answer, tells the UI so the orange dot shows at once, and
+  // then lets the quiet once-a-day check run. Both steps handle their own
+  // errors, so this never throws.
+  Future<void> startUpdateCheck() async {
+    await restoreSavedUpdate();
+    _notifyUpdate();
+    await autoCheckForUpdates();
+  }
+
+  // FB Changed (20261217): reads the saved update answer from the cache
+  // file, so the orange dot and the Settings status show at once on start.
+  // A missing or broken file counts as no answer yet.
+  Future<void> restoreSavedUpdate() async {
+    try {
+      final snapshot = await _updateCache.read();
+      if (snapshot == null) {
+        return;
+      }
+      availableUpdate = snapshot.available;
+      updateLastCheckedUtc = snapshot.lastCheckUtc;
+      updateError = snapshot.error;
+    } catch (error) {
+      AppLog.instance.warn('Update cache read failed: $error');
+    }
+  }
+
+  // FB Changed (20261217): the quiet check at start. It asks GitHub only when
+  // the last try is 24 hours old or older. A clock that moved back counts as
+  // old, so the app checks again. A failure stays in the Settings status and
+  // keeps any update found earlier.
+  Future<void> autoCheckForUpdates() async {
+    try {
+      final now = _now().toUtc();
+      final last = updateLastCheckedUtc;
+      if (last != null &&
+          !now.isBefore(last) &&
+          now.difference(last) < updateCheckInterval) {
+        return;
+      }
+      await _runUpdateCheck();
+    } catch (error) {
+      AppLog.instance.warn('Update check skipped: $error');
+    }
+  }
+
+  // FB Changed (20261217): the Check for updates button in Settings. It
+  // always asks GitHub, even when the last check is less than a day old.
+  Future<void> checkForUpdatesNow() async {
+    try {
+      await _runUpdateCheck();
+    } catch (error) {
+      updateError = 'The update check failed.';
+      AppLog.instance.warn('Update check failed: $error');
+      _notifyUpdate();
+    }
+  }
+
+  // FB Changed (20261217): one update check. It stores the outcome in the
+  // state fields and in the cache file, and never throws: every problem ends
+  // as a short error message for the Settings status line.
+  Future<void> _runUpdateCheck() async {
+    if (updateChecking || _disposed) {
+      return;
+    }
+    updateChecking = true;
+    _notifyUpdate();
+    UpdateCheckResult result;
+    try {
+      result = await _updateClient.check();
+    } catch (error) {
+      result = const UpdateCheckResult.failure('The update check failed.');
+    }
+    if (_disposed) {
+      return;
+    }
+    updateLastCheckedUtc = _now().toUtc();
+    if (result.ok) {
+      updateError = null;
+      availableUpdate = result.update;
+      if (result.update != null) {
+        AppLog.instance.info('Update available: ${result.update!.versionLabel}');
+      }
+    } else {
+      updateError = result.error ?? 'The update check failed.';
+      // A newer version found earlier stays on offer. Only a version that is
+      // no longer newer than this app is dropped.
+      final known = availableUpdate;
+      if (known != null && !isNewerVersion(known.version)) {
+        availableUpdate = null;
+      }
+      AppLog.instance.warn('Update check failed: $updateError');
+    }
+    updateChecking = false;
+    _notifyUpdate();
+    await _saveUpdateSnapshot();
+  }
+
+  // FB Changed (20261217): writes the last answer to the cache file. A cache
+  // that cannot be written does not stop the app.
+  Future<void> _saveUpdateSnapshot() async {
+    try {
+      await _updateCache.write(
+        UpdateSnapshot(
+          lastCheckUtc: updateLastCheckedUtc,
+          available: availableUpdate,
+          error: updateError,
+        ),
+      );
+    } catch (error) {
+      AppLog.instance.warn('Update cache write failed: $error');
+    }
+  }
+
+  // FB Changed (20261217): a check that ends after the app closes must not
+  // notify listeners.
+  void _notifyUpdate() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
   @override
   void dispose() {
     for (final timer in _timers) {
@@ -3540,6 +3710,10 @@ class AppController extends ChangeNotifier {
     // FB Changed (20261215): the one minute history retry stops with the app.
     _historyRetry?.cancel();
     _historyRetry = null;
+    // FB Changed (20261217): a check that ends after the app closes must not
+    // notify listeners, and the update HTTP client is closed.
+    _disposed = true;
+    _updateClient.close();
     _socket?.stop();
     _wf?.close();
     _alertsClient?.close();
