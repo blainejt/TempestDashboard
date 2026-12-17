@@ -357,8 +357,15 @@ void main() {
       available: update,
       error: null,
     );
+    // FB Changed (20261217): the app version is 0.0.2 now, so this test models
+    // an app at 0.0.1 that saves the 0.0.2 demo update. The old lines are kept,
+    // commented, for history.
+    // final saved = UpdateSnapshot.fromJson(
+    //   jsonDecode(jsonEncode(snapshot.toJson())) as Map<String, dynamic>,
+    // );
     final saved = UpdateSnapshot.fromJson(
       jsonDecode(jsonEncode(snapshot.toJson())) as Map<String, dynamic>,
+      current: '0.0.1',
     );
     expect(saved, isNotNull);
     expect(saved!.lastCheckUtc, time);
@@ -382,7 +389,11 @@ void main() {
     final support = Directory.systemTemp.createTempSync('tempest_update_cache');
     addTearDown(() => support.deleteSync(recursive: true));
     final file = File('${support.path}/updates/update_check.json');
-    final cache = UpdateCache(file);
+    // FB Changed (20261217): the app version is 0.0.2 now, so the cache in
+    // this test uses current version 0.0.1 to keep the demo 0.0.2 update.
+    // The old line is kept, commented, for history.
+    // final cache = UpdateCache(file);
+    final cache = UpdateCache(file, currentVersion: '0.0.1');
     expect(await cache.read(), isNull);
 
     final update = parseLatestRelease(
@@ -508,7 +519,16 @@ void main() {
       return _ok(_releaseJson());
     });
     var now = DateTime.utc(2026, 12, 17, 12);
-    final controller = _controller(support, client, now: () => now);
+    // FB Changed (20261217): the app version is 0.0.2 now, so these controller
+    // tests pass current version 0.0.1 to keep the demo 0.0.2 release an
+    // update. The old line is kept, commented, for history.
+    // final controller = _controller(support, client, now: () => now);
+    final controller = _controller(
+      support,
+      client,
+      currentVersion: '0.0.1',
+      now: () => now,
+    );
     addTearDown(controller.dispose);
 
     await controller.autoCheckForUpdates();
@@ -539,9 +559,18 @@ void main() {
     final support = Directory.systemTemp.createTempSync('tempest_update_saved');
     addTearDown(() => support.deleteSync(recursive: true));
     final start = DateTime.utc(2026, 12, 17, 12);
+    // FB Changed (20261217): the app version is 0.0.2 now, so current version
+    // 0.0.1 keeps the demo 0.0.2 release an update. The old lines are kept,
+    // commented, for history.
+    // final first = _controller(
+    //   support,
+    //   MockClient((request) async => _ok(_releaseJson())),
+    //   now: () => start,
+    // );
     final first = _controller(
       support,
       MockClient((request) async => _ok(_releaseJson())),
+      currentVersion: '0.0.1',
       now: () => start,
     );
     addTearDown(first.dispose);
@@ -549,12 +578,24 @@ void main() {
     expect(first.availableUpdate, isNotNull);
 
     var secondCalls = 0;
+    // FB Changed (20261217): the app version is 0.0.2 now, so current version
+    // 0.0.1 keeps the demo 0.0.2 release an update. The old lines are kept,
+    // commented, for history.
+    // final second = _controller(
+    //   support,
+    //   MockClient((request) async {
+    //     secondCalls++;
+    //     return _ok(_releaseJson());
+    //   }),
+    //   now: () => start.add(const Duration(hours: 1)),
+    // );
     final second = _controller(
       support,
       MockClient((request) async {
         secondCalls++;
         return _ok(_releaseJson());
       }),
+      currentVersion: '0.0.1',
       now: () => start.add(const Duration(hours: 1)),
     );
     addTearDown(second.dispose);
@@ -574,12 +615,24 @@ void main() {
 
     // A day and an hour after the saved check, the start check asks GitHub.
     var thirdCalls = 0;
+    // FB Changed (20261217): the app version is 0.0.2 now, so current version
+    // 0.0.1 keeps the demo 0.0.2 release an update. The old lines are kept,
+    // commented, for history.
+    // final third = _controller(
+    //   support,
+    //   MockClient((request) async {
+    //     thirdCalls++;
+    //     return _ok(_releaseJson());
+    //   }),
+    //   now: () => start.add(const Duration(hours: 25)),
+    // );
     final third = _controller(
       support,
       MockClient((request) async {
         thirdCalls++;
         return _ok(_releaseJson());
       }),
+      currentVersion: '0.0.1',
       now: () => start.add(const Duration(hours: 25)),
     );
     addTearDown(third.dispose);
@@ -597,16 +650,30 @@ void main() {
       if (fail) {
         return http.Response('{}', 500);
       }
-      return _ok(_releaseJson());
+      // FB Changed (20261217): the app version is 0.0.2 now, so this test's
+      // demo release is 0.0.3 to stay newer than the app. The old line is
+      // kept, commented, for history.
+      // return _ok(_releaseJson());
+      return _ok(_releaseJson(tag: 'v0.0.3-alpha'));
     });
-    final controller = _controller(support, client);
+    // FB Changed (20261217): the app version is 0.0.2 now, so current version
+    // 0.0.1 keeps the 0.0.3 demo release an update. The old line is kept,
+    // commented, for history.
+    // final controller = _controller(support, client);
+    final controller = _controller(support, client, currentVersion: '0.0.1');
     addTearDown(controller.dispose);
     await controller.autoCheckForUpdates();
-    expect(controller.availableUpdate?.version, '0.0.2');
+    // FB Changed (20261217): the demo release in this test is 0.0.3 now. The
+    // old line is kept, commented, for history.
+    // expect(controller.availableUpdate?.version, '0.0.2');
+    expect(controller.availableUpdate?.version, '0.0.3');
 
     fail = true;
     await controller.checkForUpdatesNow();
-    expect(controller.availableUpdate?.version, '0.0.2');
+    // FB Changed (20261217): the demo release in this test is 0.0.3 now. The
+    // old line is kept, commented, for history.
+    // expect(controller.availableUpdate?.version, '0.0.2');
+    expect(controller.availableUpdate?.version, '0.0.3');
     expect(controller.updateError, 'GitHub answered with code 500.');
   });
 
@@ -621,7 +688,11 @@ void main() {
       }
       return http.Response('{}', answer);
     });
-    final controller = _controller(support, client);
+    // FB Changed (20261217): the app version is 0.0.2 now, so current version
+    // 0.0.1 keeps the demo 0.0.2 release an update. The old line is kept,
+    // commented, for history.
+    // final controller = _controller(support, client);
+    final controller = _controller(support, client, currentVersion: '0.0.1');
     addTearDown(controller.dispose);
 
     await controller.autoCheckForUpdates();
@@ -648,7 +719,11 @@ void main() {
       calls++;
       return completer.future;
     });
-    final controller = _controller(support, client);
+    // FB Changed (20261217): the app version is 0.0.2 now, so current version
+    // 0.0.1 keeps the demo 0.0.2 release an update. The old line is kept,
+    // commented, for history.
+    // final controller = _controller(support, client);
+    final controller = _controller(support, client, currentVersion: '0.0.1');
     addTearDown(controller.dispose);
 
     final first = controller.checkForUpdatesNow();
@@ -670,9 +745,17 @@ void main() {
     final support = Directory.systemTemp.createTempSync('tempest_update_gone');
     addTearDown(() => support.deleteSync(recursive: true));
     final completer = Completer<http.Response>();
+    // FB Changed (20261217): the app version is 0.0.2 now, so current version
+    // 0.0.1 keeps the demo 0.0.2 release an update. The old lines are kept,
+    // commented, for history.
+    // final controller = _controller(
+    //   support,
+    //   MockClient((request) => completer.future),
+    // );
     final controller = _controller(
       support,
       MockClient((request) => completer.future),
+      currentVersion: '0.0.1',
     );
     final pending = controller.checkForUpdatesNow();
     await Future<void>.delayed(Duration.zero);

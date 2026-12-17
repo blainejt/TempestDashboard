@@ -6,6 +6,7 @@
 // checks that they match.
 // FB Changed (20261216): the version is 0.0.1 now, the window caption shows
 // only the app name, and the top bar adds the release stage from the version.
+// FB Changed (20261217): the version is 0.0.2 now.
 
 import 'dart:math' as math;
 
@@ -17,11 +18,17 @@ const String appName = 'Tempest Dashboard';
 // FB Changed (20261215): the first version number of the app.
 // FB Changed (20261216): the version is 0.0.1 now. The old line is kept,
 // commented, for history.
+// FB Changed (20261217): the version is 0.0.2 now. The old lines are kept,
+// commented, for history.
 // const String appVersion = '1.0.0';
-const String appVersion = '0.0.1';
+// const String appVersion = '0.0.1';
+const String appVersion = '0.0.2';
 
+// FB Changed (20261217): the build number is 2 now. The old line is kept,
+// commented, for history.
 /// FB Changed (20261215): the build number, the part after "+" in pubspec.yaml.
-const String appBuild = '1';
+// const String appBuild = '1';
+const String appBuild = '2';
 
 /// FB Changed (20261215): the version in short form, for example "v1.0.0".
 const String appVersionLabel = 'v$appVersion';
