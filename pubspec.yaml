@@ -13,8 +13,11 @@ publish_to: 'none'
 # two files agree.
 # FB Changed (20261216): the version is 0.0.1 now. The app caption no longer
 # shows the version. The old line is kept, commented, for history.
+# FB Changed (20261217): the version is 0.0.2 with build 2 now. The old line
+# is kept, commented, for history.
 # version: 1.0.0+1
-version: 0.0.1+1
+# version: 0.0.1+1
+version: 0.0.2+2
 
 environment:
   sdk: '>=3.14.0 <4.0.0'
