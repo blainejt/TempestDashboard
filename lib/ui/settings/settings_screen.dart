@@ -710,6 +710,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                 ],
               ),
+              // FB Changed (20261217): the Licenses section opens Flutter's
+              // built-in license page. It lists the open-source licenses of
+              // Flutter and the Dart packages the app uses.
+              const Divider(height: 32),
+              const _Section('Licenses'),
+              const Text(
+                'Open-source licenses for Flutter and the Dart packages used '
+                'by the app.',
+                style: TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: _openLicenses,
+                  icon: const Icon(Icons.description_outlined, size: 16),
+                  label: const Text('View open-source licenses'),
+                ),
+              ),
                   ],
                 ),
               ),
@@ -795,6 +814,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       );
     } catch (error) {
       _showError('The update dialog did not open.');
+    }
+  }
+
+  // FB Changed (20261217): opens Flutter's built-in license page above
+  // Settings. Four parameters are passed: context, the app name, the version
+  // and a short license line. The page reads the package licenses from
+  // LicenseRegistry. A failure shows a short message instead of a crash.
+  void _openLicenses() {
+    try {
+      showLicensePage(
+        context: context,
+        applicationName: appName,
+        applicationVersion: appVersionWithStage,
+        applicationLegalese:
+            'Licensed under the GNU General Public License v3.0.',
+      );
+    } catch (error) {
+      _showError('The licenses page did not open.');
     }
   }
 
