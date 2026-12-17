@@ -7,7 +7,14 @@
 #   tempest-dashboard-<version>-android.apk
 # No installer is used. Each file unpacks or installs and runs as is.
 # The release title shows the version and its stage: Alpha below 0.5.0,
-# Beta from 0.5.0 up to 1.0.0, and no stage from 1.0.0 up.
+# Beta from 0.5.0 up to 1.0.0, and no stage from 1.0.0 up. A tag may have a
+# suffix after a hyphen, such as v0.0.1-alpha; the suffix is not part of the
+# title.
+#
+# FB Changed (20261217): GitHub locks the tag of an immutable release. After
+# the release for v0.0.1 was deleted, the v0.0.1 tag name could not be used
+# again. The release is rebuilt from the tag v0.0.1-alpha, and the title
+# drops any suffix after a hyphen so it stays Tempest Dashboard 0.0.1 Alpha.
 #
 # FB Changed (20261217): the arm64 Linux job gets Flutter from the Flutter git
 # repository at tag 3.50.3. The Flutter download archive has no Linux arm64
@@ -175,7 +182,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
+          # FB Changed (20261217): drop a suffix after a hyphen (v0.0.1-alpha)
+          # so the title holds only the version and the stage.
           VERSION="${TAG#v}"
+          VERSION="${VERSION%%-*}"
           if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+'; then
             echo "The tag $TAG must look like v<major>.<minor>.<patch>." >&2
             exit 1

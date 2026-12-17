@@ -442,6 +442,12 @@ To make a release:
    git push --force origin v0.0.2
    ```
 
+This repository uses immutable releases. After GitHub publishes a release,
+its tag and files cannot be changed. A tag name that had a release cannot be
+used again, even after the release is deleted. To fix a released version,
+make a new release with a new tag name, for example `v0.0.2-alpha`. The title
+still shows the version and stage: **Tempest Dashboard 0.0.2 Alpha**.
+
 The workflow jobs are:
 
 | Job | Runs on | Release file |
