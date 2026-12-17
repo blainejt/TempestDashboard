@@ -20,8 +20,8 @@ the file for your platform:
 | Platform | File | Runs on |
 | --- | --- | --- |
 | Windows | `tempest-dashboard-0.0.1-windows-x64.zip` | Windows 10 or 11, 64-bit |
-| Linux PC | `tempest-dashboard-0.0.1-linux-x64.tar.gz` | Ubuntu 20.04 LTS to 24.04 LTS or Debian 10 to 13, 64-bit |
-| Raspberry Pi | `tempest-dashboard-0.0.1-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS (arm64) |
+| Linux PC | `tempest-dashboard-0.0.1-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
+| Raspberry Pi | `tempest-dashboard-0.0.1-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
 | Android | `tempest-dashboard-0.0.1-android.apk` | Android 7.0 (API level 24) or newer |
 
 The release file names hold the version number. A newer release has its own
@@ -57,8 +57,8 @@ it also runs on a PC without the Visual C++ Redistributable.
 
 ### Raspberry Pi
 
-Use the 64-bit Raspberry Pi OS (arm64). The 32-bit Raspberry Pi OS cannot run
-this app.
+Use 64-bit Raspberry Pi OS Bookworm or newer (arm64). Older releases, such as
+Bullseye, and the 32-bit Raspberry Pi OS cannot run this app.
 
 1. Download `tempest-dashboard-0.0.1-linux-arm64.tar.gz`.
 2. Install the system libraries and start the app the same way as on Linux:
@@ -422,27 +422,38 @@ GitHub Actions builds the apps and creates the release. The workflow file is
 To make a release:
 
 1. Set the same version in `pubspec.yaml` and `lib/core/app_info.dart`.
-2. Commit and push the change to `main`.
-3. Make a tag that starts with `v` and push it:
+2. Update the version and file names in this README.
+3. Commit and push the changes to `main`.
+4. Make a tag that starts with `v` and push it:
 
    ```sh
    git tag -a v0.0.2 -m "Tempest Dashboard 0.0.2 Alpha"
    git push origin v0.0.2
    ```
 
-4. GitHub builds four files and creates the release with a title that shows
+5. GitHub builds four files and creates the release with a title that shows
    the version and stage, for example **Tempest Dashboard 0.0.2 Alpha**.
-5. If a build fails, no release is made. Fix the problem, commit the fix, then
-   move the tag to the new commit and push the tag again.
+6. If a build fails, no release is made. Fix the problem and push the fix to
+   `main`. Then move the tag to the new commit and push the tag again. Move a
+   tag only when no release was made for it:
+
+   ```sh
+   git tag -f -a v0.0.2 -m "Tempest Dashboard 0.0.2 Alpha"
+   git push --force origin v0.0.2
+   ```
 
 The workflow jobs are:
 
 | Job | Runs on | Release file |
 | --- | --- | --- |
 | `build-windows` | `windows-latest` | `tempest-dashboard-<version>-windows-x64.zip` |
-| `build-linux-x64` | `ubuntu-24.04` | `tempest-dashboard-<version>-linux-x64.tar.gz` |
-| `build-linux-arm64` | `ubuntu-24.04-arm` | `tempest-dashboard-<version>-linux-arm64.tar.gz` |
+| `build-linux-x64` | `ubuntu-22.04` | `tempest-dashboard-<version>-linux-x64.tar.gz` |
+| `build-linux-arm64` | `ubuntu-22.04-arm` | `tempest-dashboard-<version>-linux-arm64.tar.gz` |
 | `build-android` | `ubuntu-latest` | `tempest-dashboard-<version>-android.apk` |
+
+The Linux jobs build on Ubuntu 22.04 so the apps need glibc 2.35 or newer at
+most. They then run on Ubuntu 22.04 and newer, Debian 12 and newer, and 64-bit
+Raspberry Pi OS Bookworm and newer.
 
 The Linux arm64 job clones the Flutter git repository at tag `3.50.3` because
 Flutter has no Linux arm64 SDK download. The Flutter tool then downloads the

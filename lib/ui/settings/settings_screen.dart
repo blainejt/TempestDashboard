@@ -1029,6 +1029,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (files.isEmpty) {
         return;
       }
+      // FB Changed (20261217): check the file size before the app reads the
+      // whole file into memory. A failed size check falls through to the size
+      // check after the read.
+      int? declaredLength;
+      try {
+        declaredLength = await files.first.length();
+      } catch (_) {
+        declaredLength = null;
+      }
+      if (declaredLength != null && declaredLength > 64 * 1024) {
+        _showError('Theme file is larger than 64 KB');
+        return;
+      }
       final bytes = await files.first.readAsBytes();
       if (bytes.length > 64 * 1024) {
         _showError('Theme file is larger than 64 KB');

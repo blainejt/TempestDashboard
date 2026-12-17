@@ -14,6 +14,16 @@
 # SDK, but the Flutter tool then downloads the official arm64 Dart SDK and
 # engine files. The old job used subosito/flutter-action@v2 for both
 # architectures, and it failed on arm64.
+#
+# FB Changed (20261217): the build jobs get read-only access to the repository
+# and only the release job can write. The Flutter action is pinned to the
+# commit of v2.24.0. The Flutter version is set once in FLUTTER_VERSION.
+# The Linux apps now build on Ubuntu 22.04 (x64 and arm64) and not on 24.04.
+# The app files built on 24.04 need glibc 2.34, so they fail to start on
+# Ubuntu 20.04, Debian 10 and 11, and 64-bit Raspberry Pi OS Bullseye. The
+# files built on 22.04 need glibc 2.35 at most, so they run on Ubuntu 22.04
+# and newer, Debian 12 and newer, and 64-bit Raspberry Pi OS Bookworm and
+# newer.
 name: Release apps
 
 on:
@@ -22,17 +32,20 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.50.3
 
 jobs:
   build-windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
-          flutter-version: 3.50.3
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - name: Read the version
         shell: bash
@@ -69,10 +82,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
-          flutter-version: 3.50.3
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - name: Build the Android app
         run: flutter build apk --release
@@ -88,17 +101,17 @@ jobs:
           if-no-files-found: error
 
   build-linux-x64:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - name: Install the Linux build packages
         run: |
           sudo apt-get update
           sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
-          flutter-version: 3.50.3
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - name: Build the Linux app
         run: flutter build linux --release
@@ -116,7 +129,7 @@ jobs:
           if-no-files-found: error
 
   build-linux-arm64:
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-22.04-arm
     steps:
       - uses: actions/checkout@v4
       - name: Install the Linux build packages
@@ -128,7 +141,7 @@ jobs:
           # Flutter has no arm64 Linux SDK download in its release archive, so
           # get the same version from the Flutter git repository. The Flutter
           # tool then downloads the official arm64 Dart SDK and engine files.
-          git clone --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git "$HOME/flutter"
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$HOME/flutter"
           echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
       - name: Build the Linux app
         run: flutter build linux --release
@@ -148,6 +161,8 @@ jobs:
   release:
     needs: [build-windows, build-android, build-linux-x64, build-linux-arm64]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
