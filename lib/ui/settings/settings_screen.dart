@@ -1005,19 +1005,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<void> _importThemeFile(AppController controller) async {
     try {
-      final result = await FilePicker.platform.pickFiles(
+      // FB Changed (20261217): file_picker 13 returns the picked files as a
+      // list and reads the bytes on demand. The old calls are kept, commented,
+      // for history. A read error goes to the catch blocks at the end of this
+      // method.
+      // final result = await FilePicker.platform.pickFiles(
+      //   type: FileType.custom,
+      //   allowedExtensions: const <String>['json'],
+      //   withData: true,
+      // );
+      // if (result == null || result.files.isEmpty) {
+      //   return;
+      // }
+      // final bytes = result.files.first.bytes;
+      // if (bytes == null) {
+      //   _showError('The theme file could not be read');
+      //   return;
+      // }
+      final files = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: const <String>['json'],
-        withData: true,
       );
-      if (result == null || result.files.isEmpty) {
+      if (files.isEmpty) {
         return;
       }
-      final bytes = result.files.first.bytes;
-      if (bytes == null) {
-        _showError('The theme file could not be read');
-        return;
-      }
+      final bytes = await files.first.readAsBytes();
       if (bytes.length > 64 * 1024) {
         _showError('Theme file is larger than 64 KB');
         return;
