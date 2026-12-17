@@ -3,14 +3,84 @@
 Tempest Dashboard is a weather dashboard for your own WeatherFlow Tempest
 weather station. It shows live and recent station data, the forecast, radar,
 satellite pictures, weather alerts, tropical storms and air quality on one
-screen. It is a desktop app built with Flutter.
+screen. It runs on Windows, Linux, Raspberry Pi and Android and is built with
+Flutter.
 
 The current version is **0.0.1**. The top bar shows it as `v0.0.1 Alpha`.
 
-The project description names Windows, Linux, Raspberry Pi and Android as
-targets. This README covers the Windows desktop app, which is the build that
-was checked. The project has runner folders for Linux and Android too; see
-[Other platforms](#other-platforms).
+## Download and run
+
+The apps are on the GitHub Releases page of this project:
+
+<https://github.com/blainejt/TempestDashboard/releases/latest>
+
+Each release has the files for one version. **No installer is required.** Pick
+the file for your platform:
+
+| Platform | File | Runs on |
+| --- | --- | --- |
+| Windows | `tempest-dashboard-0.0.1-windows-x64.zip` | Windows 10 or 11, 64-bit |
+| Linux PC | `tempest-dashboard-0.0.1-linux-x64.tar.gz` | Ubuntu 20.04 LTS to 24.04 LTS or Debian 10 to 13, 64-bit |
+| Raspberry Pi | `tempest-dashboard-0.0.1-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS (arm64) |
+| Android | `tempest-dashboard-0.0.1-android.apk` | Android 7.0 (API level 24) or newer |
+
+The release file names hold the version number. A newer release has its own
+version in the file names.
+
+### Windows
+
+1. Download `tempest-dashboard-0.0.1-windows-x64.zip`.
+2. Unpack the zip. Keep the whole folder together. It holds
+   `tempest_dashboard.exe`, the `.dll` files and the `data` folder.
+3. Run `tempest_dashboard.exe`.
+4. Windows may show a "Windows protected your PC" warning because the app has
+   no publisher signature. Press **More info**, then **Run anyway**.
+
+The zip already holds the Microsoft Visual C++ runtime DLLs next to the app, so
+it also runs on a PC without the Visual C++ Redistributable.
+
+### Linux PC
+
+1. Download `tempest-dashboard-0.0.1-linux-x64.tar.gz`.
+2. Install the system libraries (Ubuntu and Debian):
+   ```sh
+   sudo apt-get install libgtk-3-0 libblkid1 liblzma5
+   ```
+3. Unpack the file and start the app:
+   ```sh
+   tar -xzf tempest-dashboard-0.0.1-linux-x64.tar.gz
+   cd tempest-dashboard-0.0.1-linux-x64
+   ./tempest_dashboard
+   ```
+4. Keep the whole folder together. The `lib` and `data` folders must stay next
+   to `tempest_dashboard`.
+
+### Raspberry Pi
+
+Use the 64-bit Raspberry Pi OS (arm64). The 32-bit Raspberry Pi OS cannot run
+this app.
+
+1. Download `tempest-dashboard-0.0.1-linux-arm64.tar.gz`.
+2. Install the system libraries and start the app the same way as on Linux:
+   ```sh
+   sudo apt-get install libgtk-3-0 libblkid1 liblzma5
+   tar -xzf tempest-dashboard-0.0.1-linux-arm64.tar.gz
+   cd tempest-dashboard-0.0.1-linux-arm64
+   ./tempest_dashboard
+   ```
+
+### Android
+
+1. Download `tempest-dashboard-0.0.1-android.apk` on the phone, or copy the
+   file to the phone.
+2. Open the file. If Android asks, allow this app or browser to install apps.
+3. Open **Tempest Dashboard**.
+
+The APK is for direct install. It is signed with the Android debug key, not
+with a Google Play key. It is not on Google Play.
+
+After the app starts, continue with [First-time setup](#first-time-setup).
+The app needs internet access on every platform.
 
 ## What the app shows
 
@@ -99,11 +169,13 @@ The app reads it again within five seconds.
 
 ### What you need
 
-- A Windows PC with internet access.
+- A Windows PC, Linux PC, 64-bit Raspberry Pi or Android device that the app
+  runs on (see [Download and run](#download-and-run)).
+- Internet access.
 - A WeatherFlow Tempest station linked to your Tempest account at
   [tempestwx.com](https://tempestwx.com/).
-- The app, built from this project (see
-  [Build and run from source](#build-and-run-from-source-windows)).
+- The app for your platform from the GitHub Releases page (see
+  [Download and run](#download-and-run)).
 - A WeatherFlow personal access token.
 - Optional: a free OpenAQ API key for the Air quality tile.
 
@@ -112,11 +184,9 @@ The official Tempest API guide, including how to make a token, is at
 
 ### Step 1: Start the app
 
-Run `tempest_dashboard.exe`. In a Release build the file is at
-`build\windows\x64\runner\Release\tempest_dashboard.exe`.
-
-Keep the whole `Release` folder together: the `.exe`, the `.dll` files and the
-`data` folder. Copy the whole folder if you move the app to another PC.
+Start the app as shown in [Download and run](#download-and-run):
+`tempest_dashboard.exe` on Windows, `./tempest_dashboard` on Linux and
+Raspberry Pi, or the **Tempest Dashboard** icon on Android.
 
 On the first run, the app copies the built-in layouts, themes and source files
 to its data folder. The app opens with a banner:
@@ -179,7 +249,7 @@ without it.
 
 The app keeps its files in its own data folder. The full path is shown at the
 bottom of Settings, in **Config folder**. On Windows this folder sits under
-your user `AppData` folder.
+your user `AppData` folder. On Android the files stay in the app's own storage.
 
 | Item | Contents |
 | --- | --- |
@@ -246,6 +316,7 @@ The app is written to
 PC, copy the whole `Release` folder. That PC may also need the Microsoft Visual
 C++ Redistributable; see the official notes at
 [docs.flutter.dev/platform-integration/windows/building](https://docs.flutter.dev/platform-integration/windows/building).
+The release workflow copies the runtime DLLs into the zip for you.
 
 ### Checks
 
@@ -260,21 +331,58 @@ flutter test
   endpoints (GDACS, NHC, NASA GIBS, DWD, EUMETSAT) and prints the result for
   each one. It needs internet access and is not part of the app.
 
-### Other platforms
+### Linux and Raspberry Pi
 
-The project also has `linux/` and `android/` runner folders. They are not
-checked by this README. For those targets, set up the platform tools with the
-official Flutter guides:
+Build the Linux app on a Linux PC, or on the Raspberry Pi itself. Set up the
+Linux tools with the official guide:
+[docs.flutter.dev/platform-integration/linux/setup](https://docs.flutter.dev/platform-integration/linux/setup).
 
-- Linux (desktop, and Raspberry Pi):
-  [docs.flutter.dev/platform-integration/linux/setup](https://docs.flutter.dev/platform-integration/linux/setup)
-- Android:
-  [docs.flutter.dev/platform-integration/android/setup](https://docs.flutter.dev/platform-integration/android/setup)
+Install the build packages (Ubuntu and Debian):
+
+```sh
+sudo apt-get install clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev
+```
+
+Then build:
+
+```sh
+flutter pub get
+flutter build linux --release
+```
+
+- On a 64-bit PC (x64) the app is written to
+  `build/linux/x64/release/bundle/`. Run `./tempest_dashboard` in that folder.
+- On a 64-bit Raspberry Pi (arm64) the app is written to
+  `build/linux/arm64/release/bundle/`.
+- Keep the whole `bundle` folder together. Copy that folder to run the app on
+  another Linux PC or Pi.
+
+Flutter has no prebuilt Linux arm64 SDK download. On the Raspberry Pi, get
+Flutter from the Flutter git repository at the stable version tag, for example
+`git clone --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git`.
+The Flutter tool then downloads the arm64 Dart SDK and engine files.
+
+### Android
+
+Set up the Android tools with the official guide:
+[docs.flutter.dev/platform-integration/android/setup](https://docs.flutter.dev/platform-integration/android/setup).
+Then build:
+
+```sh
+flutter pub get
+flutter build apk --release
+```
+
+The APK is written to `build/app/outputs/flutter-apk/app-release.apk`. The
+release build signs the APK with the Android debug key (see
+`android/app/build.gradle.kts`), so it installs on a phone by sideloading but
+not through Google Play.
 
 ## Project layout
 
 | Path | Contents |
 | --- | --- |
+| `.github/workflows/` | The release workflow that builds the apps on a version tag. |
 | `lib/main.dart` | App start, window setup and error guards. |
 | `lib/app/` | Root app widget and dialog scopes. |
 | `lib/core/` | Version info, profile, paths, validation, units, secrets, astronomy helpers and logging. |
@@ -302,3 +410,40 @@ The top bar shows the version with a release stage:
 | 1.0.0 and up | `v<version>` with no stage |
 
 The window caption shows only the app name: `Tempest Dashboard`.
+
+The GitHub release title uses the same stage, for example
+**Tempest Dashboard 0.0.1 Alpha**.
+
+## How releases are made
+
+GitHub Actions builds the apps and creates the release. The workflow file is
+`.github/workflows/release.yml`.
+
+To make a release:
+
+1. Set the same version in `pubspec.yaml` and `lib/core/app_info.dart`.
+2. Commit and push the change to `main`.
+3. Make a tag that starts with `v` and push it:
+
+   ```sh
+   git tag -a v0.0.2 -m "Tempest Dashboard 0.0.2 Alpha"
+   git push origin v0.0.2
+   ```
+
+4. GitHub builds four files and creates the release with a title that shows
+   the version and stage, for example **Tempest Dashboard 0.0.2 Alpha**.
+5. If a build fails, no release is made. Fix the problem, commit the fix, then
+   move the tag to the new commit and push the tag again.
+
+The workflow jobs are:
+
+| Job | Runs on | Release file |
+| --- | --- | --- |
+| `build-windows` | `windows-latest` | `tempest-dashboard-<version>-windows-x64.zip` |
+| `build-linux-x64` | `ubuntu-24.04` | `tempest-dashboard-<version>-linux-x64.tar.gz` |
+| `build-linux-arm64` | `ubuntu-24.04-arm` | `tempest-dashboard-<version>-linux-arm64.tar.gz` |
+| `build-android` | `ubuntu-latest` | `tempest-dashboard-<version>-android.apk` |
+
+The Linux arm64 job clones the Flutter git repository at tag `3.50.3` because
+Flutter has no Linux arm64 SDK download. The Flutter tool then downloads the
+arm64 Dart SDK and engine files.
