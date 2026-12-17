@@ -145,6 +145,8 @@ first. The sections are:
 - **Config folder**: the full path of the app data folder.
 - **Updates**: the current version, **Check for updates** and **View update**
   when a newer release is ready. See [Updates](#updates).
+- **Licenses**: **View open-source licenses** opens the license page for
+  Flutter and the Dart packages used by the app.
 
 Press the **i** button near any setting, or in the layout editor next to any
 tile, for built-in help on that part.
@@ -415,6 +417,7 @@ not through Google Play.
 | `assets/` | App icon, Earth map and map outline files. |
 | `test/` | Unit and widget tests. |
 | `tool/smoke.dart` | Optional network smoke check. |
+| `LICENSE` | The full text of the GNU General Public License v3.0. |
 | `windows/`, `linux/`, `android/` | Runner folders for the Flutter build. |
 
 ## Version and release stage
@@ -493,3 +496,8 @@ Bookworm and newer.
 The Linux arm64 job clones the Flutter git repository at tag `3.50.3` because
 Flutter has no Linux arm64 SDK download. The Flutter tool then downloads the
 arm64 Dart SDK and engine files.
+
+## License
+
+Tempest Dashboard is licensed under the GNU General Public License v3.0
+(GPLv3). See [LICENSE](LICENSE) for the full text.
