@@ -2,6 +2,9 @@
     <!-- FB Changed (20261212): release builds need network access for the
          WeatherFlow API and the free map, radar and alert sources. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- FB Changed (20261218): lets the app hand a checked update APK to the
+         Android system installer. The user still confirms the install. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <!-- FB Changed (20261215): the app name is Tempest Dashboard now. The old
          label is kept, commented, for history.
          android:label="tempest_console" -->
@@ -31,6 +34,17 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- FB Changed (20261218): the update installer shares the downloaded
+             APK with the Android system installer through a FileProvider. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

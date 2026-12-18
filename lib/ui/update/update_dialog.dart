@@ -3,6 +3,10 @@
 // new version, the release notes and two buttons, Later and Open release
 // page. The page opens in the browser; a browser that does not open shows a
 // short message with the address in the dialog, never a crash.
+// FB Changed (20261218): the dialog now offers Install update too. It shows
+// the download progress, a Cancel button, the install error with Try again,
+// and the restart or Android installer message. The controller is optional so
+// a simple dialog test needs no app state.
 
 // The SDK marks the material import path; the widgets still build.
 // ignore: deprecated_member_use
@@ -11,6 +15,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_info.dart';
 import '../../data/update/update_client.dart';
+// FB Changed (20261218): the dialog reads the install state from the
+// controller and starts or cancels an install.
+import '../../state/app_controller.dart';
 
 /// FB Changed (20261217): opens an https address in the browser. The dialog
 /// takes an optional [openUrl] so a test can check the address without a
@@ -20,10 +27,22 @@ Future<bool> openUpdateUrl(Uri uri) {
 }
 
 class UpdateDialog extends StatefulWidget {
-  const UpdateDialog({super.key, required this.update, this.openUrl});
+  // FB Changed (20261218): the dialog takes an optional controller for the
+  // install state and buttons. The old constructor is kept, commented, for
+  // history.
+  // const UpdateDialog({super.key, required this.update, this.openUrl});
+  const UpdateDialog({
+    super.key,
+    required this.update,
+    this.openUrl,
+    this.controller,
+  });
 
   final UpdateInfo update;
   final Future<bool> Function(Uri uri)? openUrl;
+  // FB Changed (20261218): the app controller, when the dialog is opened by
+  // the app. Null keeps the dialog read-only for simple tests.
+  final AppController? controller;
 
   @override
   State<UpdateDialog> createState() => _UpdateDialogState();
@@ -71,6 +90,16 @@ class _UpdateDialogState extends State<UpdateDialog> {
     }
   }
 
+  // FB Changed (20261218): starts the install and clears an old browser
+  // error line. The controller keeps the progress and result.
+  Future<void> _install() async {
+    setState(() => _error = null);
+    await widget.controller?.installUpdate();
+  }
+
+  // FB Changed (20261218): the old build method is kept, commented, for
+  // history. The new build method below adds the install state.
+  /*
   @override
   Widget build(BuildContext context) {
     final update = widget.update;
@@ -136,6 +165,132 @@ class _UpdateDialogState extends State<UpdateDialog> {
           label: const Text('Open release page'),
         ),
       ],
+    );
+  }
+  */
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.controller;
+    if (controller == null) {
+      return _buildDialog(context, null);
+    }
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) => _buildDialog(context, controller),
+    );
+  }
+
+  Widget _buildDialog(BuildContext context, AppController? controller) {
+    final update = widget.update;
+    final notes = update.notes.isEmpty
+        ? 'See the release page for what is new in this version.'
+        : update.notes;
+    final installing = controller?.updateInstalling ?? false;
+    final restarting = controller?.updateInstallRestarting ?? false;
+    final installError = controller?.updateInstallError;
+    final installMessage = controller?.updateInstallMessage;
+    final stage = controller?.updateInstallStage;
+    final progress = controller?.updateInstallProgress;
+    final errorText = _error ?? installError;
+    return AlertDialog(
+      title: const Row(
+        children: <Widget>[
+          Icon(Icons.system_update_alt, size: 22),
+          SizedBox(width: 8),
+          Expanded(child: Text('Update available')),
+        ],
+      ),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                'Tempest Dashboard ${update.versionLabel} is ready to download.',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'You have $appVersionWithStage.',
+                style: const TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                "What's new",
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                notes,
+                style: const TextStyle(fontSize: 12.5, height: 1.35),
+              ),
+              if (installing) ...<Widget>[
+                const SizedBox(height: 12),
+                LinearProgressIndicator(value: progress),
+                const SizedBox(height: 6),
+                Text(
+                  stage ?? 'Installing…',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ],
+              if (restarting) ...<Widget>[
+                const SizedBox(height: 12),
+                const Text(
+                  'Restarting to finish the update…',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ],
+              if (!installing && !restarting && installMessage != null) ...<Widget>[
+                const SizedBox(height: 10),
+                Text(
+                  installMessage,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ],
+              if (errorText != null) ...<Widget>[
+                const SizedBox(height: 10),
+                Text(
+                  errorText,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.error,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: restarting
+          ? const <Widget>[]
+          : installing
+              ? <Widget>[
+                  TextButton(
+                    onPressed: controller?.cancelUpdateInstall,
+                    child: const Text('Cancel'),
+                  ),
+                ]
+              : <Widget>[
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Later'),
+                  ),
+                  TextButton(
+                    onPressed: _opening ? null : _openReleasePage,
+                    child: const Text('Open release page'),
+                  ),
+                  FilledButton.icon(
+                    onPressed:
+                        controller == null ? null : () => _install(),
+                    icon: const Icon(Icons.system_update_alt, size: 16),
+                    label: Text(
+                      installError != null ? 'Try again' : 'Install update',
+                    ),
+                  ),
+                ],
     );
   }
 }

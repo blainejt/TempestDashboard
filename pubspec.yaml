@@ -17,10 +17,13 @@ publish_to: 'none'
 # is kept, commented, for history.
 # FB Changed (20261217): the version is 0.0.3 with build 3 now. The old line
 # is kept, commented, for history.
+# FB Changed (20261218): the version is 0.0.4 with build 4 now. The old line
+# is kept, commented, for history.
 # version: 1.0.0+1
 # version: 0.0.1+1
 # version: 0.0.2+2
-version: 0.0.3+3
+# version: 0.0.3+3
+version: 0.0.4+4
 
 environment:
   sdk: '>=3.14.0 <4.0.0'
@@ -34,6 +37,9 @@ dependencies:
   window_manager: ^0.4.3
   path_provider: ^2.1.4
   archive: ^3.6.1
+  # FB Changed (20261218): crypto is used to check the SHA-256 value of a
+  # downloaded update file before it is unpacked or installed.
+  crypto: ^3.0.7
   xml: ^6.5.0
   # FB Changed (20261212): added the file picker for theme JSON import and
   # url_launcher so an alert can open its official page.

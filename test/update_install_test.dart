@@ -1,0 +1,700 @@
+// Tempest Dashboard
+// FB Changed (20261218): added tests for the update installer. They cover the
+// SHA-256 check, archive unpacking, the Windows and Linux helper scripts, the
+// Android installer call, pending update cleanup, the controller install
+// state and the update dialog progress and error lines. No real network,
+// helper script, app exit or Android installer is used.
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:archive/archive.dart';
+import 'package:crypto/crypto.dart';
+// The SDK marks the material import path; the widgets still build.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:tempest_dashboard/core/app_info.dart';
+import 'package:tempest_dashboard/core/paths.dart';
+import 'package:tempest_dashboard/data/update/update_cache.dart';
+import 'package:tempest_dashboard/data/update/update_client.dart';
+import 'package:tempest_dashboard/data/update/update_installer.dart';
+import 'package:tempest_dashboard/state/app_controller.dart';
+import 'package:tempest_dashboard/ui/update/update_dialog.dart';
+
+const String _downloadUrl =
+    'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.4/';
+
+UpdateInfo _update({
+  String version = '0.0.4',
+  String name = 'tempest-dashboard-0.0.4-windows-x64.zip',
+  String? sha256,
+  int size = 0,
+}) {
+  return UpdateInfo(
+    tag: 'v$version',
+    version: version,
+    notes: "What's new\n\n• Update install added.",
+    releasePageUrl:
+        'https://github.com/blainejt/TempestDashboard/releases/tag/v$version',
+    asset: UpdateAsset(
+      name: name,
+      downloadUrl: '$_downloadUrl$name',
+      size: size,
+      sha256: sha256,
+    ),
+  );
+}
+
+List<int> _zipBytes({String version = '0.0.4'}) {
+  final archive = Archive();
+  final root = 'tempest-dashboard-$version-windows-x64';
+  archive.addFile(
+    ArchiveFile('$root/tempest_dashboard.exe', 2, <int>[77, 90]),
+  );
+  archive.addFile(
+    ArchiveFile('$root/flutter_windows.dll', 2, <int>[1, 2]),
+  );
+  archive.addFile(
+    ArchiveFile('$root/data/app.so', 2, <int>[3, 4]),
+  );
+  return ZipEncoder().encode(archive) ?? <int>[];
+}
+
+List<int> _tarGzBytes({String version = '0.0.4'}) {
+  final archive = Archive();
+  final root = 'tempest-dashboard-$version-linux-x64';
+  archive.addFile(
+    ArchiveFile('$root/tempest_dashboard', 2, <int>[77, 90]),
+  );
+  archive.addFile(
+    ArchiveFile('$root/lib/libflutter_linux_gtk.so', 2, <int>[1, 2]),
+  );
+  archive.addFile(
+    ArchiveFile('$root/data/app.so', 2, <int>[3, 4]),
+  );
+  final tar = TarEncoder().encode(archive);
+  return GZipEncoder().encode(tar) ?? <int>[];
+}
+
+String _sha256Hex(List<int> bytes) => sha256.convert(bytes).toString();
+
+AppPaths _paths(Directory support, Directory cache) {
+  for (final name in <String>['layouts', 'themes', 'sources', 'secrets', 'logs']) {
+    Directory('${support.path}/$name').createSync(recursive: true);
+  }
+  return AppPaths(supportDir: support, cacheDir: cache);
+}
+
+class _FakeInstallService extends UpdateInstallService {
+  _FakeInstallService() : super(platformKey: 'windows-x64');
+
+  final Completer<UpdateInstallOutcome> completer =
+      Completer<UpdateInstallOutcome>();
+  UpdateInstallCancelToken? token;
+  bool called = false;
+  bool finishCalled = false;
+  String? finishMessage;
+
+  @override
+  Future<UpdateInstallOutcome> install(
+    UpdateInfo update, {
+    required AppPaths paths,
+    required UpdateInstallCancelToken cancel,
+    required void Function(UpdateInstallProgress progress) onProgress,
+  }) {
+    called = true;
+    token = cancel;
+    onProgress(
+      const UpdateInstallProgress(
+        UpdateInstallStage.downloading,
+        received: 5,
+        total: 10,
+      ),
+    );
+    return completer.future;
+  }
+
+  @override
+  Future<String?> finishPendingUpdate({
+    required Directory supportDir,
+    required Directory cacheDir,
+  }) async {
+    finishCalled = true;
+    return finishMessage;
+  }
+}
+
+void main() {
+  test('a zip update unpacks and the app folder is found', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_install_zip');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final bytes = _zipBytes();
+    final archiveFile = File('${temp.path}/update.zip')
+      ..writeAsBytesSync(bytes);
+    final waiting = Directory('${temp.path}/waiting')..createSync();
+    await extractUpdateArchive(archiveFile, waiting, 'windows-x64');
+    final root = await findUpdateRoot(waiting, 'windows-x64');
+    expect(root, isNotNull);
+    expect(File('${root!.path}/tempest_dashboard.exe').existsSync(), isTrue);
+    expect(File('${root.path}/data/app.so').existsSync(), isTrue);
+  });
+
+  test('a tar.gz update unpacks and the app folder is found', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_install_tar');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final bytes = _tarGzBytes();
+    final archiveFile = File('${temp.path}/update.tar.gz')
+      ..writeAsBytesSync(bytes);
+    final waiting = Directory('${temp.path}/waiting')..createSync();
+    await extractUpdateArchive(archiveFile, waiting, 'linux-x64');
+    final root = await findUpdateRoot(waiting, 'linux-x64');
+    expect(root, isNotNull);
+    expect(File('${root!.path}/tempest_dashboard').existsSync(), isTrue);
+    expect(Directory('${root.path}/lib').existsSync(), isTrue);
+  });
+
+  test('an archive entry that leaves the folder is rejected', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_install_slip');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final archive = Archive();
+    archive.addFile(ArchiveFile('../evil.txt', 2, <int>[1, 2]));
+    final bytes = ZipEncoder().encode(archive) ?? <int>[];
+    final archiveFile = File('${temp.path}/bad.zip')..writeAsBytesSync(bytes);
+    final waiting = Directory('${temp.path}/waiting')..createSync();
+    await expectLater(
+      extractUpdateArchive(archiveFile, waiting, 'windows-x64'),
+      throwsA(isA<Exception>()),
+    );
+    expect(File('${temp.path}/evil.txt').existsSync(), isFalse);
+  });
+
+  test('the helper scripts wait, back up, copy and restart', () {
+    final windows = buildWindowsUpdateScript(
+      appDir: r'C:\Apps\Tempest Dashboard',
+      newDir: r'C:\Data\waiting',
+      backupDir: r'C:\Data\backup',
+      errorFile: r'C:\Data\update_error.txt',
+      pid: 4321,
+    );
+    expect(windows, contains('tasklist /FI "PID eq %PID%"'));
+    expect(windows, contains('robocopy "%APP_DIR%" "%BACKUP_DIR%" /MIR'));
+    expect(windows, contains('robocopy "%NEW_DIR%" "%APP_DIR%"'));
+    expect(windows, contains('robocopy "%BACKUP_DIR%" "%APP_DIR%" /MIR'));
+    expect(windows, contains(r'start "" "%APP_DIR%\tempest_dashboard.exe"'));
+    expect(windows, contains('set "PID=4321"'));
+
+    final linux = buildLinuxUpdateScript(
+      appDir: '/home/pi/Tempest Dashboard',
+      newDir: '/home/pi/.local/share/waiting',
+      backupDir: '/home/pi/.local/share/backup',
+      errorFile: '/home/pi/.local/share/update_error.txt',
+      pid: 4321,
+    );
+    expect(linux, contains('while kill -0 "\$PID" 2>/dev/null; do'));
+    expect(linux, contains('cp -a "\$APP_DIR"/. "\$BACKUP_DIR"/'));
+    expect(linux, contains('cp -a "\$NEW_DIR"/. "\$APP_DIR"/'));
+    expect(linux, contains('find "\$APP_DIR" -mindepth 1 -maxdepth 1'));
+    expect(linux, contains('nohup "\$APP_DIR/tempest_dashboard"'));
+    expect(linux, contains("APP_DIR='/home/pi/Tempest Dashboard'"));
+  });
+
+  test('desktop install downloads, checks, unpacks and starts the helper',
+      () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_install_win');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final support = Directory('${temp.path}/support')..createSync();
+    final cache = Directory('${temp.path}/cache')..createSync();
+    final appDir = Directory('${temp.path}/app')..createSync();
+    File('${appDir.path}/tempest_dashboard.exe').writeAsStringSync('old');
+    final paths = _paths(support, cache);
+    final bytes = _zipBytes();
+    final update = _update(
+      name: 'tempest-dashboard-0.0.4-windows-x64.zip',
+      sha256: _sha256Hex(bytes),
+      size: bytes.length,
+    );
+    String? launched;
+    int? exitCode;
+    final progress = <UpdateInstallProgress>[];
+    final service = UpdateInstallService(
+      httpClient: MockClient(
+        (request) async => http.Response.bytes(bytes, 200),
+      ),
+      currentVersion: '0.0.3',
+      platformKey: 'windows-x64',
+      appDir: appDir,
+      launchHelper: (scriptPath, windows) async {
+        launched = scriptPath;
+      },
+      exitApp: (code) => exitCode = code,
+    );
+    final outcome = await service.install(
+      update,
+      paths: paths,
+      cancel: UpdateInstallCancelToken(),
+      onProgress: progress.add,
+    );
+    expect(outcome.ok, isTrue);
+    expect(outcome.restarting, isTrue);
+    expect(exitCode, 0);
+    expect(launched, endsWith('apply_update.cmd'));
+    expect(
+      progress.any((item) => item.stage == UpdateInstallStage.checking),
+      isTrue,
+    );
+    expect(
+      progress.any((item) => item.stage == UpdateInstallStage.unpacking),
+      isTrue,
+    );
+    expect(
+      progress.any((item) => item.stage == UpdateInstallStage.starting),
+      isTrue,
+    );
+    final updates = Directory('${support.path}/updates');
+    expect(File('${updates.path}/pending_update.json').existsSync(), isTrue);
+    expect(File('${updates.path}/apply_update.cmd').existsSync(), isTrue);
+    expect(
+      File('${updates.path}/waiting/tempest-dashboard-0.0.4-windows-x64/'
+              'tempest_dashboard.exe')
+          .existsSync(),
+      isTrue,
+    );
+    expect(
+      Directory('${cache.path}/updates/download').listSync(),
+      isEmpty,
+    );
+
+    // The next start with the new version removes the waiting folder.
+    final next = UpdateInstallService(
+      currentVersion: '0.0.4',
+      platformKey: 'windows-x64',
+    );
+    final done = await next.finishPendingUpdate(
+      supportDir: support,
+      cacheDir: cache,
+    );
+    expect(done, isNull);
+    expect(File('${updates.path}/pending_update.json').existsSync(), isFalse);
+    expect(Directory('${updates.path}/waiting').existsSync(), isFalse);
+  });
+
+  test('a failed update leaves the error note for the next start', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_install_note');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final support = Directory('${temp.path}/support')..createSync();
+    final cache = Directory('${temp.path}/cache')..createSync();
+    final updates = Directory('${support.path}/updates')..createSync();
+    // FB Changed (20261218): the app version is 0.0.4 now, so the pending
+    // version is 0.0.5 to model an update that did not finish.
+    File('${updates.path}/pending_update.json').writeAsStringSync(
+      jsonEncode(<String, dynamic>{'version': '0.0.5'}),
+    );
+    File('${updates.path}/update_error.txt').writeAsStringSync(
+      'The update could not be copied. The old version was kept.',
+    );
+    Directory('${updates.path}/waiting').createSync();
+    final service = UpdateInstallService(platformKey: 'windows-x64');
+    final note = await service.finishPendingUpdate(
+      supportDir: support,
+      cacheDir: cache,
+    );
+    expect(note, 'The update could not be copied. The old version was kept.');
+    expect(File('${updates.path}/pending_update.json').existsSync(), isFalse);
+    expect(File('${updates.path}/update_error.txt').existsSync(), isFalse);
+    expect(Directory('${updates.path}/waiting').existsSync(), isFalse);
+  });
+
+  test('an app newer than the pending update counts as finished', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_install_newer');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final support = Directory('${temp.path}/support')..createSync();
+    final cache = Directory('${temp.path}/cache')..createSync();
+    final updates = Directory('${support.path}/updates')..createSync();
+    File('${updates.path}/pending_update.json').writeAsStringSync(
+      jsonEncode(<String, dynamic>{'version': '0.0.3'}),
+    );
+    final service = UpdateInstallService(
+      currentVersion: '0.0.4',
+      platformKey: 'windows-x64',
+    );
+    final note = await service.finishPendingUpdate(
+      supportDir: support,
+      cacheDir: cache,
+    );
+    expect(note, isNull);
+    expect(File('${updates.path}/pending_update.json').existsSync(), isFalse);
+  });
+
+  test('a bad SHA-256 stops the install and removes the file', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_install_hash');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final support = Directory('${temp.path}/support')..createSync();
+    final cache = Directory('${temp.path}/cache')..createSync();
+    final appDir = Directory('${temp.path}/app')..createSync();
+    final paths = _paths(support, cache);
+    final bytes = _zipBytes();
+    final update = _update(
+      sha256: '0' * 64,
+      size: bytes.length,
+    );
+    var launched = false;
+    final service = UpdateInstallService(
+      httpClient: MockClient(
+        (request) async => http.Response.bytes(bytes, 200),
+      ),
+      currentVersion: '0.0.3',
+      platformKey: 'windows-x64',
+      appDir: appDir,
+      launchHelper: (scriptPath, windows) async => launched = true,
+      exitApp: (code) {},
+    );
+    final outcome = await service.install(
+      update,
+      paths: paths,
+      cancel: UpdateInstallCancelToken(),
+      onProgress: (_) {},
+    );
+    expect(outcome.ok, isFalse);
+    expect(outcome.error, 'The update file did not pass the security check.');
+    expect(launched, isFalse);
+    expect(Directory('${cache.path}/updates/download').listSync(), isEmpty);
+  });
+
+  test('a missing SHA-256 stops the install before the download', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_install_nohash');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final support = Directory('${temp.path}/support')..createSync();
+    final cache = Directory('${temp.path}/cache')..createSync();
+    final appDir = Directory('${temp.path}/app')..createSync();
+    final paths = _paths(support, cache);
+    var requests = 0;
+    final service = UpdateInstallService(
+      httpClient: MockClient((request) async {
+        requests++;
+        return http.Response('', 200);
+      }),
+      currentVersion: '0.0.3',
+      platformKey: 'windows-x64',
+      appDir: appDir,
+      launchHelper: (scriptPath, windows) async {},
+      exitApp: (code) {},
+    );
+    final outcome = await service.install(
+      _update(),
+      paths: paths,
+      cancel: UpdateInstallCancelToken(),
+      onProgress: (_) {},
+    );
+    expect(outcome.ok, isFalse);
+    expect(outcome.error, contains('could not be checked'));
+    expect(requests, 0);
+  });
+
+  test('cancel stops the download and starts no helper', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_install_cancel');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final support = Directory('${temp.path}/support')..createSync();
+    final cache = Directory('${temp.path}/cache')..createSync();
+    final appDir = Directory('${temp.path}/app')..createSync();
+    final paths = _paths(support, cache);
+    final bytes = _zipBytes();
+    final update = _update(
+      sha256: _sha256Hex(bytes),
+      size: bytes.length,
+    );
+    var launched = false;
+    final service = UpdateInstallService(
+      httpClient: MockClient(
+        (request) async => http.Response.bytes(bytes, 200),
+      ),
+      currentVersion: '0.0.3',
+      platformKey: 'windows-x64',
+      appDir: appDir,
+      launchHelper: (scriptPath, windows) async => launched = true,
+      exitApp: (code) {},
+    );
+    final cancel = UpdateInstallCancelToken()..cancel();
+    final outcome = await service.install(
+      update,
+      paths: paths,
+      cancel: cancel,
+      onProgress: (_) {},
+    );
+    expect(outcome.cancelled, isTrue);
+    expect(outcome.ok, isFalse);
+    expect(launched, isFalse);
+    expect(Directory('${cache.path}/updates/download').listSync(), isEmpty);
+  });
+
+  test('cancel after the download stops before unpacking', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_install_late');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final support = Directory('${temp.path}/support')..createSync();
+    final cache = Directory('${temp.path}/cache')..createSync();
+    final appDir = Directory('${temp.path}/app')..createSync();
+    final paths = _paths(support, cache);
+    final bytes = _zipBytes();
+    final update = _update(
+      sha256: _sha256Hex(bytes),
+      size: bytes.length,
+    );
+    var launched = false;
+    final service = UpdateInstallService(
+      httpClient: MockClient(
+        (request) async => http.Response.bytes(bytes, 200),
+      ),
+      currentVersion: '0.0.3',
+      platformKey: 'windows-x64',
+      appDir: appDir,
+      launchHelper: (scriptPath, windows) async => launched = true,
+      exitApp: (code) {},
+    );
+    final cancel = UpdateInstallCancelToken();
+    final outcome = await service.install(
+      update,
+      paths: paths,
+      cancel: cancel,
+      onProgress: (progress) {
+        if (progress.stage == UpdateInstallStage.checking) {
+          cancel.cancel();
+        }
+      },
+    );
+    expect(outcome.cancelled, isTrue);
+    expect(launched, isFalse);
+    expect(
+      Directory('${support.path}/updates/waiting').existsSync(),
+      isFalse,
+    );
+    expect(
+      File('${support.path}/updates/pending_update.json').existsSync(),
+      isFalse,
+    );
+  });
+
+  test('a Linux update writes the shell helper script', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_install_linux');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final support = Directory('${temp.path}/support')..createSync();
+    final cache = Directory('${temp.path}/cache')..createSync();
+    final appDir = Directory('${temp.path}/app')..createSync();
+    File('${appDir.path}/tempest_dashboard').writeAsStringSync('old');
+    final paths = _paths(support, cache);
+    final bytes = _tarGzBytes();
+    final update = _update(
+      name: 'tempest-dashboard-0.0.4-linux-x64.tar.gz',
+      sha256: _sha256Hex(bytes),
+      size: bytes.length,
+    );
+    String? launched;
+    final service = UpdateInstallService(
+      httpClient: MockClient(
+        (request) async => http.Response.bytes(bytes, 200),
+      ),
+      currentVersion: '0.0.3',
+      platformKey: 'linux-x64',
+      appDir: appDir,
+      launchHelper: (scriptPath, windows) async {
+        launched = scriptPath;
+      },
+      exitApp: (code) {},
+    );
+    final outcome = await service.install(
+      update,
+      paths: paths,
+      cancel: UpdateInstallCancelToken(),
+      onProgress: (_) {},
+    );
+    expect(outcome.ok, isTrue);
+    expect(launched, endsWith('apply_update.sh'));
+    final script = File('${support.path}/updates/apply_update.sh')
+        .readAsStringSync();
+    expect(script, startsWith('#!/bin/sh'));
+    expect(script, contains('cp -a "\$NEW_DIR"/. "\$APP_DIR"/'));
+  });
+
+  test('Android install hands the checked APK to the system installer',
+      () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_install_apk');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final support = Directory('${temp.path}/support')..createSync();
+    final cache = Directory('${temp.path}/cache')..createSync();
+    final paths = _paths(support, cache);
+    final bytes = <int>[1, 2, 3, 4, 5];
+    final update = _update(
+      name: 'tempest-dashboard-0.0.4-android.apk',
+      sha256: _sha256Hex(bytes),
+      size: bytes.length,
+    );
+    String? handedPath;
+    final service = UpdateInstallService(
+      httpClient: MockClient(
+        (request) async => http.Response.bytes(bytes, 200),
+      ),
+      currentVersion: '0.0.3',
+      platformKey: 'android',
+      androidInstall: (path) async {
+        handedPath = path;
+        return 'opened';
+      },
+    );
+    final outcome = await service.install(
+      update,
+      paths: paths,
+      cancel: UpdateInstallCancelToken(),
+      onProgress: (_) {},
+    );
+    expect(outcome.ok, isTrue);
+    expect(outcome.message, 'Tap Install on the next screen.');
+    expect(handedPath, endsWith('tempest-dashboard-0.0.4-android.apk'));
+    expect(File(handedPath!).existsSync(), isTrue);
+
+    final permission = UpdateInstallService(
+      httpClient: MockClient(
+        (request) async => http.Response.bytes(bytes, 200),
+      ),
+      currentVersion: '0.0.3',
+      platformKey: 'android',
+      androidInstall: (path) async => 'permission',
+    );
+    final denied = await permission.install(
+      update,
+      paths: paths,
+      cancel: UpdateInstallCancelToken(),
+      onProgress: (_) {},
+    );
+    expect(denied.ok, isFalse);
+    expect(denied.error, contains('Allow installs'));
+  });
+
+  test('the controller shows install progress, success and errors', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_install_ctl');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final fake = _FakeInstallService();
+    final controller = AppController(
+      paths: _paths(support, support),
+      bundle: rootBundle,
+      updateClient: UpdateClient(
+        httpClient: MockClient((request) async => http.Response('{}', 500)),
+        currentVersion: appVersion,
+        platformKey: 'windows-x64',
+      ),
+      updateCache: UpdateCache(File('${support.path}/updates/update_check.json')),
+      updateInstaller: fake,
+    );
+    addTearDown(controller.dispose);
+    controller.availableUpdate = _update();
+
+    final pending = controller.installUpdate();
+    await Future<void>.delayed(Duration.zero);
+    expect(fake.called, isTrue);
+    expect(controller.updateInstalling, isTrue);
+    expect(controller.updateInstallStage, 'Downloading… 50%');
+    expect(controller.updateInstallProgress, 0.5);
+
+    fake.completer.complete(const UpdateInstallOutcome.ok(restarting: true));
+    await pending;
+    expect(controller.updateInstalling, isFalse);
+    expect(controller.updateInstallRestarting, isTrue);
+    expect(controller.updateInstallError, isNull);
+
+    // A failed install keeps the reason for the dialog and Settings.
+    final failing = _FakeInstallService();
+    final second = AppController(
+      paths: _paths(support, support),
+      bundle: rootBundle,
+      updateClient: UpdateClient(
+        httpClient: MockClient((request) async => http.Response('{}', 500)),
+        currentVersion: appVersion,
+        platformKey: 'windows-x64',
+      ),
+      updateCache: UpdateCache(File('${support.path}/updates/update_check.json')),
+      updateInstaller: failing,
+    );
+    addTearDown(second.dispose);
+    second.availableUpdate = _update();
+    final secondPending = second.installUpdate();
+    await Future<void>.delayed(Duration.zero);
+    failing.completer.complete(
+      const UpdateInstallOutcome.failed('No internet connection.'),
+    );
+    await secondPending;
+    expect(second.updateInstallError, 'No internet connection.');
+    expect(second.updateInstallRestarting, isFalse);
+  });
+
+  test('the controller cancel sets the token and clears the state', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_install_stop');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final fake = _FakeInstallService();
+    final controller = AppController(
+      paths: _paths(support, support),
+      bundle: rootBundle,
+      updateClient: UpdateClient(
+        httpClient: MockClient((request) async => http.Response('{}', 500)),
+        currentVersion: appVersion,
+        platformKey: 'windows-x64',
+      ),
+      updateCache: UpdateCache(File('${support.path}/updates/update_check.json')),
+      updateInstaller: fake,
+    );
+    addTearDown(controller.dispose);
+    controller.availableUpdate = _update();
+    final pending = controller.installUpdate();
+    await Future<void>.delayed(Duration.zero);
+    controller.cancelUpdateInstall();
+    expect(fake.token!.isCancelled, isTrue);
+    fake.completer.complete(const UpdateInstallOutcome.cancelled());
+    await pending;
+    expect(controller.updateInstalling, isFalse);
+    expect(controller.updateInstallError, isNull);
+    expect(controller.updateInstallMessage, isNull);
+  });
+
+  testWidgets('the update dialog shows progress, Cancel and Try again',
+      (WidgetTester tester) async {
+    final support = Directory.systemTemp.createTempSync('tempest_install_ui');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final fake = _FakeInstallService();
+    final controller = AppController(
+      paths: _paths(support, support),
+      bundle: rootBundle,
+      updateClient: UpdateClient(
+        httpClient: MockClient((request) async => http.Response('{}', 500)),
+        currentVersion: appVersion,
+        platformKey: 'windows-x64',
+      ),
+      updateCache: UpdateCache(File('${support.path}/updates/update_check.json')),
+      updateInstaller: fake,
+    );
+    addTearDown(controller.dispose);
+    final update = _update();
+    controller.availableUpdate = update;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: UpdateDialog(update: update, controller: controller),
+        ),
+      ),
+    );
+    expect(find.text('Install update'), findsOneWidget);
+    await tester.tap(find.text('Install update'));
+    await tester.pump();
+    expect(find.text('Downloading… 50%'), findsOneWidget);
+    expect(find.text('Cancel'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+
+    fake.completer.complete(
+      const UpdateInstallOutcome.failed('No internet connection.'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('No internet connection.'), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
+    expect(find.text('Open release page'), findsOneWidget);
+  });
+}

@@ -1,0 +1,823 @@
+// Tempest Dashboard
+// FB Changed (20261218): created this file. It downloads a release file,
+// checks its SHA-256 value, unpacks it and starts the update helper on
+// Windows and Linux. On Android it hands the checked APK to the system
+// installer. Every failure comes back as a short message; nothing here throws
+// to the caller.
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:archive/archive.dart';
+import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+
+import '../../core/app_info.dart';
+import '../../core/paths.dart';
+import 'update_client.dart';
+
+/// FB Changed (20261218): how long one download waits for GitHub to answer or
+/// for the next piece of the file.
+const Duration updateDownloadTimeout = Duration(seconds: 30);
+
+/// FB Changed (20261218): the largest update file the app will download. The
+/// release files are much smaller; this stops a bad answer from filling the
+/// disk.
+const int updateMaxDownloadBytes = 1024 * 1024 * 1024;
+
+/// FB Changed (20261218): the largest unpacked update the app will write.
+const int updateMaxUnpackedBytes = 1024 * 1024 * 1024;
+
+/// FB Changed (20261218): the most files an update archive may hold.
+const int updateMaxArchiveFiles = 5000;
+
+/// FB Changed (20261218): the steps of an update install, used for the short
+/// text in the update dialog.
+enum UpdateInstallStage { downloading, checking, unpacking, starting, installing }
+
+/// FB Changed (20261218): one progress report from the installer. [received]
+/// and [total] are bytes for the download step; [fraction] is 0..1 when the
+/// total is known.
+class UpdateInstallProgress {
+  const UpdateInstallProgress(this.stage, {this.received, this.total});
+
+  final UpdateInstallStage stage;
+  final int? received;
+  final int? total;
+
+  double? get fraction {
+    final t = total;
+    final r = received;
+    if (t == null || r == null || t <= 0) {
+      return null;
+    }
+    final value = r / t;
+    if (value < 0) {
+      return 0;
+    }
+    if (value > 1) {
+      return 1;
+    }
+    return value;
+  }
+}
+
+/// FB Changed (20261218): the result of one install try. [ok] means the
+/// update was prepared and the helper or Android installer started.
+/// [restarting] means the app is closing so the helper can swap the files.
+/// [cancelled] means the user stopped the download.
+class UpdateInstallOutcome {
+  const UpdateInstallOutcome.ok({this.restarting = false, this.message})
+      : error = null,
+        cancelled = false;
+
+  const UpdateInstallOutcome.failed(this.error)
+      : restarting = false,
+        message = null,
+        cancelled = false;
+
+  const UpdateInstallOutcome.cancelled()
+      : error = null,
+        restarting = false,
+        message = null,
+        cancelled = true;
+
+  final String? error;
+  final bool restarting;
+  final String? message;
+  final bool cancelled;
+
+  bool get ok => error == null && !cancelled;
+}
+
+/// FB Changed (20261218): a small flag the dialog sets when the user presses
+/// Cancel. The download loop checks it between pieces of the file.
+class UpdateInstallCancelToken {
+  bool _cancelled = false;
+
+  bool get isCancelled => _cancelled;
+
+  void cancel() {
+    _cancelled = true;
+  }
+}
+
+class _UpdateInstallException implements Exception {
+  const _UpdateInstallException(this.message);
+
+  final String message;
+}
+
+class _UpdateCancelled implements Exception {
+  const _UpdateCancelled();
+}
+
+/// FB Changed (20261218): downloads, checks, unpacks and starts an update.
+/// The real app uses the default dependencies. Tests pass a fake HTTP client,
+/// a fake helper launcher and a fake exit so nothing real starts or closes.
+class UpdateInstallService {
+  UpdateInstallService({
+    http.Client? httpClient,
+    this.currentVersion = appVersion,
+    this.platformKey,
+    this.appDir,
+    Future<void> Function(String scriptPath, bool windows)? launchHelper,
+    void Function(int code)? exitApp,
+    Future<String?> Function(String path)? androidInstall,
+  })  : // FB Changed (20261218): the public parameter names stay usable from
+        // tests in other libraries; the fields are private.
+        // ignore: prefer_initializing_formals
+        _httpClient = httpClient,
+        _launchHelper = launchHelper ?? _defaultLaunchHelper,
+        _exitApp = exitApp ?? _defaultExitApp,
+        // ignore: prefer_initializing_formals
+        _androidInstall = androidInstall;
+
+  final http.Client? _httpClient;
+  final String currentVersion;
+  final String? platformKey;
+  final Directory? appDir;
+  final Future<void> Function(String scriptPath, bool windows) _launchHelper;
+  final void Function(int code) _exitApp;
+  final Future<String?> Function(String path)? _androidInstall;
+
+  /// FB Changed (20261218): runs the whole install for [update]. It never
+  /// throws: every problem comes back as an [UpdateInstallOutcome].
+  Future<UpdateInstallOutcome> install(
+    UpdateInfo update, {
+    required AppPaths paths,
+    required UpdateInstallCancelToken cancel,
+    required void Function(UpdateInstallProgress progress) onProgress,
+  }) async {
+    try {
+      if (!isNewerVersion(update.version, current: currentVersion)) {
+        return const UpdateInstallOutcome.failed(
+          'This update is not newer than the app.',
+        );
+      }
+      final key = platformKey ?? currentUpdatePlatformKey();
+      if (key == 'android') {
+        return await _installAndroid(
+          update,
+          paths: paths,
+          cancel: cancel,
+          onProgress: onProgress,
+        );
+      }
+      if (key == 'windows-x64' || key == 'linux-x64' || key == 'linux-arm64') {
+        return await _installDesktop(
+          update,
+          key,
+          paths: paths,
+          cancel: cancel,
+          onProgress: onProgress,
+        );
+      }
+      return const UpdateInstallOutcome.failed(
+        'Updates cannot be installed on this platform. Open the release page '
+        'to download it.',
+      );
+    } on _UpdateCancelled {
+      return const UpdateInstallOutcome.cancelled();
+    } on _UpdateInstallException catch (error) {
+      return UpdateInstallOutcome.failed(error.message);
+    } on TimeoutException {
+      return const UpdateInstallOutcome.failed('The download took too long.');
+    } on HandshakeException {
+      return const UpdateInstallOutcome.failed(
+        'Could not make a secure connection to GitHub.',
+      );
+    } on SocketException {
+      return const UpdateInstallOutcome.failed('No internet connection.');
+    } on http.ClientException {
+      return const UpdateInstallOutcome.failed('No internet connection.');
+    } on FileSystemException {
+      return const UpdateInstallOutcome.failed(
+        'The update file could not be saved.',
+      );
+    } on PlatformException {
+      return const UpdateInstallOutcome.failed(
+        'The Android installer did not open.',
+      );
+    } catch (_) {
+      return const UpdateInstallOutcome.failed(
+        'The update could not be installed.',
+      );
+    }
+  }
+
+  /// FB Changed (20261218): removes the waiting and backup folders after a
+  /// finished update, or returns the helper's error note when the version did
+  /// not change. It never throws.
+  Future<String?> finishPendingUpdate({
+    required Directory supportDir,
+    required Directory cacheDir,
+  }) async {
+    final updatesDir = Directory(_join(supportDir.path, 'updates'));
+    final pendingFile = File(_join(updatesDir.path, 'pending_update.json'));
+    final errorFile = File(_join(updatesDir.path, 'update_error.txt'));
+    final waitingDir = Directory(_join(updatesDir.path, 'waiting'));
+    final backupDir = Directory(_join(updatesDir.path, 'backup'));
+    final downloadDir = Directory(
+      _join(_join(cacheDir.path, 'updates'), 'download'),
+    );
+    try {
+      if (!await pendingFile.exists()) {
+        final note = await _readNote(errorFile);
+        await _deleteIfExists(errorFile);
+        return note;
+      }
+      String? pendingVersion;
+      try {
+        final decoded = jsonDecode(await pendingFile.readAsString());
+        if (decoded is Map<String, dynamic> && decoded['version'] is String) {
+          pendingVersion = decoded['version'] as String;
+        }
+      } catch (_) {
+        pendingVersion = null;
+      }
+      String? message;
+      // FB Changed (20261218): an app that is at the pending version or newer
+      // has finished the update. Only an older app version is a failed swap.
+      final finished = pendingVersion != null &&
+          (pendingVersion == currentVersion ||
+              isNewerVersion(currentVersion, current: pendingVersion));
+      if (!finished) {
+        final note = await _readNote(errorFile);
+        message = note ??
+            'The last update did not finish. The old version is still in use.';
+      }
+      await _deleteDirIfExists(waitingDir);
+      await _deleteDirIfExists(backupDir);
+      await _deleteIfExists(pendingFile);
+      await _deleteIfExists(errorFile);
+      await _deleteDirIfExists(downloadDir);
+      return message;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<UpdateInstallOutcome> _installDesktop(
+    UpdateInfo update,
+    String key, {
+    required AppPaths paths,
+    required UpdateInstallCancelToken cancel,
+    required void Function(UpdateInstallProgress progress) onProgress,
+  }) async {
+    final targetAppDir = appDir ?? File(Platform.resolvedExecutable).parent;
+    if (!await _isWritable(targetAppDir)) {
+      throw const _UpdateInstallException(
+        'The app folder cannot be changed. Open the release page to download '
+        'the new version.',
+      );
+    }
+    final downloadDir = Directory(
+      _join(_join(paths.cacheDir.path, 'updates'), 'download'),
+    );
+    final updatesDir = Directory(_join(paths.supportDir.path, 'updates'));
+    final waitingDir = Directory(_join(updatesDir.path, 'waiting'));
+    final backupDir = Directory(_join(updatesDir.path, 'backup'));
+    final windows = key == 'windows-x64';
+    final scriptFile = File(
+      _join(updatesDir.path, windows ? 'apply_update.cmd' : 'apply_update.sh'),
+    );
+    final pendingFile = File(_join(updatesDir.path, 'pending_update.json'));
+    final errorFile = File(_join(updatesDir.path, 'update_error.txt'));
+
+    final downloaded = await _downloadAndVerify(
+      update,
+      downloadDir,
+      cancel: cancel,
+      onProgress: onProgress,
+    );
+    try {
+      // FB Changed (20261218): Cancel works after the download too. The flag
+      // is checked before unpacking, before the helper files are written and
+      // before the helper starts, so a late Cancel never restarts the app.
+      if (cancel.isCancelled) {
+        throw const _UpdateCancelled();
+      }
+      onProgress(const UpdateInstallProgress(UpdateInstallStage.unpacking));
+      await _deleteDirIfExists(waitingDir);
+      await waitingDir.create(recursive: true);
+      await extractUpdateArchive(downloaded, waitingDir, key);
+      final root = await findUpdateRoot(waitingDir, key);
+      if (root == null) {
+        throw const _UpdateInstallException(
+          'The update file does not contain the app.',
+        );
+      }
+      if (cancel.isCancelled) {
+        throw const _UpdateCancelled();
+      }
+      if (!windows) {
+        await _makeExecutable(File(_join(root.path, 'tempest_dashboard')));
+      }
+      if (!await updatesDir.exists()) {
+        await updatesDir.create(recursive: true);
+      }
+      final script = windows
+          ? buildWindowsUpdateScript(
+              appDir: targetAppDir.path,
+              newDir: root.path,
+              backupDir: backupDir.path,
+              errorFile: errorFile.path,
+              pid: pid,
+            )
+          : buildLinuxUpdateScript(
+              appDir: targetAppDir.path,
+              newDir: root.path,
+              backupDir: backupDir.path,
+              errorFile: errorFile.path,
+              pid: pid,
+            );
+      await scriptFile.writeAsString(script, flush: true);
+      if (!windows) {
+        await _makeExecutable(scriptFile);
+      }
+      await pendingFile.writeAsString(
+        const JsonEncoder.withIndent('  ').convert(<String, dynamic>{
+          'schema': 'tempest.update_pending/1',
+          'version': update.version,
+          'waiting': waitingDir.path,
+          'backup': backupDir.path,
+          'appDir': targetAppDir.path,
+          'script': scriptFile.path,
+          'startedUtc': DateTime.now().toUtc().toIso8601String(),
+        }),
+        flush: true,
+      );
+      if (cancel.isCancelled) {
+        throw const _UpdateCancelled();
+      }
+      onProgress(const UpdateInstallProgress(UpdateInstallStage.starting));
+      try {
+        await _launchHelper(scriptFile.path, windows);
+      } catch (_) {
+        await _deleteIfExists(pendingFile);
+        throw const _UpdateInstallException('The update could not start.');
+      }
+      _exitApp(0);
+      return const UpdateInstallOutcome.ok(restarting: true);
+    } on _UpdateCancelled {
+      // FB Changed (20261218): a late Cancel removes the helper files, so the
+      // next start does not try to finish an update the user stopped.
+      await _deleteIfExists(pendingFile);
+      await _deleteDirIfExists(waitingDir);
+      rethrow;
+    } finally {
+      await _deleteIfExists(downloaded);
+    }
+  }
+
+  Future<UpdateInstallOutcome> _installAndroid(
+    UpdateInfo update, {
+    required AppPaths paths,
+    required UpdateInstallCancelToken cancel,
+    required void Function(UpdateInstallProgress progress) onProgress,
+  }) async {
+    final downloadDir = Directory(
+      _join(_join(paths.cacheDir.path, 'updates'), 'download'),
+    );
+    final downloaded = await _downloadAndVerify(
+      update,
+      downloadDir,
+      cancel: cancel,
+      onProgress: onProgress,
+    );
+    // FB Changed (20261218): a Cancel after the check does not open the
+    // Android installer.
+    if (cancel.isCancelled) {
+      await _deleteIfExists(downloaded);
+      return const UpdateInstallOutcome.cancelled();
+    }
+    onProgress(const UpdateInstallProgress(UpdateInstallStage.installing));
+    final installer = _androidInstall ?? _defaultAndroidInstall;
+    final result = await installer(downloaded.path);
+    if (result == 'opened') {
+      return const UpdateInstallOutcome.ok(
+        message: 'Tap Install on the next screen.',
+      );
+    }
+    if (result == 'permission') {
+      return const UpdateInstallOutcome.failed(
+        'Allow installs for Tempest Dashboard, then tap Install update again.',
+      );
+    }
+    return const UpdateInstallOutcome.failed(
+      'The Android installer did not open.',
+    );
+  }
+
+  Future<File> _downloadAndVerify(
+    UpdateInfo update,
+    Directory downloadDir, {
+    required UpdateInstallCancelToken cancel,
+    required void Function(UpdateInstallProgress progress) onProgress,
+  }) async {
+    final asset = update.asset;
+    final expected = asset.sha256;
+    if (expected == null) {
+      throw const _UpdateInstallException(
+        'The update file could not be checked. Open the release page to '
+        'download it.',
+      );
+    }
+    final uri = Uri.tryParse(asset.downloadUrl);
+    if (uri == null || !uri.isScheme('https')) {
+      throw const _UpdateInstallException('The update address is not valid.');
+    }
+    if (!await downloadDir.exists()) {
+      await downloadDir.create(recursive: true);
+    }
+    final file = File(_join(downloadDir.path, _safeFileName(asset.name)));
+    await _deleteIfExists(file);
+    final client = _httpClient ?? http.Client();
+    final ownClient = _httpClient == null;
+    IOSink? sink;
+    try {
+      final request = http.Request('GET', uri);
+      request.headers['User-Agent'] = 'TempestDashboard/$currentVersion';
+      request.headers['Accept'] = 'application/octet-stream';
+      final response = await client.send(request).timeout(updateDownloadTimeout);
+      if (response.statusCode != 200) {
+        throw _UpdateInstallException(
+          'GitHub answered with code ${response.statusCode}.',
+        );
+      }
+      final total =
+          response.contentLength ?? (asset.size > 0 ? asset.size : null);
+      if (asset.size > 0 &&
+          response.contentLength != null &&
+          response.contentLength != asset.size) {
+        throw const _UpdateInstallException(
+          'The update file size does not match.',
+        );
+      }
+      if (total != null && total > updateMaxDownloadBytes) {
+        throw const _UpdateInstallException('The update file is too large.');
+      }
+      sink = file.openWrite();
+      var received = 0;
+      onProgress(
+        UpdateInstallProgress(
+          UpdateInstallStage.downloading,
+          received: 0,
+          total: total,
+        ),
+      );
+      await for (final chunk in response.stream.timeout(updateDownloadTimeout)) {
+        if (cancel.isCancelled) {
+          throw const _UpdateCancelled();
+        }
+        received += chunk.length;
+        if (received > updateMaxDownloadBytes ||
+            (asset.size > 0 && received > asset.size)) {
+          throw const _UpdateInstallException('The update file is too large.');
+        }
+        sink.add(chunk);
+        onProgress(
+          UpdateInstallProgress(
+            UpdateInstallStage.downloading,
+            received: received,
+            total: total,
+          ),
+        );
+      }
+      await sink.flush();
+      await sink.close();
+      sink = null;
+      if (cancel.isCancelled) {
+        throw const _UpdateCancelled();
+      }
+      if (asset.size > 0 && received != asset.size) {
+        throw const _UpdateInstallException('The update file is not complete.');
+      }
+      onProgress(const UpdateInstallProgress(UpdateInstallStage.checking));
+      final actual = await sha256.bind(file.openRead()).first;
+      if (actual.toString().toLowerCase() != expected.toLowerCase()) {
+        throw const _UpdateInstallException(
+          'The update file did not pass the security check.',
+        );
+      }
+      return file;
+    } catch (_) {
+      try {
+        await sink?.close();
+      } catch (_) {
+        // The partial file is removed below.
+      }
+      await _deleteIfExists(file);
+      rethrow;
+    } finally {
+      if (ownClient) {
+        try {
+          client.close();
+        } catch (_) {
+          // Closing a client that is already closed is not an app error.
+        }
+      }
+    }
+  }
+}
+
+Future<void> _defaultLaunchHelper(String scriptPath, bool windows) async {
+  if (windows) {
+    await Process.start(
+      'cmd.exe',
+      <String>['/c', scriptPath],
+      mode: ProcessStartMode.detached,
+    );
+  } else {
+    await Process.start(
+      '/bin/sh',
+      <String>[scriptPath],
+      mode: ProcessStartMode.detached,
+    );
+  }
+}
+
+void _defaultExitApp(int code) {
+  exit(code);
+}
+
+Future<String?> _defaultAndroidInstall(String path) {
+  return const MethodChannel('tempest_dashboard/updater')
+      .invokeMethod<String>('installApk', <String, dynamic>{'path': path});
+}
+
+/// FB Changed (20261218): unpacks [archiveFile] into [targetDir]. Entry names
+/// that try to leave the folder, symbolic links and oversized archives are
+/// rejected, so a bad update file cannot write outside the waiting folder.
+Future<void> extractUpdateArchive(
+  File archiveFile,
+  Directory targetDir,
+  String platformKey,
+) async {
+  final bytes = await archiveFile.readAsBytes();
+  Archive archive;
+  if (platformKey == 'windows-x64') {
+    archive = ZipDecoder().decodeBytes(bytes, verify: true);
+  } else {
+    final tarBytes = GZipDecoder().decodeBytes(bytes);
+    archive = TarDecoder().decodeBytes(tarBytes);
+  }
+  var total = 0;
+  var count = 0;
+  for (final entry in archive.files) {
+    if (entry.isSymbolicLink) {
+      throw const _UpdateInstallException(
+        'The update file has an unexpected layout.',
+      );
+    }
+    if (!entry.isFile) {
+      continue;
+    }
+    count++;
+    if (count > updateMaxArchiveFiles) {
+      throw const _UpdateInstallException('The update file has too many files.');
+    }
+    total += entry.size;
+    if (total > updateMaxUnpackedBytes) {
+      throw const _UpdateInstallException('The update file is too large.');
+    }
+    final segments = _safeArchiveSegments(entry.name);
+    if (segments == null) {
+      throw const _UpdateInstallException(
+        'The update file has an unexpected layout.',
+      );
+    }
+    final target = File(
+      _join(targetDir.path, segments.join(Platform.pathSeparator)),
+    );
+    await target.parent.create(recursive: true);
+    final content = entry.content;
+    if (content is! List<int>) {
+      throw const _UpdateInstallException('The update file could not be read.');
+    }
+    await target.writeAsBytes(content);
+  }
+}
+
+/// FB Changed (20261218): finds the app folder inside the unpacked update.
+/// The release archives hold one top-level folder. A plain folder is also
+/// accepted. The folder must hold the app file, the data folder and the
+/// platform library folder or DLL.
+Future<Directory?> findUpdateRoot(
+  Directory waitingDir,
+  String platformKey,
+) async {
+  var candidate = waitingDir;
+  try {
+    final entries = await waitingDir.list(followLinks: false).toList();
+    if (entries.length == 1 && entries.first is Directory) {
+      candidate = entries.first as Directory;
+    }
+  } catch (_) {
+    return null;
+  }
+  final windows = platformKey == 'windows-x64';
+  final exe = windows ? 'tempest_dashboard.exe' : 'tempest_dashboard';
+  if (!await File(_join(candidate.path, exe)).exists()) {
+    return null;
+  }
+  if (!await Directory(_join(candidate.path, 'data')).exists()) {
+    return null;
+  }
+  if (windows) {
+    if (!await File(_join(candidate.path, 'flutter_windows.dll')).exists()) {
+      return null;
+    }
+  } else if (!await Directory(_join(candidate.path, 'lib')).exists()) {
+    return null;
+  }
+  return candidate;
+}
+
+/// FB Changed (20261218): the Windows helper script. It waits for the app
+/// process to end, backs up the old app folder, copies the new files over it,
+/// starts the new app and puts the backup back if the copy fails.
+String buildWindowsUpdateScript({
+  required String appDir,
+  required String newDir,
+  required String backupDir,
+  required String errorFile,
+  required int pid,
+}) {
+  return '''@echo off
+setlocal
+set "APP_DIR=${_cmdValue(appDir)}"
+set "NEW_DIR=${_cmdValue(newDir)}"
+set "BACKUP_DIR=${_cmdValue(backupDir)}"
+set "ERROR_FILE=${_cmdValue(errorFile)}"
+set "PID=$pid"
+:wait
+tasklist /FI "PID eq %PID%" 2>nul | find /I "%PID%" >nul
+if not errorlevel 1 (
+  ping -n 2 127.0.0.1 >nul
+  goto wait
+)
+if exist "%BACKUP_DIR%" rmdir /S /Q "%BACKUP_DIR%"
+robocopy "%APP_DIR%" "%BACKUP_DIR%" /MIR /COPY:DAT /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >nul
+if errorlevel 8 goto fail_backup
+robocopy "%NEW_DIR%" "%APP_DIR%" /E /COPY:DAT /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >nul
+if errorlevel 8 goto fail_restore
+start "" "%APP_DIR%\\tempest_dashboard.exe"
+exit /b 0
+:fail_restore
+robocopy "%BACKUP_DIR%" "%APP_DIR%" /MIR /COPY:DAT /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >nul
+> "%ERROR_FILE%" echo The update could not be copied. The old version was kept.
+exit /b 1
+:fail_backup
+> "%ERROR_FILE%" echo The update could not be copied. The old version was kept.
+exit /b 1
+''';
+}
+
+/// FB Changed (20261218): the Linux and Raspberry Pi helper script. It waits
+/// for the app process to end, backs up the old app folder, copies the new
+/// files over it, starts the new app and puts the backup back if the copy
+/// fails.
+String buildLinuxUpdateScript({
+  required String appDir,
+  required String newDir,
+  required String backupDir,
+  required String errorFile,
+  required int pid,
+}) {
+  final app = _shQuote(appDir);
+  final next = _shQuote(newDir);
+  final backup = _shQuote(backupDir);
+  final error = _shQuote(errorFile);
+  return '''#!/bin/sh
+APP_DIR=$app
+NEW_DIR=$next
+BACKUP_DIR=$backup
+ERROR_FILE=$error
+PID=$pid
+while kill -0 "\$PID" 2>/dev/null; do
+  sleep 1
+done
+rm -rf "\$BACKUP_DIR"
+mkdir -p "\$BACKUP_DIR"
+if ! cp -a "\$APP_DIR"/. "\$BACKUP_DIR"/; then
+  printf '%s\\n' 'The update could not be copied. The old version was kept.' > "\$ERROR_FILE"
+  exit 1
+fi
+if ! cp -a "\$NEW_DIR"/. "\$APP_DIR"/; then
+  find "\$APP_DIR" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null
+  cp -a "\$BACKUP_DIR"/. "\$APP_DIR"/ 2>/dev/null
+  printf '%s\\n' 'The update could not be copied. The old version was kept.' > "\$ERROR_FILE"
+  exit 1
+fi
+chmod +x "\$APP_DIR/tempest_dashboard" 2>/dev/null
+cd "\$APP_DIR" || true
+nohup "\$APP_DIR/tempest_dashboard" >/dev/null 2>&1 &
+exit 0
+''';
+}
+
+Future<bool> _isWritable(Directory dir) async {
+  try {
+    if (!await dir.exists()) {
+      return false;
+    }
+    final probe = File(_join(dir.path, '.tempest_update_probe_$pid'));
+    await probe.writeAsString('ok', flush: true);
+    await probe.delete();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<void> _makeExecutable(File file) async {
+  if (Platform.isWindows) {
+    return;
+  }
+  final result = await Process.run('chmod', <String>['755', file.path]);
+  if (result.exitCode != 0) {
+    throw const _UpdateInstallException(
+      'The update file could not be prepared.',
+    );
+  }
+}
+
+Future<String?> _readNote(File file) async {
+  try {
+    if (!await file.exists()) {
+      return null;
+    }
+    final text = (await file.readAsString()).trim();
+    return text.isEmpty ? null : text;
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<void> _deleteIfExists(File file) async {
+  try {
+    if (await file.exists()) {
+      await file.delete();
+    }
+  } catch (_) {
+    // A leftover file is cleaned up on the next try.
+  }
+}
+
+Future<void> _deleteDirIfExists(Directory dir) async {
+  try {
+    if (await dir.exists()) {
+      await dir.delete(recursive: true);
+    }
+  } catch (_) {
+    // A leftover folder is cleaned up on the next try.
+  }
+}
+
+String _join(String a, String b) {
+  if (a.endsWith(Platform.pathSeparator)) {
+    return '$a$b';
+  }
+  return '$a${Platform.pathSeparator}$b';
+}
+
+String _safeFileName(String name) {
+  final base = name.split('/').last.split('\\').last;
+  if (base.isEmpty ||
+      base == '.' ||
+      base == '..' ||
+      !RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(base)) {
+    return 'update.bin';
+  }
+  return base;
+}
+
+List<String>? _safeArchiveSegments(String name) {
+  final clean = name.replaceAll('\\', '/');
+  if (clean.startsWith('/') || clean.contains(':')) {
+    return null;
+  }
+  final parts = clean.split('/');
+  final out = <String>[];
+  for (final part in parts) {
+    if (part.isEmpty || part == '.') {
+      continue;
+    }
+    if (part == '..') {
+      return null;
+    }
+    out.add(part);
+  }
+  if (out.isEmpty) {
+    return null;
+  }
+  return out;
+}
+
+String _cmdValue(String value) => value.replaceAll('%', '%%');
+
+String _shQuote(String value) => "'${value.replaceAll("'", "'\\''")}'";

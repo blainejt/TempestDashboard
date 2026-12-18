@@ -1,7 +1,21 @@
+// FB Changed (20261218): optional fixed release signing. When
+// android/key.properties exists (made by the release workflow from GitHub
+// secrets), release builds use that key so Android can install updates over
+// the old app. Without the file, release builds keep the debug key.
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+val keystorePropertiesFile = rootProject.file("key.properties")
+val keystoreProperties = Properties()
+val hasReleaseKeystore = keystorePropertiesFile.exists()
+if (hasReleaseKeystore) {
+    FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
 }
 
 android {
@@ -35,13 +49,40 @@ android {
         versionName = flutter.versionName
     }
 
+    // FB Changed (20261218): create the release signing config only when the
+    // keystore properties file exists.
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                keyAlias = keystoreProperties["keyAlias"] as String
+                keyPassword = keystoreProperties["keyPassword"] as String
+                storeFile = file(keystoreProperties["storeFile"] as String)
+                storePassword = keystoreProperties["storePassword"] as String
+            }
+        }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // FB Changed (20261218): use the fixed release key when
+            // key.properties exists; otherwise keep the debug key. The old
+            // line is kept, commented, for history.
+            // signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseKeystore) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
+}
+
+// FB Changed (20261218): FileProvider comes from AndroidX core. The Flutter
+// embedding already uses AndroidX; this line makes the dependency explicit.
+dependencies {
+    implementation("androidx.core:core:1.13.1")
 }
 
 kotlin {

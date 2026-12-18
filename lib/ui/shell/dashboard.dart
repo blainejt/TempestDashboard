@@ -113,9 +113,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       return;
     }
     try {
+      // FB Changed (20261218): pass the controller so the dialog shows the
+      // install progress and buttons. The old builder is kept, commented, for
+      // history.
+      // await showDialog<void>(
+      //   context: context,
+      //   builder: (_) => UpdateDialog(update: update),
+      // );
       await showDialog<void>(
         context: context,
-        builder: (_) => UpdateDialog(update: update),
+        builder: (_) => UpdateDialog(
+          update: update,
+          controller: ref.read(appControllerProvider),
+        ),
       );
     } catch (error) {
       if (mounted) {
