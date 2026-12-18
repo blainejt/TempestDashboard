@@ -40,15 +40,14 @@
         </ul>
         {% endif %}
 
-        <!-- FB Changed (20261218): added the Start here page list to the left column on every page. -->
-        <nav class="start-here" aria-label="User guide pages">
-          <h2>Start here</h2>
+        <!-- FB Changed (20261218): added the Start here page list to the left column on every page; page names come from each page title and the list comes from _data/start_here.yml. -->
+        <nav class="start-here" aria-labelledby="start-here-title">
+          <h2 id="start-here-title">Start here</h2>
           <ul>
-            {% assign start_here_pages = "Install|Install,First-time setup|First-time-setup,Dashboard and tiles|Dashboard-and-tiles,Settings|Settings,Layout editor|Layout-editor,Themes|Themes,Updates|Updates,Troubleshooting|Troubleshooting,License|License" | split: "," %}
-            {% for item in start_here_pages %}
-              {% assign parts = item | split: "|" %}
-              {% assign page_path = "/" | append: parts[1] | append: ".html" %}
-              <li><a href="{{ page_path | relative_url }}"{% if page.url == page_path %} aria-current="page"{% endif %}>{{ parts[0] }}</a></li>
+            {% for item in site.data.start_here %}
+              {% assign page_path = "/" | append: item.page | append: ".html" %}
+              {% assign nav_page = site.pages | where: "url", page_path | first %}
+              <li><a href="{{ page_path | relative_url }}"{% if page.url == page_path %} aria-current="page"{% endif %} title="{{ item.description }}">{{ nav_page.title | default: item.page }}</a></li>
             {% endfor %}
           </ul>
         </nav>

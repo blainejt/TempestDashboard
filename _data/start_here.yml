@@ -1,0 +1,19 @@
+# FB Changed (20261218): page list and short descriptions for the Start here menu in the left column.
+- page: Install
+  description: "Download the right file for your platform and start the app."
+- page: First-time-setup
+  description: "Add your station number and WeatherFlow token."
+- page: Dashboard-and-tiles
+  description: "Learn what each tile shows."
+- page: Settings
+  description: "Units, rain source, time, theme, layout and data sources."
+- page: Layout-editor
+  description: "Change pages, tiles, sizes and options."
+- page: Themes
+  description: "Pick a built-in theme or share your own."
+- page: Updates
+  description: "Check for updates and install them in the app."
+- page: Troubleshooting
+  description: "Fix common problems."
+- page: License
+  description: "GPLv3 and open-source licenses."
