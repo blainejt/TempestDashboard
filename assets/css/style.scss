@@ -31,6 +31,13 @@
   font-weight: 700;
 }
 
+/* FB Changed (20261218): keep the Start here list in the header flow on tablet widths; the theme moves header lists to the top right. */
+@media screen and (max-width: 960px) {
+  .start-here ul {
+    position: static;
+  }
+}
+
 /* FB Changed (20261218): let the left column scroll on short screens so it does not overlap the footer. */
 @media screen and (min-width: 961px) {
   header {
