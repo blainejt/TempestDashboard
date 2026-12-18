@@ -179,7 +179,7 @@ The build files are in [pi-gen/](pi-gen). The GitHub Actions workflow
 [.github/workflows/sd-image.yml](../.github/workflows/sd-image.yml) builds both
 images on a free arm64 GitHub runner with `pi-gen` pinned to the official tags
 `2026-12-18-raspios-trixie-arm64` and `2026-12-18-raspios-bookworm-arm64`. It
-checks the final root file system with
+unpacks each built image, mounts its root file system and checks it with
 [verify-rootfs.sh](verify-rootfs.sh) before it publishes a release.
 
 - A tag that starts with `pi-image-test-` builds and checks both images and

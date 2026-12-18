@@ -57,7 +57,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            coreutils quilt parted qemu-user qemu-user-static qemu-user-binfmt debootstrap zerofree zip \
+            coreutils quilt parted qemu-user qemu-user-static debootstrap zerofree zip \
             dosfstools e2fsprogs libcap2-bin grep rsync xz-utils file git curl bc gpg pigz xxd \
             arch-test bmap-tools kmod fdisk
 
@@ -104,12 +104,35 @@ jobs:
           df -h /
           ls -l deploy
 
-      - name: Check the built root file system
-        working-directory: ${{ runner.temp }}/pi-gen
+      - name: Check the built image
+        env:
+          VARIANT: ${{ matrix.name }}
         run: |
           set -euo pipefail
-          sudo bash "$GITHUB_WORKSPACE/image/verify-rootfs.sh" \
-            "work/${{ matrix.image_name }}/export-image/rootfs" "${{ matrix.name }}"
+          shopt -s nullglob
+          files=("$RUNNER_TEMP"/pi-gen/deploy/*.img.xz)
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "Expected one .img.xz file in deploy, found ${#files[@]}." >&2
+            ls -l "$RUNNER_TEMP/pi-gen/deploy" >&2 || true
+            exit 1
+          fi
+          WORK="$RUNNER_TEMP/verify-image"
+          rm -rf "$WORK"
+          mkdir -p "$WORK/rootfs"
+          echo "Unpacking ${files[0]} for checks"
+          xz -dc "${files[0]}" > "$WORK/image.img"
+          LOOP="$(sudo losetup --show --find --partscan "$WORK/image.img")"
+          cleanup() {
+            sudo umount "$WORK/rootfs/boot/firmware" 2>/dev/null || true
+            sudo umount "$WORK/rootfs" 2>/dev/null || true
+            sudo losetup -d "$LOOP" 2>/dev/null || true
+            rm -rf "$WORK"
+          }
+          trap cleanup EXIT
+          sudo mount "${LOOP}p2" "$WORK/rootfs"
+          sudo mount "${LOOP}p1" "$WORK/rootfs/boot/firmware"
+          sudo bash "$GITHUB_WORKSPACE/image/verify-rootfs.sh" "$WORK/rootfs" "$VARIANT"
+          sudo cat "$WORK/rootfs/etc/tempest-console-image" > "$RUNNER_TEMP/pi-gen/image-info-${VARIANT}.txt"
 
       - name: Prepare the image files
         env:
@@ -126,7 +149,7 @@ jobs:
             exit 1
           fi
           SRC="${files[0]}"
-          NAME="tempest-console-${VARIANT}-arm64.img.xz"
+          NAME="${IMAGE_NAME}.img.xz"
           echo "Testing the compressed image: ${SRC}"
           xz -t "${SRC}"
           SIZE="$(stat -c %s "${SRC}")"
@@ -145,7 +168,7 @@ jobs:
             printf 'split=no\nasset=%s\nsize=%s\n' "${NAME}" "${SIZE}" > "info-${VARIANT}.txt"
           fi
           ls -l
-          cp "$RUNNER_TEMP/pi-gen/work/${IMAGE_NAME}/export-image/rootfs/etc/tempest-console-image" "image-info-${VARIANT}.txt"
+          cp "$RUNNER_TEMP/pi-gen/image-info-${VARIANT}.txt" "image-info-${VARIANT}.txt"
           cat "image-info-${VARIANT}.txt"
           cat "info-${VARIANT}.txt"
 
