@@ -6,6 +6,9 @@
 // with show/hide and copy buttons. Time format, date style, loop speed, radar
 // source and satellite source are now choices. The layout editor opens here.
 
+// FB Changed (20261218): unawaited lets the Install update button start the
+// install and open the dialog without waiting for the download.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
@@ -704,6 +707,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   style: const TextStyle(fontSize: 12),
                 ),
               ],
+              // FB Changed (20261218): show the last install failure or the
+              // Android installer message under the update status.
+              if (controller.updateInstallError != null) ...<Widget>[
+                const SizedBox(height: 2),
+                Text(
+                  'Update install failed: ${controller.updateInstallError}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                ),
+              ],
+              if (controller.updateInstallMessage != null) ...<Widget>[
+                const SizedBox(height: 2),
+                Text(
+                  controller.updateInstallMessage!,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ],
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -721,6 +743,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       onPressed: () => _openUpdateDialog(),
                       icon: const Icon(Icons.system_update_alt, size: 16),
                       label: const Text('View update'),
+                    ),
+                  // FB Changed (20261218): Install update starts the download
+                  // and opens the update dialog to show progress.
+                  if (controller.availableUpdate != null)
+                    FilledButton.icon(
+                      onPressed: controller.updateInstalling
+                          ? null
+                          : () => _installUpdate(),
+                      icon: const Icon(Icons.download, size: 16),
+                      label: const Text('Install update'),
                     ),
                 ],
               ),
@@ -786,6 +818,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (controller.updateChecking) {
       return 'Checking for updates…';
     }
+    // FB Changed (20261218): show the install stage while an update runs.
+    if (controller.updateInstalling) {
+      return controller.updateInstallStage ?? 'Installing update…';
+    }
     final update = controller.availableUpdate;
     if (update != null) {
       return 'Update available: ${update.versionLabel}';
@@ -822,13 +858,35 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       return;
     }
     try {
+      // FB Changed (20261218): pass the controller so the dialog shows the
+      // install progress and buttons. The old builder is kept, commented, for
+      // history.
+      // await showDialog<void>(
+      //   context: context,
+      //   builder: (_) => UpdateDialog(update: update),
+      // );
       await showDialog<void>(
         context: context,
-        builder: (_) => UpdateDialog(update: update),
+        builder: (_) => UpdateDialog(
+          update: update,
+          controller: ref.read(appControllerProvider),
+        ),
       );
     } catch (error) {
       _showError('The update dialog did not open.');
     }
+  }
+
+  // FB Changed (20261218): starts the install and opens the update dialog so
+  // the progress and Cancel button show. A failure stays in the dialog.
+  Future<void> _installUpdate() async {
+    final controller = ref.read(appControllerProvider);
+    final update = controller.availableUpdate;
+    if (update == null || controller.updateInstalling) {
+      return;
+    }
+    unawaited(controller.installUpdate());
+    await _openUpdateDialog();
   }
 
   // FB Changed (20261217): opens Flutter's built-in license page above

@@ -44,6 +44,9 @@ import '../data/weatherflow/weatherflow_socket.dart';
 // keeps its answer in a small cache file.
 import '../data/update/update_cache.dart';
 import '../data/update/update_client.dart';
+// FB Changed (20261218): the update install downloads, checks, unpacks and
+// starts an update.
+import '../data/update/update_installer.dart';
 import '../ui/layout/layout_spec.dart';
 import '../ui/theme/theme_spec.dart';
 
@@ -64,6 +67,22 @@ class AppController extends ChangeNotifier {
   // }) : _weatherFlowClientFor =
   //          weatherFlowClientFor ??
   //          ((token) => WeatherFlowClient(token: token));
+  // FB Changed (20261218): a test can also pass an update installer, so the
+  // install flow needs no network, helper script or app exit. The old
+  // constructor is kept, commented, for history.
+  // AppController({
+  //   required this.paths,
+  //   required this.bundle,
+  //   WeatherFlowClient Function(String token)? weatherFlowClientFor,
+  //   UpdateClient? updateClient,
+  //   UpdateCache? updateCache,
+  //   DateTime Function()? now,
+  // }) : _weatherFlowClientFor =
+  //          weatherFlowClientFor ??
+  //          ((token) => WeatherFlowClient(token: token)),
+  //      _updateClient = updateClient ?? UpdateClient(),
+  //      _injectedUpdateCache = updateCache,
+  //      _now = now ?? DateTime.now;
   AppController({
     required this.paths,
     required this.bundle,
@@ -71,12 +90,14 @@ class AppController extends ChangeNotifier {
     UpdateClient? updateClient,
     UpdateCache? updateCache,
     DateTime Function()? now,
+    UpdateInstallService? updateInstaller,
   }) : _weatherFlowClientFor =
            weatherFlowClientFor ??
            ((token) => WeatherFlowClient(token: token)),
        _updateClient = updateClient ?? UpdateClient(),
        _injectedUpdateCache = updateCache,
-       _now = now ?? DateTime.now;
+       _now = now ?? DateTime.now,
+       _updateInstaller = updateInstaller ?? UpdateInstallService();
 
   // FB Changed (20261215): builds the WeatherFlow client for a token.
   final WeatherFlowClient Function(String token) _weatherFlowClientFor;
@@ -87,6 +108,8 @@ class AppController extends ChangeNotifier {
   final UpdateClient _updateClient;
   final UpdateCache? _injectedUpdateCache;
   final DateTime Function() _now;
+  // FB Changed (20261218): the update installer. Tests can replace it.
+  final UpdateInstallService _updateInstaller;
   UpdateCache get _updateCache =>
       _injectedUpdateCache ??
       UpdateCache(File('${paths.cacheDir.path}/updates/update_check.json'));
@@ -424,6 +447,18 @@ class AppController extends ChangeNotifier {
   String? updateError;
   DateTime? updateLastCheckedUtc;
   bool _disposed = false;
+  // FB Changed (20261218): the update install state shown in the update
+  // dialog and the Updates section. updateInstalling is true while a
+  // download, check or unpack runs. updateInstallStage is the short stage
+  // text, updateInstallProgress is 0..1 for the download, and
+  // updateInstallError is the last failure in plain words.
+  bool updateInstalling = false;
+  String? updateInstallStage;
+  double? updateInstallProgress;
+  String? updateInstallError;
+  bool updateInstallRestarting = false;
+  String? updateInstallMessage;
+  UpdateInstallCancelToken? _installCancel;
 
   Station? station;
 
@@ -3584,9 +3619,132 @@ class AppController extends ChangeNotifier {
   // then lets the quiet once-a-day check run. Both steps handle their own
   // errors, so this never throws.
   Future<void> startUpdateCheck() async {
+    // FB Changed (20261218): clean up a finished update before the saved
+    // update answer is read. The old line is kept, commented, for history.
+    // await restoreSavedUpdate();
+    await finishPendingUpdate();
     await restoreSavedUpdate();
     _notifyUpdate();
     await autoCheckForUpdates();
+  }
+
+  // FB Changed (20261218): removes the waiting and backup folders after a
+  // finished update, or shows the helper's error note when the version did
+  // not change. It never throws.
+  Future<void> finishPendingUpdate() async {
+    try {
+      final message = await _updateInstaller.finishPendingUpdate(
+        supportDir: paths.supportDir,
+        cacheDir: paths.cacheDir,
+      );
+      if (message != null && message.isNotEmpty) {
+        updateInstallError = message;
+        _notifyUpdate();
+      }
+    } catch (error) {
+      AppLog.instance.warn('Pending update cleanup failed: $error');
+    }
+  }
+
+  // FB Changed (20261218): downloads, checks, unpacks and starts the update
+  // found earlier. Progress goes to the dialog through the state fields. A
+  // failure stays in updateInstallError; a cancel clears the state. It never
+  // throws.
+  Future<void> installUpdate() async {
+    if (updateInstalling || _disposed) {
+      return;
+    }
+    final update = availableUpdate;
+    if (update == null) {
+      return;
+    }
+    updateInstalling = true;
+    updateInstallStage = 'Starting…';
+    updateInstallProgress = null;
+    updateInstallError = null;
+    updateInstallRestarting = false;
+    updateInstallMessage = null;
+    final cancel = UpdateInstallCancelToken();
+    _installCancel = cancel;
+    _notifyUpdate();
+    UpdateInstallOutcome outcome;
+    try {
+      outcome = await _updateInstaller.install(
+        update,
+        paths: paths,
+        cancel: cancel,
+        onProgress: (progress) {
+          if (_disposed) {
+            return;
+          }
+          updateInstallStage = _updateStageLabel(progress);
+          updateInstallProgress = progress.fraction;
+          _notifyUpdate();
+        },
+      );
+    } catch (error) {
+      AppLog.instance.warn('Update install failed: $error');
+      outcome = const UpdateInstallOutcome.failed(
+        'The update could not be installed.',
+      );
+    }
+    if (_disposed) {
+      return;
+    }
+    _installCancel = null;
+    updateInstalling = false;
+    updateInstallStage = null;
+    updateInstallProgress = null;
+    if (outcome.ok) {
+      updateInstallError = null;
+      updateInstallMessage = outcome.message;
+      updateInstallRestarting = outcome.restarting;
+      if (outcome.restarting) {
+        AppLog.instance.info(
+          'Update ${update.versionLabel} is ready. Restarting.',
+        );
+      } else {
+        AppLog.instance.info(
+          'Update ${update.versionLabel}: ${outcome.message ?? 'started'}',
+        );
+      }
+    } else if (outcome.cancelled) {
+      updateInstallError = null;
+      updateInstallMessage = null;
+      AppLog.instance.info('Update install cancelled.');
+    } else {
+      updateInstallError =
+          outcome.error ?? 'The update could not be installed.';
+      updateInstallMessage = null;
+      AppLog.instance.warn('Update install failed: $updateInstallError');
+    }
+    _notifyUpdate();
+  }
+
+  // FB Changed (20261218): stops a running download. The installer sees the
+  // flag and returns a cancelled outcome.
+  void cancelUpdateInstall() {
+    _installCancel?.cancel();
+  }
+
+  // FB Changed (20261218): the short stage text for the update dialog.
+  String _updateStageLabel(UpdateInstallProgress progress) {
+    switch (progress.stage) {
+      case UpdateInstallStage.downloading:
+        final fraction = progress.fraction;
+        if (fraction == null) {
+          return 'Downloading…';
+        }
+        return 'Downloading… ${(fraction * 100).round()}%';
+      case UpdateInstallStage.checking:
+        return 'Checking the file…';
+      case UpdateInstallStage.unpacking:
+        return 'Unpacking…';
+      case UpdateInstallStage.starting:
+        return 'Restarting…';
+      case UpdateInstallStage.installing:
+        return 'Opening the installer…';
+    }
   }
 
   // FB Changed (20261217): reads the saved update answer from the cache
@@ -3712,6 +3870,9 @@ class AppController extends ChangeNotifier {
     _historyRetry = null;
     // FB Changed (20261217): a check that ends after the app closes must not
     // notify listeners, and the update HTTP client is closed.
+    // FB Changed (20261218): a running update download is cancelled too.
+    _installCancel?.cancel();
+    _installCancel = null;
     _disposed = true;
     _updateClient.close();
     _socket?.stop();

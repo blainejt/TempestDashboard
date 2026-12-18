@@ -6,7 +6,9 @@ satellite pictures, weather alerts, tropical storms and air quality on one
 screen. It runs on Windows, Linux, Raspberry Pi and Android and is built with
 Flutter.
 
-The current version is **0.0.3**. The top bar shows it as `v0.0.3 Alpha`.
+The current version is **0.0.4**. The top bar shows it as `v0.0.4 Alpha`.
+
+The user guide with screenshots is in the [GitHub Wiki](https://github.com/blainejt/TempestDashboard/wiki).
 
 ## Download and run
 
@@ -19,17 +21,17 @@ the file for your platform:
 
 | Platform | File | Runs on |
 | --- | --- | --- |
-| Windows | `tempest-dashboard-0.0.3-windows-x64.zip` | Windows 10 or 11, 64-bit |
-| Linux PC | `tempest-dashboard-0.0.3-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
-| Raspberry Pi | `tempest-dashboard-0.0.3-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
-| Android | `tempest-dashboard-0.0.3-android.apk` | Android 7.0 (API level 24) or newer |
+| Windows | `tempest-dashboard-0.0.4-windows-x64.zip` | Windows 10 or 11, 64-bit |
+| Linux PC | `tempest-dashboard-0.0.4-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
+| Raspberry Pi | `tempest-dashboard-0.0.4-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
+| Android | `tempest-dashboard-0.0.4-android.apk` | Android 7.0 (API level 24) or newer |
 
 The release file names hold the version number. A newer release has its own
 version in the file names.
 
 ### Windows
 
-1. Download `tempest-dashboard-0.0.3-windows-x64.zip`.
+1. Download `tempest-dashboard-0.0.4-windows-x64.zip`.
 2. Unpack the zip. Keep the whole folder together. It holds
    `tempest_dashboard.exe`, the `.dll` files and the `data` folder.
 3. Run `tempest_dashboard.exe`.
@@ -41,15 +43,15 @@ it also runs on a PC without the Visual C++ Redistributable.
 
 ### Linux PC
 
-1. Download `tempest-dashboard-0.0.3-linux-x64.tar.gz`.
+1. Download `tempest-dashboard-0.0.4-linux-x64.tar.gz`.
 2. Install the system libraries (Ubuntu and Debian):
    ```sh
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
    ```
 3. Unpack the file and start the app:
    ```sh
-   tar -xzf tempest-dashboard-0.0.3-linux-x64.tar.gz
-   cd tempest-dashboard-0.0.3-linux-x64
+   tar -xzf tempest-dashboard-0.0.4-linux-x64.tar.gz
+   cd tempest-dashboard-0.0.4-linux-x64
    ./tempest_dashboard
    ```
 4. Keep the whole folder together. The `lib` and `data` folders must stay next
@@ -60,24 +62,29 @@ it also runs on a PC without the Visual C++ Redistributable.
 Use 64-bit Raspberry Pi OS Bookworm or newer (arm64). Older releases, such as
 Bullseye, and the 32-bit Raspberry Pi OS cannot run this app.
 
-1. Download `tempest-dashboard-0.0.3-linux-arm64.tar.gz`.
+1. Download `tempest-dashboard-0.0.4-linux-arm64.tar.gz`.
 2. Install the system libraries and start the app the same way as on Linux:
    ```sh
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
-   tar -xzf tempest-dashboard-0.0.3-linux-arm64.tar.gz
-   cd tempest-dashboard-0.0.3-linux-arm64
+   tar -xzf tempest-dashboard-0.0.4-linux-arm64.tar.gz
+   cd tempest-dashboard-0.0.4-linux-arm64
    ./tempest_dashboard
    ```
 
 ### Android
 
-1. Download `tempest-dashboard-0.0.3-android.apk` on the phone, or copy the
+1. Download `tempest-dashboard-0.0.4-android.apk` on the phone, or copy the
    file to the phone.
 2. Open the file. If Android asks, allow this app or browser to install apps.
 3. Open **Tempest Dashboard**.
 
-The APK is for direct install. It is signed with the Android debug key, not
-with a Google Play key. It is not on Google Play.
+The APK is for direct install. It is not on Google Play. Release APKs use one
+fixed project signing key when the release workflow has the Android signing
+secrets (see [How releases are made](#how-releases-are-made)). Without those
+secrets, the APK uses the Android debug key. Android can install an update
+over an older app only when both APKs use the same key. The 0.0.3 APK used a
+per-build debug key, so remove 0.0.3 once and install 0.0.4 fresh. Later
+updates install over the app.
 
 After the app starts, continue with [First-time setup](#first-time-setup).
 The app needs internet access on every platform.
@@ -291,15 +298,36 @@ GitHub releases address and needs no login.
 
 When a newer release exists, a small orange dot shows next to the version in
 the top bar. Click the version, or press **View update** in Settings, to open
-the update dialog. The dialog shows the new version and its release notes and
-has two buttons: **Later** closes it, and **Open release page** opens the
-release in your browser. Then follow the steps in
-[Download and run](#download-and-run): the `.zip` file on Windows, the
-`.tar.gz` file on Linux and Raspberry Pi, and the `.apk` file on Android.
+the update dialog. The dialog shows the new version and its release notes. It
+has these buttons:
 
-The app does not install the update by itself yet. If a check fails (no
-internet, or GitHub cannot be reached), no banner shows; the **Updates**
-section in Settings shows the reason under the status line.
+- **Install update** downloads the release file for this platform, checks its
+  SHA-256 value against the value from GitHub, and installs it.
+- **Later** closes the dialog.
+- **Open release page** opens the release in your browser.
+
+On Windows, Linux and Raspberry Pi, the app unpacks the update into a waiting
+folder, writes a small helper script in the app data folder, closes, and
+starts the helper. The helper waits for the app to close, backs up the old app
+files, copies the new files into the same folder, and starts the new version.
+If the copy fails, the helper puts the old files back and writes an error
+note. The next start shows that note in Settings. The new version removes
+the waiting and backup folders when it starts. Your settings, layouts and
+themes stay in the app data folder and are not changed.
+
+On Android, the app downloads the APK, checks its SHA-256 value, and opens the
+Android system installer. If Android asks, allow Tempest Dashboard to install
+apps, then press **Install update** again. Tap **Install** on the system
+screen. Your settings stay.
+
+The dialog shows the download progress and a **Cancel** button. If the
+download or check fails, the dialog shows the reason with **Try again** and
+**Open release page**. The app never installs a file that fails the SHA-256
+check. If the app folder cannot be changed, or the release has no SHA-256
+value, the dialog asks you to use the release page.
+
+If a check fails (no internet, or GitHub cannot be reached), no banner shows;
+the **Updates** section in Settings shows the reason under the status line.
 
 ## Build and run from source (Windows)
 
@@ -397,8 +425,9 @@ flutter build apk --release
 ```
 
 The APK is written to `build/app/outputs/flutter-apk/app-release.apk`. The
-release build signs the APK with the Android debug key (see
-`android/app/build.gradle.kts`), so it installs on a phone by sideloading but
+release build uses the fixed signing key when `android/key.properties` exists
+(see [How releases are made](#how-releases-are-made)). Without that file, it
+signs with the Android debug key, so it installs on a phone by sideloading but
 not through Google Play.
 
 ## Project layout
@@ -410,8 +439,8 @@ not through Google Play.
 | `lib/app/` | Root app widget and dialog scopes. |
 | `lib/core/` | Version info, profile, paths, validation, units, secrets, astronomy helpers and logging. |
 | `lib/data/` | WeatherFlow REST and WebSocket clients, radar/satellite/alert/storm/air sources and map outlines. |
-| `lib/data/update/` | Update check against GitHub Releases, release notes and the saved check result. |
-| `lib/ui/update/` | The update dialog with the new version, release notes and the release page button. |
+| `lib/data/update/` | Update check against GitHub Releases, release notes, the saved check result and the update installer. |
+| `lib/ui/update/` | The update dialog with the new version, release notes, install progress and the release page button. |
 | `lib/state/` | App controller and providers. |
 | `lib/ui/` | Dashboard, settings, layout editor, help topics, themes and tiles. |
 | `config/` | Built-in layouts, themes and data sources. |
@@ -458,32 +487,63 @@ To make a release:
 4. Make a tag that starts with `v` and push it:
 
    ```sh
-   git tag -a v0.0.2 -m "Tempest Dashboard 0.0.2 Alpha"
-   git push origin v0.0.2
+   git tag -a v0.0.4 -m "Tempest Dashboard 0.0.4 Alpha"
+   git push origin v0.0.4
    ```
 
 5. GitHub builds four files and creates the release with a title that shows
-   the version and stage, for example **Tempest Dashboard 0.0.2 Alpha**.
+   the version and stage, for example **Tempest Dashboard 0.0.4 Alpha**.
 6. If a build fails, no release is made. Fix the problem and push the fix to
    `main`. Then move the tag to the new commit and push the tag again. Move a
    tag only when no release was made for it:
 
    ```sh
-   git tag -f -a v0.0.2 -m "Tempest Dashboard 0.0.2 Alpha"
-   git push --force origin v0.0.2
+   git tag -f -a v0.0.4 -m "Tempest Dashboard 0.0.4 Alpha"
+   git push --force origin v0.0.4
    ```
 
 This repository uses immutable releases. After GitHub publishes a release,
 its tag and files cannot be changed. A tag name that had a release cannot be
 used again, even after the release is deleted. To fix a released version,
-make a new release with a new tag name, for example `v0.0.2-alpha`. The title
-still shows the version and stage: **Tempest Dashboard 0.0.2 Alpha**.
+make a new release with a new tag name, for example `v0.0.4-alpha`. The title
+still shows the version and stage: **Tempest Dashboard 0.0.4 Alpha**.
 
 The app's update check reads the latest published full release. Mark a
 release as a pre-release on GitHub if the app should not offer it. Keep the
 file names shown in the table above; the app picks its file by the end of the
 name (`-windows-x64.zip`, `-linux-x64.tar.gz`, `-linux-arm64.tar.gz`,
 `-android.apk`). The release notes show in the app's update dialog.
+
+### Android signing key
+
+Android can install an update over an older app only when both APKs use the
+same signing key. The release workflow reads four repository secrets for the
+Android job:
+
+| Secret | Contents |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | The keystore file, encoded with `base64 -w0` (Linux) or `[Convert]::ToBase64String([IO.File]::ReadAllBytes('upload-keystore.jks'))` (PowerShell). |
+| `ANDROID_KEYSTORE_PASSWORD` | The keystore password. |
+| `ANDROID_KEY_ALIAS` | The key alias. |
+| `ANDROID_KEY_PASSWORD` | The key password. |
+
+When all four secrets are set, the workflow writes
+`android/app/upload-keystore.jks` and `android/key.properties` for the build.
+When they are missing, the APK uses the debug key and Android cannot install
+it over an APK signed with another key. Keep the keystore file and passwords
+safe; do not commit them. The `.gitignore` files already exclude
+`key.properties`, `*.jks` and `*.keystore`.
+
+To make a keystore with the Java tools:
+
+```sh
+keytool -genkeypair -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias tempest
+base64 -w0 upload-keystore.jks > upload-keystore.b64
+```
+
+Add the four secrets in GitHub under **Settings**, **Secrets and variables**,
+**Actions**. The 0.0.3 APK used a per-build debug key. Remove 0.0.3 once and
+install the first fixed-key APK fresh. Later updates install over the app.
 
 The workflow jobs are:
 
