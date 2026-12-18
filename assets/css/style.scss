@@ -5,14 +5,14 @@
 
 /* FB Changed (20261218): style the Start here page list in the left column. */
 .start-here {
-  margin-top: 28px;
+  margin-top: 20px;
 }
 
 .start-here h2 {
   color: #222;
   font-size: 14px;
   line-height: 1.2;
-  margin: 0 0 10px;
+  margin: 0 0 8px;
 }
 
 .start-here ul {
@@ -22,8 +22,8 @@
 }
 
 .start-here li {
-  line-height: 1.4;
-  margin: 0 0 4px;
+  line-height: 1.35;
+  margin: 0 0 3px;
 }
 
 .start-here a[aria-current="page"] {
