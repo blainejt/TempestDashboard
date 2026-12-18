@@ -1,0 +1,3 @@
+# FB Changed (20261218): created this file. It marks stage-console as the only
+# stage that makes an SD card image. pi-gen sources this file as shell, so the
+# file holds only this comment.

@@ -1,0 +1,11 @@
+[Desktop Entry]
+# FB Changed (20261218): created this desktop entry for Tempest Dashboard.
+Type=Application
+Name=Tempest Dashboard
+Comment=Weather dashboard for WeatherFlow Tempest stations
+Exec=/home/pi/tempest-dashboard/tempest_dashboard
+Path=/home/pi/tempest-dashboard
+Icon=/home/pi/tempest-dashboard/data/flutter_assets/assets/icon/weather-station-icon-72.png
+Terminal=false
+Categories=Science;Utility;
+StartupNotify=true

@@ -1,0 +1,162 @@
+#!/bin/bash
+# FB Changed (20261218): created this in-image step. It installs Tempest
+# Dashboard 0.0.4 and WeatherFlow PiConsole with the official PiConsole
+# installer, adds desktop icons and a first-boot guide, and adds the helper
+# that keeps /home/pi valid after the Pi OS wizard renames the first user.
+#
+# pi-gen runs this script inside the image root file system. There is no
+# running systemd there. The PiConsole installer needs a normal user, sudo and
+# a few dialog tools, so this script adds temporary stand-ins for those tools
+# and removes them again before it exits.
+
+set -e
+
+SETUP=/opt/sd-image-setup
+IMGUSER="$(getent passwd 1000 | cut -d: -f1)"
+if [ "${IMGUSER}" != "pi" ]; then
+	echo "The first user is '${IMGUSER}', not 'pi'. Stop." >&2
+	exit 1
+fi
+IMGHOME="/home/${IMGUSER}"
+
+echo "== 1. System packages for both consoles =="
+# FB Changed (20261218): Trixie renamed libgtk-3-0 to libgtk-3-0t64. Use the
+# name that this release has. lxterminal and mousepad make the desktop icons
+# and the START-HERE.txt guide open on every image.
+GTK_PKG="libgtk-3-0"
+if apt-cache show libgtk-3-0t64 >/dev/null 2>&1; then
+	GTK_PKG="libgtk-3-0t64"
+fi
+apt-get install -y --no-install-recommends \
+	"${GTK_PKG}" libblkid1 liblzma5 lxterminal mousepad
+
+echo "== 2. Tempest Dashboard 0.0.4 =="
+tar -xzf "${SETUP}/tempest-dashboard.tar.gz" -C "${IMGHOME}"
+rm -rf "${IMGHOME}/tempest-dashboard"
+mv "${IMGHOME}/tempest-dashboard-0.0.4-linux-arm64" "${IMGHOME}/tempest-dashboard"
+chown -R "${IMGUSER}:${IMGUSER}" "${IMGHOME}/tempest-dashboard"
+chmod 755 "${IMGHOME}/tempest-dashboard/tempest_dashboard"
+
+echo "== 3. WeatherFlow PiConsole with the official installer =="
+# Keep the locked password value of the build user, then give the user a
+# random temporary password for the build only. The old value goes back below.
+SHADOW_BACKUP="$(mktemp)"
+getent shadow "${IMGUSER}" | cut -d: -f2 > "${SHADOW_BACKUP}"
+chmod 600 "${SHADOW_BACKUP}"
+
+cleanup_build_helpers() {
+	rm -f /usr/local/bin/whiptail \
+		/usr/local/bin/debconf-apt-progress \
+		/usr/local/bin/systemctl \
+		/etc/sudoers.d/099-sd-image-build \
+		/tmp/wfpiconsole-install.sh
+	if [ -n "${SHADOW_BACKUP:-}" ] && [ -f "${SHADOW_BACKUP}" ]; then
+		usermod -p "$(cat "${SHADOW_BACKUP}")" "${IMGUSER}"
+		rm -f "${SHADOW_BACKUP}"
+	fi
+}
+trap cleanup_build_helpers EXIT
+
+install -d -m 755 /usr/local/bin
+
+# Dialog stand-in: the installer shows one whiptail message box at the start.
+cat > /usr/local/bin/whiptail <<'EOF'
+#!/bin/sh
+# Build-only stand-in. Skip interactive dialog boxes.
+exit 0
+EOF
+
+# Progress stand-in: run the apt-get command after the "--" separator.
+cat > /usr/local/bin/debconf-apt-progress <<'EOF'
+#!/bin/sh
+# Build-only stand-in. Run apt-get without the debconf progress dialog.
+while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do
+	shift
+done
+[ "$#" -gt 0 ] && shift
+exec "$@"
+EOF
+
+# systemd stand-in: the chroot has no running systemd. The installer only
+# calls "systemctl daemon-reload" during install; all calls succeed here.
+cat > /usr/local/bin/systemctl <<'EOF'
+#!/bin/sh
+# Build-only stand-in. Accept service calls while the image is in the chroot.
+case "$1" in
+	daemon-reload|start|stop|restart|reload|enable|disable|is-active|is-enabled)
+		exit 0
+		;;
+esac
+exec /usr/bin/systemctl "$@"
+EOF
+chmod 755 /usr/local/bin/whiptail /usr/local/bin/debconf-apt-progress /usr/local/bin/systemctl
+
+# Temporary sudo right for the build user. It is removed by the EXIT trap.
+# Keep DEBIAN_FRONTEND so apt inside sudo never opens a question dialog.
+{
+	echo 'Defaults env_keep += "DEBIAN_FRONTEND"'
+	echo "${IMGUSER} ALL=(ALL) NOPASSWD: ALL"
+} > /etc/sudoers.d/099-sd-image-build
+chmod 440 /etc/sudoers.d/099-sd-image-build
+visudo -cf /etc/sudoers.d/099-sd-image-build >/dev/null
+
+TEMP_PW="$(head -c 48 /dev/urandom | base64 | tr -d '/+=' | cut -c1-32)"
+echo "${IMGUSER}:${TEMP_PW}" | chpasswd
+unset TEMP_PW
+
+install -o "${IMGUSER}" -g "${IMGUSER}" -m 755 -d "${IMGHOME}"
+
+# Run the official installer as the normal user. The installer checks that it
+# is not root and calls sudo for package and service steps.
+set +e
+su - "${IMGUSER}" -s /bin/bash -c "cd '${IMGHOME}' && TERM=xterm DEBIAN_FRONTEND=noninteractive bash -c 'curl -fsSL --retry 3 https://raw.githubusercontent.com/peted-davis/WeatherFlow_PiConsole/main/wfpiconsole.sh -o /tmp/wfpiconsole-install.sh && bash /tmp/wfpiconsole-install.sh install'"
+PICONSOLE_RC=$?
+set -e
+
+# Remove the stand-ins and put the locked password value back now, before any
+# check can fail. The EXIT trap repeats this safely if a later step stops.
+cleanup_build_helpers
+trap - EXIT
+rm -f "${IMGHOME}/error_log" "${IMGHOME}/module_list" "${IMGHOME}/python_command"
+
+if [ "${PICONSOLE_RC}" -ne 0 ]; then
+	echo "WeatherFlow PiConsole install failed with exit code ${PICONSOLE_RC}." >&2
+	exit "${PICONSOLE_RC}"
+fi
+
+echo "== 4. PiConsole service and image details =="
+# FB Changed (20261218): the Pi OS wizard renames the pi account and moves its
+# home folder. The service must not depend on the name "pi". User 1000 is the
+# first user before and after the rename. /home/pi/wfpiconsole stays valid
+# through the link that pi-home-link.service adds at boot.
+sed -i 's/^User=.*$/User=1000/' /etc/systemd/system/wfpiconsole.service
+grep -q '^User=1000$' /etc/systemd/system/wfpiconsole.service
+grep -q '^WorkingDirectory=/home/pi/wfpiconsole$' /etc/systemd/system/wfpiconsole.service
+
+PICONSOLE_VERSION="$(git -C "${IMGHOME}/wfpiconsole" describe --tags --always 2>/dev/null || echo unknown)"
+. /etc/os-release
+{
+	echo "tempest_dashboard=0.0.4"
+	echo "wfpiconsole=${PICONSOLE_VERSION}"
+	echo "base=${VERSION_CODENAME}"
+} > /etc/tempest-console-image
+chmod 644 /etc/tempest-console-image
+
+echo "== 5. Desktop icons, guide, and autostart helper =="
+install -m 644 "${SETUP}/tempest-dashboard.desktop" /usr/share/applications/tempest-dashboard.desktop
+install -m 644 "${SETUP}/wfpiconsole.desktop" /usr/share/applications/wfpiconsole.desktop
+install -m 755 "${SETUP}/tempest-dashboard-autostart" /usr/local/bin/tempest-dashboard-autostart
+
+install -d -o "${IMGUSER}" -g "${IMGUSER}" -m 755 "${IMGHOME}/Desktop"
+install -o "${IMGUSER}" -g "${IMGUSER}" -m 755 "${SETUP}/tempest-dashboard.desktop" "${IMGHOME}/Desktop/Tempest Dashboard.desktop"
+install -o "${IMGUSER}" -g "${IMGUSER}" -m 755 "${SETUP}/wfpiconsole.desktop" "${IMGHOME}/Desktop/WeatherFlow PiConsole.desktop"
+install -o "${IMGUSER}" -g "${IMGUSER}" -m 644 "${SETUP}/START-HERE.txt" "${IMGHOME}/Desktop/START-HERE.txt"
+
+echo "== 6. First-boot home link helper =="
+install -m 755 "${SETUP}/pi-home-link.sh" /usr/local/sbin/pi-home-link.sh
+install -m 644 "${SETUP}/pi-home-link.service" /etc/systemd/system/pi-home-link.service
+systemctl enable pi-home-link.service
+
+echo "== 7. Clean up build files =="
+rm -rf "${SETUP}"
+apt-get clean

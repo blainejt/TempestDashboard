@@ -1,0 +1,10 @@
+[Desktop Entry]
+# FB Changed (20261218): created this desktop entry for WeatherFlow PiConsole.
+Type=Application
+Name=WeatherFlow PiConsole
+Comment=Weather console for WeatherFlow Tempest stations
+Exec=/home/pi/wfpiconsole/wfpiconsole.sh start
+Icon=weather-few-clouds
+Terminal=true
+Categories=Science;Utility;
+StartupNotify=false

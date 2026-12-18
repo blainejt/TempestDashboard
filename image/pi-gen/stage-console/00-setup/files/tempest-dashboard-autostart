@@ -1,0 +1,45 @@
+#!/bin/bash
+# FB Changed (20261218): created this helper. It turns the Tempest Dashboard
+# desktop autostart on or off for the current user. Both consoles start off
+# by default; the guide in START-HERE.txt uses this command.
+set -u
+
+usage() {
+	echo "Usage: tempest-dashboard-autostart on|off|status" >&2
+}
+
+action="${1:-status}"
+autostart_dir="${XDG_CONFIG_HOME:-${HOME}/.config}/autostart"
+target="${autostart_dir}/tempest-dashboard.desktop"
+
+case "${action}" in
+	on)
+		if ! mkdir -p "${autostart_dir}"; then
+			echo "Cannot create ${autostart_dir}." >&2
+			exit 1
+		fi
+		if ! cp /usr/share/applications/tempest-dashboard.desktop "${target}"; then
+			echo "Cannot copy the Tempest Dashboard launcher." >&2
+			exit 1
+		fi
+		echo "Tempest Dashboard will start when the desktop logs in."
+		;;
+	off)
+		if ! rm -f "${target}"; then
+			echo "Cannot remove ${target}." >&2
+			exit 1
+		fi
+		echo "Tempest Dashboard autostart is off."
+		;;
+	status)
+		if [ -f "${target}" ]; then
+			echo "Tempest Dashboard autostart is on."
+		else
+			echo "Tempest Dashboard autostart is off."
+		fi
+		;;
+	*)
+		usage
+		exit 2
+		;;
+esac

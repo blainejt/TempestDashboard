@@ -1,0 +1,70 @@
+TEMPEST CONSOLE SD IMAGE - START HERE
+
+This image has Raspberry Pi OS 64-bit Desktop with two consoles installed:
+
+1. Tempest Dashboard 0.0.4 - https://github.com/blainejt/TempestDashboard
+2. WeatherFlow PiConsole - https://github.com/peted-davis/WeatherFlow_PiConsole
+
+Both consoles fill the screen. Open one at a time. Close one before you open
+the other.
+
+FIRST BOOT
+- Follow the setup wizard. It asks for your country, language, time zone,
+  user name, password and Wi-Fi.
+- You can use any user name. A small boot helper keeps the app paths working.
+- After setup, the desktop shows two icons: "Tempest Dashboard" and
+  "WeatherFlow PiConsole".
+
+TEMPEST DASHBOARD - FIRST SETUP
+1. Double-click "Tempest Dashboard".
+2. Get a WeatherFlow personal access token at
+   https://tempestwx.com/settings/tokens
+3. In the app, press the gear icon. Enter your station number and the token.
+   Press "Save and close".
+4. Optional: enter a free OpenAQ key for the Air quality tile.
+Docs: https://tempestdashboard.thenerdgroup.net/
+
+WEATHERFLOW PICONSOLE - FIRST SETUP
+1. Double-click "WeatherFlow PiConsole". A terminal opens and starts the
+   console. The first start asks questions.
+2. Have these ready:
+   - WeatherFlow personal access token: https://tempestwx.com/settings/tokens
+   - CheckWX API key (free account): https://www.checkwxapi.com/auth/signup
+   - Station ID and device IDs (Tempest app: Settings > Stations > Status)
+3. The console opens in full screen after the questions. Next starts do not
+   ask again.
+Docs: https://github.com/peted-davis/WeatherFlow_PiConsole
+
+START ONE APP AT LOGIN (OPTIONAL)
+Both start off by default. Open a terminal and run ONE of these commands:
+
+  WeatherFlow PiConsole:   wfpiconsole autostart-enable
+  Tempest Dashboard:       tempest-dashboard-autostart on
+
+To turn them off:
+
+  WeatherFlow PiConsole:   wfpiconsole autostart-disable
+  Tempest Dashboard:       tempest-dashboard-autostart off
+
+Do not turn on both at the same time. They both want the full screen.
+
+UPDATES
+- Tempest Dashboard: Settings > Updates > Check for updates.
+- WeatherFlow PiConsole: wfpiconsole stop, then wfpiconsole update.
+- System: sudo apt update && sudo apt full-upgrade
+
+WHERE THINGS ARE
+- Tempest Dashboard: /home/pi/tempest-dashboard
+- WeatherFlow PiConsole: /home/pi/wfpiconsole
+- Keep the /home/pi link. Do not delete it when your user name is not "pi".
+
+NOTES
+- 64-bit Pi only: Pi 3B, 3B+, 4 or 5. Pi 4 or 5 gives the best graphics.
+- Use a 16 GB or larger SD card.
+- PiConsole screens: official 7-inch touchscreen or HDMI. SPI screens do not
+  work.
+- Change your password: passwd
+- Enable SSH only if you need it: sudo raspi-config
+- Licenses: see the two project links above. Tempest Dashboard and
+  WeatherFlow PiConsole are GPLv3. PiConsole graphics credit Weather34
+  (CC BY-NC-ND 4.0). This image is for non-commercial use.
