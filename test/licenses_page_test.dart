@@ -118,7 +118,19 @@ void main() {
     expect(find.text('Licenses'), findsOneWidget);
     expect(find.text(appName), findsOneWidget);
     expect(find.text(appVersionWithStage), findsOneWidget);
-    expect(find.text(_legalese), findsOneWidget);
+    // FB Changed (20261217): the license page is the app's about page and now
+    // also shows the build commit id. The old check is kept, commented, for
+    // history.
+    // expect(find.text(_legalese), findsOneWidget);
+    expect(find.textContaining(_legalese), findsOneWidget);
+    expect(find.text(appLicenseLegalese), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(LicensePage),
+        matching: find.textContaining('Commit: $appCommitLabel'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Powered by Flutter'), findsOneWidget);
 
     // The license entry shows as a package tile above the package list.
