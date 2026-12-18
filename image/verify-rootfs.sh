@@ -180,5 +180,32 @@ for f in /opt/sd-image-setup /usr/local/bin/whiptail \
 	fi
 done
 
+# FB Changed (20261218): simulate the first-boot user rename and the home
+# link. This runs on the work copy of the root file system after the image
+# file is already built, so the image itself is not changed.
+echo "-- first-boot rename simulation"
+usermod -l tempuser pi
+usermod -m -d /home/tempuser tempuser
+[ "$(id -u tempuser)" = "1000" ]
+[ ! -e /home/pi ] && [ ! -L /home/pi ]
+/usr/local/sbin/pi-home-link.sh
+[ -L /home/pi ]
+[ "$(readlink /home/pi)" = "/home/tempuser" ]
+[ -d /home/pi/wfpiconsole ]
+[ -x /home/pi/tempest-dashboard/tempest_dashboard ]
+[ "$(stat -c %u /home/pi/wfpiconsole)" = "1000" ]
+# Run the PiConsole Python environment as the renamed user through /home/pi.
+su - tempuser -s /bin/bash -c "KIVY_HOME=/tmp/kivy-tempuser KIVY_NO_ARGS=1 KIVY_NO_CONSOLELOG=1 /home/pi/wfpiconsole/venv/bin/python3 -c 'import kivy, websockets'"
+# A second rename leaves the old link broken. The helper must repair it.
+usermod -l tempuser2 tempuser
+usermod -m -d /home/tempuser2 tempuser2
+[ -L /home/pi ] && [ ! -e /home/pi ]
+/usr/local/sbin/pi-home-link.sh
+[ "$(readlink /home/pi)" = "/home/tempuser2" ]
+[ -d /home/pi/wfpiconsole ]
+
+# FB Changed (20261218): the autostart helper must work for the renamed user.
+su - tempuser2 -s /bin/bash -c "HOME=/home/tempuser2 /usr/local/bin/tempest-dashboard-autostart on | grep -q 'will start' && [ -f /home/tempuser2/.config/autostart/tempest-dashboard.desktop ] && HOME=/home/tempuser2 /usr/local/bin/tempest-dashboard-autostart off | grep -q 'is off'"
+
 echo "All checks passed."
 CHROOT
