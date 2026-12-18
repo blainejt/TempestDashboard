@@ -1,0 +1,26 @@
+# FB Changed (20261218): created this pi-gen config. It builds the Trixie
+# 64-bit Raspberry Pi OS Desktop image with Tempest Dashboard and
+# WeatherFlow PiConsole. Build it from the pi-gen tag
+# 2026-12-18-raspios-trixie-arm64 (branch arm64).
+IMG_NAME="tempest-console-trixie-arm64"
+RELEASE="trixie"
+DEPLOY_COMPRESSION="xz"
+COMPRESSION_LEVEL="6"
+TARGET_HOSTNAME="tempest-console"
+LOCALE_DEFAULT="en_US.UTF-8"
+KEYBOARD_KEYMAP="us"
+KEYBOARD_LAYOUT="English (US)"
+TIMEZONE_DEFAULT="America/New_York"
+WPA_COUNTRY="US"
+
+# The first user is pi while the image is built. The Pi OS first-boot wizard
+# gives the first user a new name and password, and moves the home folder.
+# pi-home-link.service keeps /home/pi working after that. The pi account has
+# no usable password in the image; the wizard sets the password at first boot.
+FIRST_USER_NAME="pi"
+DISABLE_FIRST_BOOT_USER_RENAME="0"
+ENABLE_SSH="0"
+
+# Only the final stage-console exports an image. The workflow adds
+# SKIP_IMAGES files to stage2 and stage4 so their images are not made.
+STAGE_LIST="${BASE_DIR}/stage0 ${BASE_DIR}/stage1 ${BASE_DIR}/stage2 ${BASE_DIR}/stage3 ${BASE_DIR}/stage4 ${BASE_DIR}/stage-console"

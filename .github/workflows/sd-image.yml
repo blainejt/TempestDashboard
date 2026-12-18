@@ -1,0 +1,243 @@
+# FB Changed (20261218): created this workflow. It builds two 64-bit Raspberry
+# Pi OS SD card images with Tempest Dashboard 0.0.4 and WeatherFlow PiConsole
+# preinstalled:
+#   - Trixie: current Raspberry Pi OS 64-bit Desktop
+#   - Bookworm: Legacy Raspberry Pi OS 64-bit Desktop
+# It runs the official pi-gen tool of the Raspberry Pi project on a free arm64
+# GitHub runner, checks the built root file system, and keeps the compressed
+# images as workflow files.
+#
+# A tag that starts with "pi-image-release-" also publishes both images on a
+# new pre-release. The release is a pre-release, so the Tempest Dashboard
+# update check does not offer it. A tag that starts with "pi-image-test-"
+# builds and checks the images without a release. A hand start
+# (workflow_dispatch) builds and checks only.
+name: Raspberry Pi SD images
+
+on:
+  push:
+    tags:
+      - 'pi-image-*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the ${{ matrix.name }} image
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: trixie
+            pi_gen_ref: 2026-12-18-raspios-trixie-arm64
+            config: config-trixie
+            image_name: tempest-console-trixie-arm64
+          - name: bookworm
+            pi_gen_ref: 2026-12-18-raspios-bookworm-arm64
+            config: config-bookworm
+            image_name: tempest-console-bookworm-arm64
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space on the runner
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /opt/az /usr/share/swift /usr/lib/google-cloud-sdk /usr/local/share/powershell \
+            /opt/microsoft /usr/share/miniconda /usr/local/share/chromium /usr/local/share/edge || true
+          sudo apt-get clean
+          df -h /
+
+      - name: Install pi-gen dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            coreutils quilt parted qemu-user qemu-user-binfmt debootstrap zerofree zip \
+            dosfstools e2fsprogs libcap2-bin grep rsync xz-utils file git curl bc gpg pigz xxd \
+            arch-test bmap-tools kmod fdisk
+
+      - name: Get pi-gen at the pinned tag
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "${{ matrix.pi_gen_ref }}" \
+            https://github.com/RPi-Distro/pi-gen.git "$RUNNER_TEMP/pi-gen"
+
+      - name: Add the console stage and config
+        run: |
+          set -euo pipefail
+          PIGEN="$RUNNER_TEMP/pi-gen"
+          cp -a image/pi-gen/stage-console "$PIGEN/stage-console"
+          cp "image/pi-gen/${{ matrix.config }}" "$PIGEN/myconfig"
+          chmod +x "$PIGEN/stage-console/prerun.sh" \
+            "$PIGEN/stage-console/00-setup/00-run.sh" \
+            "$PIGEN/stage-console/00-setup/01-run-chroot.sh"
+          # FB Changed (20261218): export only the stage-console image. Skip
+          # the Lite image of stage2 and the plain Desktop image of stage4.
+          touch "$PIGEN/stage2/SKIP_IMAGES" "$PIGEN/stage4/SKIP_IMAGES"
+          # FB Changed (20261218): remove each earlier stage copy after the
+          # next stage has copied it, so the runner disk holds at most two
+          # stage root file systems at a time.
+          for s in stage1 stage2 stage3 stage4; do
+            cat >> "$PIGEN/$s/prerun.sh" <<'TRIM'
+
+          # Remove the previous stage copy to save disk space on the build runner.
+          if [ -n "${PREV_STAGE:-}" ] && [ -d "${WORK_DIR}/${PREV_STAGE}" ] \
+            && [ "${PREV_STAGE}" != "${STAGE}" ]; then
+            case "${WORK_DIR}/${PREV_STAGE}" in
+              "${WORK_DIR}"/stage*) rm -rf "${WORK_DIR}/${PREV_STAGE}" ;;
+            esac
+          fi
+          TRIM
+          done
+          cat "$PIGEN/myconfig"
+
+      - name: Build the image
+        working-directory: ${{ runner.temp }}/pi-gen
+        run: |
+          set -euo pipefail
+          sudo -E ./build.sh -c myconfig
+          df -h /
+          ls -l deploy
+
+      - name: Check the built root file system
+        working-directory: ${{ runner.temp }}/pi-gen
+        run: |
+          set -euo pipefail
+          sudo bash "$GITHUB_WORKSPACE/image/verify-rootfs.sh" \
+            "work/${{ matrix.image_name }}/export-image/rootfs" "${{ matrix.name }}"
+
+      - name: Prepare the image files
+        env:
+          VARIANT: ${{ matrix.name }}
+          IMAGE_NAME: ${{ matrix.image_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          shopt -s nullglob
+          files=("$RUNNER_TEMP"/pi-gen/deploy/*.img.xz)
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "Expected one .img.xz file in deploy, found ${#files[@]}." >&2
+            ls -l "$RUNNER_TEMP/pi-gen/deploy" >&2 || true
+            exit 1
+          fi
+          SRC="${files[0]}"
+          NAME="tempest-console-${VARIANT}-arm64.img.xz"
+          echo "Testing the compressed image: ${SRC}"
+          xz -t "${SRC}"
+          SIZE="$(stat -c %s "${SRC}")"
+          echo "Compressed size: ${SIZE} bytes"
+          cd dist
+          if [ "${SIZE}" -gt 2050000000 ]; then
+            # GitHub limits one release file to 2 GB. Split a larger image
+            # into 1.9 GB parts. The release notes tell users how to join them.
+            split -b 1900000000 -d -a 2 "${SRC}" "${NAME}.part-"
+            rm -f "${SRC}"
+            sha256sum "${NAME}.part-"* > "SHA256SUMS-${VARIANT}.txt"
+            printf 'split=yes\nasset_base=%s\noriginal_size=%s\n' "${NAME}" "${SIZE}" > "info-${VARIANT}.txt"
+          else
+            mv "${SRC}" "${NAME}"
+            sha256sum "${NAME}" > "SHA256SUMS-${VARIANT}.txt"
+            printf 'split=no\nasset=%s\nsize=%s\n' "${NAME}" "${SIZE}" > "info-${VARIANT}.txt"
+          fi
+          ls -l
+          cp "$RUNNER_TEMP/pi-gen/work/${IMAGE_NAME}/export-image/rootfs/etc/tempest-console-image" "image-info-${VARIANT}.txt"
+          cat "image-info-${VARIANT}.txt"
+          cat "info-${VARIANT}.txt"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    name: Publish the SD images
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/pi-image-release-')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Build the checksum file and release notes
+        run: |
+          set -euo pipefail
+          cd dist
+          cat SHA256SUMS-*.txt > SHA256SUMS.txt
+          rm -f SHA256SUMS-*.txt
+          NOTES="$RUNNER_TEMP/notes.md"
+          {
+            echo "# Raspberry Pi OS 64-bit SD images"
+            echo
+            echo "Tempest Dashboard 0.0.4 and WeatherFlow PiConsole, preinstalled on Raspberry Pi OS 64-bit Desktop."
+            echo
+            echo "## Files"
+            echo
+            for v in trixie bookworm; do
+              echo "### ${v}"
+              echo
+              echo '```'
+              cat "image-info-${v}.txt"
+              cat "info-${v}.txt"
+              echo '```'
+              echo
+            done
+            echo "The SHA-256 values are in SHA256SUMS.txt."
+            echo
+            echo "If a file has parts with the suffix .part-aa, .part-ab and so on, join the parts before flashing:"
+            echo
+            echo '```sh'
+            echo 'cat tempest-console-trixie-arm64.img.xz.part-* > tempest-console-trixie-arm64.img.xz'
+            echo '```'
+            echo
+            echo "Use the same command with bookworm for the other image."
+            echo
+            echo "## How to use"
+            echo
+            echo "1. Flash the .img.xz file to a spare SD card of 16 GB or more with Raspberry Pi Imager. Choose **Use custom**, pick the file, pick the card, and write."
+            echo "2. Put the card in a 64-bit Raspberry Pi (Pi 3B, 3B+, 4 or 5) and power it on."
+            echo "3. Follow the first-boot wizard on the screen: country, language, time zone, user name, password and Wi-Fi. Any user name works."
+            echo "4. The desktop has two icons: **Tempest Dashboard** and **WeatherFlow PiConsole**. Open one at a time."
+            echo "5. Enter your own WeatherFlow token and station data in each app. No keys or passwords are in the image."
+            echo
+            echo "Full guide: https://github.com/${{ github.repository }}/blob/main/image/README.md"
+            echo
+            echo "Autostart is off for both apps. To start one at login, open a terminal and run:"
+            echo
+            echo '```'
+            echo 'wfpiconsole autostart-enable        # WeatherFlow PiConsole'
+            echo 'tempest-dashboard-autostart on      # Tempest Dashboard'
+            echo '```'
+            echo
+            echo "## Notes"
+            echo
+            echo "- Trixie is the current Raspberry Pi OS 64-bit release. Bookworm is the Legacy release; use Bookworm only if Trixie has a problem on your hardware."
+            echo "- Pi 4 or Pi 5 gives the best graphics. Pi 3 works but can be slow."
+            echo "- This is a pre-release, so the Tempest Dashboard update check does not offer it."
+            echo "- For non-commercial use. Tempest Dashboard and WeatherFlow PiConsole are GPLv3. PiConsole graphics credit Weather34 (CC BY-NC-ND 4.0)."
+            echo "- Built with the official pi-gen tags 2026-12-18-raspios-trixie-arm64 and 2026-12-18-raspios-bookworm-arm64."
+          } > "${NOTES}"
+          cat "${NOTES}"
+
+      - name: Create the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          TITLE="Raspberry Pi OS 64-bit SD images - ${TAG#pi-image-release-}"
+          gh release create "${TAG}" dist/* \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "${TITLE}" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            --prerelease

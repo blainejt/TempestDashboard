@@ -1,0 +1,184 @@
+#!/bin/bash
+# FB Changed (20261218): created this script. It checks the final root file
+# system of a built SD card image before the image is published. It runs on
+# the arm64 build runner as root, mounts the needed file systems in the root
+# file system, and runs the in-image checks in a chroot. Any failed check
+# stops the workflow, so a broken image is not released.
+
+set -euo pipefail
+
+if [ "$#" -ne 2 ]; then
+	echo "Usage: sudo $0 <rootfs dir> <trixie|bookworm>" >&2
+	exit 2
+fi
+
+ROOTFS="$(realpath "$1")"
+EXPECTED="$2"
+case "${EXPECTED}" in
+	trixie|bookworm) ;;
+	*) echo "Unknown release: ${EXPECTED}" >&2; exit 2 ;;
+esac
+
+if [ "$(id -u)" -ne 0 ]; then
+	echo "Run this script as root (sudo)." >&2
+	exit 1
+fi
+if [ ! -d "${ROOTFS}/etc" ] || [ ! -d "${ROOTFS}/usr" ]; then
+	echo "No root file system at ${ROOTFS}." >&2
+	exit 1
+fi
+
+mounted=()
+cleanup() {
+	for ((i = ${#mounted[@]} - 1; i >= 0; i--)); do
+		umount "${mounted[$i]}" 2>/dev/null || umount -l "${mounted[$i]}" 2>/dev/null || true
+	done
+}
+trap cleanup EXIT
+
+mount --bind /dev "${ROOTFS}/dev"
+mounted+=("${ROOTFS}/dev")
+mount --bind /sys "${ROOTFS}/sys"
+mounted+=("${ROOTFS}/sys")
+mount -t proc proc "${ROOTFS}/proc"
+mounted+=("${ROOTFS}/proc")
+mount -t tmpfs tmpfs "${ROOTFS}/run"
+mounted+=("${ROOTFS}/run")
+
+echo "== Host checks on ${ROOTFS} =="
+CODENAME="$(sed -n 's/^VERSION_CODENAME=//p' "${ROOTFS}/etc/os-release" | tr -d '"')"
+if [ "${CODENAME}" != "${EXPECTED}" ]; then
+	echo "The image release is '${CODENAME}', expected '${EXPECTED}'." >&2
+	exit 1
+fi
+echo "release: ${CODENAME}"
+
+METAFILE="${ROOTFS}/etc/tempest-console-image"
+if [ ! -f "${METAFILE}" ]; then
+	echo "Missing ${METAFILE}." >&2
+	exit 1
+fi
+cat "${METAFILE}"
+grep -q '^tempest_dashboard=0\.0\.4$' "${METAFILE}"
+grep -q '^wfpiconsole=v' "${METAFILE}"
+
+BIN="${ROOTFS}/home/pi/tempest-dashboard/tempest_dashboard"
+if [ ! -x "${BIN}" ]; then
+	echo "Missing Tempest Dashboard binary at ${BIN}." >&2
+	exit 1
+fi
+BIN_TYPE="$(file -b "${BIN}")"
+echo "tempest_dashboard: ${BIN_TYPE}"
+case "${BIN_TYPE}" in
+	*aarch64*) ;;
+	*) echo "Tempest Dashboard binary is not a 64-bit ARM program." >&2; exit 1 ;;
+esac
+
+if ! ls "${ROOTFS}/boot/firmware/" | grep -q '^kernel'; then
+	echo "No kernel found in /boot/firmware." >&2
+	exit 1
+fi
+
+# The first-boot rename is armed by export-image/01-user-rename.
+if [ ! -L "${ROOTFS}/etc/systemd/system/multi-user.target.wants/userconfig.service" ]; then
+	echo "The first-boot user setup unit (userconfig.service) is not enabled." >&2
+	exit 1
+fi
+if [ ! -f "${ROOTFS}/etc/ssh/sshd_config.d/rename_user.conf" ]; then
+	echo "The first-boot user rename is not armed." >&2
+	exit 1
+fi
+
+echo "== Checks inside the image root file system =="
+chroot "${ROOTFS}" /usr/bin/env \
+	EXPECTED="${EXPECTED}" \
+	HOME=/root \
+	KIVY_HOME=/tmp/kivy-verify \
+	KIVY_NO_ARGS=1 \
+	KIVY_NO_CONSOLELOG=1 \
+	/bin/bash -s <<'CHROOT'
+set -euo pipefail
+
+. /etc/os-release
+[ "${VERSION_CODENAME}" = "${EXPECTED}" ]
+
+echo "-- first user stays locked until the wizard runs"
+[ "$(id -u pi)" = "1000" ]
+PW_STATE="$(passwd -S pi | awk '{print $2}')"
+if [ "${PW_STATE}" != "L" ]; then
+	echo "The pi account is not locked (state ${PW_STATE})." >&2
+	exit 1
+fi
+
+echo "-- Tempest Dashboard"
+TBIN=/home/pi/tempest-dashboard/tempest_dashboard
+[ -x "${TBIN}" ]
+MISSING="$(ldd "${TBIN}" 2>&1 | grep 'not found' || true)"
+if [ -n "${MISSING}" ]; then
+	echo "Tempest Dashboard has missing libraries:" >&2
+	echo "${MISSING}" >&2
+	exit 1
+fi
+if ! dpkg-query -W -f='${Status}' libgtk-3-0t64 2>/dev/null | grep -q 'install ok installed'; then
+	dpkg-query -W -f='${Status}' libgtk-3-0 2>/dev/null | grep -q 'install ok installed'
+fi
+for rel in lib/libflutter_linux_gtk.so lib/libapp.so \
+	data/flutter_assets/assets/icon/weather-station-icon-72.png \
+	data/flutter_assets/version.json; do
+	[ -e "/home/pi/tempest-dashboard/${rel}" ]
+done
+
+echo "-- WeatherFlow PiConsole"
+[ -x /home/pi/wfpiconsole/wfpiconsole.sh ]
+[ -x /home/pi/wfpiconsole/venv/bin/python3 ]
+grep -q '^User=1000$' /etc/systemd/system/wfpiconsole.service
+grep -q '^WorkingDirectory=/home/pi/wfpiconsole$' /etc/systemd/system/wfpiconsole.service
+grep -q '^ExecStart=/home/pi/wfpiconsole/venv/bin/python3 -u main\.py$' /etc/systemd/system/wfpiconsole.service
+/home/pi/wfpiconsole/venv/bin/python3 -c 'import kivy, websockets, numpy, pytz, ephem, cryptography, OpenSSL, certifi'
+[ -L /usr/local/bin/wfpiconsole ]
+[ "$(readlink /usr/local/bin/wfpiconsole)" = "/home/pi/wfpiconsole/wfpiconsole.sh" ]
+
+echo "-- Desktop icons, menu entries and helpers"
+[ -x "/home/pi/Desktop/Tempest Dashboard.desktop" ]
+[ -x "/home/pi/Desktop/WeatherFlow PiConsole.desktop" ]
+[ -f /home/pi/Desktop/START-HERE.txt ]
+[ "$(stat -c %u '/home/pi/Desktop/Tempest Dashboard.desktop')" = "1000" ]
+[ "$(stat -c %u '/home/pi/Desktop/WeatherFlow PiConsole.desktop')" = "1000" ]
+[ -f /usr/share/applications/tempest-dashboard.desktop ]
+[ -f /usr/share/applications/wfpiconsole.desktop ]
+grep -qx 'Exec=/home/pi/tempest-dashboard/tempest_dashboard' /usr/share/applications/tempest-dashboard.desktop
+grep -qx 'Exec=/home/pi/wfpiconsole/wfpiconsole.sh start' /usr/share/applications/wfpiconsole.desktop
+[ -x /usr/local/bin/tempest-dashboard-autostart ]
+[ -x /usr/local/sbin/pi-home-link.sh ]
+[ -f /etc/systemd/system/pi-home-link.service ]
+[ -L /etc/systemd/system/multi-user.target.wants/pi-home-link.service ]
+command -v lxterminal >/dev/null
+command -v mousepad >/dev/null
+[ -x /usr/bin/piwiz ]
+
+echo "-- autostart helper works in a test home"
+TESTHOME="$(mktemp -d)"
+HOME="${TESTHOME}" /usr/local/bin/tempest-dashboard-autostart status | grep -q 'is off'
+HOME="${TESTHOME}" /usr/local/bin/tempest-dashboard-autostart on | grep -q 'will start'
+[ -f "${TESTHOME}/.config/autostart/tempest-dashboard.desktop" ]
+HOME="${TESTHOME}" /usr/local/bin/tempest-dashboard-autostart off | grep -q 'is off'
+[ ! -e "${TESTHOME}/.config/autostart/tempest-dashboard.desktop" ]
+rm -rf "${TESTHOME}"
+
+echo "-- no autostart is enabled for the two consoles"
+[ ! -e /etc/systemd/system/multi-user.target.wants/wfpiconsole.service ]
+[ ! -e /etc/xdg/autostart/tempest-dashboard.desktop ]
+[ ! -e /etc/xdg/autostart/wfpiconsole.desktop ]
+
+echo "-- build leftovers are gone"
+for f in /opt/sd-image-setup /usr/local/bin/whiptail \
+	/usr/local/bin/debconf-apt-progress /usr/local/bin/systemctl \
+	/etc/sudoers.d/099-sd-image-build; do
+	if [ -e "${f}" ]; then
+		echo "Build leftover found: ${f}" >&2
+		exit 1
+	fi
+done
+
+echo "All checks passed."
+CHROOT

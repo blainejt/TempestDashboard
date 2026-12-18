@@ -1,0 +1,16 @@
+# FB Changed (20261218): created this unit. It runs /usr/local/sbin/pi-home-link.sh
+# at boot, after the first-boot user setup and before the desktop starts.
+# The script adds /home/pi as a link to the home folder of user id 1000 when
+# the Pi OS wizard gave that user another name. See the script for details.
+[Unit]
+Description=Create the /home/pi link for the preinstalled consoles
+After=local-fs.target userconfig.service firstrun.service
+Before=graphical.target wfpiconsole.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pi-home-link.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
