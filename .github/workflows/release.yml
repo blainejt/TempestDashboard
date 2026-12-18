@@ -61,7 +61,11 @@ jobs:
           if [ -z "$VERSION" ]; then echo "No version in pubspec.yaml." >&2; exit 1; fi
           echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
       - name: Build the Windows app
-        run: flutter build windows --release
+        # FB Changed (20261217): pass the commit id to the build so the app
+        # shows the commit it was built from. The old line is kept, commented,
+        # for history.
+        # run: flutter build windows --release
+        run: flutter build windows --release --dart-define=APP_COMMIT=${{ github.sha }}
       - name: Pack the Windows app
         shell: pwsh
         run: |
@@ -95,7 +99,11 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - name: Build the Android app
-        run: flutter build apk --release
+        # FB Changed (20261217): pass the commit id to the build so the app
+        # shows the commit it was built from. The old line is kept, commented,
+        # for history.
+        # run: flutter build apk --release
+        run: flutter build apk --release --dart-define=APP_COMMIT=${{ github.sha }}
       - name: Rename the APK
         run: |
           VERSION=$(grep -m1 '^version:' pubspec.yaml | tr -d '\r' | sed 's/^version:[[:space:]]*//' | cut -d+ -f1)
@@ -121,7 +129,11 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - name: Build the Linux app
-        run: flutter build linux --release
+        # FB Changed (20261217): pass the commit id to the build so the app
+        # shows the commit it was built from. The old line is kept, commented,
+        # for history.
+        # run: flutter build linux --release
+        run: flutter build linux --release --dart-define=APP_COMMIT=${{ github.sha }}
       - name: Pack the Linux app
         run: |
           VERSION=$(grep -m1 '^version:' pubspec.yaml | tr -d '\r' | sed 's/^version:[[:space:]]*//' | cut -d+ -f1)
@@ -151,7 +163,11 @@ jobs:
           git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$HOME/flutter"
           echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
       - name: Build the Linux app
-        run: flutter build linux --release
+        # FB Changed (20261217): pass the commit id to the build so the app
+        # shows the commit it was built from. The old line is kept, commented,
+        # for history.
+        # run: flutter build linux --release
+        run: flutter build linux --release --dart-define=APP_COMMIT=${{ github.sha }}
       - name: Pack the Linux app
         run: |
           VERSION=$(grep -m1 '^version:' pubspec.yaml | tr -d '\r' | sed 's/^version:[[:space:]]*//' | cut -d+ -f1)

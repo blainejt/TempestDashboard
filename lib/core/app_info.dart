@@ -7,6 +7,7 @@
 // FB Changed (20261216): the version is 0.0.1 now, the window caption shows
 // only the app name, and the top bar adds the release stage from the version.
 // FB Changed (20261217): the version is 0.0.2 now.
+// FB Changed (20261217): the version is 0.0.3 now.
 
 import 'dart:math' as math;
 
@@ -20,15 +21,21 @@ const String appName = 'Tempest Dashboard';
 // commented, for history.
 // FB Changed (20261217): the version is 0.0.2 now. The old lines are kept,
 // commented, for history.
+// FB Changed (20261217): the version is 0.0.3 now. The old lines are kept,
+// commented, for history.
 // const String appVersion = '1.0.0';
 // const String appVersion = '0.0.1';
-const String appVersion = '0.0.2';
+// const String appVersion = '0.0.2';
+const String appVersion = '0.0.3';
 
 // FB Changed (20261217): the build number is 2 now. The old line is kept,
 // commented, for history.
+// FB Changed (20261217): the build number is 3 now. The old line is kept,
+// commented, for history.
 /// FB Changed (20261215): the build number, the part after "+" in pubspec.yaml.
 // const String appBuild = '1';
-const String appBuild = '2';
+// const String appBuild = '2';
+const String appBuild = '3';
 
 /// FB Changed (20261215): the version in short form, for example "v1.0.0".
 const String appVersionLabel = 'v$appVersion';
@@ -106,6 +113,29 @@ final String appVersionWithStage =
 /// FB Changed (20261216): the hover text for the version in the top bar: the
 /// app name, the version and the release stage.
 final String appVersionTooltip = '$appName $appVersionWithStage';
+
+// FB Changed (20261217): the commit the app was built from. Release builds get
+// the full commit id from the release workflow with
+// --dart-define=APP_COMMIT=<commit id>. A local build without the define has
+// an empty value.
+const String appCommit = String.fromEnvironment(
+  'APP_COMMIT',
+  defaultValue: '',
+);
+
+// FB Changed (20261217): the commit text shown in Settings and on the license
+// page. It is the full commit id, or "unknown" when the build has no commit
+// id.
+final String appCommitLabel = appCommit.isEmpty ? 'unknown' : appCommit;
+
+// FB Changed (20261217): the license line of the app, shown on the license
+// page.
+const String appLicenseLine =
+    'Licensed under the GNU General Public License v3.0.';
+
+// FB Changed (20261217): the license page text: the license line and the
+// build commit id, so the app can be tracked back to its source commit.
+final String appLicenseLegalese = '$appLicenseLine\nCommit: $appCommitLabel';
 
 /// FB Changed (20261215): true when [other] is a newer version than [current].
 /// A missing part counts as zero, so 1.0 and 1.0.0 are the same version. A

@@ -673,6 +673,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 'Current version: $appVersionWithStage',
                 style: const TextStyle(fontSize: 12),
               ),
+              // FB Changed (20261217): show the commit the app was built from
+              // under the version line, so the app can be tracked back to its
+              // source commit.
+              // FB Changed (20261217): Text is used here so the Config folder
+              // path stays the only SelectableText in Settings. The old lines
+              // are kept, commented, for history.
+              // SelectableText(
+              //   'Commit: $appCommitLabel',
+              //   style: const TextStyle(fontSize: 12),
+              // ),
+              Text(
+                'Commit: $appCommitLabel',
+                style: const TextStyle(fontSize: 12),
+              ),
               const SizedBox(height: 4),
               Text(
                 _updateStatusText(controller),
@@ -827,8 +841,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         context: context,
         applicationName: appName,
         applicationVersion: appVersionWithStage,
-        applicationLegalese:
-            'Licensed under the GNU General Public License v3.0.',
+        // FB Changed (20261217): the license page is the app's about page and
+        // now shows the build commit id too. The old lines are kept,
+        // commented, for history.
+        // applicationLegalese:
+        //     'Licensed under the GNU General Public License v3.0.',
+        applicationLegalese: appLicenseLegalese,
       );
     } catch (error) {
       _showError('The licenses page did not open.');

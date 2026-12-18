@@ -44,8 +44,11 @@ void main() {
     // FB Changed (20261216): the app version is 0.0.1 now.
     // FB Changed (20261217): the app version is 0.0.2 now. The old line is
     // kept, commented, for history.
+    // FB Changed (20261217): the app version is 0.0.3 now. The old line is
+    // kept, commented, for history.
     // expect(appVersion, '0.0.1');
-    expect(appVersion, '0.0.2');
+    // expect(appVersion, '0.0.2');
+    expect(appVersion, '0.0.3');
     expect(appVersion, matches(RegExp(r'^\d+\.\d+\.\d+$')));
   });
 
@@ -84,10 +87,15 @@ void main() {
     // FB Changed (20261217): the app version is 0.0.2 now, so the version
     // text and tooltip show 0.0.2. The old lines are kept, commented, for
     // history.
+    // FB Changed (20261217): the app version is 0.0.3 now, so the version
+    // text and tooltip show 0.0.3. The old lines are kept, commented, for
+    // history.
     // expect(appVersionWithStage, 'v0.0.1 Alpha');
-    expect(appVersionWithStage, 'v0.0.2 Alpha');
+    // expect(appVersionWithStage, 'v0.0.2 Alpha');
+    expect(appVersionWithStage, 'v0.0.3 Alpha');
     // expect(appVersionTooltip, 'Tempest Dashboard v0.0.1 Alpha');
-    expect(appVersionTooltip, 'Tempest Dashboard v0.0.2 Alpha');
+    // expect(appVersionTooltip, 'Tempest Dashboard v0.0.2 Alpha');
+    expect(appVersionTooltip, 'Tempest Dashboard v0.0.3 Alpha');
   });
 
   test('the app version matches pubspec.yaml', () {
@@ -99,6 +107,21 @@ void main() {
     expect(match, isNotNull);
     expect(match!.group(1), appVersion);
     expect(match.group(2), appBuild);
+  });
+
+  // FB Changed (20261217): the build commit comes from the APP_COMMIT define.
+  // The label shows the commit, or "unknown" for a build without the define.
+  test('the build commit label and license text show the commit', () {
+    if (appCommit.isEmpty) {
+      expect(appCommitLabel, 'unknown');
+    } else {
+      expect(appCommitLabel, appCommit);
+    }
+    expect(
+      appLicenseLegalese,
+      'Licensed under the GNU General Public License v3.0.\n'
+      'Commit: $appCommitLabel',
+    );
   });
 
   test('a newer version is found for an update', () {
@@ -121,9 +144,13 @@ void main() {
     expect(isNewerVersion('0.0.0'), isFalse);
     // FB Changed (20261217): the app version is 0.0.2 now, so 0.0.2 is not an
     // update and 0.0.3 is. The old line is kept, commented, for history.
+    // FB Changed (20261217): the app version is 0.0.3 now, so 0.0.3 is not an
+    // update and 0.0.4 is. The old line is kept, commented, for history.
     // expect(isNewerVersion('0.0.2'), isTrue);
     expect(isNewerVersion('0.0.2'), isFalse);
-    expect(isNewerVersion('0.0.3'), isTrue);
+    // expect(isNewerVersion('0.0.3'), isTrue);
+    expect(isNewerVersion('0.0.3'), isFalse);
+    expect(isNewerVersion('0.0.4'), isTrue);
     expect(isNewerVersion('bad'), isFalse);
     expect(isNewerVersion(''), isFalse);
     expect(isNewerVersion('1.-1.0'), isFalse);
@@ -200,8 +227,11 @@ void main() {
     // expect(find.text('v0.0.1 Beta'), findsOneWidget);
     // FB Changed (20261217): the version is 0.0.2 now. The old line is kept,
     // commented, for history.
+    // FB Changed (20261217): the version is 0.0.3 now. The old line is kept,
+    // commented, for history.
     // expect(find.text('v0.0.1 Alpha'), findsOneWidget);
-    expect(find.text('v0.0.2 Alpha'), findsOneWidget);
+    // expect(find.text('v0.0.2 Alpha'), findsOneWidget);
+    expect(find.text('v0.0.3 Alpha'), findsOneWidget);
     expect(find.byTooltip(appVersionTooltip), findsOneWidget);
     // Remove the screen, so the clock timer stops before the test ends.
     await tester.pumpWidget(const SizedBox.shrink());
