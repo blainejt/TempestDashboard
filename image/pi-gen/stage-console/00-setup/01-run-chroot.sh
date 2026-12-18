@@ -108,8 +108,11 @@ install -o "${IMGUSER}" -g "${IMGUSER}" -m 755 -d "${IMGHOME}"
 
 # Run the official installer as the normal user. The installer checks that it
 # is not root and calls sudo for package and service steps.
+# FB Changed (20261218): use the installer script from the pinned release tag
+# v26.4.2 instead of the moving main branch. The script still installs the
+# latest stable PiConsole tag and the image records the installed version.
 set +e
-su - "${IMGUSER}" -s /bin/bash -c "cd '${IMGHOME}' && TERM=xterm DEBIAN_FRONTEND=noninteractive bash -c 'curl -fsSL --retry 3 https://raw.githubusercontent.com/peted-davis/WeatherFlow_PiConsole/main/wfpiconsole.sh -o /tmp/wfpiconsole-install.sh && bash /tmp/wfpiconsole-install.sh install'"
+su - "${IMGUSER}" -s /bin/bash -c "cd '${IMGHOME}' && TERM=xterm DEBIAN_FRONTEND=noninteractive bash -c 'curl -fsSL --retry 3 https://raw.githubusercontent.com/peted-davis/WeatherFlow_PiConsole/v26.4.2/wfpiconsole.sh -o /tmp/wfpiconsole-install.sh && bash /tmp/wfpiconsole-install.sh install'"
 PICONSOLE_RC=$?
 set -e
 
@@ -133,7 +136,10 @@ sed -i 's/^User=.*$/User=1000/' /etc/systemd/system/wfpiconsole.service
 grep -q '^User=1000$' /etc/systemd/system/wfpiconsole.service
 grep -q '^WorkingDirectory=/home/pi/wfpiconsole$' /etc/systemd/system/wfpiconsole.service
 
-PICONSOLE_VERSION="$(git -C "${IMGHOME}/wfpiconsole" describe --tags --always 2>/dev/null || echo unknown)"
+# FB Changed (20261218): the repo belongs to user pi, but this script runs as
+# root. Mark the repo as safe for this one git call so git does not refuse it
+# with a "dubious ownership" error.
+PICONSOLE_VERSION="$(git -c safe.directory="${IMGHOME}/wfpiconsole" -C "${IMGHOME}/wfpiconsole" describe --tags --always 2>/dev/null || echo unknown)"
 . /etc/os-release
 {
 	echo "tempest_dashboard=0.0.4"

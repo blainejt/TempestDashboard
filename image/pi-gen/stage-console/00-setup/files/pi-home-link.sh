@@ -20,6 +20,15 @@ case "${home}" in
 	*) exit 0 ;;
 esac
 
+# FB Changed (20261218): remove a broken /home/pi link first. A later rename
+# can leave the old link pointing at a folder that no longer exists.
+if [ -L /home/pi ] && [ ! -e /home/pi ]; then
+	if ! rm -f /home/pi; then
+		echo "pi-home-link: could not remove the broken /home/pi link" >&2
+		exit 1
+	fi
+fi
+
 if [ -d "${home}" ] && [ ! -e /home/pi ] && [ ! -L /home/pi ]; then
 	if ! ln -s "${home}" /home/pi; then
 		echo "pi-home-link: could not link /home/pi to ${home}" >&2
