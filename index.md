@@ -9,8 +9,9 @@ Tempest Dashboard is a weather dashboard for your own WeatherFlow Tempest weathe
 
 ![Tempest Dashboard main page](images/dashboard-main.png)
 
+<!-- FB Changed (20261218): moved the Start here page list to the left column on every page; the list is now in _layouts/default.html. -->
+<!--
 ## Start here
-
 - [Install](Install.html) - download the right file for your platform and start the app.
 - [First-time setup](First-time-setup.html) - add your station number and WeatherFlow token.
 - [Dashboard and tiles](Dashboard-and-tiles.html) - learn what each tile shows.
@@ -20,6 +21,7 @@ Tempest Dashboard is a weather dashboard for your own WeatherFlow Tempest weathe
 - [Updates](Updates.html) - check for updates and install them in the app.
 - [Troubleshooting](Troubleshooting.html) - fix common problems.
 - [License](License.html) - GPLv3 and open-source licenses.
+-->
 
 ## What you need
 
