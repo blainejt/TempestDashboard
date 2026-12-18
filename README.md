@@ -8,7 +8,7 @@ Flutter.
 
 The current version is **0.0.4**. The top bar shows it as `v0.0.4 Alpha`.
 
-The user guide with screenshots is in the [GitHub Wiki](https://github.com/blainejt/TempestDashboard/wiki).
+The user guide with screenshots is at [tempestdashboard.thenerdgroup.net](https://tempestdashboard.thenerdgroup.net/).
 
 ## Download and run
 
