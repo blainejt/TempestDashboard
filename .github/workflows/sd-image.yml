@@ -155,15 +155,19 @@ jobs:
           SIZE="$(stat -c %s "${SRC}")"
           echo "Compressed size: ${SIZE} bytes"
           cd dist
+          # FB Changed (20261218): pi-gen runs as root, so deploy and its files
+          # belong to root. Copy the image as the runner user, then remove the
+          # deploy copy with sudo.
           if [ "${SIZE}" -gt 2050000000 ]; then
             # GitHub limits one release file to 2 GB. Split a larger image
             # into 1.9 GB parts. The release notes tell users how to join them.
             split -b 1900000000 -d -a 2 "${SRC}" "${NAME}.part-"
-            rm -f "${SRC}"
+            sudo rm -f "${SRC}"
             sha256sum "${NAME}.part-"* > "SHA256SUMS-${VARIANT}.txt"
             printf 'split=yes\nasset_base=%s\noriginal_size=%s\n' "${NAME}" "${SIZE}" > "info-${VARIANT}.txt"
           else
-            mv "${SRC}" "${NAME}"
+            cp "${SRC}" "${NAME}"
+            sudo rm -f "${SRC}"
             sha256sum "${NAME}" > "SHA256SUMS-${VARIANT}.txt"
             printf 'split=no\nasset=%s\nsize=%s\n' "${NAME}" "${SIZE}" > "info-${VARIANT}.txt"
           fi
