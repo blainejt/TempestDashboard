@@ -231,11 +231,19 @@ jobs:
             echo
             echo "## How to use"
             echo
-            echo "1. Flash the .img.xz file to a spare SD card of 16 GB or more with Raspberry Pi Imager. Choose **Use custom**, pick the file, pick the card, and write."
-            echo "2. Put the card in a 64-bit Raspberry Pi (Pi 3B, 3B+, 4 or 5) and power it on."
+            # FB Changed (20261219): the image is not tied to SD cards. Mention
+            # eMMC, USB drives and SSDs, and the installer for an existing Pi.
+            # echo "1. Flash the .img.xz file to a spare SD card of 16 GB or more with Raspberry Pi Imager. Choose **Use custom**, pick the file, pick the card, and write."
+            echo "1. Flash the .img.xz file with Raspberry Pi Imager. Choose **Use custom**, pick the file, pick the storage (SD card, USB drive, SSD or Compute Module eMMC), and write."
+            # echo "2. Put the card in a 64-bit Raspberry Pi (Pi 3B, 3B+, 4 or 5) and power it on."
+            echo "2. Power on a 64-bit Raspberry Pi (Pi 3B, 3B+, 4 or 5, or a 64-bit Compute Module) from that storage."
             echo "3. Follow the first-boot wizard on the screen: country, language, time zone, user name, password and Wi-Fi. Any user name works."
             echo "4. The desktop has two icons: **Tempest Dashboard** and **WeatherFlow PiConsole**. Open one at a time."
             echo "5. Enter your own WeatherFlow token and station data in each app. No keys or passwords are in the image."
+            echo
+            # FB Changed (20261219): tell users without an SD card about the
+            # other ways to install both apps.
+            echo "No SD card? Write the image to a USB drive, an SSD or a Compute Module eMMC, or run image/install-pi-apps.sh on an existing 64-bit Raspberry Pi OS. The full guide has the steps."
             echo
             echo "Full guide: https://github.com/${{ github.repository }}/blob/main/image/README.md"
             echo

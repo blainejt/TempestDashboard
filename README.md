@@ -60,14 +60,26 @@ it also runs on a PC without the Visual C++ Redistributable.
 ### Raspberry Pi
 
 Use 64-bit Raspberry Pi OS Bookworm or newer (arm64). Older releases, such as
-Bullseye, and the 32-bit Raspberry Pi OS cannot run this app.
+Bullseye, and the 32-bit Raspberry Pi OS cannot run this app. Flutter supports
+Linux desktop only on 64-bit x86 and 64-bit ARM computers. On the Pi, run
+`uname -m`: `aarch64` means 64-bit; `armv7l` means 32-bit. If the result is
+`armv7l`, read
+[If your Pi is 32-bit](image/README.md#if-your-pi-is-32-bit).
 
-A ready-to-flash SD card image is available with Raspberry Pi OS 64-bit
-Desktop, Tempest Dashboard and WeatherFlow PiConsole preinstalled. Look for a
-pre-release whose tag starts with `pi-image-release-` on the
-[Releases page](https://github.com/blainejt/TempestDashboard/releases). See
-[image/README.md](image/README.md) for the download, flash and setup steps and
-for the Trixie and Bookworm versions.
+You can add both Tempest Dashboard and WeatherFlow PiConsole to a Pi in two
+ways. See [image/README.md](image/README.md) for the full steps.
+
+- **Existing 64-bit Raspberry Pi OS:** run the installer script on the Pi.
+  Download it with
+  `curl -fsSL -o install-pi-apps.sh https://raw.githubusercontent.com/blainejt/TempestDashboard/main/image/install-pi-apps.sh`
+  and run `bash install-pi-apps.sh`. It keeps your system and works on any
+  boot storage: SD card, eMMC, SSD or USB drive.
+- **Ready-made disk image:** Raspberry Pi OS 64-bit Desktop with both apps
+  preinstalled. Write it to an SD card, a USB drive, an SSD or the eMMC of a
+  Compute Module. Look for a pre-release whose tag starts with
+  `pi-image-release-` on the
+  [Releases page](https://github.com/blainejt/TempestDashboard/releases). The
+  Trixie and Bookworm versions are in the same pre-release.
 
 1. Download `tempest-dashboard-0.0.4-linux-arm64.tar.gz`.
 2. Install the system libraries and start the app the same way as on Linux:
@@ -442,7 +454,7 @@ not through Google Play.
 | Path | Contents |
 | --- | --- |
 | `.github/workflows/` | The release workflow that builds the apps on a version tag, and the workflow that builds the SD card images. |
-| `image/` | The Raspberry Pi SD card image build files and the image guide. |
+| `image/` | The Raspberry Pi image build files, the installer for an existing Pi, and the image guide. |
 | `lib/main.dart` | App start, window setup and error guards. |
 | `lib/app/` | Root app widget and dialog scopes. |
 | `lib/core/` | Version info, profile, paths, validation, units, secrets, astronomy helpers and logging. |
