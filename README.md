@@ -62,6 +62,13 @@ it also runs on a PC without the Visual C++ Redistributable.
 Use 64-bit Raspberry Pi OS Bookworm or newer (arm64). Older releases, such as
 Bullseye, and the 32-bit Raspberry Pi OS cannot run this app.
 
+A ready-to-flash SD card image is available with Raspberry Pi OS 64-bit
+Desktop, Tempest Dashboard and WeatherFlow PiConsole preinstalled. Look for a
+pre-release whose tag starts with `pi-image-release-` on the
+[Releases page](https://github.com/blainejt/TempestDashboard/releases). See
+[image/README.md](image/README.md) for the download, flash and setup steps and
+for the Trixie and Bookworm versions.
+
 1. Download `tempest-dashboard-0.0.4-linux-arm64.tar.gz`.
 2. Install the system libraries and start the app the same way as on Linux:
    ```sh
@@ -434,7 +441,8 @@ not through Google Play.
 
 | Path | Contents |
 | --- | --- |
-| `.github/workflows/` | The release workflow that builds the apps on a version tag. |
+| `.github/workflows/` | The release workflow that builds the apps on a version tag, and the workflow that builds the SD card images. |
+| `image/` | The Raspberry Pi SD card image build files and the image guide. |
 | `lib/main.dart` | App start, window setup and error guards. |
 | `lib/app/` | Root app widget and dialog scopes. |
 | `lib/core/` | Version info, profile, paths, validation, units, secrets, astronomy helpers and logging. |
