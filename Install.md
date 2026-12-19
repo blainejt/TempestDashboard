@@ -5,7 +5,17 @@ title: Install
 <!-- FB Changed (20261218): page copied from the GitHub Wiki for GitHub Pages; internal links now use .html page names. -->
 # Install
 
+<!-- FB Changed (20261219): Changed the Releases link from /releases/latest to /releases. The latest release page holds only the latest app release; the Raspberry Pi OS images are in a pre-release, and the releases list shows pre-releases too. -->
+<!-- Old line, commented out:
 The apps are on the [GitHub Releases page](https://github.com/blainejt/TempestDashboard/releases/latest). Each release has one file for each platform. **No installer is required.**
+-->
+The apps are on the [GitHub Releases page](https://github.com/blainejt/TempestDashboard/releases). Each app release has one file for each platform. **No installer is required.**
+
+<!-- FB Changed (20261219): Added a block that points to the ready-made Raspberry Pi OS images. The images are in a pre-release, so they are not on the /releases/latest page. This block links the filtered Releases list, the current image release, the Raspberry Pi Imager page and the Raspberry Pi image guide so the images are easy to find from this page. -->
+**Raspberry Pi OS images with both apps preinstalled:** see the [Raspberry Pi OS 64-bit SD images](https://github.com/blainejt/TempestDashboard/releases?q=pi-image-release) on the Releases page (current release: [2026-12-18](https://github.com/blainejt/TempestDashboard/releases/tag/pi-image-release-2026-12-18)).
+The images hold Tempest Dashboard and WeatherFlow PiConsole for a 64-bit Raspberry Pi.
+Write an image to an SD card, USB drive, SSD or Compute Module eMMC with [Raspberry Pi Imager](https://www.raspberrypi.com/software/).
+Full steps, supported models and the installer script for an existing system: [Raspberry Pi image guide](https://github.com/blainejt/TempestDashboard/blob/main/image/README.md).
 
 | Platform | File | Runs on |
 | --- | --- | --- |
@@ -45,6 +55,9 @@ The zip already holds the Microsoft Visual C++ runtime DLLs next to the app, so 
 4. Keep the whole folder together. The `lib` and `data` folders must stay next to `tempest_dashboard`.
 
 ## Raspberry Pi
+
+<!-- FB Changed (20261219): Added a pointer to the ready-made image and installer script at the start of the Raspberry Pi section. The steps below stay for the standalone Tempest Dashboard file. -->
+To install both apps at once, use the ready-made image or the installer script (see the [Raspberry Pi image guide](https://github.com/blainejt/TempestDashboard/blob/main/image/README.md)). The steps below install Tempest Dashboard alone.
 
 Use 64-bit Raspberry Pi OS Bookworm or newer (arm64). Older releases, such as Bullseye, and the 32-bit Raspberry Pi OS cannot run this app.
 
