@@ -156,13 +156,36 @@ command -v lxterminal >/dev/null
 command -v mousepad >/dev/null
 [ -x /usr/bin/piwiz ]
 
+# FB Changed (20261218): run the helper checks with a clean HOME and clear
+# error messages. Unset XDG_CONFIG_HOME so the test uses the test home.
 echo "-- autostart helper works in a test home"
-TESTHOME="$(mktemp -d)"
-HOME="${TESTHOME}" /usr/local/bin/tempest-dashboard-autostart status | grep -q 'is off'
-HOME="${TESTHOME}" /usr/local/bin/tempest-dashboard-autostart on | grep -q 'will start'
-[ -f "${TESTHOME}/.config/autostart/tempest-dashboard.desktop" ]
-HOME="${TESTHOME}" /usr/local/bin/tempest-dashboard-autostart off | grep -q 'is off'
-[ ! -e "${TESTHOME}/.config/autostart/tempest-dashboard.desktop" ]
+TESTHOME="$(TMPDIR=/tmp mktemp -d)" || { echo "mktemp failed" >&2; exit 1; }
+STATUS_OUT="$(env -u XDG_CONFIG_HOME HOME="${TESTHOME}" /usr/local/bin/tempest-dashboard-autostart status)" \
+	|| { echo "autostart status command failed" >&2; exit 1; }
+case "${STATUS_OUT}" in
+	*"is off"*) ;;
+	*) echo "Unexpected autostart status: ${STATUS_OUT}" >&2; exit 1 ;;
+esac
+ON_OUT="$(env -u XDG_CONFIG_HOME HOME="${TESTHOME}" /usr/local/bin/tempest-dashboard-autostart on)" \
+	|| { echo "autostart on command failed" >&2; exit 1; }
+case "${ON_OUT}" in
+	*"will start"*) ;;
+	*) echo "Unexpected autostart on message: ${ON_OUT}" >&2; exit 1 ;;
+esac
+if [ ! -f "${TESTHOME}/.config/autostart/tempest-dashboard.desktop" ]; then
+	echo "The autostart launcher file was not created in ${TESTHOME}." >&2
+	exit 1
+fi
+OFF_OUT="$(env -u XDG_CONFIG_HOME HOME="${TESTHOME}" /usr/local/bin/tempest-dashboard-autostart off)" \
+	|| { echo "autostart off command failed" >&2; exit 1; }
+case "${OFF_OUT}" in
+	*"is off"*) ;;
+	*) echo "Unexpected autostart off message: ${OFF_OUT}" >&2; exit 1 ;;
+esac
+if [ -e "${TESTHOME}/.config/autostart/tempest-dashboard.desktop" ]; then
+	echo "The autostart launcher file was not removed." >&2
+	exit 1
+fi
 rm -rf "${TESTHOME}"
 
 echo "-- no autostart is enabled for the two consoles"
@@ -205,7 +228,7 @@ usermod -m -d /home/tempuser2 tempuser2
 [ -d /home/pi/wfpiconsole ]
 
 # FB Changed (20261218): the autostart helper must work for the renamed user.
-su - tempuser2 -s /bin/bash -c "HOME=/home/tempuser2 /usr/local/bin/tempest-dashboard-autostart on | grep -q 'will start' && [ -f /home/tempuser2/.config/autostart/tempest-dashboard.desktop ] && HOME=/home/tempuser2 /usr/local/bin/tempest-dashboard-autostart off | grep -q 'is off'"
+su - tempuser2 -s /bin/bash -c "env -u XDG_CONFIG_HOME HOME=/home/tempuser2 /usr/local/bin/tempest-dashboard-autostart on | grep -q 'will start' && [ -f /home/tempuser2/.config/autostart/tempest-dashboard.desktop ] && env -u XDG_CONFIG_HOME HOME=/home/tempuser2 /usr/local/bin/tempest-dashboard-autostart off | grep -q 'is off'"
 
 echo "All checks passed."
 CHROOT
