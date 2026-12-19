@@ -1,16 +1,53 @@
-# Raspberry Pi SD images for Tempest Dashboard and WeatherFlow PiConsole
+# Raspberry Pi images and installer for Tempest Dashboard and WeatherFlow PiConsole
 
-These ready-to-flash SD card images hold Raspberry Pi OS 64-bit Desktop with
-two weather consoles preinstalled:
+This guide covers two ways to put two weather consoles on a 64-bit Raspberry
+Pi:
 
 - **Tempest Dashboard 0.0.4** - the Flutter dashboard from this project.
 - **WeatherFlow PiConsole** - the Python console from
   [peted-davis/WeatherFlow_PiConsole](https://github.com/peted-davis/WeatherFlow_PiConsole).
 
-The images are on the
+Pick one way:
+
+- **Ready-made disk image:** Raspberry Pi OS 64-bit Desktop with both apps
+  preinstalled. Write it to an SD card, a USB drive, an SSD or the eMMC of a
+  Compute Module. No install commands are needed.
+- **Installer script:** add both apps to an existing 64-bit Raspberry Pi OS
+  Desktop system (Bookworm or Trixie). It keeps your files and works on any
+  boot storage, including eMMC.
+
+**64-bit only:** Tempest Dashboard needs a 64-bit system. Flutter, the toolkit
+that builds the app, supports Linux desktop only on 64-bit ARM and 64-bit
+x86 computers. See the
+[Flutter supported platforms list](https://docs.flutter.dev/reference/supported-platforms).
+A 32-bit Raspberry Pi OS system cannot run Tempest Dashboard. On the Pi, run
+`uname -m`: `aarch64` means 64-bit; `armv7l` means 32-bit. See
+[If your Pi is 32-bit](#if-your-pi-is-32-bit) for the next steps.
+
+The ready-made images are on the
 [Releases page](https://github.com/blainejt/TempestDashboard/releases). Look for
 the release whose tag starts with `pi-image-release-`. It is marked as a
 pre-release, so the Tempest Dashboard update check does not offer it.
+
+## If your Pi is 32-bit
+
+Run `uname -m` on the Pi. `aarch64` means 64-bit. `armv7l` means 32-bit.
+Tempest Dashboard cannot run on a 32-bit system. There is no 32-bit build,
+because Flutter supports Linux desktop only on 64-bit ARM and 64-bit x86
+computers.
+
+- **The hardware can run 64-bit:** Raspberry Pi 3, 4, 5, CM3, CM3+, CM4,
+  CM4S and CM5 have 64-bit processors. Install 64-bit Raspberry Pi OS on the
+  storage, then use the installer script or write the disk image. The disk
+  image needs 16 GB or more of storage. This erases the current system and
+  files. On eMMC, use
+  [Write the image without an SD card](#write-the-image-without-an-sd-card).
+- **The hardware is 32-bit only:** Pi 1, Pi Zero, Pi Zero W and CM1 cannot run
+  Tempest Dashboard. Use the Android, Windows or Linux PC app instead.
+- **WeatherFlow PiConsole alone:** the official PiConsole README lists 32-bit
+  Bookworm and 64-bit Bookworm or Trixie. It does not list Bullseye or 32-bit
+  Trixie. It has its own installer:
+  [peted-davis/WeatherFlow_PiConsole](https://github.com/peted-davis/WeatherFlow_PiConsole).
 
 ## Files
 
@@ -37,6 +74,70 @@ sha256sum -c SHA256SUMS.txt
 On Windows, run the `cat` command in Git Bash or WSL. 7-Zip can unpack the
 finished `.img.xz` file if you want a plain `.img` file for another tool.
 
+## Install on your current Pi (no SD card, no reflash)
+
+Use the installer script when your Pi already runs Raspberry Pi OS 64-bit
+Desktop (Bookworm or Trixie) and you want to keep your system and files. It
+works on any boot storage: SD card, eMMC, SSD or USB drive.
+
+1. Open a terminal on the Pi.
+2. Download the script and run it:
+   ```sh
+   curl -fsSL -o install-pi-apps.sh https://raw.githubusercontent.com/blainejt/TempestDashboard/main/image/install-pi-apps.sh
+   bash install-pi-apps.sh
+   ```
+3. Enter your sudo password when the script asks. It installs system packages,
+   downloads Tempest Dashboard 0.0.4 and checks its SHA-256 value.
+4. Answer the questions from the official WeatherFlow PiConsole installer in
+   the terminal. The script downloads the installer from its v26.4.2 tag and
+   runs it as your normal user.
+5. Desktop icons and menu entries for both apps are added. Autostart stays off.
+
+The script stops before it changes anything when the system is 32-bit or is
+not Raspberry Pi OS Bookworm or Trixie. If one app is already installed, the
+script keeps it and finishes the rest.
+
+## Write the image without an SD card
+
+The image files are normal disk images. Write one to any storage that the Pi
+can boot from. Writing erases all data on that storage.
+
+- **USB drive or SSD:** connect the drive to your computer, start Raspberry Pi
+  Imager, press **Choose OS**, then **Use custom**, pick the `.img.xz` file.
+  Press **Choose storage**, pick the drive, then **Write**. Raspberry Pi 4 and
+  Raspberry Pi 5 can boot from USB. A Pi 3 may need USB boot turned on first;
+  see the official
+  [USB mass storage boot guide](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#usb-mass-storage-boot).
+- **Built-in eMMC of a Compute Module:** write the image from another computer
+  over USB. These steps come from the official
+  [Compute Module flashing guide](https://www.raspberrypi.com/documentation/computers/compute-module.html#flash-compute-module-emmc).
+  1. Connect the Compute Module to its IO board.
+  2. Put the IO board in USB boot mode:
+     - Compute Module 4 IO Board and Compute Module 5 IO Board: fit the
+       `nRPI_BOOT` jumper on J2 (disable eMMC boot), then connect the USB slave
+       port (J11) to the other computer with a micro USB cable (CM4IO) or a
+       USB-C cable (CM5IO).
+     - Compute Module IO Board (versions 1 and 3): set J4 (USB slave boot
+       enable) to 1-2, then connect the micro USB slave port (J15) to the
+       other computer.
+  3. On the other computer, install Raspberry Pi Imager. Open **Debug
+     Options** (Ctrl+Alt+S on Windows or Linux, Cmd+Option+S on macOS). Under
+     **Advanced Features**, turn on **Enable Rpiboot/Fastboot Support**, then
+     press **Apply**.
+  4. Start Imager. Press **Choose OS**, then **Use custom**, pick the
+     `.img.xz` file. Press **Choose storage** and pick the Compute Module.
+     Press **Write**.
+  5. Turn off the IO board. On CM4IO and CM5IO, remove the `nRPI_BOOT`
+     jumper from J2. On the older Compute Module IO Board, set J4 to 2-3 (USB
+     boot disabled). Disconnect the USB slave cable, then power the IO board
+     from its normal supply. The Compute Module boots from the new eMMC image.
+
+The 64-bit image runs on 64-bit Compute Module hardware (CM3+, CM4, CM4S or
+CM5). Use eMMC of 16 GB or more. CM1 has a 32-bit processor and a 4 GB eMMC,
+so it does not work. These Compute Module steps are not tested with these
+images. WeatherFlow PiConsole shows an "unsupported Raspberry Pi detected"
+warning on a Compute Module when it installs.
+
 ## What the image holds
 
 - Raspberry Pi OS 64-bit Desktop, built with the official Raspberry Pi
@@ -57,9 +158,20 @@ passwords. You enter your own data on the Pi.
 
 - A 64-bit Raspberry Pi: **Pi 3 Model B, Pi 3 Model B+, Pi 4 or Pi 5**.
   Pi 4 or Pi 5 gives the best graphics. Pi 3 works, but the screen can be slow.
-  Pi Zero, Pi Zero W, Pi 2 and 32-bit-only systems do not work with these
-  images. PiConsole does not support Pi Zero or Pi Zero W.
-- A spare microSD card of **16 GB or more**. Flashing erases the card.
+  Pi Zero, Pi Zero W, Pi 2, CM1 and 32-bit systems do not work with the disk
+  image. Tempest Dashboard cannot run on 32-bit Raspberry Pi OS at all.
+  PiConsole does not support Pi Zero or Pi Zero W. The current PiConsole
+  release supports 32-bit Bookworm and 64-bit Bookworm or Trixie; it does not
+  list Bullseye or 32-bit Trixie.
+- **Compute Modules:** 64-bit Compute Modules (CM3+, CM4, CM4S or CM5) can
+  run these builds, but they are not tested. WeatherFlow PiConsole's official
+  support list covers Pi 3, Pi 4 and Pi 5 only. Its installer shows an
+  "unsupported Raspberry Pi detected" warning on a Compute Module, then
+  continues.
+- For the disk image: storage of **16 GB or more** (microSD card, USB drive,
+  SSD or Compute Module eMMC). Writing the image erases that storage.
+- For the installer script: an existing 64-bit Raspberry Pi OS Bookworm or
+  Trixie Desktop system and sudo rights.
 - A screen: the official Raspberry Pi 7-inch touchscreen or an HDMI screen.
   PiConsole does not work with SPI screens that attach only to the GPIO pins.
 - Internet access on the Pi, for the weather data and app setup.
@@ -67,14 +179,18 @@ passwords. You enter your own data on the Pi.
   free CheckWX API key is also needed for PiConsole. A free OpenAQ key is
   optional for the Tempest Dashboard air quality tile.
 
-Keep your working PiConsole SD card. Flash this image to a different card.
+Keep your working system. Use the installer script on it, or write the disk
+image to different storage.
 
 ## Flash the image
 
 1. Install [Raspberry Pi Imager](https://www.raspberrypi.com/software/).
 2. Press **Choose OS**, scroll down and pick **Use custom**. Pick the
    `.img.xz` file. Imager can write `.img.xz` files directly.
-3. Press **Choose storage** and pick the spare SD card.
+3. Press **Choose storage** and pick the spare SD card, USB drive or SSD. For
+   a Compute Module eMMC, read
+   [Write the image without an SD card](#write-the-image-without-an-sd-card)
+   first.
 4. Press **Write** and wait for the check to finish.
 
 Raspberry Pi Imager 2.x does not offer its customisation page for local
@@ -83,7 +199,8 @@ the user, the network and the locale on the Pi screen instead.
 
 ## First boot
 
-1. Put the SD card in the Pi, connect the screen, and power on.
+1. Put the storage in the Pi (or use the eMMC), connect the screen, and power
+   on.
 2. Follow the setup wizard. It asks for your country, language, time zone,
    user name, password and Wi-Fi network. Pick any user name you like and set
    your own password.
