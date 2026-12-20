@@ -1,0 +1,12 @@
+[Desktop Entry]
+# FB Changed (20261220): created this desktop icon. It turns off Tempest
+# Dashboard autostart for the current user. The helper waits for Enter so this
+# terminal window shows the result.
+Type=Application
+Name=Tempest Autostart Off
+Comment=Do not start Tempest Dashboard when the desktop logs in
+Exec=/usr/local/bin/tempest-dashboard-autostart off --wait
+Icon=/home/pi/tempest-dashboard/data/flutter_assets/assets/icon/weather-station-icon-72.png
+Terminal=true
+Categories=Science;Utility;
+StartupNotify=false

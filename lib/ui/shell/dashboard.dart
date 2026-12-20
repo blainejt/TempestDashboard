@@ -9,6 +9,9 @@ import 'dart:async';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+// FB Changed (20261220): the dashboard listens for full screen changes and has
+// a top bar button that switches the window mode.
+import 'package:window_manager/window_manager.dart';
 
 import '../../app/app.dart';
 // FB Changed (20261215): the caption shows the app name and version.
@@ -18,6 +21,9 @@ import '../../core/app_info.dart';
 import '../../core/health.dart';
 import '../../core/profile.dart';
 import '../../core/time_format.dart';
+// FB Changed (20261220): the window mode helper switches between a normal
+// window and full screen.
+import '../../core/window_mode.dart';
 // FB Changed (20261217): the top bar shows an update dot and opens the update
 // dialog when a newer release is known.
 import '../../data/update/update_client.dart';
@@ -35,8 +41,135 @@ class DashboardScreen extends ConsumerStatefulWidget {
   ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
 }
 
-class _DashboardScreenState extends ConsumerState<DashboardScreen> {
+// FB Changed (20261220): the state listens for window mode events, so the top
+// bar button shows the right icon after a change from any place. The old
+// class line is kept, commented, for history.
+// class _DashboardScreenState extends ConsumerState<DashboardScreen> {
+class _DashboardScreenState extends ConsumerState<DashboardScreen>
+    with WindowListener {
   int _page = 0;
+  // FB Changed (20261220): the current window mode and a guard while a switch
+  // is still running.
+  bool _fullScreen = false;
+  bool _windowModeBusy = false;
+
+  // FB Changed (20261220): listen for full screen events and read the current
+  // mode, so the button starts with the right icon. A failed plugin call is
+  // caught by WindowMode and does not stop the dashboard.
+  @override
+  void initState() {
+    super.initState();
+    if (WindowMode.isSupported) {
+      windowManager.addListener(this);
+    }
+    _loadFullScreen();
+  }
+
+  @override
+  void dispose() {
+    // FB Changed (20261220): stop listening when the dashboard closes.
+    if (WindowMode.isSupported) {
+      windowManager.removeListener(this);
+    }
+    super.dispose();
+  }
+
+  Future<void> _loadFullScreen() async {
+    final fullScreen = await WindowMode.isFullScreen();
+    if (mounted) {
+      setState(() => _fullScreen = fullScreen);
+    }
+  }
+
+  // FB Changed (20261220): switch between a normal window and full screen now,
+  // then save the choice so the next start uses the same mode. A failed window
+  // change or save shows a short message and does not crash.
+  Future<void> _toggleFullScreen() async {
+    if (_windowModeBusy) {
+      return;
+    }
+    final next = !_fullScreen;
+    setState(() => _windowModeBusy = true);
+    try {
+      final changed = await WindowMode.setFullScreen(next);
+      if (!mounted) {
+        return;
+      }
+      if (!changed) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('The window mode did not change.')),
+        );
+        return;
+      }
+      setState(() => _fullScreen = next);
+      try {
+        await ref.read(appControllerProvider).updateProfile(fullScreen: next);
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content:
+                  Text('The window changed, but the choice did not save.'),
+            ),
+          );
+        }
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _windowModeBusy = false);
+      }
+    }
+  }
+
+  // FB Changed (20261220): keep the button icon and the saved choice in step
+  // when the window enters or leaves full screen from another control. The
+  // old callback lines are kept, commented, for history.
+  @override
+  void onWindowEnterFullScreen() {
+    // if (mounted && !_fullScreen) {
+    //   setState(() => _fullScreen = true);
+    // }
+    _externalFullScreenChange(true);
+  }
+
+  @override
+  void onWindowLeaveFullScreen() {
+    // if (mounted && _fullScreen) {
+    //   setState(() => _fullScreen = false);
+    // }
+    _externalFullScreenChange(false);
+  }
+
+  // FB Changed (20261220): a window manager key or a desktop shortcut can
+  // change the window mode without the top-bar button. Save that mode too, so
+  // the next start uses it and the Settings switch shows the same choice. A
+  // switch started by the top-bar button saves the choice itself, so it is
+  // skipped here while that switch runs.
+  Future<void> _externalFullScreenChange(bool fullScreen) async {
+    if (!mounted) {
+      return;
+    }
+    if (_fullScreen != fullScreen) {
+      setState(() => _fullScreen = fullScreen);
+    }
+    if (_windowModeBusy) {
+      return;
+    }
+    try {
+      await ref.read(appControllerProvider).updateProfile(
+            fullScreen: fullScreen,
+          );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content:
+                Text('The window changed, but the choice did not save.'),
+          ),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -74,6 +207,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               // dialog.
               update: controller.availableUpdate,
               onUpdate: _openUpdateDialog,
+              // FB Changed (20261220): the top bar gets the window mode and the
+              // callback that switches it.
+              fullScreen: _fullScreen,
+              onFullScreen: _toggleFullScreen,
             ),
             if (controller.setupMessage != null)
               _SetupBanner(message: controller.setupMessage!),
@@ -150,6 +287,20 @@ class _TopBar extends StatelessWidget {
   //   required this.onSettings,
   //   required this.onLayout,
   // });
+  // FB Changed (20261220): the top bar also gets the full screen state and
+  // the callback that switches the window mode. The old constructor is kept,
+  // commented, for history.
+  // const _TopBar({
+  //   required this.station,
+  //   required this.profile,
+  //   required this.pages,
+  //   required this.page,
+  //   required this.onPage,
+  //   required this.onSettings,
+  //   required this.onLayout,
+  //   required this.update,
+  //   required this.onUpdate,
+  // });
   const _TopBar({
     required this.station,
     required this.profile,
@@ -160,6 +311,8 @@ class _TopBar extends StatelessWidget {
     required this.onLayout,
     required this.update,
     required this.onUpdate,
+    required this.fullScreen,
+    required this.onFullScreen,
   });
 
   final String station;
@@ -174,6 +327,10 @@ class _TopBar extends StatelessWidget {
   // version text.
   final UpdateInfo? update;
   final VoidCallback onUpdate;
+  // FB Changed (20261220): the current full screen state and the callback
+  // that switches between a window and full screen.
+  final bool fullScreen;
+  final VoidCallback onFullScreen;
 
   @override
   Widget build(BuildContext context) {
@@ -340,6 +497,21 @@ class _TopBar extends StatelessWidget {
                               ),
                             ),
                           ),
+                        ),
+                      // FB Changed (20261220): show the full screen toggle on
+                      // desktop builds only. The icon and tooltip match the
+                      // current mode.
+                      if (WindowMode.isSupported)
+                        IconButton(
+                          onPressed: onFullScreen,
+                          icon: Icon(
+                            fullScreen
+                                ? Icons.fullscreen_exit
+                                : Icons.fullscreen,
+                          ),
+                          tooltip: fullScreen
+                              ? 'Exit full screen'
+                              : 'Full screen',
                         ),
                       IconButton(
                         onPressed: onLayout,

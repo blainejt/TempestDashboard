@@ -28,6 +28,42 @@ fail() {
 	exit 1
 }
 
+# FB Changed (20261220): add quick_exec=1 to a libfm config file. The option
+# turns off the PCManFM "execute file" prompt for desktop shortcuts and
+# executable files. All other lines stay the same. libfm has this option
+# since version 1.2.0. Keep this function the same as set_libfm_quick_exec
+# in image/pi-gen/stage-console/00-setup/01-run-chroot.sh.
+set_libfm_quick_exec() {
+	local src="$1"
+	local dst="$2"
+	awk '
+		BEGIN { done = 0; in_config = 0 }
+		/^\[/ {
+			if (in_config && !done) {
+				print "quick_exec=1"
+				done = 1
+			}
+			in_config = ($0 == "[config]")
+		}
+		in_config && /^[[:space:]]*quick_exec[[:space:]]*=/ {
+			if (!done) {
+				print "quick_exec=1"
+				done = 1
+			}
+			next
+		}
+		{ print }
+		END {
+			if (!done) {
+				if (!in_config) {
+					print "[config]"
+				}
+				print "quick_exec=1"
+			}
+		}
+	' "$src" > "$dst"
+}
+
 WORK_DIR=""
 cleanup() {
 	if [ -n "${WORK_DIR}" ] && [ "${WORK_DIR}" != "/" ] && [ -d "${WORK_DIR}" ]; then
@@ -254,29 +290,60 @@ cat > "${HELPER}" <<'HELPER_END' || fail "Could not write the autostart helper."
 set -u
 
 usage() {
-	echo "Usage: tempest-dashboard-autostart on|off|status" >&2
+	# FB Changed (20261220): show the optional --wait flag in the usage text.
+	# The old line is kept, commented, for history.
+	# echo "Usage: tempest-dashboard-autostart on|off|status" >&2
+	echo "Usage: tempest-dashboard-autostart on|off|status [--wait]" >&2
 }
 
 action="${1:-status}"
 autostart_dir="${XDG_CONFIG_HOME:-${HOME}/.config}/autostart"
 target="${autostart_dir}/tempest-dashboard.desktop"
 
+# FB Changed (20261220): accept an optional second argument, --wait. The two
+# desktop autostart icons pass it so their terminal window stays open and shows
+# the result. Reject any other second argument instead of ignoring it.
+pause=0
+if [ "$#" -gt 2 ]; then
+	usage
+	exit 2
+fi
+if [ "$#" -eq 2 ]; then
+	if [ "$2" = "--wait" ]; then
+		pause=1
+	else
+		usage
+		exit 2
+	fi
+fi
+
+# FB Changed (20261220): run the action in a function so a failure returns to
+# the pause block below. A failed action with --wait now keeps the terminal
+# open so the error can be read. The old exit lines are kept, commented, and
+# return lines are added below them.
+run_action() {
 case "${action}" in
 	on)
 		if ! mkdir -p "${autostart_dir}"; then
 			echo "Cannot create ${autostart_dir}." >&2
-			exit 1
+			# FB Changed (20261220): return 1 to the wait block below.
+			# exit 1
+			return 1
 		fi
 		if ! cp /usr/share/applications/tempest-dashboard.desktop "${target}"; then
 			echo "Cannot copy the Tempest Dashboard launcher." >&2
-			exit 1
+			# FB Changed (20261220): return 1 to the wait block below.
+			# exit 1
+			return 1
 		fi
 		echo "Tempest Dashboard will start when the desktop logs in."
 		;;
 	off)
 		if ! rm -f "${target}"; then
 			echo "Cannot remove ${target}." >&2
-			exit 1
+			# FB Changed (20261220): return 1 to the wait block below.
+			# exit 1
+			return 1
 		fi
 		echo "Tempest Dashboard autostart is off."
 		;;
@@ -289,12 +356,92 @@ case "${action}" in
 		;;
 	*)
 		usage
-		exit 2
+		# FB Changed (20261220): return 2 to the wait block below.
+		# exit 2
+		return 2
 		;;
 esac
+}
+
+# FB Changed (20261220): save the action exit code so the pause block below
+# runs for both success and failure.
+action_status=0
+run_action || action_status=$?
+
+# FB Changed (20261220): wait for Enter when a desktop icon passes --wait.
+# The action has already finished, so a closed terminal window is not an error.
+if [ "${pause}" -eq 1 ]; then
+	printf '\nPress Enter to close this window. '
+	if ! IFS= read -r _; then
+		:
+	fi
+fi
+
+# FB Changed (20261220): exit with the action result after the pause.
+exit "${action_status}"
 HELPER_END
 sudo install -m 755 "${HELPER}" /usr/local/bin/tempest-dashboard-autostart \
 	|| fail "Could not install /usr/local/bin/tempest-dashboard-autostart."
+
+# FB Changed (20261220): add two desktop icons that turn Tempest Dashboard
+# autostart on or off. They call the helper above with --wait so the terminal
+# window stays open and shows the result.
+AUTOSTART_ON_DESKTOP="${WORK_DIR}/tempest-autostart-on.desktop"
+AUTOSTART_OFF_DESKTOP="${WORK_DIR}/tempest-autostart-off.desktop"
+cat > "${AUTOSTART_ON_DESKTOP}" <<EOF || fail "Could not write the Tempest autostart on launcher."
+[Desktop Entry]
+Type=Application
+Name=Tempest Autostart On
+Comment=Start Tempest Dashboard when the desktop logs in
+Exec=/usr/local/bin/tempest-dashboard-autostart on --wait
+Icon=${TEMPEST_DIR}/data/flutter_assets/assets/icon/weather-station-icon-72.png
+Terminal=true
+Categories=Science;Utility;
+StartupNotify=false
+EOF
+cat > "${AUTOSTART_OFF_DESKTOP}" <<EOF || fail "Could not write the Tempest autostart off launcher."
+[Desktop Entry]
+Type=Application
+Name=Tempest Autostart Off
+Comment=Do not start Tempest Dashboard when the desktop logs in
+Exec=/usr/local/bin/tempest-dashboard-autostart off --wait
+Icon=${TEMPEST_DIR}/data/flutter_assets/assets/icon/weather-station-icon-72.png
+Terminal=true
+Categories=Science;Utility;
+StartupNotify=false
+EOF
+install -m 755 "${AUTOSTART_ON_DESKTOP}" "${DESKTOP_DIR}/Tempest Autostart On.desktop" \
+	|| fail "Could not install the Tempest autostart on desktop icon."
+install -m 755 "${AUTOSTART_OFF_DESKTOP}" "${DESKTOP_DIR}/Tempest Autostart Off.desktop" \
+	|| fail "Could not install the Tempest autostart off desktop icon."
+
+say ""
+say "== 5. Turn off the execute prompt for desktop icons =="
+# FB Changed (20261220): PCManFM asks for confirmation before it starts a
+# desktop shortcut or an executable file when quick_exec is off. Set
+# quick_exec=1 in this user's libfm config and keep the other settings.
+# Leave the packaged /etc/xdg/libfm/libfm.conf unchanged.
+LIBFM_USER_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}/libfm"
+LIBFM_USER_CONF="${LIBFM_USER_DIR}/libfm.conf"
+LIBFM_USER_SRC="${WORK_DIR}/libfm-user.src"
+LIBFM_USER_NEW="${WORK_DIR}/libfm-user.conf"
+mkdir -p "${LIBFM_USER_DIR}" \
+	|| fail "Could not create ${LIBFM_USER_DIR}."
+if [ -f "${LIBFM_USER_CONF}" ]; then
+	cat "${LIBFM_USER_CONF}" > "${LIBFM_USER_SRC}" \
+		|| fail "Could not read ${LIBFM_USER_CONF}."
+else
+	: > "${LIBFM_USER_SRC}" \
+		|| fail "Could not create ${LIBFM_USER_SRC}."
+fi
+set_libfm_quick_exec "${LIBFM_USER_SRC}" "${LIBFM_USER_NEW}" \
+	|| fail "Could not prepare ${LIBFM_USER_CONF}."
+install -m 644 "${LIBFM_USER_NEW}" "${LIBFM_USER_CONF}" \
+	|| fail "Could not write ${LIBFM_USER_CONF}."
+grep -qx 'quick_exec=1' "${LIBFM_USER_CONF}" \
+	|| fail "${LIBFM_USER_CONF} does not have quick_exec=1."
+say "Desktop icons and executable files now start without a prompt."
+say "Log out and back in if PCManFM still shows the prompt."
 
 say ""
 say "Done. Tempest Dashboard ${TEMPEST_VERSION} and WeatherFlow PiConsole are ready."
@@ -303,7 +450,14 @@ say ""
 say "Autostart is off. To start one app at login, run:"
 say "  wfpiconsole autostart-enable          # WeatherFlow PiConsole"
 say "  tempest-dashboard-autostart on        # Tempest Dashboard"
-say "Do not turn on autostart for both apps at once. They both want the full screen."
+# FB Changed (20261220): tell the user about the two new desktop icons.
+say "For Tempest Dashboard, you can also double-click Tempest Autostart On"
+say "or Tempest Autostart Off on the desktop."
+# FB Changed (20261220): Tempest Dashboard can run in a window now, so it no
+# longer needs the full screen all the time. The old line is kept, commented,
+# for history.
+# say "Do not turn on autostart for both apps at once. They both want the full screen."
+say "Do not turn on autostart for both apps at once. They both use the screen for the best view."
 say ""
 say "Help:"
 say "  Tempest Dashboard: https://tempestdashboard.thenerdgroup.net/"

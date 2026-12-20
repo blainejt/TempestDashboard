@@ -29,6 +29,9 @@ class Profile {
     // FB Changed (20261214): the rain tile uses measured rain by default.
     // Nearcast (Rain Check) is a choice, not the default.
     this.showNearcastRain = false,
+    // FB Changed (20261220): remember whether the app opens full screen. Off
+    // opens in a normal window, so both modes are available.
+    this.fullScreen = false,
   });
 
   String stationId;
@@ -58,6 +61,11 @@ class Profile {
   /// because this console exists to show the actual rain.
   bool showNearcastRain;
 
+  /// FB Changed (20261220): true starts the desktop app full screen. False
+  /// starts it in a normal window. Old profiles without this key start in a
+  /// window.
+  bool fullScreen;
+
   Map<String, dynamic> toJson() => <String, dynamic>{
     'schema': 'tempest.profile/1',
     'stationId': stationId,
@@ -82,6 +90,8 @@ class Profile {
     'satelliteSource': satelliteSource,
     // FB Changed (20261214): save the rain source choice.
     'showNearcastRain': showNearcastRain,
+    // FB Changed (20261220): save the full screen start choice.
+    'fullScreen': fullScreen,
   };
 
   static Profile fromJson(Map<String, dynamic> json) {
@@ -148,6 +158,11 @@ class Profile {
       // the measured rain that this app is for.
       showNearcastRain: json['showNearcastRain'] is bool
           ? json['showNearcastRain'] as bool
+          : false,
+      // FB Changed (20261220): an old profile has no full screen choice, so it
+      // starts in a normal window.
+      fullScreen: json['fullScreen'] is bool
+          ? json['fullScreen'] as bool
           : false,
     );
   }

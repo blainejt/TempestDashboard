@@ -9,6 +9,7 @@
 // FB Changed (20261217): the version is 0.0.2 now.
 // FB Changed (20261217): the version is 0.0.3 now.
 // FB Changed (20261218): the version is 0.0.4 now.
+// FB Changed (20261220): the version is 0.0.5 now.
 
 import 'dart:math' as math;
 
@@ -26,11 +27,14 @@ const String appName = 'Tempest Dashboard';
 // commented, for history.
 // FB Changed (20261218): the version is 0.0.4 now. The old lines are kept,
 // commented, for history.
+// FB Changed (20261220): the version is 0.0.5 now. The old lines are kept,
+// commented, for history.
 // const String appVersion = '1.0.0';
 // const String appVersion = '0.0.1';
 // const String appVersion = '0.0.2';
 // const String appVersion = '0.0.3';
-const String appVersion = '0.0.4';
+// const String appVersion = '0.0.4';
+const String appVersion = '0.0.5';
 
 // FB Changed (20261217): the build number is 2 now. The old line is kept,
 // commented, for history.
@@ -38,11 +42,14 @@ const String appVersion = '0.0.4';
 // commented, for history.
 // FB Changed (20261218): the build number is 4 now. The old line is kept,
 // commented, for history.
+// FB Changed (20261220): the build number is 5 now. The old line is kept,
+// commented, for history.
 /// FB Changed (20261215): the build number, the part after "+" in pubspec.yaml.
 // const String appBuild = '1';
 // const String appBuild = '2';
 // const String appBuild = '3';
-const String appBuild = '4';
+// const String appBuild = '4';
+const String appBuild = '5';
 
 /// FB Changed (20261215): the version in short form, for example "v1.0.0".
 const String appVersionLabel = 'v$appVersion';

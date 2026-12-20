@@ -57,7 +57,10 @@ Future<void> main() async {
     final paths = await AppPaths.init();
     final controller = AppController(paths: paths, bundle: rootBundle);
     await controller.bootstrap();
-    await _prepareWindow();
+    // FB Changed (20261220): the saved profile picks full screen or windowed
+    // start. The old call is kept, commented, for history.
+    // await _prepareWindow();
+    await _prepareWindow(controller.profile.fullScreen);
     app = ProviderScope(
       overrides: [
         appControllerProvider.overrideWith((ref) => controller),
@@ -72,16 +75,42 @@ Future<void> main() async {
   runApp(app);
 }
 
-Future<void> _prepareWindow() async {
+// FB Changed (20261220): the start mode comes from the saved profile. The old
+// signature is kept, commented, for history.
+// Future<void> _prepareWindow() async {
+Future<void> _prepareWindow(bool startFullScreen) async {
   if (kIsWeb || (!Platform.isWindows && !Platform.isLinux)) {
     return;
   }
   try {
     await windowManager.ensureInitialized();
-    const options = WindowOptions(
-      size: Size(1280, 800),
-      minimumSize: Size(900, 600),
+    // FB Changed (20261220): the options are not const now, because the saved
+    // profile picks full screen or windowed start on Windows and Linux. The
+    // old lines are kept, commented, for history.
+    // FB Changed (20261220): the options are not const now, because Linux
+    // starts full screen and Windows keeps its window. The old line is kept,
+    // commented, for history.
+    // const options = WindowOptions(
+    final options = WindowOptions(
+      // FB Changed (20261220): the Linux windowed start uses a size that fits
+      // the 800 x 480 Raspberry Pi touchscreen and can shrink further. Windows
+      // keeps the old larger window. The old lines are kept, commented, for
+      // history.
+      // size: Size(1280, 800),
+      // minimumSize: Size(900, 600),
+      size: Platform.isLinux ? const Size(760, 400) : const Size(1280, 800),
+      minimumSize: Platform.isLinux
+          ? const Size(720, 360)
+          : const Size(900, 600),
       center: true,
+      // FB Changed (20261220): start full screen only when the saved setting
+      // asks for it. Both Windows and Linux use the same setting. The old
+      // Linux-only lines are kept, commented, for history.
+      // FB Changed (20261220): start full screen on Linux. This covers the
+      // Raspberry Pi OS desktop panel. Windows keeps its normal window. GTK
+      // applies this request when the window is shown.
+      // fullScreen: Platform.isLinux ? true : null,
+      fullScreen: startFullScreen,
       // FB Changed (20261215): the caption shows Tempest Dashboard and the
       // version. The old title is kept, commented, for history.
       // FB Changed (20261216): the caption shows only the app name now.
@@ -89,10 +118,16 @@ Future<void> _prepareWindow() async {
       title: appCaption,
       backgroundColor: Color(0xFF050B12),
     );
-    await windowManager.waitUntilReadyToShow(options, () async {
-      await windowManager.show();
-      await windowManager.focus();
-    });
+    // FB Changed (20261220): run the show steps in this try block after
+    // waitUntilReadyToShow returns, so an error from show or focus goes to the
+    // catch below. The old callback is kept, commented, for history.
+    // await windowManager.waitUntilReadyToShow(options, () async {
+    //   await windowManager.show();
+    //   await windowManager.focus();
+    // });
+    await windowManager.waitUntilReadyToShow(options);
+    await windowManager.show();
+    await windowManager.focus();
   } catch (error) {
     AppLog.instance.warn('Window setup skipped: $error');
   }

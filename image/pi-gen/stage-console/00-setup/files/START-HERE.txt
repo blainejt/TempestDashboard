@@ -5,15 +5,16 @@ This image has Raspberry Pi OS 64-bit Desktop with two consoles installed:
 1. Tempest Dashboard 0.0.4 - https://github.com/blainejt/TempestDashboard
 2. WeatherFlow PiConsole - https://github.com/peted-davis/WeatherFlow_PiConsole
 
-Both consoles fill the screen. Open one at a time. Close one before you open
-the other.
+Tempest Dashboard starts in a normal window. Use the full screen button in its
+top bar to fill the screen. WeatherFlow PiConsole fills the screen. Open one
+at a time. Close one before you open the other.
 
 FIRST BOOT
 - Follow the setup wizard. It asks for your country, language, time zone,
   user name, password and Wi-Fi.
 - You can use any user name. A small boot helper keeps the app paths working.
-- After setup, the desktop shows two icons: "Tempest Dashboard" and
-  "WeatherFlow PiConsole".
+- After setup, the desktop shows four icons: "Tempest Dashboard",
+  "WeatherFlow PiConsole", "Tempest Autostart On" and "Tempest Autostart Off".
 
 TEMPEST DASHBOARD - FIRST SETUP
 1. Double-click "Tempest Dashboard".
@@ -46,7 +47,13 @@ To turn them off:
   WeatherFlow PiConsole:   wfpiconsole autostart-disable
   Tempest Dashboard:       tempest-dashboard-autostart off
 
-Do not turn on both at the same time. They both want the full screen.
+For Tempest Dashboard, you can also double-click "Tempest Autostart On" or
+"Tempest Autostart Off" on the desktop. Each icon opens a terminal window,
+sets or clears autostart, and waits for you to press Enter so you can read the
+result.
+
+Do not turn on both at the same time. They both use the whole screen for the
+best view.
 
 UPDATES
 - Tempest Dashboard: Settings > Updates > Check for updates.
@@ -68,3 +75,8 @@ NOTES
 - Licenses: see the two project links above. Tempest Dashboard and
   WeatherFlow PiConsole are GPLv3. PiConsole graphics credit Weather34
   (CC BY-NC-ND 4.0). This image is for non-commercial use.
+
+CHANGE NOTES
+- FB Changed (20261220): Tempest Dashboard starts in a normal window and has a
+  full screen button in the top bar. The desktop has four icons now, with
+  Tempest Autostart On and Tempest Autostart Off.

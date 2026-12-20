@@ -25,6 +25,9 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/app_info.dart';
 import '../../core/share_code.dart';
 import '../../core/time_format.dart';
+// FB Changed (20261220): the Start full screen switch changes the window mode
+// at once on a desktop.
+import '../../core/window_mode.dart';
 import '../../core/units.dart';
 import '../../data/sources/registry.dart';
 import '../../state/app_controller.dart';
@@ -61,6 +64,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   String _satelliteSource = '';
   // FB Changed (20261214): measured rain stays the default.
   bool _showNearcastRain = false;
+  // FB Changed (20261220): the saved start mode: true opens full screen.
+  bool _fullScreen = false;
 
   @override
   void initState() {
@@ -81,6 +86,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _satelliteSource = controller.profile.satelliteSource;
     // FB Changed (20261214): show the saved rain source choice.
     _showNearcastRain = controller.profile.showNearcastRain;
+    // FB Changed (20261220): show the saved start mode.
+    _fullScreen = controller.profile.fullScreen;
   }
 
   // FB Changed (20261215): the dialog route that owns this screen. The help
@@ -484,6 +491,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   const HelpButton(topic: 'layout'),
                 ],
               ),
+              // FB Changed (20261220): the owner can choose whether the app
+              // opens full screen or in a normal window. The top bar button
+              // switches now and saves the same choice.
+              // FB Changed (20261220): show the switch only on desktop builds,
+              // where the window mode can change.
+              const SizedBox(height: 8),
+              if (WindowMode.isSupported)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Start full screen'),
+                  subtitle: const Text(
+                    'On opens the app full screen. Off opens a normal window. '
+                    'You can switch at any time with the full screen button in '
+                    'the top bar.',
+                  ),
+                  value: _fullScreen,
+                  onChanged: (value) => setState(() => _fullScreen = value),
+                ),
               const SizedBox(height: 14),
               const _Section('Loops and image sources', help: 'loops'),
               Row(
@@ -1049,6 +1074,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (openAq.isNotEmpty && openAq != controller.openAqKey) {
         await controller.setOpenAqKey(openAq);
       }
+      // FB Changed (20261220): remember the old start mode, so the window
+      // changes at once only when the switch changed.
+      final wasFullScreen = controller.profile.fullScreen;
       await controller.updateProfile(
         stationId: _station.text,
         units: _units,
@@ -1061,7 +1089,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         satelliteSource: _satelliteSource,
         // FB Changed (20261214): save the rain source choice.
         showNearcastRain: _showNearcastRain,
+        // FB Changed (20261220): save the full screen start choice.
+        fullScreen: _fullScreen,
       );
+      // FB Changed (20261220): apply the chosen window mode at once on a
+      // desktop. A failed change is logged and shown; the settings stay saved.
+      if (WindowMode.isSupported && _fullScreen != wasFullScreen) {
+        final changed = await WindowMode.setFullScreen(_fullScreen);
+        if (!changed) {
+          _showError('Settings saved, but the window mode did not change.');
+        }
+      }
       if (mounted) {
         Navigator.of(context).pop();
       }
@@ -1088,6 +1126,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       return true;
     }
     if (_themeId != controller.theme?.id || _layoutId != controller.layout?.id) {
+      return true;
+    }
+    // FB Changed (20261220): a changed full screen switch also counts as an
+    // unsaved change. The old condition stays below.
+    if (_fullScreen != profile.fullScreen) {
       return true;
     }
     if (_hour12 != profile.hour12 ||

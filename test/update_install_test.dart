@@ -291,8 +291,12 @@ void main() {
     final updates = Directory('${support.path}/updates')..createSync();
     // FB Changed (20261218): the app version is 0.0.4 now, so the pending
     // version is 0.0.5 to model an update that did not finish.
+    // FB Changed (20261220): the app version is 0.0.5 now, so the pending
+    // version is 0.0.6 to model an update that did not finish. The old line is
+    // kept, commented, for history.
     File('${updates.path}/pending_update.json').writeAsStringSync(
-      jsonEncode(<String, dynamic>{'version': '0.0.5'}),
+      // jsonEncode(<String, dynamic>{'version': '0.0.5'}),
+      jsonEncode(<String, dynamic>{'version': '0.0.6'}),
     );
     File('${updates.path}/update_error.txt').writeAsStringSync(
       'The update could not be copied. The old version was kept.',

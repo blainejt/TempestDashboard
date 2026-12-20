@@ -3389,6 +3389,9 @@ class AppController extends ChangeNotifier {
     String? satelliteSource,
     // FB Changed (20261214): the rain source is saved with the other choices.
     bool? showNearcastRain,
+    // FB Changed (20261220): the full screen start choice is saved with the
+    // profile too.
+    bool? fullScreen,
   }) async {
     final stationChanged =
         stationId != null && stationId.trim() != profile.stationId;
@@ -3428,6 +3431,10 @@ class AppController extends ChangeNotifier {
     // FB Changed (20261214): save the rain source choice.
     if (showNearcastRain != null) {
       profile.showNearcastRain = showNearcastRain;
+    }
+    // FB Changed (20261220): save the full screen start choice.
+    if (fullScreen != null) {
+      profile.fullScreen = fullScreen;
     }
     await _saveProfile();
     notifyListeners();

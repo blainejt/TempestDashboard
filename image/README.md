@@ -36,6 +36,10 @@ Tempest Dashboard cannot run on a 32-bit system. There is no 32-bit build,
 because Flutter supports Linux desktop only on 64-bit ARM and 64-bit x86
 computers.
 
+<!-- FB Changed (20261219): Added a pointer to the new "Check the Pi model before flashing" section. A 32-bit OS does not show the board model, so the hardware may still run 64-bit. -->
+To find the board model, see
+[Check the Pi model before flashing](#check-the-pi-model-before-flashing).
+
 - **The hardware can run 64-bit:** Raspberry Pi 3, 4, 5, CM3, CM3+, CM4,
   CM4S and CM5 have 64-bit processors. Install 64-bit Raspberry Pi OS on the
   storage, then use the installer script or write the disk image. The disk
@@ -74,6 +78,15 @@ sha256sum -c SHA256SUMS.txt
 On Windows, run the `cat` command in Git Bash or WSL. 7-Zip can unpack the
 finished `.img.xz` file if you want a plain `.img` file for another tool.
 
+<!-- FB Changed (20261219): Added a Windows PowerShell command to check the SHA-256 value of the downloaded image, so the checksum step also works without Git Bash or WSL. The command is from the Microsoft Learn Get-FileHash documentation. -->
+On Windows without Git Bash or WSL, get the SHA-256 value in PowerShell:
+
+```powershell
+Get-FileHash .\tempest-console-trixie-arm64.img.xz -Algorithm SHA256
+```
+
+Compare the `Hash` value with the value for that file in `SHA256SUMS.txt`.
+
 ## Install on your current Pi (no SD card, no reflash)
 
 Use the installer script when your Pi already runs Raspberry Pi OS 64-bit
@@ -91,7 +104,11 @@ works on any boot storage: SD card, eMMC, SSD or USB drive.
 4. Answer the questions from the official WeatherFlow PiConsole installer in
    the terminal. The script downloads the installer from its v26.4.2 tag and
    runs it as your normal user.
-5. Desktop icons and menu entries for both apps are added. Autostart stays off.
+<!-- FB Changed (20261220): the installer now also adds two Tempest autostart desktop icons. The old line is kept, commented, for history. -->
+<!-- 5. Desktop icons and menu entries for both apps are added. Autostart stays off. -->
+5. Desktop icons and menu entries for both apps are added. Two more desktop
+   icons, **Tempest Autostart On** and **Tempest Autostart Off**, turn Tempest
+   Dashboard autostart on or off. Autostart stays off.
 
 The script stops before it changes anything when the system is 32-bit or is
 not Raspberry Pi OS Bookworm or Trixie. If one app is already installed, the
@@ -101,6 +118,10 @@ script keeps it and finishes the rest.
 
 The image files are normal disk images. Write one to any storage that the Pi
 can boot from. Writing erases all data on that storage.
+
+<!-- FB Changed (20261219): Added the Raspberry Pi Imager link to this section. The section mentions Imager but did not link to its download page. -->
+Install [Raspberry Pi Imager](https://www.raspberrypi.com/software/) on the
+computer that writes the storage.
 
 - **USB drive or SSD:** connect the drive to your computer, start Raspberry Pi
   Imager, press **Choose OS**, then **Use custom**, pick the `.img.xz` file.
@@ -150,6 +171,17 @@ warning on a Compute Module when it installs.
   the commands `wfpiconsole` and `tempest-dashboard-autostart`.
 - Both apps are set to not start at login. You can turn on autostart for one
   of them.
+<!-- FB Changed (20261220): Tempest Dashboard now starts in a normal window by default and has a full screen button in the top bar. The old lines are kept, commented, for history. -->
+<!-- FB Changed (20261220): the desktop icons start the apps without an execute confirmation, and Tempest Dashboard starts full screen. -->
+<!-- - The desktop icons start both apps without an "execute file" prompt. Tempest
+  Dashboard starts full screen and covers the desktop panel. -->
+- The desktop icons start both apps without an "execute file" prompt. Tempest
+  Dashboard starts in a normal window and has a full screen button in the top
+  bar. The **Start full screen** switch in Settings > Look and layout saves the
+  start mode.
+<!-- FB Changed (20261220): list the two Tempest autostart desktop icons. -->
+- Two more desktop icons, **Tempest Autostart On** and **Tempest Autostart
+  Off**, set or clear Tempest Dashboard autostart with a double-click.
 
 The image holds no WeatherFlow tokens, CheckWX keys, station IDs or Wi-Fi
 passwords. You enter your own data on the Pi.
@@ -182,7 +214,31 @@ passwords. You enter your own data on the Pi.
 Keep your working system. Use the installer script on it, or write the disk
 image to different storage.
 
+<!-- FB Changed (20261219): Added the "Check the Pi model before flashing" section. A 32-bit OS does not prove the hardware cannot run the 64-bit image. The model command is from the official Raspberry Pi hardware documentation. The section points to Requirements for the supported model list. -->
+## Check the Pi model before flashing
+
+A 32-bit Raspberry Pi OS does not prove that the Pi cannot run the 64-bit
+image. A Pi 3, 4 or 5 can run a 32-bit OS now and still boot the 64-bit image.
+
+Before you flash, find the Pi model. Open a terminal on the Pi and run:
+
+```sh
+cat /sys/firmware/devicetree/base/model
+```
+
+The output shows the model name, for example
+`Raspberry Pi 4 Model B Rev 1.5`. Compare it with the supported models in
+[Requirements](#requirements). Pi 1, Pi 2, Pi Zero, Pi Zero W and CM1 are
+not supported by this image. This command is from the official Raspberry Pi
+documentation:
+[Check Raspberry Pi model and CPU across distributions](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#check-raspberry-pi-model-and-cpu-across-distributions).
+
 ## Flash the image
+
+<!-- FB Changed (20261219): Added a start paragraph before the flash steps. It tells the reader to download the image from the Releases page and says that writing erases the storage. -->
+Download the `.img.xz` file from the
+[Releases page](https://github.com/blainejt/TempestDashboard/releases) first
+(see [Files](#files)). Writing erases all data on the storage.
 
 1. Install [Raspberry Pi Imager](https://www.raspberrypi.com/software/).
 2. Press **Choose OS**, scroll down and pick **Use custom**. Pick the
@@ -204,8 +260,12 @@ the user, the network and the locale on the Pi screen instead.
 2. Follow the setup wizard. It asks for your country, language, time zone,
    user name, password and Wi-Fi network. Pick any user name you like and set
    your own password.
-3. The desktop opens with two icons: **Tempest Dashboard** and
-   **WeatherFlow PiConsole**, and the file **START-HERE.txt**.
+<!-- FB Changed (20261220): list the two Tempest autostart desktop icons too. The old line is kept, commented, for history. -->
+<!-- 3. The desktop opens with two icons: **Tempest Dashboard** and
+   **WeatherFlow PiConsole**, and the file **START-HERE.txt**. -->
+3. The desktop opens with four icons: **Tempest Dashboard**,
+   **WeatherFlow PiConsole**, **Tempest Autostart On** and **Tempest Autostart
+   Off**, and the file **START-HERE.txt**.
 
 The wizard renames the `pi` account and moves its home folder. A small helper
 service runs at every boot and keeps `/home/pi` linked to your real home
@@ -214,7 +274,14 @@ delete the `/home/pi` link.
 
 ## Set up Tempest Dashboard
 
-1. Double-click **Tempest Dashboard**.
+<!-- FB Changed (20261220): Tempest Dashboard now opens in a normal window by default; use the top bar button for full screen. The old block is kept, commented, for history. -->
+<!-- FB Changed (20261220): Tempest Dashboard starts full screen and the desktop icons do not ask for confirmation. The old line is kept, commented, for history. -->
+<!-- 1. Double-click **Tempest Dashboard**. -->
+<!-- 1. Double-click **Tempest Dashboard**. It opens full screen. The desktop does
+   not ask for confirmation. -->
+1. Double-click **Tempest Dashboard**. It opens in a normal window. The desktop
+   does not ask for confirmation. Press the full screen button in the top bar
+   to fill the screen, or press it again to return to a window.
 2. Make a WeatherFlow token at
    [tempestwx.com/settings/tokens](https://tempestwx.com/settings/tokens).
 3. Press the gear icon in the app. Enter your station number and the token.
@@ -241,8 +308,11 @@ project [README](../README.md).
 More help: the
 [PiConsole README](https://github.com/peted-davis/WeatherFlow_PiConsole).
 
-Both consoles want the full screen. Open one at a time, and close one before
-you open the other.
+<!-- FB Changed (20261220): Tempest Dashboard can now run in a window as well as full screen. The old lines are kept, commented, for history. -->
+<!-- Both consoles want the full screen. Open one at a time, and close one before
+you open the other. -->
+Both consoles look best with the full screen. Open one at a time, and close one
+before you open the other.
 
 ## Autostart (optional)
 
@@ -263,6 +333,12 @@ tempest-dashboard-autostart off
 
 Do not turn on autostart for both apps at once. For PiConsole, you can stop a
 running console with `wfpiconsole stop`.
+
+<!-- FB Changed (20261220): document the two Tempest autostart desktop icons and how their terminal window closes. -->
+For Tempest Dashboard, you can also double-click **Tempest Autostart On** or
+**Tempest Autostart Off** on the desktop. The icon opens a terminal window,
+sets or clears autostart, and waits for you to press Enter so you can read the
+result.
 
 ## Updates
 
