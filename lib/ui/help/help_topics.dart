@@ -82,13 +82,25 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
   ),
   'theme': HelpTopic(
     title: 'Theme and layout',
+    // FB Changed (20261220): the Look and layout section now also holds the
+    // Start full screen switch. The old body is kept, commented, for history.
+    // body: 'Theme: the colors, corner radius and text sizes of the app. The '
+    //     'list holds the built-in themes and every theme you imported. A new '
+    //     'theme file placed in the config folder appears in the list after '
+    //     'the app reloads it.\n\n'
+    //     'Layout: which pages and tiles the dashboard shows. The built-in '
+    //     'layouts stay unchanged. A layout saved in the layout editor is a '
+    //     'custom layout and appears in this list.',
     body: 'Theme: the colors, corner radius and text sizes of the app. The '
         'list holds the built-in themes and every theme you imported. A new '
         'theme file placed in the config folder appears in the list after '
         'the app reloads it.\n\n'
         'Layout: which pages and tiles the dashboard shows. The built-in '
         'layouts stay unchanged. A layout saved in the layout editor is a '
-        'custom layout and appears in this list.',
+        'custom layout and appears in this list.\n\n'
+        'Start full screen: on opens the app full screen, off opens a normal '
+        'window. The full screen button in the top bar switches now and saves '
+        'the same choice.',
   ),
   'layout': HelpTopic(
     title: 'Layout editor',

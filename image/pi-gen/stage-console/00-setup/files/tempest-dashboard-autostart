@@ -5,29 +5,60 @@
 set -u
 
 usage() {
-	echo "Usage: tempest-dashboard-autostart on|off|status" >&2
+	# FB Changed (20261220): show the optional --wait flag in the usage text.
+	# The old line is kept, commented, for history.
+	# echo "Usage: tempest-dashboard-autostart on|off|status" >&2
+	echo "Usage: tempest-dashboard-autostart on|off|status [--wait]" >&2
 }
 
 action="${1:-status}"
 autostart_dir="${XDG_CONFIG_HOME:-${HOME}/.config}/autostart"
 target="${autostart_dir}/tempest-dashboard.desktop"
 
+# FB Changed (20261220): accept an optional second argument, --wait. The two
+# desktop autostart icons pass it so their terminal window stays open and shows
+# the result. Reject any other second argument instead of ignoring it.
+pause=0
+if [ "$#" -gt 2 ]; then
+	usage
+	exit 2
+fi
+if [ "$#" -eq 2 ]; then
+	if [ "$2" = "--wait" ]; then
+		pause=1
+	else
+		usage
+		exit 2
+	fi
+fi
+
+# FB Changed (20261220): run the action in a function so a failure returns to
+# the pause block below. A failed action with --wait now keeps the terminal
+# open so the error can be read. The old exit lines are kept, commented, and
+# return lines are added below them.
+run_action() {
 case "${action}" in
 	on)
 		if ! mkdir -p "${autostart_dir}"; then
 			echo "Cannot create ${autostart_dir}." >&2
-			exit 1
+			# FB Changed (20261220): return 1 to the wait block below.
+			# exit 1
+			return 1
 		fi
 		if ! cp /usr/share/applications/tempest-dashboard.desktop "${target}"; then
 			echo "Cannot copy the Tempest Dashboard launcher." >&2
-			exit 1
+			# FB Changed (20261220): return 1 to the wait block below.
+			# exit 1
+			return 1
 		fi
 		echo "Tempest Dashboard will start when the desktop logs in."
 		;;
 	off)
 		if ! rm -f "${target}"; then
 			echo "Cannot remove ${target}." >&2
-			exit 1
+			# FB Changed (20261220): return 1 to the wait block below.
+			# exit 1
+			return 1
 		fi
 		echo "Tempest Dashboard autostart is off."
 		;;
@@ -40,6 +71,26 @@ case "${action}" in
 		;;
 	*)
 		usage
-		exit 2
+		# FB Changed (20261220): return 2 to the wait block below.
+		# exit 2
+		return 2
 		;;
 esac
+}
+
+# FB Changed (20261220): save the action exit code so the pause block below
+# runs for both success and failure.
+action_status=0
+run_action || action_status=$?
+
+# FB Changed (20261220): wait for Enter when a desktop icon passes --wait.
+# The action has already finished, so a closed terminal window is not an error.
+if [ "${pause}" -eq 1 ]; then
+	printf '\nPress Enter to close this window. '
+	if ! IFS= read -r _; then
+		:
+	fi
+fi
+
+# FB Changed (20261220): exit with the action result after the pause.
+exit "${action_status}"

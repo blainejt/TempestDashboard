@@ -1,0 +1,16 @@
+# FB Changed (20261220): created this path unit. On current Raspberry Pi OS
+# releases the first-boot wizard can open the desktop right after it renames
+# the pi user, without a reboot. The boot service already ran before the
+# rename. This unit watches /home and /etc/passwd and starts the link helper
+# again when the wizard moves /home/pi to the new home folder. Then the
+# desktop icons and the consoles work in the first desktop session.
+[Unit]
+Description=Run the /home/pi link helper after the first-boot user rename
+
+[Path]
+PathChanged=/home
+PathChanged=/etc/passwd
+Unit=pi-home-link.service
+
+[Install]
+WantedBy=multi-user.target

@@ -99,6 +99,32 @@ void main() {
     expect(saved['showNearcastRain'], isTrue);
   });
 
+  // FB Changed (20261220): the Start full screen choice is saved by the
+  // controller and loads again. An old profile without the key starts in a
+  // normal window.
+  test('the saved Start full screen setting is kept', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_full_screen');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    final old = Profile.fromJson(<String, dynamic>{
+      'stationId': '134458',
+    });
+    expect(old.fullScreen, isFalse);
+    expect(controller.profile.fullScreen, isFalse);
+    await controller.updateProfile(fullScreen: true);
+    expect(controller.profile.fullScreen, isTrue);
+    final file = File('${support.path}/profile.json');
+    expect(await file.exists(), isTrue);
+    final saved = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    expect(saved['fullScreen'], isTrue);
+    final loaded = await Profile.load(file);
+    expect(loaded.fullScreen, isTrue);
+  });
+
   test('an empty page has zero height', () {
     const grid = GridSpec(columns: 12, rowHeight: 82, gap: 8, padding: 12);
     const page = PageSpec(id: 'blank', name: 'Blank', tiles: <TileSpec>[]);

@@ -158,10 +158,79 @@ install -o "${IMGUSER}" -g "${IMGUSER}" -m 755 "${SETUP}/tempest-dashboard.deskt
 install -o "${IMGUSER}" -g "${IMGUSER}" -m 755 "${SETUP}/wfpiconsole.desktop" "${IMGHOME}/Desktop/WeatherFlow PiConsole.desktop"
 install -o "${IMGUSER}" -g "${IMGUSER}" -m 644 "${SETUP}/START-HERE.txt" "${IMGHOME}/Desktop/START-HERE.txt"
 
+# FB Changed (20261220): add two desktop icons that turn Tempest Dashboard
+# autostart on or off. They call the helper with --wait so the terminal window
+# stays open and shows the result.
+install -o "${IMGUSER}" -g "${IMGUSER}" -m 755 "${SETUP}/tempest-autostart-on.desktop" "${IMGHOME}/Desktop/Tempest Autostart On.desktop"
+install -o "${IMGUSER}" -g "${IMGUSER}" -m 755 "${SETUP}/tempest-autostart-off.desktop" "${IMGHOME}/Desktop/Tempest Autostart Off.desktop"
+
+echo "== 5b. Turn off the execute prompt for desktop icons =="
+# FB Changed (20261220): libfm asks "Do you want to execute it?" when
+# quick_exec is off. This applies to desktop shortcuts and executable files.
+# Turn quick_exec on in the first user's config, so the preinstalled icons and
+# Tempest Dashboard start with one double-click. Leave the packaged
+# /etc/xdg/libfm/libfm.conf unchanged. The setting is in libfm since version
+# 1.2.0. Keep this function the same as set_libfm_quick_exec in
+# image/install-pi-apps.sh.
+set_libfm_quick_exec() {
+	local src="$1"
+	local dst="$2"
+	awk '
+		BEGIN { done = 0; in_config = 0 }
+		/^\[/ {
+			if (in_config && !done) {
+				print "quick_exec=1"
+				done = 1
+			}
+			in_config = ($0 == "[config]")
+		}
+		in_config && /^[[:space:]]*quick_exec[[:space:]]*=/ {
+			if (!done) {
+				print "quick_exec=1"
+				done = 1
+			}
+			next
+		}
+		{ print }
+		END {
+			if (!done) {
+				if (!in_config) {
+					print "[config]"
+				}
+				print "quick_exec=1"
+			}
+		}
+	' "$src" > "$dst"
+}
+
+LIBFM_TMP="$(mktemp -d)"
+# FB Changed (20261220): the first user's config lives in /home/pi now and
+# moves with the home folder when the first-boot wizard renames the user.
+install -d -o "${IMGUSER}" -g "${IMGUSER}" -m 755 \
+	"${IMGHOME}/.config" "${IMGHOME}/.config/libfm"
+if [ -f "${IMGHOME}/.config/libfm/libfm.conf" ]; then
+	cp "${IMGHOME}/.config/libfm/libfm.conf" "${LIBFM_TMP}/user.src"
+else
+	: > "${LIBFM_TMP}/user.src"
+fi
+set_libfm_quick_exec "${LIBFM_TMP}/user.src" "${LIBFM_TMP}/user.conf"
+install -o "${IMGUSER}" -g "${IMGUSER}" -m 644 \
+	"${LIBFM_TMP}/user.conf" "${IMGHOME}/.config/libfm/libfm.conf"
+
+grep -qx 'quick_exec=1' "${IMGHOME}/.config/libfm/libfm.conf"
+rm -rf "${LIBFM_TMP}"
+
 echo "== 6. First-boot home link helper =="
 install -m 755 "${SETUP}/pi-home-link.sh" /usr/local/sbin/pi-home-link.sh
 install -m 644 "${SETUP}/pi-home-link.service" /etc/systemd/system/pi-home-link.service
 systemctl enable pi-home-link.service
+# FB Changed (20261220): install and enable the new path unit. The first-boot
+# wizard can open the desktop without a reboot after it renames the user, so
+# the helper must also run when /home or /etc/passwd changes. Without this,
+# /home/pi is missing in the first desktop session and the desktop entries
+# point to a program that the system cannot find.
+install -m 644 "${SETUP}/pi-home-link.path" /etc/systemd/system/pi-home-link.path
+systemctl enable pi-home-link.path
 
 echo "== 7. Clean up build files =="
 rm -rf "${SETUP}"

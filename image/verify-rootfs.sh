@@ -144,14 +144,40 @@ echo "-- Desktop icons, menu entries and helpers"
 [ -f /home/pi/Desktop/START-HERE.txt ]
 [ "$(stat -c %u '/home/pi/Desktop/Tempest Dashboard.desktop')" = "1000" ]
 [ "$(stat -c %u '/home/pi/Desktop/WeatherFlow PiConsole.desktop')" = "1000" ]
+# FB Changed (20261220): check the two Tempest autostart desktop icons. They
+# must call the autostart helper with --wait, open a terminal for the result,
+# belong to the first user, and be executable.
+[ -x "/home/pi/Desktop/Tempest Autostart On.desktop" ]
+[ -x "/home/pi/Desktop/Tempest Autostart Off.desktop" ]
+[ "$(stat -c %u '/home/pi/Desktop/Tempest Autostart On.desktop')" = "1000" ]
+[ "$(stat -c %u '/home/pi/Desktop/Tempest Autostart Off.desktop')" = "1000" ]
+grep -qx 'Exec=/usr/local/bin/tempest-dashboard-autostart on --wait' "/home/pi/Desktop/Tempest Autostart On.desktop"
+grep -qx 'Exec=/usr/local/bin/tempest-dashboard-autostart off --wait' "/home/pi/Desktop/Tempest Autostart Off.desktop"
+grep -qx 'Terminal=true' "/home/pi/Desktop/Tempest Autostart On.desktop"
+grep -qx 'Terminal=true' "/home/pi/Desktop/Tempest Autostart Off.desktop"
 [ -f /usr/share/applications/tempest-dashboard.desktop ]
 [ -f /usr/share/applications/wfpiconsole.desktop ]
 grep -qx 'Exec=/home/pi/tempest-dashboard/tempest_dashboard' /usr/share/applications/tempest-dashboard.desktop
 grep -qx 'Exec=/home/pi/wfpiconsole/wfpiconsole.sh start' /usr/share/applications/wfpiconsole.desktop
+# FB Changed (20261220): check that libfm will start the desktop shortcuts and
+# executable files without the "execute file" prompt. The first user's config
+# must turn on quick_exec. The config must belong to the first user and move
+# with the home folder in the rename test.
+grep -Fqx '[config]' /home/pi/.config/libfm/libfm.conf
+grep -qx 'quick_exec=1' /home/pi/.config/libfm/libfm.conf
+[ "$(stat -c %u /home/pi/.config/libfm/libfm.conf)" = "1000" ]
 [ -x /usr/local/bin/tempest-dashboard-autostart ]
 [ -x /usr/local/sbin/pi-home-link.sh ]
 [ -f /etc/systemd/system/pi-home-link.service ]
 [ -L /etc/systemd/system/multi-user.target.wants/pi-home-link.service ]
+# FB Changed (20261220): check the new path unit and that the link helper can
+# run again after its boot run. This covers a first desktop session that opens
+# directly after the wizard renames the user, without a reboot.
+[ -f /etc/systemd/system/pi-home-link.path ]
+[ -L /etc/systemd/system/multi-user.target.wants/pi-home-link.path ]
+grep -qx 'PathChanged=/home' /etc/systemd/system/pi-home-link.path
+grep -qx 'PathChanged=/etc/passwd' /etc/systemd/system/pi-home-link.path
+grep -qx 'RemainAfterExit=no' /etc/systemd/system/pi-home-link.service
 command -v lxterminal >/dev/null
 command -v mousepad >/dev/null
 [ -x /usr/bin/piwiz ]
@@ -176,6 +202,34 @@ if [ ! -f "${TESTHOME}/.config/autostart/tempest-dashboard.desktop" ]; then
 	echo "The autostart launcher file was not created in ${TESTHOME}." >&2
 	exit 1
 fi
+# FB Changed (20261220): the desktop icons pass --wait. Check that the helper
+# accepts it, waits for Enter, and still turns autostart on. Also check that an
+# unknown second argument is refused.
+WAIT_OUT="$(printf '\n' | env -u XDG_CONFIG_HOME HOME="${TESTHOME}" /usr/local/bin/tempest-dashboard-autostart on --wait)" \
+	|| { echo "autostart --wait command failed" >&2; exit 1; }
+case "${WAIT_OUT}" in
+	*"Press Enter to close this window."*) ;;
+	*) echo "Unexpected autostart --wait message: ${WAIT_OUT}" >&2; exit 1 ;;
+esac
+if env -u XDG_CONFIG_HOME HOME="${TESTHOME}" /usr/local/bin/tempest-dashboard-autostart on --bad >/dev/null 2>&1; then
+	echo "The autostart helper accepted an unknown second argument." >&2
+	exit 1
+fi
+# FB Changed (20261220): a failed action with --wait must also wait for Enter
+# so the desktop icon shows the error. Use a file as HOME so the autostart
+# folder cannot be created.
+BADHOME="$(TMPDIR=/tmp mktemp)" || { echo "mktemp for bad home failed" >&2; exit 1; }
+BAD_RC=0
+BAD_OUT="$(printf '\n' | env -u XDG_CONFIG_HOME HOME="${BADHOME}" /usr/local/bin/tempest-dashboard-autostart on --wait 2>&1)" || BAD_RC=$?
+if [ "${BAD_RC}" -eq 0 ]; then
+	echo "The autostart helper did not fail with a bad home folder." >&2
+	exit 1
+fi
+case "${BAD_OUT}" in
+	*"Cannot create"*"Press Enter to close this window."*) ;;
+	*) echo "Unexpected failed autostart --wait message: ${BAD_OUT}" >&2; exit 1 ;;
+esac
+rm -f "${BADHOME}"
 OFF_OUT="$(env -u XDG_CONFIG_HOME HOME="${TESTHOME}" /usr/local/bin/tempest-dashboard-autostart off)" \
 	|| { echo "autostart off command failed" >&2; exit 1; }
 case "${OFF_OUT}" in
@@ -226,6 +280,14 @@ usermod -m -d /home/tempuser2 tempuser2
 /usr/local/sbin/pi-home-link.sh
 [ "$(readlink /home/pi)" = "/home/tempuser2" ]
 [ -d /home/pi/wfpiconsole ]
+# FB Changed (20261220): the user's libfm config must move with the home folder
+# and keep quick_exec=1 after the first-boot rename.
+grep -qx 'quick_exec=1' /home/tempuser2/.config/libfm/libfm.conf
+
+# FB Changed (20261220): the autostart desktop icons must move with the home
+# folder when the first-boot wizard renames the user.
+[ -x "/home/tempuser2/Desktop/Tempest Autostart On.desktop" ]
+[ -x "/home/tempuser2/Desktop/Tempest Autostart Off.desktop" ]
 
 # FB Changed (20261218): the autostart helper must work for the renamed user.
 su - tempuser2 -s /bin/bash -c "env -u XDG_CONFIG_HOME HOME=/home/tempuser2 /usr/local/bin/tempest-dashboard-autostart on | grep -q 'will start' && [ -f /home/tempuser2/.config/autostart/tempest-dashboard.desktop ] && env -u XDG_CONFIG_HOME HOME=/home/tempuser2 /usr/local/bin/tempest-dashboard-autostart off | grep -q 'is off'"
