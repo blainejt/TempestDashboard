@@ -1,5 +1,8 @@
 # FB Changed (20261218): created this workflow. It builds two 64-bit Raspberry
+# FB Changed (20261220): the images hold Tempest Dashboard 0.0.5 now. The old
+# line is kept, commented, for history.
 # Pi OS SD card images with Tempest Dashboard 0.0.4 and WeatherFlow PiConsole
+# Pi OS SD card images with Tempest Dashboard 0.0.5 and WeatherFlow PiConsole
 # preinstalled:
 #   - Trixie: current Raspberry Pi OS 64-bit Desktop
 #   - Bookworm: Legacy Raspberry Pi OS 64-bit Desktop
@@ -206,7 +209,9 @@ jobs:
           {
             echo "# Raspberry Pi OS 64-bit SD images"
             echo
-            echo "Tempest Dashboard 0.0.4 and WeatherFlow PiConsole, preinstalled on Raspberry Pi OS 64-bit Desktop."
+            # FB Changed (20261220): the images hold Tempest Dashboard 0.0.5 now. The old line is kept, commented, for history.
+            # echo "Tempest Dashboard 0.0.4 and WeatherFlow PiConsole, preinstalled on Raspberry Pi OS 64-bit Desktop."
+            echo "Tempest Dashboard 0.0.5 and WeatherFlow PiConsole, preinstalled on Raspberry Pi OS 64-bit Desktop."
             echo
             echo "## Files"
             echo
@@ -238,7 +243,9 @@ jobs:
             # echo "2. Put the card in a 64-bit Raspberry Pi (Pi 3B, 3B+, 4 or 5) and power it on."
             echo "2. Power on a 64-bit Raspberry Pi (Pi 3B, 3B+, 4 or 5, or a 64-bit Compute Module) from that storage."
             echo "3. Follow the first-boot wizard on the screen: country, language, time zone, user name, password and Wi-Fi. Any user name works."
-            echo "4. The desktop has two icons: **Tempest Dashboard** and **WeatherFlow PiConsole**. Open one at a time."
+            # FB Changed (20261220): the desktop has four icons now, and Tempest Dashboard opens in a normal window with a full screen button in its top bar. The old line is kept, commented, for history.
+            # echo "4. The desktop has two icons: **Tempest Dashboard** and **WeatherFlow PiConsole**. Open one at a time."
+            echo "4. The desktop has four icons: **Tempest Dashboard**, **WeatherFlow PiConsole**, **Tempest Autostart On** and **Tempest Autostart Off**. Tempest Dashboard opens in a normal window and has a full screen button in its top bar. Open one app at a time."
             echo "5. Enter your own WeatherFlow token and station data in each app. No keys or passwords are in the image."
             echo
             # FB Changed (20261219): tell users without an SD card about the
