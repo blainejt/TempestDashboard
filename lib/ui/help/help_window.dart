@@ -192,8 +192,14 @@ class _HelpWindowState extends State<_HelpWindow> {
                 // FB Changed (20261220): the help text now sits inside a wide,
                 // always visible scrollbar for touch screens. The old direct
                 // SingleChildScrollView is kept, commented, for history.
+                // FB Changed (20261221): the help window keeps its wide,
+                // always visible scroll bar for touch screens now. The old
+                // call had no choice, so it followed only the saved setting
+                // and lost the bar when that setting was off.
                 // child: SingleChildScrollView(
+                // child: ScrollArea(
                 child: ScrollArea(
+                  alwaysVisible: true,
                   builder: (context, scrollController) =>
                       SingleChildScrollView(
                         controller: scrollController,
