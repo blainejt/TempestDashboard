@@ -6,7 +6,15 @@ import 'dart:convert';
 import 'dart:io';
 
 // FB Changed (20261214): the controller test needs the asset bundle.
+// FB Changed (20261221): the Settings scroll bar test needs Material widgets
+// and the app controller provider. The old imports stay below, unchanged.
+// The SDK marks the material import path; the widgets still build.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+// FB Changed (20261221): ProviderScope supplies the app controller to the
+// Settings dialog in the new widget test.
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 // FB Changed (20261214): the rain setting must reach the saved profile.
 // FB Changed (20261215): the package name is tempest_dashboard now. The old
@@ -27,6 +35,11 @@ import 'package:tempest_dashboard/core/validate.dart';
 import 'package:tempest_dashboard/state/app_controller.dart';
 // import 'package:tempest_console/ui/layout/layout_spec.dart';
 import 'package:tempest_dashboard/ui/layout/layout_spec.dart';
+// FB Changed (20261221): the widget test opens the Settings dialog and checks
+// the shared scroll bar helper.
+import 'package:tempest_dashboard/state/providers.dart';
+import 'package:tempest_dashboard/ui/scroll_area.dart';
+import 'package:tempest_dashboard/ui/settings/settings_screen.dart';
 
 void main() {
   test('clock follows the 24 or 12 hour choice', () {
@@ -276,5 +289,84 @@ void main() {
       (tile) => tile.type == 'pressure',
     );
     expect(pressure.optionString('style', 'line'), 'line');
+  });
+
+  // FB Changed (20261221): the Settings dialog must keep the wide, always
+  // visible scroll bar for touch screens. The old ScrollArea call followed
+  // only the saved choice, so the bar could vanish in Settings when it was off.
+  testWidgets('the settings dialog keeps a wide visible scroll bar', (
+    WidgetTester tester,
+  ) async {
+    // FB Changed (20261221): the same narrow 440 x 760 window as the other
+    // Settings header tests catches a row that overflows when the scroll bar
+    // takes its strip beside the content.
+    tester.view.physicalSize = const Size(440, 760);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support = Directory.systemTemp.createTempSync('tempest_settings_bar');
+    addTearDown(() => support.deleteSync(recursive: true));
+    for (final name in <String>[
+      'layouts',
+      'themes',
+      'sources',
+      'secrets',
+      'logs',
+    ]) {
+      Directory('${support.path}/$name').createSync(recursive: true);
+    }
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    // FB Changed (20261221): ProviderScope disposes the controller when the
+    // test removes the tree, so the test must not dispose it a second time.
+    // addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          appControllerProvider.overrideWith((ref) => controller),
+        ],
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => const SettingsScreen(),
+                  ),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    // FB Changed (20261221): the narrow test layout must not overflow now.
+    // The old diagnostic lines are kept, commented, for history.
+    // final caught = tester.takeException();
+    // expect(
+    //   caught,
+    //   isNull,
+    //   reason: caught is FlutterError ? caught.toStringDeep() : '$caught',
+    // );
+    expect(tester.takeException(), isNull);
+    final barFinder = find.descendant(
+      of: find.byType(Dialog),
+      matching: find.byType(Scrollbar),
+    );
+    expect(barFinder, findsOneWidget);
+    final bar = tester.widget<Scrollbar>(barFinder);
+    expect(bar.thumbVisibility, isTrue);
+    expect(bar.trackVisibility, isTrue);
+    expect(bar.thickness, appScrollbarThickness);
+    expect(bar.interactive, isTrue);
+    // FB Changed (20261221): unmount the tree, so ProviderScope disposes the
+    // controller before the test ends.
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

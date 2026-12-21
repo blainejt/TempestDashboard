@@ -239,6 +239,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               // direct SingleChildScrollView is kept, commented, for history.
               // child: SingleChildScrollView(
               child: ScrollArea(
+                // FB Changed (20261221): the Settings dialog keeps its wide,
+                // always visible scroll bar for touch screens now. The old
+                // call had no choice, so it followed only the saved setting
+                // and lost the bar when that setting was off.
+                alwaysVisible: true,
                 builder: (context, scrollController) =>
                     SingleChildScrollView(
                 controller: scrollController,
@@ -275,6 +280,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               // FB Changed (20261215): a button that opens the official OpenAQ
               // sign-up page for a free key, plus the help button for the air
               // quality key.
+              // FB Changed (20261221): the OpenAQ key row now wraps, because
+              // the always visible Settings scroll bar takes 16 px from the
+              // content width and the old Row overflowed on a narrow window.
+              // The old Row is kept, commented, for history.
+              /*
               Row(
                 children: <Widget>[
                   TextButton.icon(
@@ -292,6 +302,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         fontSize: 11,
                         color: Colors.white.withValues(alpha: 0.5),
                       ),
+                    ),
+                  ),
+                ],
+              ),
+              */
+              Wrap(
+                spacing: 4,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  TextButton.icon(
+                    onPressed: _openOpenAqSignUp,
+                    icon: const Icon(Icons.open_in_new, size: 16),
+                    label: const Text('Get an OpenAQ key'),
+                  ),
+                  const HelpButton(topic: 'airkey'),
+                  Text(
+                    'Needed for the Air quality tile',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Colors.white.withValues(alpha: 0.5),
                     ),
                   ),
                 ],

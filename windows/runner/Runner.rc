@@ -77,6 +77,8 @@ IDI_APP_ICON            ICON                    "resources\\app_icon.ico"
 // kept, commented, for history.
 // FB Changed (20261221): the fallback version is 0.0.7 now. The old line is
 // kept, commented, for history.
+// FB Changed (20261221): the fallback version is 0.0.8 now. The old line is
+// kept, commented, for history.
 // #define VERSION_AS_NUMBER 1,0,0,0
 // #define VERSION_AS_NUMBER 0,0,1,0
 // #define VERSION_AS_NUMBER 0,0,2,0
@@ -84,7 +86,8 @@ IDI_APP_ICON            ICON                    "resources\\app_icon.ico"
 // #define VERSION_AS_NUMBER 0,0,4,0
 // #define VERSION_AS_NUMBER 0,0,5,0
 // #define VERSION_AS_NUMBER 0,0,6,0
-#define VERSION_AS_NUMBER 0,0,7,0
+// #define VERSION_AS_NUMBER 0,0,7,0
+#define VERSION_AS_NUMBER 0,0,8,0
 #endif
 
 #if defined(FLUTTER_VERSION)
@@ -104,6 +107,8 @@ IDI_APP_ICON            ICON                    "resources\\app_icon.ico"
 // kept, commented, for history.
 // FB Changed (20261221): the fallback version is 0.0.7 now. The old line is
 // kept, commented, for history.
+// FB Changed (20261221): the fallback version is 0.0.8 now. The old line is
+// kept, commented, for history.
 // #define VERSION_AS_STRING "1.0.0"
 // #define VERSION_AS_STRING "0.0.1"
 // #define VERSION_AS_STRING "0.0.2"
@@ -111,7 +116,8 @@ IDI_APP_ICON            ICON                    "resources\\app_icon.ico"
 // #define VERSION_AS_STRING "0.0.4"
 // #define VERSION_AS_STRING "0.0.5"
 // #define VERSION_AS_STRING "0.0.6"
-#define VERSION_AS_STRING "0.0.7"
+// #define VERSION_AS_STRING "0.0.7"
+#define VERSION_AS_STRING "0.0.8"
 #endif
 
 VS_VERSION_INFO VERSIONINFO

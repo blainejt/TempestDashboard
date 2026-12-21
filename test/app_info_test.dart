@@ -54,13 +54,16 @@ void main() {
     // kept, commented, for history.
     // FB Changed (20261221): the app version is 0.0.7 now. The old line is
     // kept, commented, for history.
+    // FB Changed (20261221): the app version is 0.0.8 now. The old line is
+    // kept, commented, for history.
     // expect(appVersion, '0.0.1');
     // expect(appVersion, '0.0.2');
     // expect(appVersion, '0.0.3');
     // expect(appVersion, '0.0.4');
     // expect(appVersion, '0.0.5');
     // expect(appVersion, '0.0.6');
-    expect(appVersion, '0.0.7');
+    // expect(appVersion, '0.0.7');
+    expect(appVersion, '0.0.8');
     expect(appVersion, matches(RegExp(r'^\d+\.\d+\.\d+$')));
   });
 
@@ -123,20 +126,25 @@ void main() {
     // FB Changed (20261221): the app version is 0.0.7 now, so the version
     // text and tooltip show 0.0.7. The old lines are kept, commented, for
     // history.
+    // FB Changed (20261221): the app version is 0.0.8 now, so the version
+    // text and tooltip show 0.0.8. The old lines are kept, commented, for
+    // history.
     // expect(appVersionWithStage, 'v0.0.1 Alpha');
     // expect(appVersionWithStage, 'v0.0.2 Alpha');
     // expect(appVersionWithStage, 'v0.0.3 Alpha');
     // expect(appVersionWithStage, 'v0.0.4 Alpha');
     // expect(appVersionWithStage, 'v0.0.5 Alpha');
     // expect(appVersionWithStage, 'v0.0.6 Alpha');
-    expect(appVersionWithStage, 'v0.0.7 Alpha');
+    // expect(appVersionWithStage, 'v0.0.7 Alpha');
+    expect(appVersionWithStage, 'v0.0.8 Alpha');
     // expect(appVersionTooltip, 'Tempest Dashboard v0.0.1 Alpha');
     // expect(appVersionTooltip, 'Tempest Dashboard v0.0.2 Alpha');
     // expect(appVersionTooltip, 'Tempest Dashboard v0.0.3 Alpha');
     // expect(appVersionTooltip, 'Tempest Dashboard v0.0.4 Alpha');
     // expect(appVersionTooltip, 'Tempest Dashboard v0.0.5 Alpha');
     // expect(appVersionTooltip, 'Tempest Dashboard v0.0.6 Alpha');
-    expect(appVersionTooltip, 'Tempest Dashboard v0.0.7 Alpha');
+    // expect(appVersionTooltip, 'Tempest Dashboard v0.0.7 Alpha');
+    expect(appVersionTooltip, 'Tempest Dashboard v0.0.8 Alpha');
   });
 
   test('the app version matches pubspec.yaml', () {
@@ -207,7 +215,11 @@ void main() {
     // expect(isNewerVersion('0.0.6'), isFalse);
     // expect(isNewerVersion('0.0.7'), isTrue);
     expect(isNewerVersion('0.0.7'), isFalse);
-    expect(isNewerVersion('0.0.8'), isTrue);
+    // FB Changed (20261221): the app version is 0.0.8 now, so 0.0.8 is not an
+    // update and 0.0.9 is. The old line is kept, commented, for history.
+    // expect(isNewerVersion('0.0.8'), isTrue);
+    expect(isNewerVersion('0.0.8'), isFalse);
+    expect(isNewerVersion('0.0.9'), isTrue);
     expect(isNewerVersion('bad'), isFalse);
     expect(isNewerVersion(''), isFalse);
     expect(isNewerVersion('1.-1.0'), isFalse);
@@ -294,13 +306,16 @@ void main() {
     // commented, for history.
     // FB Changed (20261221): the version is 0.0.7 now. The old line is kept,
     // commented, for history.
+    // FB Changed (20261221): the version is 0.0.8 now. The old line is kept,
+    // commented, for history.
     // expect(find.text('v0.0.1 Alpha'), findsOneWidget);
     // expect(find.text('v0.0.2 Alpha'), findsOneWidget);
     // expect(find.text('v0.0.3 Alpha'), findsOneWidget);
     // expect(find.text('v0.0.4 Alpha'), findsOneWidget);
     // expect(find.text('v0.0.5 Alpha'), findsOneWidget);
     // expect(find.text('v0.0.6 Alpha'), findsOneWidget);
-    expect(find.text('v0.0.7 Alpha'), findsOneWidget);
+    // expect(find.text('v0.0.7 Alpha'), findsOneWidget);
+    expect(find.text('v0.0.8 Alpha'), findsOneWidget);
     expect(find.byTooltip(appVersionTooltip), findsOneWidget);
     // Remove the screen, so the clock timer stops before the test ends.
     await tester.pumpWidget(const SizedBox.shrink());
