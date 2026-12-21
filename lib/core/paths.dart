@@ -227,11 +227,31 @@ const Map<String, Set<String>> _oldBuiltinLayouts = <String, Set<String>>{
 
 /// FB Changed (20261215): FNV-1a 64-bit hash as 16 hex digits. It only tells a
 /// stock built-in copy from a file the owner edited. It keeps no secrets.
+// FB Changed (20261221): the same layout can be saved with CRLF or LF line
+// ends, because Windows Git checks files out with CRLF while Linux uses LF.
+// The hash now skips the CR of a CRLF pair, so the fingerprints match on every
+// platform. The old loop is kept, commented, for history.
+// String _fnv1a64(List<int> bytes) {
+//   var hash = BigInt.parse('cbf29ce484222325', radix: 16);
+//   final prime = BigInt.parse('100000001b3', radix: 16);
+//   final mask = BigInt.parse('ffffffffffffffff', radix: 16);
+//   for (final byte in bytes) {
+//     hash = ((hash ^ BigInt.from(byte & 0xff)) * prime) & mask;
+//   }
+//   return hash.toRadixString(16).padLeft(16, '0');
+// }
 String _fnv1a64(List<int> bytes) {
   var hash = BigInt.parse('cbf29ce484222325', radix: 16);
   final prime = BigInt.parse('100000001b3', radix: 16);
   final mask = BigInt.parse('ffffffffffffffff', radix: 16);
-  for (final byte in bytes) {
+  for (var i = 0; i < bytes.length; i++) {
+    final byte = bytes[i];
+    // FB Changed (20261221): skip the CR in a CRLF pair.
+    if (byte == 0x0d &&
+        i + 1 < bytes.length &&
+        bytes[i + 1] == 0x0a) {
+      continue;
+    }
     hash = ((hash ^ BigInt.from(byte & 0xff)) * prime) & mask;
   }
   return hash.toRadixString(16).padLeft(16, '0');

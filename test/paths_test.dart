@@ -42,6 +42,29 @@ void main() {
     }
   });
 
+  // FB Changed (20261221): the same stock layout can use CRLF line ends on
+  // Windows or LF line ends on Linux. This test writes a CRLF copy on every
+  // platform, so the CRLF match is checked on Linux too.
+  testWidgets('seedBuiltins replaces an old stock layout saved with CRLF', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_seed_crlf');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final target = File('${support.path}/layouts/default.json');
+    target.parent.createSync(recursive: true);
+    final lfText = File(
+      'test/fixtures/old_default_layout.json',
+    ).readAsStringSync().replaceAll('\r\n', '\n');
+    final crlfBytes = utf8.encode(lfText.replaceAll('\n', '\r\n'));
+    target.writeAsBytesSync(crlfBytes);
+    final paths = AppPaths(supportDir: support, cacheDir: support);
+    await tester.runAsync(() => paths.seedBuiltins(rootBundle));
+    expect(
+      target.readAsBytesSync(),
+      File('config/layouts/default.json').readAsBytesSync(),
+    );
+  });
+
   testWidgets('seedBuiltins keeps a layout the owner edited', (
     WidgetTester tester,
   ) async {
