@@ -32,8 +32,14 @@ import '../../core/units.dart';
 import '../../data/sources/registry.dart';
 import '../../state/app_controller.dart';
 import '../../state/providers.dart';
+// FB Changed (20261221): the About section opens the About dialog with the
+// app details and the full data credit list.
+import '../about/about_dialog.dart';
 import '../help/help_window.dart';
 import '../layout/layout_editor.dart';
+// FB Changed (20261220): the Settings content now scrolls inside a wide,
+// always visible scrollbar that works on a touch screen.
+import '../scroll_area.dart';
 import '../theme/theme_spec.dart';
 import '../update/update_dialog.dart';
 
@@ -66,6 +72,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _showNearcastRain = false;
   // FB Changed (20261220): the saved start mode: true opens full screen.
   bool _fullScreen = false;
+  // FB Changed (20261220): true keeps the wide static scroll bar visible.
+  bool _alwaysShowScrollbar = false;
 
   @override
   void initState() {
@@ -88,6 +96,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _showNearcastRain = controller.profile.showNearcastRain;
     // FB Changed (20261220): show the saved start mode.
     _fullScreen = controller.profile.fullScreen;
+    // FB Changed (20261220): show the saved scroll bar choice.
+    _alwaysShowScrollbar = controller.profile.alwaysShowScrollbar;
   }
 
   // FB Changed (20261215): the dialog route that owns this screen. The help
@@ -224,7 +234,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
             Flexible(
-              child: SingleChildScrollView(
+              // FB Changed (20261220): the Settings content now sits inside a
+              // wide, always visible scrollbar for touch screens. The old
+              // direct SingleChildScrollView is kept, commented, for history.
+              // child: SingleChildScrollView(
+              child: ScrollArea(
+                builder: (context, scrollController) =>
+                    SingleChildScrollView(
+                controller: scrollController,
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -509,6 +526,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   value: _fullScreen,
                   onChanged: (value) => setState(() => _fullScreen = value),
                 ),
+              // FB Changed (20261220): scroll bar switch for Windows, Linux and
+              // Pi touch screens. Off keeps the normal bar that fades in and
+              // out. On keeps the wide static bar beside the content.
+              if (WindowMode.isSupported)
+                SwitchListTile(
+                  key: const Key('always-show-scrollbar'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Always show scroll bar'),
+                  subtitle: const Text(
+                    'Off uses the normal scroll bar that fades in and out. On '
+                    'keeps a wide scroll bar visible for touch screens. The '
+                    'bar sits beside the tiles and does not cover them.',
+                  ),
+                  value: _alwaysShowScrollbar,
+                  onChanged: (value) =>
+                      setState(() => _alwaysShowScrollbar = value),
+                ),
               const SizedBox(height: 14),
               const _Section('Loops and image sources', help: 'loops'),
               Row(
@@ -781,6 +815,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                 ],
               ),
+              // FB Changed (20261221): the About section opens the About
+              // dialog with the app name, version, release date and the full
+              // list of data credits.
+              const Divider(height: 32),
+              const _Section('About'),
+              const Text(
+                'App name, version, release date and the credits for all data '
+                'sources used by the app.',
+                style: TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  key: const Key('about-button'),
+                  onPressed: _openAbout,
+                  icon: const Icon(Icons.info_outline, size: 16),
+                  label: const Text('About Tempest Dashboard'),
+                ),
+              ),
               // FB Changed (20261217): the Licenses section opens Flutter's
               // built-in license page. It lists the open-source licenses of
               // Flutter and the Dart packages the app uses.
@@ -802,6 +856,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
                   ],
                 ),
+              ),
+              // FB Changed (20261220): closes the Settings scroll view inside
+              // ScrollArea.
               ),
             ),
           ],
@@ -914,10 +971,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     await _openUpdateDialog();
   }
 
+  // FB Changed (20261221): opens the About dialog above Settings. A failure
+  // shows a short message, never a crash.
+  Future<void> _openAbout() async {
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => const AppAboutDialog(),
+      );
+    } catch (error) {
+      _showError('The About dialog did not open.');
+    }
+  }
+
   // FB Changed (20261217): opens Flutter's built-in license page above
   // Settings. Four parameters are passed: context, the app name, the version
   // and a short license line. The page reads the package licenses from
   // LicenseRegistry. A failure shows a short message instead of a crash.
+  // FB Changed (20261221): the About dialog uses the same opener now, so the
+  // old inline license page call is kept, commented, for history.
+  /*
   void _openLicenses() {
     try {
       showLicensePage(
@@ -932,6 +1005,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         applicationLegalese: appLicenseLegalese,
       );
     } catch (error) {
+      _showError('The licenses page did not open.');
+    }
+  }
+  */
+  void _openLicenses() {
+    if (!showAppLicensePage(context)) {
       _showError('The licenses page did not open.');
     }
   }
@@ -1091,6 +1170,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         showNearcastRain: _showNearcastRain,
         // FB Changed (20261220): save the full screen start choice.
         fullScreen: _fullScreen,
+        // FB Changed (20261220): save the scroll bar choice.
+        alwaysShowScrollbar: _alwaysShowScrollbar,
       );
       // FB Changed (20261220): apply the chosen window mode at once on a
       // desktop. A failed change is logged and shown; the settings stay saved.
@@ -1131,6 +1212,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     // FB Changed (20261220): a changed full screen switch also counts as an
     // unsaved change. The old condition stays below.
     if (_fullScreen != profile.fullScreen) {
+      return true;
+    }
+    // FB Changed (20261220): a changed scroll bar switch counts as an unsaved
+    // change too.
+    if (_alwaysShowScrollbar != profile.alwaysShowScrollbar) {
       return true;
     }
     if (_hour12 != profile.hour12 ||

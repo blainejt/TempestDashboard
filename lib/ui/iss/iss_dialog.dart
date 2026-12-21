@@ -1,0 +1,378 @@
+// Tempest Dashboard
+// FB Changed (20261220): created this file. The ISS spotting dialog shows the
+// list of visible ISS passes and lets the owner set the number of days and an
+// optional latitude and longitude. Passes are calculated on this device.
+
+// The SDK marks the material import path; the widgets still build.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+
+import '../../core/iss_orbit.dart';
+import '../../core/time_format.dart';
+import '../../state/app_controller.dart';
+import '../scroll_area.dart';
+
+/// FB Changed (20261220): a pass duration in whole minutes, at least 1.
+String issDurationLabel(Duration value) {
+  final minutes = (value.inSeconds / 60.0).round().clamp(1, 999);
+  return '$minutes min';
+}
+
+/// FB Changed (20261220): the local day and start time of a pass.
+String issPassStartLabel(DateTime timeUtc, bool hour12) {
+  return '${dayShort(timeUtc)} · ${clock(timeUtc, hour12: hour12)}';
+}
+
+class IssDialog extends StatefulWidget {
+  const IssDialog({super.key, required this.controller});
+
+  final AppController controller;
+
+  @override
+  State<IssDialog> createState() => _IssDialogState();
+}
+
+class _IssDialogState extends State<IssDialog> {
+  late int _days;
+  late final TextEditingController _lat;
+  late final TextEditingController _lon;
+  String? _error;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _days = widget.controller.profile.issDays.clamp(1, 14).toInt();
+    final lat = widget.controller.profile.issLatitude;
+    final lon = widget.controller.profile.issLongitude;
+    _lat = TextEditingController(
+      text: lat == null ? '' : lat.toStringAsFixed(4),
+    );
+    _lon = TextEditingController(
+      text: lon == null ? '' : lon.toStringAsFixed(4),
+    );
+  }
+
+  @override
+  void dispose() {
+    _lat.dispose();
+    _lon.dispose();
+    super.dispose();
+  }
+
+  Future<void> _apply({bool useStation = false}) async {
+    if (_saving) {
+      return;
+    }
+    double? latitude;
+    double? longitude;
+    var station = useStation;
+    if (!station) {
+      final latText = _lat.text.trim();
+      final lonText = _lon.text.trim();
+      if (latText.isEmpty && lonText.isEmpty) {
+        station = true;
+      } else if (latText.isEmpty || lonText.isEmpty) {
+        setState(() {
+          _error =
+              'Enter both latitude and longitude, or leave both blank for '
+              'the station.';
+        });
+        return;
+      } else {
+        latitude = double.tryParse(latText);
+        longitude = double.tryParse(lonText);
+        if (latitude == null ||
+            longitude == null ||
+            !latitude.isFinite ||
+            !longitude.isFinite ||
+            latitude < -90 ||
+            latitude > 90 ||
+            longitude < -180 ||
+            longitude > 180) {
+          setState(() {
+            _error =
+                'Enter a latitude from -90 to 90 and a longitude from -180 '
+                'to 180.';
+          });
+          return;
+        }
+      }
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.controller.updateIssSettings(
+        days: _days,
+        latitude: latitude,
+        longitude: longitude,
+        useStationLocation: station,
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _saving = false;
+      });
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _saving = false;
+        _error = error is FormatException
+            ? (error.message.isEmpty == false
+                  ? error.message
+                  : 'The ISS settings are not valid.')
+            : 'The ISS settings did not save.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Dialog(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560, maxHeight: 640),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+          child: AnimatedBuilder(
+            animation: widget.controller,
+            builder: (context, _) {
+              final controller = widget.controller;
+              final hour12 = controller.profile.hour12;
+              // FB Changed (20261220): old line kept for history. Ended passes
+              // are left out of the list.
+              // final passes = controller.issPasses;
+              final passes = controller.issUpcomingPasses;
+              final point = controller.issLocationPoint;
+              final custom = controller.issUsesCustomPoint;
+              final busy = _saving || controller.issBusy;
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      const Icon(Icons.satellite_alt_outlined, size: 22),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'ISS spotting',
+                          style: theme.textTheme.titleMedium,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Close',
+                        icon: const Icon(Icons.close),
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    point == null
+                        ? 'Add your station location in Settings first.'
+                        : custom
+                        ? 'Custom point: '
+                              '${point.latitude.toStringAsFixed(2)}°, '
+                              '${point.longitude.toStringAsFixed(2)}°'
+                        : 'Station location: '
+                              '${point.latitude.toStringAsFixed(2)}°, '
+                              '${point.longitude.toStringAsFixed(2)}°',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: <Widget>[
+                      const Text('Days ahead'),
+                      const Spacer(),
+                      IconButton(
+                        key: const Key('iss-days-less'),
+                        tooltip: 'Fewer days',
+                        icon: const Icon(Icons.remove_circle_outline),
+                        onPressed: _days > 1
+                            ? () => setState(() => _days--)
+                            : null,
+                      ),
+                      Text('$_days', style: theme.textTheme.titleMedium),
+                      IconButton(
+                        key: const Key('iss-days-more'),
+                        tooltip: 'More days',
+                        icon: const Icon(Icons.add_circle_outline),
+                        onPressed: _days < 14
+                            ? () => setState(() => _days++)
+                            : null,
+                      ),
+                    ],
+                  ),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: TextField(
+                          key: const Key('iss-lat'),
+                          controller: _lat,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                            signed: true,
+                          ),
+                          decoration: const InputDecoration(
+                            labelText: 'Latitude (optional)',
+                            hintText: 'Station',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          key: const Key('iss-lon'),
+                          controller: _lon,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                            signed: true,
+                          ),
+                          decoration: const InputDecoration(
+                            labelText: 'Longitude (optional)',
+                            hintText: 'Station',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        _error!,
+                        style: TextStyle(color: theme.colorScheme.error),
+                      ),
+                    ),
+                  if (controller.issMessage != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        controller.issMessage!,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    alignment: WrapAlignment.end,
+                    children: <Widget>[
+                      TextButton(
+                        onPressed: busy
+                            ? null
+                            : () {
+                                _lat.clear();
+                                _lon.clear();
+                                _apply(useStation: true);
+                              },
+                        child: const Text('Use station location'),
+                      ),
+                      FilledButton(
+                        key: const Key('iss-apply'),
+                        onPressed: busy ? null : _apply,
+                        child: Text(busy ? 'Calculating…' : 'Apply'),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 20),
+                  Flexible(
+                    child: ScrollArea(
+                      builder: (context, scrollController) =>
+                          SingleChildScrollView(
+                            controller: scrollController,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                if (controller.issBusy)
+                                  const Padding(
+                                    padding: EdgeInsets.symmetric(vertical: 8),
+                                    child: LinearProgressIndicator(),
+                                  ),
+                                if (passes.isEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 12,
+                                    ),
+                                    child: Text(
+                                      controller.issMessage ??
+                                          'No visible passes in the next '
+                                              '$_days days for this point.',
+                                      style: theme.textTheme.bodyMedium,
+                                    ),
+                                  )
+                                else
+                                  for (final pass in passes)
+                                    _PassRow(pass: pass, hour12: hour12),
+                                const SizedBox(height: 10),
+                                Text(
+                                  'Calculated on this device from CelesTrak '
+                                  'orbit data for the ISS (NORAD 25544). A '
+                                  'pass is listed only when the station is '
+                                  'sunlit, the sky is at least civil twilight '
+                                  'dark, and the highest point is 10° or more '
+                                  'above the horizon.',
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ],
+                            ),
+                          ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PassRow extends StatelessWidget {
+  const _PassRow({required this.pass, required this.hour12});
+
+  final IssPass pass;
+  final bool hour12;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  issPassStartLabel(pass.riseUtc, hour12),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Appears ${pass.appearsDirection} · Disappears '
+                  '${pass.disappearsDirection} · peak '
+                  '${clock(pass.peakUtc, hour12: hour12)} · '
+                  '${issDurationLabel(pass.duration)}',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            'Max ${pass.maxElevationDeg.round()}°',
+            style: theme.textTheme.titleMedium,
+          ),
+        ],
+      ),
+    );
+  }
+}

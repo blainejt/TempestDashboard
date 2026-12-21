@@ -88,6 +88,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Layout editor'), findsOneWidget);
 
+    // FB Changed (20261220): the reorder arrows and the +/- size steppers are
+    // large enough for a finger on a touch screen.
+    for (final icon in <IconData>[
+      Icons.keyboard_arrow_up,
+      Icons.keyboard_arrow_down,
+    ]) {
+      final button = find.widgetWithIcon(IconButton, icon);
+      expect(button, findsOneWidget);
+      final buttonSize = tester.getSize(button);
+      expect(buttonSize.width, greaterThanOrEqualTo(44));
+      expect(buttonSize.height, greaterThanOrEqualTo(44));
+    }
+    final steppers = find.ancestor(
+      of: find.byWidgetPredicate(
+        (widget) =>
+            widget is Icon &&
+            (widget.icon == Icons.add || widget.icon == Icons.remove) &&
+            widget.size == 22,
+      ),
+      matching: find.byType(IconButton),
+    );
+    expect(steppers, findsWidgets);
+    for (var i = 0; i < steppers.evaluate().length; i++) {
+      final stepperSize = tester.getSize(steppers.at(i));
+      expect(stepperSize.width, greaterThanOrEqualTo(44));
+      expect(stepperSize.height, greaterThanOrEqualTo(44));
+    }
+
     // No change: the close button leaves at once.
     await tester.tap(find.byIcon(Icons.close));
     await tester.pumpAndSettle();
@@ -132,5 +160,212 @@ void main() {
     await tester.tap(find.text('Discard changes'));
     await tester.pumpAndSettle();
     expect(find.text('Layout editor'), findsNothing);
+  });
+
+  // FB Changed (20261220): after the touch buttons grew, a tile row must still
+  // fit a narrow window with no overflow.
+  testWidgets('a tile row fits a narrow editor window', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(440, 760);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support = Directory.systemTemp.createTempSync('tempest_editor_narrow');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    controller.layout = const LayoutSpec(
+      id: 'test',
+      name: 'Test layout',
+      grid: GridSpec(columns: 12, rowHeight: 82, gap: 8, padding: 12),
+      pages: <PageSpec>[
+        PageSpec(
+          id: 'main',
+          name: 'Main',
+          tiles: <TileSpec>[
+            TileSpec(
+              id: 'temperature',
+              type: 'temperature',
+              title: 'Temperature',
+              x: 0,
+              y: 0,
+              w: 4,
+              h: 2,
+            ),
+          ],
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          appControllerProvider.overrideWith((ref) => controller),
+        ],
+        child: const MaterialApp(home: LayoutEditorScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Layout editor'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    expect(find.byTooltip('Move up'), findsOneWidget);
+    expect(find.byTooltip('Move down'), findsOneWidget);
+  });
+
+  // FB Changed (20261220): the Tile shows field opens the tile data picker with
+  // a wide scroll bar that stays visible. Choosing the same type keeps the
+  // tile title and options, a new type replaces them, and the picker fits a
+  // 760 x 400 touch screen.
+  testWidgets('the Tile shows picker keeps a scroll bar on a Pi window', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(760, 400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support = Directory.systemTemp.createTempSync('tempest_editor_picker');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    controller.layout = LayoutSpec(
+      id: 'test',
+      name: 'Test layout',
+      grid: const GridSpec(columns: 12, rowHeight: 82, gap: 8, padding: 12),
+      pages: <PageSpec>[
+        PageSpec(
+          id: 'main',
+          name: 'Main',
+          tiles: <TileSpec>[
+            TileSpec(
+              id: 'temperature',
+              type: 'temperature',
+              title: 'My Temp',
+              x: 0,
+              y: 0,
+              w: 4,
+              h: 2,
+              options: <String, dynamic>{'showHighLow': false},
+            ),
+          ],
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          appControllerProvider.overrideWith((ref) => controller),
+        ],
+        child: const MaterialApp(home: LayoutEditorScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('type-temperature-temperature')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Choose tile data'), findsOneWidget);
+    final pickerBar = tester.widget<Scrollbar>(
+      find.descendant(
+        of: find.byType(Dialog).last,
+        matching: find.byType(Scrollbar),
+      ),
+    );
+    expect(pickerBar.thumbVisibility, isTrue);
+    expect(pickerBar.trackVisibility, isTrue);
+    expect(tester.takeException(), isNull);
+    // FB Changed (20261221): the picker is grouped and sorted now. The first
+    // group heading and the first sorted tile show at the top of the list.
+    final picker = find.byType(Dialog).last;
+    expect(
+      find.descendant(
+        of: picker,
+        matching: find.text('Tempest station data'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: picker, matching: find.text('Forecast')),
+      findsOneWidget,
+    );
+    expect(
+      tester.getTopLeft(
+        find.descendant(of: picker, matching: find.text('Forecast')),
+      ).dy,
+      lessThan(
+        tester
+            .getTopLeft(
+              find.descendant(
+                of: picker,
+                matching: find.text('Temperature'),
+              ),
+            )
+            .dy,
+      ),
+    );
+    // Choosing the same type closes the picker with no reset.
+    // FB Changed (20261221): the grouped list puts Temperature lower, so on
+    // the 760 x 400 window it must be scrolled into view before the tap. The
+    // old direct tap is kept, commented, for history.
+    final temperature = find.byKey(
+      const ValueKey<String>('tile-picker-temperature'),
+    );
+    // await tester.tap(temperature);
+    await tester.scrollUntilVisible(
+      temperature,
+      100,
+      scrollable: find
+          .descendant(
+            of: find.byType(Dialog).last,
+            matching: find.byType(Scrollable),
+          )
+          .last,
+    );
+    await tester.ensureVisible(temperature);
+    await tester.pumpAndSettle();
+    await tester.tap(temperature);
+    await tester.pumpAndSettle();
+    expect(find.text('Choose tile data'), findsNothing);
+    expect(find.text('My Temp'), findsOneWidget);
+    final highLowCheck = find.descendant(
+      of: find
+          .ancestor(
+            of: find.text('High and low'),
+            matching: find.byType(Row),
+          )
+          .first,
+      matching: find.byType(Checkbox),
+    );
+    expect(tester.widget<Checkbox>(highLowCheck).value, isFalse);
+    // Choosing a new type updates the tile.
+    await tester.tap(
+      find.byKey(const ValueKey<String>('type-temperature-temperature')),
+    );
+    await tester.pumpAndSettle();
+    final sun = find.byKey(const ValueKey<String>('tile-picker-sun'));
+    await tester.scrollUntilVisible(
+      sun,
+      120,
+      scrollable: find
+          .descendant(
+            of: find.byType(Dialog).last,
+            matching: find.byType(Scrollable),
+          )
+          .last,
+    );
+    await tester.ensureVisible(sun);
+    await tester.pumpAndSettle();
+    await tester.tap(sun);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('type-temperature-sun')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

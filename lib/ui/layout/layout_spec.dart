@@ -220,7 +220,12 @@ class LayoutSpec {
         // if (type == 'uv') {
         //   continue;
         // }
-        if (type == 'uv' || type == 'current') {
+        // FB Changed (20261220): the combined Sun and moon tile is retired too.
+        // It is dropped like the other retired tiles, so an old layout has no
+        // empty tile left behind. The old line is kept, commented, for
+        // history.
+        // if (type == 'uv' || type == 'current') {
+        if (type == 'uv' || type == 'current' || type == 'astronomy') {
           continue;
         }
         tiles.add(TileSpec(

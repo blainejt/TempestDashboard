@@ -12,6 +12,9 @@ import 'package:flutter_test/flutter_test.dart';
 // package imports are kept, commented, for history.
 // import 'package:tempest_console/core/paths.dart';
 import 'package:tempest_dashboard/core/paths.dart';
+// FB Changed (20261220): the portable path test saves a secret in each app
+// folder and checks the Windows SID reader.
+import 'package:tempest_dashboard/core/secrets.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -149,5 +152,246 @@ void main() {
     await migrateLegacyDir(oldDir, newDir);
     expect(oldDir.existsSync(), isFalse);
     expect(File('${newDir.path}/profile.json').readAsStringSync(), 'saved');
+  });
+
+  // FB Changed (20261220): one Windows or Linux install keeps everything in
+  // its own userdata folder, inside the folder the app is run from. Two app
+  // folders never see each other's profile or secrets, and no AppData folder
+  // is used.
+  test('portable paths keep every saved file inside the app folder', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_portable');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final first = Directory('${temp.path}${Platform.pathSeparator}first app')
+      ..createSync();
+    final second =
+        Directory('${temp.path}${Platform.pathSeparator}second app')
+          ..createSync();
+    final a = await AppPaths.initPortable(first);
+    final b = await AppPaths.initPortable(second);
+    final sep = Platform.pathSeparator;
+    expect(a.supportDir.path, '${first.path}$sep$portableDataFolderName');
+    expect(a.cacheDir.path, '${a.supportDir.path}${sep}cache');
+    for (final dir in <Directory>[
+      a.supportDir,
+      a.cacheDir,
+      a.layoutsDir,
+      a.themesDir,
+      a.sourcesDir,
+      a.secretsDir,
+      a.logsDir,
+    ]) {
+      expect(dir.existsSync(), isTrue, reason: dir.path);
+      expect(dir.path, startsWith('${first.path}$sep'));
+    }
+    expect(a.tokenFile.path, startsWith('${first.path}$sep'));
+    expect(a.openAqKeyFile.path, startsWith('${first.path}$sep'));
+    expect(a.planFile.path, startsWith('${first.path}$sep'));
+    expect(b.supportDir.path, '${second.path}$sep$portableDataFolderName');
+    expect(b.supportDir.path, isNot(a.supportDir.path));
+
+    // A token saved for the first app folder is invisible to the second.
+    await SecretStore().write(a.tokenFile, 'token-a');
+    expect(await SecretStore().read(a.tokenFile), 'token-a');
+    expect(b.tokenFile.existsSync(), isFalse);
+    expect(await SecretStore().read(b.tokenFile), isNull);
+    expect(File('${a.supportDir.path}${sep}profile.json').existsSync(), isFalse);
+    expect(File('${b.supportDir.path}${sep}profile.json').existsSync(), isFalse);
+  });
+
+  test('the whoami CSV text gives the user SID', () {
+    expect(
+      windowsSidFromWhoamiOutput('"PC\\user","S-1-5-21-1-2-3-1001"\r\n'),
+      'S-1-5-21-1-2-3-1001',
+    );
+    expect(windowsSidFromWhoamiOutput('no sid here'), isNull);
+  });
+
+  // FB Changed (20261220): the old shared data folder is copied into the new
+  // userdata folder once, so an upgrade keeps its layouts, station and keys.
+  test('old shared data is copied once into userdata', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_migrate_one');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final oldDir = Directory('${temp.path}/old');
+    File('${oldDir.path}/profile.json')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('{"stationId":"134458"}');
+    File('${oldDir.path}/layouts/custom.json')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('{"id":"custom"}');
+    File('${oldDir.path}/secrets/weatherflow.token')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('old-token');
+    final firstApp = Directory('${temp.path}/first app')..createSync();
+    final first = await AppPaths.initPortable(firstApp);
+    final copied = await migrateGlobalData(first, <Directory>[oldDir]);
+    expect(copied, isTrue);
+    expect(
+      File('${first.supportDir.path}/profile.json').readAsStringSync(),
+      contains('134458'),
+    );
+    expect(File('${first.layoutsDir.path}/custom.json').existsSync(), isTrue);
+    expect(await SecretStore().read(first.tokenFile), 'old-token');
+    // The old folder keeps its files and gets the marker.
+    expect(
+      File('${oldDir.path}/profile.json').readAsStringSync(),
+      contains('134458'),
+    );
+    expect(
+      File('${oldDir.path}/$legacyMigrationMarkerName').existsSync(),
+      isTrue,
+    );
+    expect(
+      File(
+        '${first.supportDir.path}/$legacyMigrationPendingName',
+      ).existsSync(),
+      isFalse,
+    );
+
+    // A second copy of the app in another folder does not copy old data.
+    final secondApp = Directory('${temp.path}/second app')..createSync();
+    final second = await AppPaths.initPortable(secondApp);
+    expect(await migrateGlobalData(second, <Directory>[oldDir]), isFalse);
+    expect(second.tokenFile.existsSync(), isFalse);
+    expect(
+      File('${second.supportDir.path}/profile.json').existsSync(),
+      isFalse,
+    );
+  });
+
+  test('migration keeps files already saved in userdata', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_migrate_keep');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final oldDir = Directory('${temp.path}/old');
+    File('${oldDir.path}/profile.json')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('{"stationId":"old"}');
+    File('${oldDir.path}/secrets/weatherflow.token')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('old-token');
+    final app = Directory('${temp.path}/app')..createSync();
+    final paths = await AppPaths.initPortable(app);
+    File('${paths.supportDir.path}/profile.json')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('{"stationId":"new"}');
+    expect(await migrateGlobalData(paths, <Directory>[oldDir]), isFalse);
+    expect(
+      File('${paths.supportDir.path}/profile.json').readAsStringSync(),
+      contains('new'),
+    );
+    expect(paths.tokenFile.existsSync(), isFalse);
+    expect(
+      File('${oldDir.path}/$legacyMigrationMarkerName').existsSync(),
+      isFalse,
+    );
+  });
+
+  // FB Changed (20261220): when userdata already has seeded config files, the
+  // old file wins and the existing copy is saved under legacy_import, so
+  // neither copy is lost.
+  test('migration keeps both copies when a config file name clashes', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_migrate_clash');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final oldDir = Directory('${temp.path}/old');
+    File('${oldDir.path}/themes/custom.json')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('old-theme');
+    File('${oldDir.path}/logs/tempest_dashboard.log')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('old-log');
+    final app = Directory('${temp.path}/app')..createSync();
+    final paths = await AppPaths.initPortable(app);
+    File('${paths.themesDir.path}/custom.json')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('new-theme');
+    File('${paths.logsDir.path}/tempest_dashboard.log')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('new-log');
+    expect(await migrateGlobalData(paths, <Directory>[oldDir]), isTrue);
+    expect(
+      File('${paths.themesDir.path}/custom.json').readAsStringSync(),
+      'old-theme',
+    );
+    expect(
+      File(
+        '${paths.supportDir.path}/$legacyImportFolderName/existing/themes/'
+        'custom.json',
+      ).readAsStringSync(),
+      'new-theme',
+    );
+    expect(
+      File('${paths.logsDir.path}/tempest_dashboard.log').readAsStringSync(),
+      'new-log',
+    );
+    expect(
+      File(
+        '${paths.supportDir.path}/$legacyImportFolderName/logs/'
+        'tempest_dashboard.log',
+      ).readAsStringSync(),
+      'old-log',
+    );
+    expect(
+      File('${oldDir.path}/$legacyMigrationMarkerName').existsSync(),
+      isTrue,
+    );
+  });
+
+  // FB Changed (20261220): a copy that stopped partway resumes from the
+  // pending marker. It keeps the new profile and saves the old one aside.
+  test('migration resumes after a partial copy', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_migrate_resume');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final oldDir = Directory('${temp.path}/old');
+    File('${oldDir.path}/profile.json')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('old-profile');
+    File('${oldDir.path}/layouts/extra.json')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('old-layout');
+    final app = Directory('${temp.path}/app')..createSync();
+    final paths = await AppPaths.initPortable(app);
+    File('${paths.supportDir.path}/profile.json')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('new-profile');
+    // FB Changed (20261220): a single write needs no cascade. The old lines
+    // are kept, commented, for history.
+    // File('${paths.supportDir.path}/$legacyMigrationPendingName')
+    //   ..writeAsStringSync(oldDir.path);
+    File(
+      '${paths.supportDir.path}/$legacyMigrationPendingName',
+    ).writeAsStringSync(oldDir.path);
+    expect(await migrateGlobalData(paths, <Directory>[oldDir]), isTrue);
+    expect(
+      File('${paths.supportDir.path}/profile.json').readAsStringSync(),
+      'new-profile',
+    );
+    expect(
+      File(
+        '${paths.supportDir.path}/$legacyImportFolderName/profile.json',
+      ).readAsStringSync(),
+      'old-profile',
+    );
+    expect(
+      File('${paths.layoutsDir.path}/extra.json').readAsStringSync(),
+      'old-layout',
+    );
+    expect(
+      File(
+        '${paths.supportDir.path}/$legacyMigrationPendingName',
+      ).existsSync(),
+      isFalse,
+    );
+    expect(
+      File('${oldDir.path}/$legacyMigrationMarkerName').existsSync(),
+      isTrue,
+    );
+  });
+
+  test('old global data candidates use the old shared folder names', () {
+    final candidates = oldGlobalDataCandidates(
+      Directory('/tmp/tempest_support'),
+    );
+    expect(candidates.length, 2);
+    expect(candidates[0].path, endsWith('tempest_dashboard'));
+    expect(candidates[1].path, endsWith('tempest_console'));
   });
 }

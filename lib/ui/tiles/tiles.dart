@@ -36,6 +36,8 @@ import '../../data/sources/cyclone.dart';
 import '../../data/sources/image_source.dart';
 import '../../data/sources/registry.dart';
 import '../../state/app_controller.dart';
+// FB Changed (20261220): the ISS spotting tile opens its pass list dialog.
+import '../iss/iss_dialog.dart';
 import '../layout/layout_spec.dart';
 
 class TileBuilder extends StatelessWidget {
@@ -120,8 +122,10 @@ class TileBuilder extends StatelessWidget {
           // FB Changed (20261213): line is the old look; gauge is new.
           style: tile.optionString('style', 'line'),
         );
-      case 'astronomy':
-        return _AstronomyTile(controller: controller);
+      // FB Changed (20261220): the combined Sun and moon tile is retired and
+      // LayoutSpec drops it. The old case is kept, commented, for history.
+      // case 'astronomy':
+      //   return _AstronomyTile(controller: controller);
       case 'sun':
         return _SunTile(controller: controller);
       case 'moon':
@@ -221,6 +225,10 @@ class TileBuilder extends StatelessWidget {
       // space in the grid, so the owner can end a row or leave a gap.
       case 'spacer':
         return const _SpacerTile();
+      // FB Changed (20261220): the ISS spotting tile shows the next visible
+      // pass and opens the full list on a tap.
+      case 'iss':
+        return _IssTile(controller: controller);
       default:
         return const Center(child: Text('Unknown tile type'));
     }
@@ -5411,6 +5419,9 @@ class _SparkPainter extends CustomPainter {
   bool shouldRepaint(covariant _SparkPainter oldDelegate) => true;
 }
 
+// FB Changed (20261220): the combined Sun and moon tile is retired. The old
+// class is kept, commented, for history.
+/*
 class _AstronomyTile extends StatelessWidget {
   const _AstronomyTile({required this.controller});
 
@@ -5449,9 +5460,11 @@ class _AstronomyTile extends StatelessWidget {
   String _time(DateTime? value) =>
       value == null ? '--:--' : clock(value, hour12: controller.profile.hour12);
 }
+*/
 
 /// FB Changed (20261213): separate sun tile. The old astronomy tile still
 /// exists, but the owner asked for a sun tile of its own.
+// FB Changed (20261220): the old astronomy tile above is retired now.
 class _SunTile extends StatelessWidget {
   const _SunTile({required this.controller});
 
@@ -8369,5 +8382,94 @@ class _SpacerTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const SizedBox.expand();
+  }
+}
+
+// FB Changed (20261220): created this tile. It shows the next visible pass of
+// the ISS and opens the full pass list when pressed. The passes come from the
+// controller, which calculates them on the device.
+class _IssTile extends StatelessWidget {
+  const _IssTile({required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) {
+        final message = controller.issMessage;
+        // FB Changed (20261220): old line kept for history. Ended passes are
+        // left out, so the tile never calls a finished pass the next pass.
+        // final passes = controller.issPasses;
+        final next = controller.issNextPass;
+        final hour12 = controller.profile.hour12;
+        final theme = Theme.of(context);
+        Widget body;
+        if (next == null) {
+          body = Center(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                message ?? 'No visible ISS passes in the next days',
+                textAlign: TextAlign.center,
+                style: _labelStyle(context, size: 12),
+              ),
+            ),
+          );
+        } else {
+          body = Padding(
+            padding: const EdgeInsets.all(12),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.topLeft,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    'Next visible ISS pass',
+                    style: _labelStyle(context, size: 12),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    issPassStartLabel(next.riseUtc, hour12),
+                    style: _labelStyle(context, size: 14).copyWith(
+                      color: theme.colorScheme.onSurface,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Max ${next.maxElevationDeg.round()}°',
+                    style: _valueStyle(context, 34),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${next.appearsDirection} → '
+                    '${next.disappearsDirection} · '
+                    '${issDurationLabel(next.duration)} · peak '
+                    '${clock(next.peakUtc, hour12: hour12)}',
+                    style: _labelStyle(context, size: 12),
+                  ),
+                  if (message != null) ...<Widget>[
+                    const SizedBox(height: 4),
+                    Text(message, style: _labelStyle(context, size: 11)),
+                  ],
+                ],
+              ),
+            ),
+          );
+        }
+        return InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => showDialog<void>(
+            context: context,
+            builder: (dialogContext) => IssDialog(controller: controller),
+          ),
+          child: body,
+        );
+      },
+    );
   }
 }

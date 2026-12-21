@@ -187,6 +187,20 @@ void main() {
     expect(windows, contains('robocopy "%BACKUP_DIR%" "%APP_DIR%" /MIR'));
     expect(windows, contains(r'start "" "%APP_DIR%\tempest_dashboard.exe"'));
     expect(windows, contains('set "PID=4321"'));
+    // FB Changed (20261220): the saved userdata folder is left out of the
+    // update backup and the restore, so an update keeps the saved data.
+    expect(
+      windows,
+      contains(
+        r'robocopy "%APP_DIR%" "%BACKUP_DIR%" /MIR /XD "%APP_DIR%\userdata"',
+      ),
+    );
+    expect(
+      windows,
+      contains(
+        r'robocopy "%BACKUP_DIR%" "%APP_DIR%" /MIR /XD "%APP_DIR%\userdata"',
+      ),
+    );
 
     final linux = buildLinuxUpdateScript(
       appDir: '/home/pi/Tempest Dashboard',
@@ -196,11 +210,51 @@ void main() {
       pid: 4321,
     );
     expect(linux, contains('while kill -0 "\$PID" 2>/dev/null; do'));
-    expect(linux, contains('cp -a "\$APP_DIR"/. "\$BACKUP_DIR"/'));
+    // FB Changed (20261220): the Linux backup copies each top-level item
+    // except userdata now, not the whole folder in one call. The old line is
+    // kept, commented, for history.
+    // expect(linux, contains('cp -a "\$APP_DIR"/. "\$BACKUP_DIR"/'));
+    expect(
+      linux,
+      contains(r'for item in "$APP_DIR"/* "$APP_DIR"/.[!.]* "$APP_DIR"/..?*; do'),
+    );
+    expect(linux, contains(r'cp -a "$item" "$BACKUP_DIR"/ || backup_ok=0'));
     expect(linux, contains('cp -a "\$NEW_DIR"/. "\$APP_DIR"/'));
     expect(linux, contains('find "\$APP_DIR" -mindepth 1 -maxdepth 1'));
     expect(linux, contains('nohup "\$APP_DIR/tempest_dashboard"'));
+    // FB Changed (20261220): the saved userdata folder is left out of the
+    // Linux backup and the failed copy cleanup.
+    expect(
+      linux,
+      contains(r'[ "$item" = "$APP_DIR/userdata" ] && continue'),
+    );
+    expect(linux, contains('! -name userdata -exec rm -rf'));
     expect(linux, contains("APP_DIR='/home/pi/Tempest Dashboard'"));
+    // FB Changed (20261220): both builders take the kept folder name from one
+    // parameter, so a rename cannot leave the helper scripts out of date.
+    final renamedWin = buildWindowsUpdateScript(
+      appDir: r'C:\\Apps\\Tempest Dashboard',
+      newDir: r'C:\\Data\\waiting',
+      backupDir: r'C:\\Data\\backup',
+      errorFile: r'C:\\Data\\update_error.txt',
+      pid: 4321,
+      dataFolderName: 'saved',
+    );
+    expect(renamedWin, contains(r'/XD "%APP_DIR%\saved"'));
+    expect(renamedWin, isNot(contains('userdata')));
+    final renamedLinux = buildLinuxUpdateScript(
+      appDir: '/home/pi/Tempest Dashboard',
+      newDir: '/home/pi/.local/share/waiting',
+      backupDir: '/home/pi/.local/share/backup',
+      errorFile: '/home/pi/.local/share/update_error.txt',
+      pid: 4321,
+      dataFolderName: 'saved',
+    );
+    expect(
+      renamedLinux,
+      contains(r'[ "$item" = "$APP_DIR/saved" ] && continue'),
+    );
+    expect(renamedLinux, contains('! -name saved -exec rm -rf'));
   });
 
   test('desktop install downloads, checks, unpacks and starts the helper',
@@ -294,9 +348,13 @@ void main() {
     // FB Changed (20261220): the app version is 0.0.5 now, so the pending
     // version is 0.0.6 to model an update that did not finish. The old line is
     // kept, commented, for history.
+    // FB Changed (20261221): the app version is 0.0.6 now, so the pending
+    // version is 0.0.7 to model an update that did not finish. The old line is
+    // kept, commented, for history.
     File('${updates.path}/pending_update.json').writeAsStringSync(
       // jsonEncode(<String, dynamic>{'version': '0.0.5'}),
-      jsonEncode(<String, dynamic>{'version': '0.0.6'}),
+      // jsonEncode(<String, dynamic>{'version': '0.0.6'}),
+      jsonEncode(<String, dynamic>{'version': '0.0.7'}),
     );
     File('${updates.path}/update_error.txt').writeAsStringSync(
       'The update could not be copied. The old version was kept.',
@@ -686,8 +744,12 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Install update'), findsOneWidget);
-    await tester.tap(find.text('Install update'));
+    // FB Changed (20261220): Install update is Yes now. The old lines are kept,
+    // commented, for history.
+    // expect(find.text('Install update'), findsOneWidget);
+    // await tester.tap(find.text('Install update'));
+    expect(find.text('Yes'), findsOneWidget);
+    await tester.tap(find.text('Yes'));
     await tester.pump();
     expect(find.text('Downloading… 50%'), findsOneWidget);
     expect(find.text('Cancel'), findsOneWidget);

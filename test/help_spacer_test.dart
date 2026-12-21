@@ -350,11 +350,27 @@ void main() {
     for (var i = 0; i < 5; i++) {
       await tester.tap(find.text('Add tile'));
       await tester.pumpAndSettle();
-      final item = find.byWidgetPredicate(
-        (widget) =>
-            widget is PopupMenuItem<String> && widget.value == 'temperature',
+      // FB Changed (20261220): the picker is a dialog list now, with a wide
+      // scroll bar that stays visible. The old popup menu finder is kept,
+      // commented, for history.
+      // final item = find.byWidgetPredicate(
+      //   (widget) =>
+      //       widget is PopupMenuItem<String> && widget.value == 'temperature',
+      // );
+      // await tester.tap(item.first);
+      if (i == 0) {
+        final pickerBar = tester.widget<Scrollbar>(
+          find.descendant(
+            of: find.byType(Dialog).last,
+            matching: find.byType(Scrollbar),
+          ),
+        );
+        expect(pickerBar.thumbVisibility, isTrue);
+        expect(pickerBar.trackVisibility, isTrue);
+      }
+      await tester.tap(
+        find.byKey(const ValueKey<String>('tile-picker-temperature')),
       );
-      await tester.tap(item.first);
       await tester.pumpAndSettle();
     }
     expect(find.byType(ListView), findsOneWidget);
@@ -425,10 +441,31 @@ void main() {
     Future<void> addType(String type) async {
       await tester.tap(find.text('Add tile'));
       await tester.pumpAndSettle();
-      final item = find.byWidgetPredicate(
-        (widget) => widget is PopupMenuItem<String> && widget.value == type,
+      // FB Changed (20261220): the tile picker dialog list scrolls with its
+      // always visible scroll bar. The old popup menu finder is kept,
+      // commented, for history.
+      // final item = find.byWidgetPredicate(
+      //   (widget) => widget is PopupMenuItem<String> && widget.value == type,
+      // );
+      // await tester.tap(item.last);
+      final item = find.byKey(ValueKey<String>('tile-picker-$type'));
+      await tester.scrollUntilVisible(
+        item,
+        120,
+        scrollable: find
+            .descendant(
+              of: find.byType(Dialog).last,
+              matching: find.byType(Scrollable),
+            )
+            .last,
       );
-      await tester.tap(item.last);
+      // FB Changed (20261220): scrollUntilVisible can stop with the row built
+      // just below the dialog edge, so bring it fully on screen before the tap.
+      // The old direct tap is kept, commented, for history.
+      // await tester.tap(item);
+      await tester.ensureVisible(item);
+      await tester.pumpAndSettle();
+      await tester.tap(item);
       await tester.pumpAndSettle();
     }
 

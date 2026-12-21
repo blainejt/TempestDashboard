@@ -11,6 +11,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/app_info.dart';
 import '../state/providers.dart';
 import '../ui/layout/layout_editor.dart';
+// FB Changed (20261220): the app scroll behavior makes dragging scroll on a
+// Pi touch screen and leaves the scrollbar drawing to each ScrollArea.
+import '../ui/scroll_area.dart';
 import '../ui/settings/settings_screen.dart';
 import '../ui/shell/dashboard.dart';
 import '../ui/theme/theme_spec.dart';
@@ -29,6 +32,17 @@ class TempestApp extends ConsumerWidget {
       title: appName,
       debugShowCheckedModeBanner: false,
       theme: _materialTheme(theme),
+      // FB Changed (20261220): on Linux a drag scrolls even when a touch
+      // screen reports the finger as a mouse. ScrollArea draws its own wide,
+      // always visible bar; other scroll views keep the default bar.
+      scrollBehavior: const AppScrollBehavior(),
+      // FB Changed (20261220): every ScrollArea, including dialogs and the help
+      // window, follows the saved scroll bar choice. Off uses the normal
+      // dynamic bar. On keeps the wide static bar beside the content.
+      builder: (context, child) => ScrollAreaScope(
+        alwaysVisible: controller.profile.alwaysShowScrollbar,
+        child: child ?? const SizedBox.shrink(),
+      ),
       // FB Changed (20261213): old home and builder kept for history. The
       // builder context sits above the Navigator, so the Settings button threw
       // "does not include a Navigator". The scope now sits under the Navigator.

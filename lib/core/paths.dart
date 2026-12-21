@@ -8,6 +8,30 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+// FB Changed (20261220): the one-time copy from the old shared folder uses
+// the app log and protects copied secret files.
+import 'log.dart';
+import 'secrets.dart';
+
+/// FB Changed (20261220): the folder inside the app folder that holds the
+/// saved files for one Windows or Linux install. Each copy of the app keeps
+/// its own data here, not in a shared folder under AppData.
+const String portableDataFolderName = 'userdata';
+
+/// FB Changed (20261220): marker file written in an old shared data folder
+/// after its files are copied into the new userdata folder. A later copy of
+/// the app sees the marker and does not copy the old data again.
+const String legacyMigrationMarkerName = '.migrated_to_userdata';
+
+/// FB Changed (20261220): marker file inside userdata while a copy from the
+/// old shared data folder is in progress or incomplete. The next start resumes
+/// the copy, so a failed copy can try again.
+const String legacyMigrationPendingName = '.migrating_from_legacy';
+
+/// FB Changed (20261220): folder inside userdata that keeps copies of files
+/// that had a name clash during the one-time migration, so nothing is lost.
+const String legacyImportFolderName = 'legacy_import';
+
 class AppPaths {
   AppPaths({required this.supportDir, required this.cacheDir});
 
@@ -24,7 +48,29 @@ class AppPaths {
   File get openAqKeyFile => File('${secretsDir.path}/openaq.key');
   File get planFile => File('${supportDir.path}/README.txt');
 
+  // FB Changed (20261220): desktop installs keep every saved file inside the
+  // app folder now. The old lines are kept, commented, for history. They read
+  // and wrote one shared folder under the user AppData folder, so every copy
+  // of the app on the PC saw the same profile, token and OpenAQ key.
+  // static Future<AppPaths> init() async {
+  //   final support = await getApplicationSupportDirectory();
+  //   final cache = await getApplicationCacheDirectory();
   static Future<AppPaths> init() async {
+    // FB Changed (20261220): after the portable folders are ready, the old
+    // shared folder is copied into userdata once, so current installs keep
+    // their settings, layouts and keys. The old return line is kept,
+    // commented, for history.
+    // if (Platform.isWindows || Platform.isLinux) {
+    //   return initPortable(File(Platform.resolvedExecutable).parent);
+    // }
+    if (Platform.isWindows || Platform.isLinux) {
+      final paths = await initPortable(File(Platform.resolvedExecutable).parent);
+      await migrateOldGlobalData(paths);
+      return paths;
+    }
+    // Android has no single app folder the user can see. It keeps the private
+    // app folder from path_provider, which is per app and not shared with
+    // another install.
     final support = await getApplicationSupportDirectory();
     final cache = await getApplicationCacheDirectory();
     // FB Changed (20261215): the app data folder is tempest_dashboard now. The
@@ -49,19 +95,66 @@ class AppPaths {
     } on FileSystemException {
       // The cache can be downloaded again, so this is not an error.
     }
+    // FB Changed (20261220): the folder creation moved into _prepareFolders,
+    // so Android and the portable installs share it. The old lines are kept,
+    // commented, for history.
+    // final paths = AppPaths(supportDir: root, cacheDir: cacheRoot);
+    // for (final dir in <Directory>[
+    //   root,
+    //   cacheRoot,
+    //   paths.layoutsDir,
+    //   paths.themesDir,
+    //   paths.sourcesDir,
+    //   paths.secretsDir,
+    //   paths.logsDir,
+    // ]) {
+    //   if (!await dir.exists()) {
+    //     await dir.create(recursive: true);
+    //   }
+    // }
+    // return paths;
+    return _prepareFolders(root, cacheRoot);
+  }
+
+  /// FB Changed (20261220): prepares the saved data for one Windows or Linux
+  /// install. Everything sits inside [appFolder]/userdata: the profile,
+  /// layouts, themes, sources, secrets, logs and the cache. The app reads no
+  /// global folder on these systems, so two copies of the app in two folders
+  /// never share data. Throws a FileSystemException with a clear message when
+  /// the app folder cannot be written.
+  static Future<AppPaths> initPortable(Directory appFolder) async {
+    final root = Directory(
+      '${appFolder.path}${Platform.pathSeparator}$portableDataFolderName',
+    );
+    final cacheRoot = Directory('${root.path}${Platform.pathSeparator}cache');
+    return _prepareFolders(root, cacheRoot);
+  }
+
+  static Future<AppPaths> _prepareFolders(
+    Directory root,
+    Directory cacheRoot,
+  ) async {
     final paths = AppPaths(supportDir: root, cacheDir: cacheRoot);
-    for (final dir in <Directory>[
-      root,
-      cacheRoot,
-      paths.layoutsDir,
-      paths.themesDir,
-      paths.sourcesDir,
-      paths.secretsDir,
-      paths.logsDir,
-    ]) {
-      if (!await dir.exists()) {
-        await dir.create(recursive: true);
+    try {
+      for (final dir in <Directory>[
+        root,
+        cacheRoot,
+        paths.layoutsDir,
+        paths.themesDir,
+        paths.sourcesDir,
+        paths.secretsDir,
+        paths.logsDir,
+      ]) {
+        if (!await dir.exists()) {
+          await dir.create(recursive: true);
+        }
       }
+    } on FileSystemException catch (error) {
+      throw FileSystemException(
+        'The app folder is not writable. Move the app to a folder where you '
+        'can save files.',
+        error.path ?? root.path,
+      );
     }
     return paths;
   }
@@ -215,4 +308,253 @@ Future<void> _copyTree(Directory from, Directory to) async {
       await entity.copy(target);
     }
   }
+}
+
+/// FB Changed (20261220): finds the old shared data folder for this user and
+/// copies its files into userdata once. Windows and Linux used one shared
+/// folder per user before, so every copy of the app saw the same profile and
+/// keys. path_provider only names the old folder here; the app reads data only
+/// from that old folder during this one-time copy. Any error is logged and
+/// does not stop the start.
+Future<void> migrateOldGlobalData(AppPaths paths) async {
+  try {
+    final support = await getApplicationSupportDirectory();
+    // FB Changed (20261220): the candidate names moved into a helper, so a
+    // test can check them. The old lines are kept, commented, for history.
+    // final sep = Platform.pathSeparator;
+    // await migrateGlobalData(paths, <Directory>[
+    //   Directory('${support.path}${sep}tempest_dashboard'),
+    //   Directory('${support.path}${sep}tempest_console'),
+    // ]);
+    await migrateGlobalData(paths, oldGlobalDataCandidates(support));
+  } catch (error) {
+    AppLog.instance.warn('Old data check skipped: $error');
+  }
+}
+
+/// FB Changed (20261220): names the old shared support folders in newest-first
+/// order. The app used tempest_dashboard before this change and
+/// tempest_console before the rename. Public so a test can check the names.
+List<Directory> oldGlobalDataCandidates(Directory support) {
+  final sep = Platform.pathSeparator;
+  return <Directory>[
+    Directory('${support.path}${sep}tempest_dashboard'),
+    Directory('${support.path}${sep}tempest_console'),
+  ];
+}
+
+/// FB Changed (20261220): copies the files from the first old folder that has
+/// data into [paths].supportDir. Existing files in userdata are never
+/// overwritten. A new install with its own saved profile or keys is left
+/// alone. On success a marker is written in the old folder, so another copy
+/// of the app in another folder does not copy the same old data again. The old
+/// files are kept, so nothing is lost. Returns true when files were copied.
+/// [oldDirs] is in newest-first order. Public so tests can use temp folders.
+Future<bool> migrateGlobalData(
+  AppPaths paths,
+  Iterable<Directory> oldDirs,
+) async {
+  final sep = Platform.pathSeparator;
+  final pending = File(
+    '${paths.supportDir.path}$sep$legacyMigrationPendingName',
+  );
+  try {
+    String? pendingSource;
+    try {
+      if (await pending.exists()) {
+        pendingSource = (await pending.readAsString()).trim();
+      }
+    } on FileSystemException catch (error) {
+      AppLog.instance.warn('Old data resume check failed: ${error.message}');
+    }
+    Directory? source;
+    if (pendingSource != null && pendingSource.isNotEmpty) {
+      source = Directory(pendingSource);
+    } else {
+      source = await _pickOldDataSource(oldDirs);
+    }
+    if (source == null || !await source.exists()) {
+      if (await pending.exists()) {
+        await pending.delete();
+      }
+      return false;
+    }
+    final marker = File('${source.path}$sep$legacyMigrationMarkerName');
+    if (await marker.exists()) {
+      if (await pending.exists()) {
+        await pending.delete();
+      }
+      return false;
+    }
+    // A fresh folder without saved data takes the old files. A folder that
+    // already has its own profile or keys belongs to another install, so the
+    // old data stays where it is.
+    if ((pendingSource == null || pendingSource.isEmpty) &&
+        await _hasOwnSavedData(paths)) {
+      return false;
+    }
+    if (!await pending.exists()) {
+      await pending.writeAsString(source.path, flush: true);
+    }
+    var failed = false;
+    var copied = 0;
+    final prefix = source.path.endsWith(sep)
+        ? source.path
+        : '${source.path}$sep';
+    final secrets = SecretStore();
+    // FB Changed (20261220): removed the unneeded braces from this path
+    // string. The old line is kept, commented, for history.
+    // final importRoot = '${paths.supportDir.path}${sep}$legacyImportFolderName';
+    final importRoot = '${paths.supportDir.path}$sep$legacyImportFolderName';
+    await for (final entity
+        in source.list(recursive: true, followLinks: false)) {
+      if (entity is! File || !entity.path.startsWith(prefix)) {
+        continue;
+      }
+      final relative = entity.path.substring(prefix.length);
+      if (relative == legacyMigrationMarkerName ||
+          relative == legacyMigrationPendingName) {
+        continue;
+      }
+      final target = File('${paths.supportDir.path}$sep$relative');
+      try {
+        // FB Changed (20261220): a name clash is never dropped. The old lines
+        // that skipped every existing target are kept, commented, for history.
+        // if (await target.exists()) {
+        //   continue;
+        // }
+        if (await target.exists()) {
+          if (await _sameBytes(entity, target)) {
+            continue;
+          }
+          // FB Changed (20261220): files the app loads from the config folders
+          // take the old copy, and the existing copy is saved under
+          // legacy_import/existing so nothing is lost. Other files keep the
+          // new copy, and the old copy is saved under legacy_import.
+          if (_isOldConfigFile(relative)) {
+            final keep = File('$importRoot${sep}existing$sep$relative');
+            await keep.parent.create(recursive: true);
+            await target.copy(keep.path);
+          } else {
+            final backup = File('$importRoot$sep$relative');
+            await backup.parent.create(recursive: true);
+            await entity.copy(backup.path);
+            copied++;
+            continue;
+          }
+        }
+        await target.parent.create(recursive: true);
+        await entity.copy(target.path);
+        copied++;
+        // FB Changed (20261220): a copied secret is restricted at once, so a
+        // later copy failure never leaves a token with wider rights.
+        if (relative.startsWith('secrets$sep') ||
+            relative.startsWith('secrets/')) {
+          await secrets.restrictCopied(target);
+        }
+      } on FileSystemException catch (error) {
+        failed = true;
+        AppLog.instance.warn(
+          'Old data file copy failed for $relative: ${error.message}',
+        );
+      } catch (error) {
+        failed = true;
+        AppLog.instance.warn('Old data file copy failed for $relative: $error');
+      }
+    }
+    if (failed) {
+      return false;
+    }
+    // FB Changed (20261220): each token or key is restricted as it is copied
+    // now. The old lines are kept, commented, for history.
+    // final secrets = SecretStore();
+    // await secrets.restrictCopied(paths.tokenFile);
+    // await secrets.restrictCopied(paths.openAqKeyFile);
+    try {
+      if (await pending.exists()) {
+        await pending.delete();
+      }
+    } on FileSystemException catch (error) {
+      AppLog.instance.warn(
+        'Old data pending file cleanup failed: ${error.message}',
+      );
+    }
+    try {
+      await marker.writeAsString(
+        '${paths.supportDir.path}$sep${DateTime.now().toUtc().toIso8601String()}',
+        flush: true,
+      );
+    } on FileSystemException catch (error) {
+      AppLog.instance.warn('Old data marker write failed: ${error.message}');
+    }
+    if (copied > 0) {
+      AppLog.instance.info('Saved data copied from old folder: ${source.path}');
+    }
+    return copied > 0;
+  } catch (error) {
+    AppLog.instance.warn('Old data copy skipped: $error');
+    return false;
+  }
+}
+
+/// FB Changed (20261220): the newest old data folder that holds at least one
+/// file. The old shared folder had the data directly, so a folder with no
+/// files has nothing to copy.
+Future<Directory?> _pickOldDataSource(Iterable<Directory> oldDirs) async {
+  for (final dir in oldDirs) {
+    try {
+      if (!await dir.exists()) {
+        continue;
+      }
+      await for (final entity in dir.list(recursive: true, followLinks: false)) {
+        if (entity is File) {
+          return dir;
+        }
+      }
+    } on FileSystemException catch (error) {
+      AppLog.instance.warn('Old data folder check failed: ${error.message}');
+    }
+  }
+  return null;
+}
+
+/// FB Changed (20261220): true when two files hold the same bytes. A read
+/// error goes to the caller, which keeps the migration pending for a retry.
+Future<bool> _sameBytes(File first, File second) async {
+  final a = await first.readAsBytes();
+  final b = await second.readAsBytes();
+  if (a.length != b.length) {
+    return false;
+  }
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// FB Changed (20261220): true for the files the app loads as layouts, themes,
+/// sources or the saved ISS orbit record. On a name clash the old copy wins, so
+/// an edited old file keeps working after the one-time migration.
+bool _isOldConfigFile(String relative) {
+  final path = relative.replaceAll('\\', '/');
+  return path.startsWith('layouts/') ||
+      path.startsWith('themes/') ||
+      path.startsWith('sources/') ||
+      path == 'iss_tle.txt';
+}
+
+/// FB Changed (20261220): true when userdata already holds its own profile,
+/// WeatherFlow token or OpenAQ key. That means the owner already used this
+/// install, so old shared data must not be copied over it.
+Future<bool> _hasOwnSavedData(AppPaths paths) async {
+  final sep = Platform.pathSeparator;
+  if (await File('${paths.supportDir.path}${sep}profile.json').exists()) {
+    return true;
+  }
+  if (await paths.tokenFile.exists()) {
+    return true;
+  }
+  return paths.openAqKeyFile.exists();
 }

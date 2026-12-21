@@ -17,6 +17,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/validate.dart';
 import '../../state/providers.dart';
 import '../help/help_window.dart';
+// FB Changed (20261220): the ISS tile row has a button that opens the ISS
+// settings dialog for the location override and day count.
+import '../iss/iss_dialog.dart';
+// FB Changed (20261220): the tile list now scrolls inside a wide, always
+// visible scrollbar that works on a touch screen.
+import '../scroll_area.dart';
 import 'layout_spec.dart';
 
 class LayoutEditorScreen extends ConsumerStatefulWidget {
@@ -356,6 +362,157 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
     }
   }
 
+  // FB Changed (20261220): opens the ISS settings dialog from the tile setup
+  // row, so the location override and day count are easy to reach on a touch
+  // screen. An error shows a short message, never a crash.
+  Future<void> _openIssDialog() async {
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => IssDialog(controller: ref.read(appControllerProvider)),
+      );
+    } catch (error) {
+      if (mounted) {
+        _showError('The ISS settings dialog did not open.');
+      }
+    }
+  }
+
+  // FB Changed (20261220): the tile data picker is a dialog with a wide scroll
+  // bar that stays visible all the time, so a finger can scroll the long tile
+  // list on a touch screen. The old popup menu and drop down picker are kept,
+  // commented, in build and _typeField for history.
+  Future<String?> _pickTileType({String? current}) async {
+    try {
+      return await showDialog<String>(
+        context: context,
+        builder: (dialogContext) {
+          return Dialog(
+            insetPadding: const EdgeInsets.all(20),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460, maxHeight: 520),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 12, 8, 4),
+                    child: Row(
+                      children: <Widget>[
+                        const Expanded(
+                          child: Text(
+                            'Choose tile data',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.of(dialogContext).pop(),
+                          icon: const Icon(Icons.close),
+                          tooltip: 'Close tile picker',
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  Flexible(
+                    child: ScrollArea(
+                      // The picker keeps its static bar whatever the dashboard
+                      // scroll bar button says.
+                      alwaysVisible: true,
+                      // FB Changed (20261221): the picker list is grouped and
+                      // sorted now. Each group has a heading, then its tile
+                      // types in alphabetical label order. The old flat
+                      // ListView.builder is kept, commented, for history.
+                      /*
+                      builder: (context, scrollController) => ListView.builder(
+                        controller: scrollController,
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        itemCount: tileTypeLabels.length,
+                        itemBuilder: (context, index) {
+                          final entry =
+                              tileTypeLabels.entries.elementAt(index);
+                          final selected = entry.key == current;
+                          return ListTile(
+                            key: ValueKey<String>(
+                              'tile-picker-${entry.key}',
+                            ),
+                            title: Text(entry.value),
+                            trailing: selected
+                                ? const Icon(Icons.check, size: 20)
+                                : null,
+                            onTap: () =>
+                                Navigator.of(dialogContext).pop(entry.key),
+                          );
+                        },
+                      ),
+                      */
+                      builder: (context, scrollController) => ListView(
+                        controller: scrollController,
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        children: <Widget>[
+                          for (final group in tileTypeGroups) ...<Widget>[
+                            Padding(
+                              key: ValueKey<String>(
+                                'tile-picker-group-${group.title}',
+                              ),
+                              padding: const EdgeInsets.fromLTRB(
+                                16,
+                                12,
+                                16,
+                                4,
+                              ),
+                              child: Text(
+                                group.title,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.4,
+                                ),
+                              ),
+                            ),
+                            for (final type in group.types)
+                              ListTile(
+                                key: ValueKey<String>(
+                                  'tile-picker-$type',
+                                ),
+                                title: Text(tileTypeLabels[type] ?? type),
+                                trailing: type == current
+                                    ? const Icon(Icons.check, size: 20)
+                                    : null,
+                                onTap: () =>
+                                    Navigator.of(dialogContext).pop(type),
+                              ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    } catch (error) {
+      if (mounted) {
+        _showError('The tile picker did not open.');
+      }
+      return null;
+    }
+  }
+
+  // FB Changed (20261220): Add tile opens the tile data picker dialog. The old
+  // direct _addTile call from the popup menu is kept, commented, for history.
+  // void _addTileFromPicker(String type) => _addTile(type);
+  Future<void> _addTileFromPicker() async {
+    final type = await _pickTileType();
+    if (type != null && mounted) {
+      _addTile(type);
+    }
+  }
+
   void _showError(String message) {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
@@ -402,6 +559,10 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
       // history.
       // case 'uv':
         return (4, 3);
+      // FB Changed (20261220): a new ISS spotting tile has room for the next
+      // visible pass, its height and its directions. W and H can change it.
+      case 'iss':
+        return (4, 2);
       default:
         return (2, 2);
     }
@@ -607,10 +768,25 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
                         ),
                       ),
                     )
-                  : ListView.builder(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      itemCount: page.tiles.length,
-                      itemBuilder: (context, index) {
+                  // FB Changed (20261220): the tile list now sits inside a
+                  // wide, always visible scrollbar that works on a touch
+                  // screen. The old direct ListView line is kept, commented,
+                  // for history.
+                  // : ListView.builder(
+                  // FB Changed (20261220): the layout editor tile list keeps its
+                  // wide scroll bar all the time, even when dashboard pages
+                  // use the dynamic bar. The old line is kept, commented, for
+                  // history.
+                  // : ScrollArea(
+                  : ScrollArea(
+                      alwaysVisible: true,
+                      builder: (context, scrollController) =>
+                          ListView.builder(
+                            controller: scrollController,
+                            padding:
+                                const EdgeInsets.symmetric(horizontal: 14),
+                            itemCount: page.tiles.length,
+                            itemBuilder: (context, index) {
                         final tile = page.tiles[index];
                         return _TileRow(
                           key: ValueKey<String>(tile.id),
@@ -641,14 +817,27 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
                           onRemove: () => _removeTile(tile.id),
                           onOption: (key, value) =>
                               _setOption(tile, key, value),
+                          // FB Changed (20261220): the ISS row opens the ISS
+                          // settings dialog from its tile setup.
+                          onOpenIss: _openIssDialog,
+                          // FB Changed (20261220): the Tile shows field opens the
+                          // tile data picker dialog from the editor.
+                          onPickType: (current) =>
+                              _pickTileType(current: current),
                         );
                       },
+                    ),
+                    // FB Changed (20261220): closes ScrollArea.
                     ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 8, 18, 14),
               child: Row(
                 children: [
+                  // FB Changed (20261220): Add tile opens the always scrollable
+                  // tile data picker dialog. The old popup menu is kept,
+                  // commented, for history.
+                  /*
                   PopupMenuButton<String>(
                     onSelected: _addTile,
                     itemBuilder: (context) => <PopupMenuEntry<String>>[
@@ -672,6 +861,13 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
                         ],
                       ),
                     ),
+                  ),
+                  */
+                  TextButton.icon(
+                    key: const Key('add-tile-button'),
+                    onPressed: _addTileFromPicker,
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('Add tile'),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -742,6 +938,10 @@ class _TileRow extends StatelessWidget {
     required this.onDown,
     required this.onRemove,
     required this.onOption,
+    // FB Changed (20261220): the ISS tile row opens the ISS settings dialog.
+    required this.onOpenIss,
+    // FB Changed (20261220): the Tile shows field opens the tile data picker.
+    required this.onPickType,
   });
 
   final TileSpec tile;
@@ -756,6 +956,10 @@ class _TileRow extends StatelessWidget {
   final VoidCallback onDown;
   final VoidCallback onRemove;
   final void Function(String key, Object? value) onOption;
+  // FB Changed (20261220): opens the ISS settings dialog for this ISS tile.
+  final VoidCallback onOpenIss;
+  // FB Changed (20261220): opens the tile data picker for this tile type.
+  final Future<String?> Function(String current) onPickType;
 
   @override
   Widget build(BuildContext context) {
@@ -770,6 +974,11 @@ class _TileRow extends StatelessWidget {
       ),
       child: Column(
         children: [
+          // FB Changed (20261220): the single top row is kept, commented, for
+          // history. The LayoutBuilder below keeps that row on a wide window
+          // and splits the controls over three rows on a narrow window, so
+          // the bigger touch buttons never overflow.
+          /*
           Row(
             children: [
               Column(
@@ -840,6 +1049,62 @@ class _TileRow extends StatelessWidget {
               ),
             ],
           ),
+          */
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth >= 620) {
+                return Row(
+                  children: [
+                    _reorderButtons(),
+                    const SizedBox(width: 6),
+                    // FB Changed (20261220): the field gets the context for its
+                    // picker dialog mounted check. The old line is kept,
+                    // commented, for history.
+                    // Expanded(flex: 3, child: _typeField()),
+                    Expanded(flex: 3, child: _typeField(context)),
+                    const SizedBox(width: 8),
+                    Expanded(flex: 3, child: _titleField()),
+                    const SizedBox(width: 8),
+                    _sizeControl('W', tile.w, onWidth),
+                    const SizedBox(width: 4),
+                    _sizeControl('H', tile.h, onHeight),
+                    const SizedBox(width: 2),
+                    _removeButton(),
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      _reorderButtons(),
+                      const SizedBox(width: 6),
+                      // FB Changed (20261220): the field gets the context for
+                      // its picker dialog mounted check. The old line is kept,
+                      // commented, for history.
+                      // Expanded(child: _typeField()),
+                      Expanded(child: _typeField(context)),
+                      const SizedBox(width: 4),
+                      _removeButton(),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  _titleField(),
+                  const SizedBox(height: 2),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      _sizeControl('W', tile.w, onWidth),
+                      _sizeControl('H', tile.h, onHeight),
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
           // FB Changed (20261214): every tile has a text size menu, so the row
           // shows for all types. The old conditional is kept for history.
           // if (_hasOptions(tile.type)) ...[
@@ -885,13 +1150,130 @@ class _TileRow extends StatelessWidget {
     );
   }
 
+  // FB Changed (20261220): the reorder arrows. The old inline Column in the
+  // tile row is kept, commented, in build for history.
+  Widget _reorderButtons() {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _smallIcon(
+          Icons.keyboard_arrow_up,
+          first ? null : onUp,
+          'Move up',
+        ),
+        _smallIcon(
+          Icons.keyboard_arrow_down,
+          last ? null : onDown,
+          'Move down',
+        ),
+      ],
+    );
+  }
+
+  // FB Changed (20261220): the tile type choice. The old inline dropdown in
+  // the tile row is kept, commented, in build for history. The field now opens
+  // the tile data picker dialog, so its long list has a scroll bar all the
+  // time on a touch screen.
+  Widget _typeField(BuildContext context) {
+    // FB Changed (20261220): the old drop down is kept, commented, for
+    // history.
+    /*
+    return DropdownButtonFormField<String>(
+      key: ValueKey<String>('type-${tile.id}-${tile.type}'),
+      initialValue: tile.type,
+      isExpanded: true,
+      decoration: const InputDecoration(
+        labelText: 'Tile shows',
+        isDense: true,
+      ),
+      items: <DropdownMenuItem<String>>[
+        for (final entry in tileTypeLabels.entries)
+          DropdownMenuItem<String>(
+            value: entry.key,
+            child: Text(
+              entry.value,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
+      onChanged: (value) {
+        if (value != null) {
+          onType(value);
+        }
+      },
+    );
+    */
+    final label = tileTypeLabels[tile.type] ?? tile.type;
+    return InkWell(
+      key: ValueKey<String>('type-${tile.id}-${tile.type}'),
+      borderRadius: BorderRadius.circular(4),
+      onTap: () async {
+        final value = await onPickType(tile.type);
+        // FB Changed (20261220): choosing the current type does nothing, so the
+        // title, size and options are not reset. The old line is kept,
+        // commented, for history.
+        // if (value != null && context.mounted) {
+        if (value != null && value != tile.type && context.mounted) {
+          onType(value);
+        }
+      },
+      child: InputDecorator(
+        decoration: const InputDecoration(
+          labelText: 'Tile shows',
+          isDense: true,
+        ),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 14),
+              ),
+            ),
+            const Icon(Icons.arrow_drop_down, size: 20),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // FB Changed (20261220): the tile title field. The old inline TextField in
+  // the tile row is kept, commented, in build for history.
+  Widget _titleField() {
+    return TextField(
+      controller: title,
+      decoration: const InputDecoration(
+        labelText: 'Title',
+        isDense: true,
+      ),
+      onChanged: onTitle,
+    );
+  }
+
+  // FB Changed (20261220): the remove tile button. The old inline IconButton in
+  // the tile row is kept, commented, in build for history.
+  Widget _removeButton() {
+    return IconButton(
+      onPressed: onRemove,
+      icon: const Icon(Icons.delete_outline, size: 18),
+      tooltip: 'Remove tile',
+      visualDensity: VisualDensity.compact,
+    );
+  }
+
   Widget _smallIcon(IconData icon, VoidCallback? onPressed, String tooltip) {
     return IconButton(
       onPressed: onPressed,
-      icon: Icon(icon, size: 16),
+      // FB Changed (20261220): the reorder arrows are bigger now, so they are
+      // easy to hit on a 10 inch tablet touch screen. The old icon size,
+      // density and constraints are kept, commented, for history.
+      // icon: Icon(icon, size: 16),
+      icon: Icon(icon, size: 24),
       tooltip: tooltip,
-      visualDensity: VisualDensity.compact,
-      constraints: const BoxConstraints(minWidth: 26, minHeight: 22),
+      // visualDensity: VisualDensity.compact,
+      // constraints: const BoxConstraints(minWidth: 26, minHeight: 22),
+      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
       padding: EdgeInsets.zero,
     );
   }
@@ -902,28 +1284,45 @@ class _TileRow extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(fontSize: 10, color: Colors.white54),
+          // FB Changed (20261220): the Text, Value, W and H steppers now have
+          // bigger text and +/- buttons, so a finger can tap them on a touch
+          // screen. The old label style is kept, commented, for history.
+          // style: const TextStyle(fontSize: 10, color: Colors.white54),
+          style: const TextStyle(fontSize: 12, color: Colors.white70),
         ),
         IconButton(
           onPressed: value > 1 ? () => onChanged(value - 1) : null,
-          icon: const Icon(Icons.remove, size: 14),
-          visualDensity: VisualDensity.compact,
-          constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
+          // FB Changed (20261220): bigger minus button for touch. The old
+          // lines are kept, commented, for history.
+          // icon: const Icon(Icons.remove, size: 14),
+          // visualDensity: VisualDensity.compact,
+          // constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
+          icon: const Icon(Icons.remove, size: 22),
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
           padding: EdgeInsets.zero,
         ),
         SizedBox(
-          width: 14,
+          // FB Changed (20261220): a wider value box so the larger number is
+          // not cut. The old width and font size are kept, commented, for
+          // history.
+          // width: 14,
+          width: 24,
           child: Text(
             '$value',
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 12),
+            // style: const TextStyle(fontSize: 12),
+            style: const TextStyle(fontSize: 14),
           ),
         ),
         IconButton(
           onPressed: value < 12 ? () => onChanged(value + 1) : null,
-          icon: const Icon(Icons.add, size: 14),
-          visualDensity: VisualDensity.compact,
-          constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
+          // FB Changed (20261220): bigger plus button for touch. The old
+          // lines are kept, commented, for history.
+          // icon: const Icon(Icons.add, size: 14),
+          // visualDensity: VisualDensity.compact,
+          // constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
+          icon: const Icon(Icons.add, size: 22),
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
           padding: EdgeInsets.zero,
         ),
       ],
@@ -1036,6 +1435,9 @@ class _TileRow extends StatelessWidget {
     'localRadar',
     'satellite',
     'clock',
+    // FB Changed (20261220): the ISS tile has an option button that opens
+    // the ISS settings dialog.
+    'iss',
   }.contains(type);
 
   List<Widget> _options(BuildContext context) {
@@ -1274,6 +1676,17 @@ class _TileRow extends StatelessWidget {
             ),
           ),
         ];
+      // FB Changed (20261220): the ISS tile setup opens the same dialog as
+      // the tile, so latitude, longitude and days are in the layout editor too.
+      case 'iss':
+        return <Widget>[
+          OutlinedButton.icon(
+            key: const Key('iss-open-settings'),
+            onPressed: onOpenIss,
+            icon: const Icon(Icons.satellite_alt_outlined, size: 16),
+            label: const Text('ISS location and days…'),
+          ),
+        ];
       default:
         return const <Widget>[];
     }
@@ -1306,21 +1719,39 @@ class _TileRow extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(fontSize: 11, color: Colors.white70),
+          // FB Changed (20261220): the Days, Items and Frames steppers use the
+          // same bigger touch sizes as the size steppers. The old lines are
+          // kept, commented, for history.
+          // style: const TextStyle(fontSize: 11, color: Colors.white70),
+          style: const TextStyle(fontSize: 12, color: Colors.white70),
         ),
         IconButton(
           onPressed: value > min ? () => onChanged(value - 1) : null,
-          icon: const Icon(Icons.remove, size: 14),
-          visualDensity: VisualDensity.compact,
-          constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
+          // FB Changed (20261220): bigger minus button for touch. The old lines
+          // are kept, commented, for history.
+          // icon: const Icon(Icons.remove, size: 14),
+          // visualDensity: VisualDensity.compact,
+          // constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
+          icon: const Icon(Icons.remove, size: 22),
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
           padding: EdgeInsets.zero,
         ),
-        Text('$value', style: const TextStyle(fontSize: 12)),
+        Text(
+          '$value',
+          // FB Changed (20261220): bigger number for touch. The old style is
+          // kept, commented, for history.
+          // style: const TextStyle(fontSize: 12),
+          style: const TextStyle(fontSize: 14),
+        ),
         IconButton(
           onPressed: value < max ? () => onChanged(value + 1) : null,
-          icon: const Icon(Icons.add, size: 14),
-          visualDensity: VisualDensity.compact,
-          constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
+          // FB Changed (20261220): bigger plus button for touch. The old lines
+          // are kept, commented, for history.
+          // icon: const Icon(Icons.add, size: 14),
+          // visualDensity: VisualDensity.compact,
+          // constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
+          icon: const Icon(Icons.add, size: 22),
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
           padding: EdgeInsets.zero,
         ),
       ],

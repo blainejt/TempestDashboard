@@ -18,6 +18,9 @@ import '../../data/update/update_client.dart';
 // FB Changed (20261218): the dialog reads the install state from the
 // controller and starts or cancels an install.
 import '../../state/app_controller.dart';
+// FB Changed (20261220): the release notes now scroll inside a wide, always
+// visible scrollbar that works on a touch screen.
+import '../scroll_area.dart';
 
 /// FB Changed (20261217): opens an https address in the browser. The dialog
 /// takes an optional [openUrl] so a test can check the address without a
@@ -203,8 +206,14 @@ class _UpdateDialogState extends State<UpdateDialog> {
       ),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
-        child: SingleChildScrollView(
-          child: Column(
+        // FB Changed (20261220): the release notes now sit inside a wide,
+        // always visible scrollbar for touch screens. The old direct
+        // SingleChildScrollView line is kept, commented, for history.
+        // child: SingleChildScrollView(
+        child: ScrollArea(
+          builder: (context, scrollController) => SingleChildScrollView(
+            controller: scrollController,
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
@@ -216,6 +225,13 @@ class _UpdateDialogState extends State<UpdateDialog> {
               Text(
                 'You have $appVersionWithStage.',
                 style: const TextStyle(fontSize: 12),
+              ),
+              // FB Changed (20261220): the dialog asks a clear yes or no
+              // question now, because Yes installs the update at once.
+              const SizedBox(height: 8),
+              const Text(
+                'Install it now?',
+                style: TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 12),
               const Text(
@@ -262,6 +278,8 @@ class _UpdateDialogState extends State<UpdateDialog> {
               ],
             ],
           ),
+          // FB Changed (20261220): closes the scroll view inside ScrollArea.
+          ),
         ),
       ),
       actions: restarting
@@ -274,9 +292,16 @@ class _UpdateDialogState extends State<UpdateDialog> {
                   ),
                 ]
               : <Widget>[
+                  // FB Changed (20261220): Later is No now, and Install update
+                  // is Yes, so the owner can answer the question at once. The
+                  // old button lines are kept, commented, for history.
+                  // TextButton(
+                  //   onPressed: () => Navigator.of(context).pop(),
+                  //   child: const Text('Later'),
+                  // ),
                   TextButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Later'),
+                    child: const Text('No'),
                   ),
                   TextButton(
                     onPressed: _opening ? null : _openReleasePage,
@@ -286,9 +311,12 @@ class _UpdateDialogState extends State<UpdateDialog> {
                     onPressed:
                         controller == null ? null : () => _install(),
                     icon: const Icon(Icons.system_update_alt, size: 16),
-                    label: Text(
-                      installError != null ? 'Try again' : 'Install update',
-                    ),
+                    // FB Changed (20261220): the old label line is kept,
+                    // commented, for history.
+                    // label: Text(
+                    //   installError != null ? 'Try again' : 'Install update',
+                    // ),
+                    label: Text(installError != null ? 'Try again' : 'Yes'),
                   ),
                 ],
     );
