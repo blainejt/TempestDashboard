@@ -6,7 +6,7 @@ satellite pictures, weather alerts, tropical storms and air quality on one
 screen. It runs on Windows, Linux, Raspberry Pi and Android and is built with
 Flutter.
 
-The current version is **0.0.6**. The top bar shows it as `v0.0.6 Alpha`.
+The current version is **0.0.7**. The top bar shows it as `v0.0.7 Alpha`.
 
 The user guide with screenshots is at [tempestdashboard.thenerdgroup.net](https://tempestdashboard.thenerdgroup.net/).
 
@@ -21,17 +21,17 @@ the file for your platform:
 
 | Platform | File | Runs on |
 | --- | --- | --- |
-| Windows | `tempest-dashboard-0.0.6-windows-x64.zip` | Windows 10 or 11, 64-bit |
-| Linux PC | `tempest-dashboard-0.0.6-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
-| Raspberry Pi | `tempest-dashboard-0.0.6-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
-| Android | `tempest-dashboard-0.0.6-android.apk` | Android 7.0 (API level 24) or newer |
+| Windows | `tempest-dashboard-0.0.7-windows-x64.zip` | Windows 10 or 11, 64-bit |
+| Linux PC | `tempest-dashboard-0.0.7-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
+| Raspberry Pi | `tempest-dashboard-0.0.7-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
+| Android | `tempest-dashboard-0.0.7-android.apk` | Android 7.0 (API level 24) or newer |
 
 The release file names hold the version number. A newer release has its own
 version in the file names.
 
 ### Windows
 
-1. Download `tempest-dashboard-0.0.6-windows-x64.zip`.
+1. Download `tempest-dashboard-0.0.7-windows-x64.zip`.
 2. Unpack the zip. Keep the whole folder together. It holds
    `tempest_dashboard.exe`, the `.dll` files and the `data` folder.
 3. Run `tempest_dashboard.exe`.
@@ -43,15 +43,15 @@ it also runs on a PC without the Visual C++ Redistributable.
 
 ### Linux PC
 
-1. Download `tempest-dashboard-0.0.6-linux-x64.tar.gz`.
+1. Download `tempest-dashboard-0.0.7-linux-x64.tar.gz`.
 2. Install the system libraries (Ubuntu and Debian):
    ```sh
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
    ```
 3. Unpack the file and start the app:
    ```sh
-   tar -xzf tempest-dashboard-0.0.6-linux-x64.tar.gz
-   cd tempest-dashboard-0.0.6-linux-x64
+   tar -xzf tempest-dashboard-0.0.7-linux-x64.tar.gz
+   cd tempest-dashboard-0.0.7-linux-x64
    ./tempest_dashboard
    ```
 4. Keep the whole folder together. The `lib` and `data` folders must stay next
@@ -81,18 +81,18 @@ ways. See [image/README.md](image/README.md) for the full steps.
   [Releases page](https://github.com/blainejt/TempestDashboard/releases). The
   Trixie and Bookworm versions are in the same pre-release.
 
-1. Download `tempest-dashboard-0.0.6-linux-arm64.tar.gz`.
+1. Download `tempest-dashboard-0.0.7-linux-arm64.tar.gz`.
 2. Install the system libraries and start the app the same way as on Linux:
    ```sh
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
-   tar -xzf tempest-dashboard-0.0.6-linux-arm64.tar.gz
-   cd tempest-dashboard-0.0.6-linux-arm64
+   tar -xzf tempest-dashboard-0.0.7-linux-arm64.tar.gz
+   cd tempest-dashboard-0.0.7-linux-arm64
    ./tempest_dashboard
    ```
 
 ### Android
 
-1. Download `tempest-dashboard-0.0.6-android.apk` on the phone, or copy the
+1. Download `tempest-dashboard-0.0.7-android.apk` on the phone, or copy the
    file to the phone.
 2. Open the file. If Android asks, allow this app or browser to install apps.
 3. Open **Tempest Dashboard**.
@@ -346,9 +346,9 @@ Do not share the `secrets` folder.
 
 ## Updates
 
-The app checks GitHub Releases when it starts, at most once every 24 hours,
-and when you press **Check for updates** in Settings. It uses only the public
-GitHub releases address and needs no login.
+The app checks GitHub Releases when it starts, every 12 hours while it stays
+open, and when you press **Check for updates** in Settings. It uses only the
+public GitHub releases address and needs no login.
 
 When a newer release exists, the strip at the bottom shows **Click to update**
 at the bottom right, next to the scroll bar button. Press it, or press **View
@@ -361,13 +361,19 @@ release notes and the question **Install it now?**. It has these buttons:
 - **Open release page** opens the release in your browser.
 
 On Windows, Linux and Raspberry Pi, the app unpacks the update into a waiting
-folder inside `userdata`, writes a small helper script there, closes, and
-starts the helper. The helper waits for the app to close, backs up the old app
-files without `userdata`, copies the new files into the same folder, and
-starts the new version. If the copy fails, the helper puts the old files back
-and writes an error note. The next start shows that note in Settings. The new
-version removes the waiting and backup folders when it starts. Your `userdata`
-folder, with your settings, layouts, themes and keys, is not changed.
+folder inside `userdata`, starts the new version in updater mode, and closes.
+The new version shows a small **Tempest Dashboard Updater** window. It waits
+for the old app to close, backs up the old app files without `userdata`, copies
+the new files into the same folder, and starts the new version. No command
+window or helper script is used. If the copy or start fails, the updater puts
+the old files back, shows the reason in its window, and writes an error note.
+The next start shows that note in Settings. The new version removes the waiting
+and backup folders when it starts. Your `userdata` folder, with your settings,
+layouts, themes and keys, is not changed.
+
+Versions 0.0.5 and 0.0.6 on Windows used an older helper that could stay at a
+command window. If you use one of those versions, install 0.0.7 by hand once
+from the release page. Updates from 0.0.7 onward use the updater window.
 
 On Android, the app downloads the APK, checks its SHA-256 value, and opens the
 Android system installer. If Android asks, allow Tempest Dashboard to install
@@ -545,26 +551,26 @@ To make a release:
 4. Make a tag that starts with `v` and push it:
 
    ```sh
-   git tag -a v0.0.6 -m "Tempest Dashboard 0.0.6 Alpha"
-   git push origin v0.0.6
+   git tag -a v0.0.7 -m "Tempest Dashboard 0.0.7 Alpha"
+   git push origin v0.0.7
    ```
 
 5. GitHub builds four files and creates the release with a title that shows
-   the version and stage, for example **Tempest Dashboard 0.0.6 Alpha**.
+   the version and stage, for example **Tempest Dashboard 0.0.7 Alpha**.
 6. If a build fails, no release is made. Fix the problem and push the fix to
    `main`. Then move the tag to the new commit and push the tag again. Move a
    tag only when no release was made for it:
 
    ```sh
-   git tag -f -a v0.0.6 -m "Tempest Dashboard 0.0.6 Alpha"
-   git push --force origin v0.0.6
+   git tag -f -a v0.0.7 -m "Tempest Dashboard 0.0.7 Alpha"
+   git push --force origin v0.0.7
    ```
 
 This repository uses immutable releases. After GitHub publishes a release,
 its tag and files cannot be changed. A tag name that had a release cannot be
 used again, even after the release is deleted. To fix a released version,
-make a new release with a new tag name, for example `v0.0.6-alpha`. The title
-still shows the version and stage: **Tempest Dashboard 0.0.6 Alpha**.
+make a new release with a new tag name, for example `v0.0.7-alpha`. The title
+still shows the version and stage: **Tempest Dashboard 0.0.7 Alpha**.
 
 The app's update check reads the latest published full release. Mark a
 release as a pre-release on GitHub if the app should not offer it. Keep the

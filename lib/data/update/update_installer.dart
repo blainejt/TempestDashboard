@@ -16,6 +16,9 @@ import 'package:http/http.dart' as http;
 
 import '../../core/app_info.dart';
 import '../../core/paths.dart';
+// FB Changed (20261221): the helper runs the Flutter updater window from the
+// new version, not a script. The job environment name lives in this file.
+import 'update_applier.dart';
 import 'update_client.dart';
 
 /// FB Changed (20261218): how long one download waits for GitHub to answer or
@@ -123,7 +126,11 @@ class UpdateInstallService {
     this.currentVersion = appVersion,
     this.platformKey,
     this.appDir,
-    Future<void> Function(String scriptPath, bool windows)? launchHelper,
+    // FB Changed (20261221): the helper is now the new app started with the
+    // update job file, not a script. The old line is kept, commented, for
+    // history.
+    // Future<void> Function(String scriptPath, bool windows)? launchHelper,
+    Future<void> Function(String helperPath, String jobPath)? launchHelper,
     void Function(int code)? exitApp,
     Future<String?> Function(String path)? androidInstall,
   })  : // FB Changed (20261218): the public parameter names stay usable from
@@ -139,7 +146,11 @@ class UpdateInstallService {
   final String currentVersion;
   final String? platformKey;
   final Directory? appDir;
-  final Future<void> Function(String scriptPath, bool windows) _launchHelper;
+  // FB Changed (20261221): the helper launcher now gets the helper app path
+  // and the update job file path. The old line is kept, commented, for
+  // history.
+  // final Future<void> Function(String scriptPath, bool windows) _launchHelper;
+  final Future<void> Function(String helperPath, String jobPath) _launchHelper;
   final void Function(int code) _exitApp;
   final Future<String?> Function(String path)? _androidInstall;
 
@@ -249,7 +260,18 @@ class UpdateInstallService {
         message = note ??
             'The last update did not finish. The old version is still in use.';
       }
-      await _deleteDirIfExists(waitingDir);
+      // FB Changed (20261221): the helper window exits while the new app
+      // starts, so the waiting folder can stay locked for a moment. Wait for
+      // the helper process first, then retry the delete. The old call is
+      // kept, commented, for history.
+      // await _deleteDirIfExists(waitingDir);
+      final helperPid = int.tryParse(
+        Platform.environment[updateHelperPidEnv] ?? '',
+      );
+      if (helperPid != null && helperPid > 0) {
+        await waitForProcessExit(helperPid);
+      }
+      await _deleteDirIfExistsWhenReady(waitingDir);
       await _deleteDirIfExists(backupDir);
       await _deleteIfExists(pendingFile);
       await _deleteIfExists(errorFile);
@@ -281,9 +303,12 @@ class UpdateInstallService {
     final waitingDir = Directory(_join(updatesDir.path, 'waiting'));
     final backupDir = Directory(_join(updatesDir.path, 'backup'));
     final windows = key == 'windows-x64';
-    final scriptFile = File(
-      _join(updatesDir.path, windows ? 'apply_update.cmd' : 'apply_update.sh'),
-    );
+    // FB Changed (20261221): no script file is written now. The new version
+    // shows a Flutter updater window instead. The old lines are kept,
+    // commented, for history.
+    // final scriptFile = File(
+    //   _join(updatesDir.path, windows ? 'apply_update.cmd' : 'apply_update.sh'),
+    // );
     final pendingFile = File(_join(updatesDir.path, 'pending_update.json'));
     final errorFile = File(_join(updatesDir.path, 'update_error.txt'));
 
@@ -319,33 +344,76 @@ class UpdateInstallService {
       if (!await updatesDir.exists()) {
         await updatesDir.create(recursive: true);
       }
-      final script = windows
-          ? buildWindowsUpdateScript(
-              appDir: targetAppDir.path,
-              newDir: root.path,
-              backupDir: backupDir.path,
-              errorFile: errorFile.path,
-              pid: pid,
-            )
-          : buildLinuxUpdateScript(
-              appDir: targetAppDir.path,
-              newDir: root.path,
-              backupDir: backupDir.path,
-              errorFile: errorFile.path,
-              pid: pid,
-            );
-      await scriptFile.writeAsString(script, flush: true);
-      if (!windows) {
-        await _makeExecutable(scriptFile);
-      }
+      // FB Changed (20261221): the old script build and write lines are kept,
+      // commented, for history. The helper is the new app in the waiting
+      // folder. It reads the job file and runs the Flutter update window.
+      // final script = windows
+      //     ? buildWindowsUpdateScript(
+      //         appDir: targetAppDir.path,
+      //         newDir: root.path,
+      //         backupDir: backupDir.path,
+      //         errorFile: errorFile.path,
+      //         pid: pid,
+      //       )
+      //     : buildLinuxUpdateScript(
+      //         appDir: targetAppDir.path,
+      //         newDir: root.path,
+      //         backupDir: backupDir.path,
+      //         errorFile: errorFile.path,
+      //         pid: pid,
+      //       );
+      // await scriptFile.writeAsString(script, flush: true);
+      // if (!windows) {
+      //   await _makeExecutable(scriptFile);
+      // }
+      final helperPath = _join(
+        root.path,
+        windows ? 'tempest_dashboard.exe' : 'tempest_dashboard',
+      );
+      // FB Changed (20261221): the job waits on the unpacked app folder
+      // (root.path), not the waiting parent folder. The helper copies the
+      // files inside root into the app folder. The old map lines are kept,
+      // commented, for history.
+      // await pendingFile.writeAsString(
+      //   const JsonEncoder.withIndent('  ').convert(<String, dynamic>{
+      //     'schema': 'tempest.update_pending/1',
+      //     'version': update.version,
+      //     'waiting': waitingDir.path,
+      //     'backup': backupDir.path,
+      //     'appDir': targetAppDir.path,
+      //     'pid': pid,
+      //     'errorFile': errorFile.path,
+      //     'executable':
+      //         windows ? 'tempest_dashboard.exe' : 'tempest_dashboard',
+      //     'startedUtc': DateTime.now().toUtc().toIso8601String(),
+      //   }),
+      //   flush: true,
+      // );
+      final job = UpdateJob(
+        version: update.version,
+        waitingDir: root.path,
+        backupDir: backupDir.path,
+        appDir: targetAppDir.path,
+        errorFile: errorFile.path,
+        executable: windows ? 'tempest_dashboard.exe' : 'tempest_dashboard',
+        pid: pid,
+      );
       await pendingFile.writeAsString(
         const JsonEncoder.withIndent('  ').convert(<String, dynamic>{
           'schema': 'tempest.update_pending/1',
-          'version': update.version,
-          'waiting': waitingDir.path,
-          'backup': backupDir.path,
-          'appDir': targetAppDir.path,
-          'script': scriptFile.path,
+          // FB Changed (20261221): the job fields come from UpdateJob.toJson()
+          // so the writer and reader share one schema. The old script entry
+          // and field lines are kept, commented, for history.
+          // 'version': update.version,
+          // 'waiting': waitingDir.path,
+          // 'backup': backupDir.path,
+          // 'appDir': targetAppDir.path,
+          // 'script': scriptFile.path,
+          // 'pid': pid,
+          // 'errorFile': errorFile.path,
+          // 'executable':
+          //     windows ? 'tempest_dashboard.exe' : 'tempest_dashboard',
+          ...job.toJson(),
           'startedUtc': DateTime.now().toUtc().toIso8601String(),
         }),
         flush: true,
@@ -355,7 +423,10 @@ class UpdateInstallService {
       }
       onProgress(const UpdateInstallProgress(UpdateInstallStage.starting));
       try {
-        await _launchHelper(scriptFile.path, windows);
+        // FB Changed (20261221): start the new app with the job file path.
+        // The old script launch line is kept, commented, for history.
+        // await _launchHelper(scriptFile.path, windows);
+        await _launchHelper(helperPath, pendingFile.path);
       } catch (_) {
         await _deleteIfExists(pendingFile);
         throw const _UpdateInstallException('The update could not start.');
@@ -527,6 +598,11 @@ class UpdateInstallService {
   }
 }
 
+// FB Changed (20261221): the helper is the new app in the waiting folder. It
+// starts with TEMPEST_UPDATE_JOB set to the job file path, so the new copy
+// opens the Flutter updater window and finishes the update. The old script
+// launcher is kept, commented, for history.
+/*
 Future<void> _defaultLaunchHelper(String scriptPath, bool windows) async {
   if (windows) {
     await Process.start(
@@ -540,6 +616,20 @@ Future<void> _defaultLaunchHelper(String scriptPath, bool windows) async {
       <String>[scriptPath],
       mode: ProcessStartMode.detached,
     );
+  }
+}
+*/
+Future<void> _defaultLaunchHelper(String helperPath, String jobPath) async {
+  try {
+    await Process.start(
+      helperPath,
+      const <String>[],
+      workingDirectory: File(helperPath).parent.path,
+      environment: <String, String>{updateHelperJobEnv: jobPath},
+      mode: ProcessStartMode.detached,
+    );
+  } catch (error) {
+    throw _UpdateInstallException('The update helper could not start.');
   }
 }
 
@@ -640,6 +730,10 @@ Future<Directory?> findUpdateRoot(
   return candidate;
 }
 
+// FB Changed (20261221): the old script builders are retired. No update
+// script is generated or run now; the new app's Flutter helper handles
+// updates. The old code is kept, commented, for history.
+/*
 /// FB Changed (20261218): the Windows helper script. It waits for the app
 /// process to end, backs up the old app folder, copies the new files over it,
 /// starts the new app and puts the backup back if the copy fails.
@@ -688,7 +782,9 @@ exit /b 1
 exit /b 1
 ''';
 }
+*/
 
+/*
 /// FB Changed (20261218): the Linux and Raspberry Pi helper script. It waits
 /// for the app process to end, backs up the old app folder, copies the new
 /// files over it, starts the new app and puts the backup back if the copy
@@ -749,6 +845,8 @@ nohup "\$APP_DIR/tempest_dashboard" >/dev/null 2>&1 &
 exit 0
 ''';
 }
+*/
+*/
 
 Future<bool> _isWritable(Directory dir) async {
   try {
@@ -808,6 +906,22 @@ Future<void> _deleteDirIfExists(Directory dir) async {
   }
 }
 
+// FB Changed (20261221): retries the waiting folder delete after an update, so
+// a helper window that is still closing cannot leave the update files behind.
+Future<void> _deleteDirIfExistsWhenReady(Directory dir) async {
+  for (var attempt = 0; attempt < 12; attempt++) {
+    await _deleteDirIfExists(dir);
+    try {
+      if (!await dir.exists()) {
+        return;
+      }
+    } catch (_) {
+      return;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+  }
+}
+
 String _join(String a, String b) {
   if (a.endsWith(Platform.pathSeparator)) {
     return '$a$b';
@@ -848,6 +962,8 @@ List<String>? _safeArchiveSegments(String name) {
   return out;
 }
 
-String _cmdValue(String value) => value.replaceAll('%', '%%');
-
-String _shQuote(String value) => "'${value.replaceAll("'", "'\\''")}'";
+// FB Changed (20261221): these two helpers belonged to the retired script
+// builders. The old lines are kept, commented, for history.
+// String _cmdValue(String value) => value.replaceAll('%', '%%');
+//
+// String _shQuote(String value) => "'${value.replaceAll("'", "'\\''")}'";

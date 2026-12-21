@@ -173,6 +173,9 @@ void main() {
     expect(File('${temp.path}/evil.txt').existsSync(), isFalse);
   });
 
+  // FB Changed (20261221): the old script builders are retired, so their old
+  // test is kept, commented, for history.
+  /*
   test('the helper scripts wait, back up, copy and restart', () {
     final windows = buildWindowsUpdateScript(
       appDir: r'C:\Apps\Tempest Dashboard',
@@ -256,6 +259,8 @@ void main() {
     );
     expect(renamedLinux, contains('! -name saved -exec rm -rf'));
   });
+  */
+  */
 
   test('desktop install downloads, checks, unpacks and starts the helper',
       () async {
@@ -273,6 +278,9 @@ void main() {
       size: bytes.length,
     );
     String? launched;
+    // FB Changed (20261221): the helper launch now also reports the update
+    // job file path. The old variable line is kept below.
+    String? launchedJob;
     int? exitCode;
     final progress = <UpdateInstallProgress>[];
     final service = UpdateInstallService(
@@ -282,8 +290,15 @@ void main() {
       currentVersion: '0.0.3',
       platformKey: 'windows-x64',
       appDir: appDir,
-      launchHelper: (scriptPath, windows) async {
-        launched = scriptPath;
+      // FB Changed (20261221): the helper launcher now gets the helper app
+      // path and the job file path. The old lines are kept, commented, for
+      // history.
+      // launchHelper: (scriptPath, windows) async {
+      //   launched = scriptPath;
+      // },
+      launchHelper: (helperPath, jobPath) async {
+        launched = helperPath;
+        launchedJob = jobPath;
       },
       exitApp: (code) => exitCode = code,
     );
@@ -296,7 +311,10 @@ void main() {
     expect(outcome.ok, isTrue);
     expect(outcome.restarting, isTrue);
     expect(exitCode, 0);
-    expect(launched, endsWith('apply_update.cmd'));
+    // FB Changed (20261221): the new app in the waiting folder is the helper
+    // now, not a batch script. The old check is kept, commented, for history.
+    // expect(launched, endsWith('apply_update.cmd'));
+    expect(launched, endsWith('tempest_dashboard.exe'));
     expect(
       progress.any((item) => item.stage == UpdateInstallStage.checking),
       isTrue,
@@ -310,8 +328,31 @@ void main() {
       isTrue,
     );
     final updates = Directory('${support.path}/updates');
-    expect(File('${updates.path}/pending_update.json').existsSync(), isTrue);
-    expect(File('${updates.path}/apply_update.cmd').existsSync(), isTrue);
+    final pendingFile = File('${updates.path}/pending_update.json');
+    expect(pendingFile.existsSync(), isTrue);
+    // FB Changed (20261221): no update script is written now. The pending job
+    // holds the old process id, error file and executable name for the
+    // Flutter helper. The old script check is kept, commented, for history.
+    // expect(File('${updates.path}/apply_update.cmd').existsSync(), isTrue);
+    expect(File('${updates.path}/apply_update.cmd').existsSync(), isFalse);
+    final pendingJob =
+        jsonDecode(pendingFile.readAsStringSync()) as Map<String, dynamic>;
+    expect(pendingJob['pid'], isA<int>());
+    expect(pendingJob['errorFile'], endsWith('update_error.txt'));
+    expect(pendingJob['executable'], 'tempest_dashboard.exe');
+    // FB Changed (20261221): the job must point at the unpacked app folder,
+    // because the helper copies the files inside it into the app folder.
+    expect(
+      pendingJob['waiting'],
+      endsWith('tempest-dashboard-0.0.4-windows-x64'),
+    );
+    expect(
+      File('${pendingJob['waiting']}${Platform.pathSeparator}'
+              'tempest_dashboard.exe')
+          .existsSync(),
+      isTrue,
+    );
+    expect(launchedJob, endsWith('pending_update.json'));
     expect(
       File('${updates.path}/waiting/tempest-dashboard-0.0.4-windows-x64/'
               'tempest_dashboard.exe')
@@ -351,10 +392,14 @@ void main() {
     // FB Changed (20261221): the app version is 0.0.6 now, so the pending
     // version is 0.0.7 to model an update that did not finish. The old line is
     // kept, commented, for history.
+    // FB Changed (20261221): the app version is 0.0.7 now, so the pending
+    // version is 0.0.8 to model an update that did not finish. The old line is
+    // kept, commented, for history.
     File('${updates.path}/pending_update.json').writeAsStringSync(
       // jsonEncode(<String, dynamic>{'version': '0.0.5'}),
       // jsonEncode(<String, dynamic>{'version': '0.0.6'}),
-      jsonEncode(<String, dynamic>{'version': '0.0.7'}),
+      // jsonEncode(<String, dynamic>{'version': '0.0.7'}),
+      jsonEncode(<String, dynamic>{'version': '0.0.8'}),
     );
     File('${updates.path}/update_error.txt').writeAsStringSync(
       'The update could not be copied. The old version was kept.',
@@ -412,7 +457,10 @@ void main() {
       currentVersion: '0.0.3',
       platformKey: 'windows-x64',
       appDir: appDir,
-      launchHelper: (scriptPath, windows) async => launched = true,
+      // FB Changed (20261221): the helper launcher now gets the helper path
+      // and job path. The old line is kept, commented, for history.
+      // launchHelper: (scriptPath, windows) async => launched = true,
+      launchHelper: (helperPath, jobPath) async => launched = true,
       exitApp: (code) {},
     );
     final outcome = await service.install(
@@ -443,7 +491,10 @@ void main() {
       currentVersion: '0.0.3',
       platformKey: 'windows-x64',
       appDir: appDir,
-      launchHelper: (scriptPath, windows) async {},
+      // FB Changed (20261221): the helper launcher now gets the helper path
+      // and job path. The old line is kept, commented, for history.
+      // launchHelper: (scriptPath, windows) async {},
+      launchHelper: (helperPath, jobPath) async {},
       exitApp: (code) {},
     );
     final outcome = await service.install(
@@ -477,7 +528,10 @@ void main() {
       currentVersion: '0.0.3',
       platformKey: 'windows-x64',
       appDir: appDir,
-      launchHelper: (scriptPath, windows) async => launched = true,
+      // FB Changed (20261221): the helper launcher now gets the helper path
+      // and job path. The old line is kept, commented, for history.
+      // launchHelper: (scriptPath, windows) async => launched = true,
+      launchHelper: (helperPath, jobPath) async => launched = true,
       exitApp: (code) {},
     );
     final cancel = UpdateInstallCancelToken()..cancel();
@@ -513,7 +567,10 @@ void main() {
       currentVersion: '0.0.3',
       platformKey: 'windows-x64',
       appDir: appDir,
-      launchHelper: (scriptPath, windows) async => launched = true,
+      // FB Changed (20261221): the helper launcher now gets the helper path
+      // and job path. The old line is kept, commented, for history.
+      // launchHelper: (scriptPath, windows) async => launched = true,
+      launchHelper: (helperPath, jobPath) async => launched = true,
       exitApp: (code) {},
     );
     final cancel = UpdateInstallCancelToken();
@@ -561,8 +618,14 @@ void main() {
       currentVersion: '0.0.3',
       platformKey: 'linux-x64',
       appDir: appDir,
-      launchHelper: (scriptPath, windows) async {
-        launched = scriptPath;
+      // FB Changed (20261221): the helper launcher now gets the helper app
+      // path and the job file path. The old lines are kept, commented, for
+      // history.
+      // launchHelper: (scriptPath, windows) async {
+      //   launched = scriptPath;
+      // },
+      launchHelper: (helperPath, jobPath) async {
+        launched = helperPath;
       },
       exitApp: (code) {},
     );
@@ -573,11 +636,37 @@ void main() {
       onProgress: (_) {},
     );
     expect(outcome.ok, isTrue);
-    expect(launched, endsWith('apply_update.sh'));
-    final script = File('${support.path}/updates/apply_update.sh')
-        .readAsStringSync();
-    expect(script, startsWith('#!/bin/sh'));
-    expect(script, contains('cp -a "\$NEW_DIR"/. "\$APP_DIR"/'));
+    // FB Changed (20261221): the Linux update now starts the new app's
+    // Flutter helper, not a shell script. The old lines are kept, commented,
+    // for history.
+    // expect(launched, endsWith('apply_update.sh'));
+    expect(launched, endsWith('tempest_dashboard'));
+    // final script = File('${support.path}/updates/apply_update.sh')
+    //     .readAsStringSync();
+    // expect(script, startsWith('#!/bin/sh'));
+    // expect(script, contains('cp -a "\$NEW_DIR"/. "\$APP_DIR"/'));
+    expect(
+      File('${support.path}/updates/apply_update.sh').existsSync(),
+      isFalse,
+    );
+    final pendingJob = jsonDecode(
+      File('${support.path}/updates/pending_update.json').readAsStringSync(),
+    ) as Map<String, dynamic>;
+    expect(pendingJob['executable'], 'tempest_dashboard');
+    expect(pendingJob['pid'], isA<int>());
+    expect(pendingJob['errorFile'], endsWith('update_error.txt'));
+    // FB Changed (20261221): the job must point at the unpacked app folder,
+    // because the helper copies the files inside it into the app folder.
+    expect(
+      pendingJob['waiting'],
+      endsWith('tempest-dashboard-0.0.4-linux-x64'),
+    );
+    expect(
+      File('${pendingJob['waiting']}${Platform.pathSeparator}'
+              'tempest_dashboard')
+          .existsSync(),
+      isTrue,
+    );
   });
 
   test('Android install hands the checked APK to the system installer',

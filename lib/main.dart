@@ -19,11 +19,26 @@ import 'app/app.dart';
 import 'core/app_info.dart';
 import 'core/log.dart';
 import 'core/paths.dart';
+// FB Changed (20261221): the update helper branch and its job variable name.
+import 'data/update/update_applier.dart';
 import 'state/app_controller.dart';
 import 'state/providers.dart';
+// FB Changed (20261221): the Flutter updater window shown while an update is
+// applied. No batch or shell script is used now.
+import 'ui/update/update_helper_app.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // FB Changed (20261221): when the new version is started by the update
+  // flow, TEMPEST_UPDATE_JOB points at pending_update.json. This copy shows
+  // the updater window instead of the dashboard. The normal startup path
+  // below stays the same.
+  final updateJobPath = Platform.environment[updateHelperJobEnv] ?? '';
+  if (updateJobPath.trim().isNotEmpty) {
+    await runUpdateHelper(updateJobPath.trim());
+    return;
+  }
 
   // FB Changed (20261212): a widget that throws shows a small readable panel
   // instead of a red screen. The dashboard stays up.
