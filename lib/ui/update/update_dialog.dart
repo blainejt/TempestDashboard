@@ -210,7 +210,13 @@ class _UpdateDialogState extends State<UpdateDialog> {
         // always visible scrollbar for touch screens. The old direct
         // SingleChildScrollView line is kept, commented, for history.
         // child: SingleChildScrollView(
+        // FB Changed (20261221): the Update dialog keeps its wide, always
+        // visible scroll bar for touch screens now. The old call had no
+        // choice, so it followed only the saved setting and lost the bar when
+        // that setting was off.
+        // child: ScrollArea(
         child: ScrollArea(
+          alwaysVisible: true,
           builder: (context, scrollController) => SingleChildScrollView(
             controller: scrollController,
             child: Column(

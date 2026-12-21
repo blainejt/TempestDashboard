@@ -33,6 +33,9 @@ import 'package:tempest_dashboard/ui/layout/layout_spec.dart';
 import 'package:tempest_dashboard/ui/settings/settings_screen.dart';
 // import 'package:tempest_console/ui/tiles/tiles.dart';
 import 'package:tempest_dashboard/ui/tiles/tiles.dart';
+// FB Changed (20261221): the help window scroll bar test checks the shared
+// wide bar size and its visibility flags.
+import 'package:tempest_dashboard/ui/scroll_area.dart';
 
 // FB Changed (20261215): the caller owns the dispose. A controller inside a
 // ProviderScope override is disposed by the provider, and a second dispose
@@ -566,5 +569,37 @@ void main() {
           tester.getTopRight(find.widgetWithIcon(IconButton, Icons.close)).dx,
       inInclusiveRange(0, 12),
     );
+  });
+
+  // FB Changed (20261221): the help window must keep its wide, always visible
+  // scroll bar even when the saved dashboard scroll bar setting is off.
+  testWidgets('the help window keeps a wide visible scroll bar', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      ScrollAreaScope(
+        alwaysVisible: false,
+        child: MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: const HelpButton(topic: 'settings'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byTooltip('Help: Settings'));
+    await tester.pumpAndSettle();
+    final barFinder = find.byType(Scrollbar);
+    expect(barFinder, findsOneWidget);
+    final bar = tester.widget<Scrollbar>(barFinder);
+    expect(bar.thumbVisibility, isTrue);
+    expect(bar.trackVisibility, isTrue);
+    expect(bar.thickness, appScrollbarThickness);
+    expect(bar.interactive, isTrue);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('Close help'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Close help'), findsNothing);
   });
 }

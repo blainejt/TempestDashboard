@@ -37,6 +37,16 @@ import '../../data/sources/image_source.dart';
 import '../../data/sources/registry.dart';
 import '../../state/app_controller.dart';
 // FB Changed (20261220): the ISS spotting tile opens its pass list dialog.
+/*
+// FB Changed (20261221): the dashboard ISS tile no longer opens the pass list
+// dialog, so this import is no longer used. The old import line is kept,
+// commented, for history.
+// import '../iss/iss_dialog.dart';
+*/
+// FB Changed (20261221): the dashboard ISS tile no longer opens the pass list
+// dialog. The import stays because the tile still uses issPassStartLabel and
+// issDurationLabel from iss_dialog.dart. The old comment and import line are
+// kept, commented, for history.
 import '../iss/iss_dialog.dart';
 import '../layout/layout_spec.dart';
 
@@ -227,6 +237,9 @@ class TileBuilder extends StatelessWidget {
         return const _SpacerTile();
       // FB Changed (20261220): the ISS spotting tile shows the next visible
       // pass and opens the full list on a tap.
+      // FB Changed (20261221): the ISS spotting tile no longer opens the full
+      // list on a tap. It only shows the next visible pass. The old comment
+      // stays above, for history.
       case 'iss':
         return _IssTile(controller: controller);
       default:
@@ -8388,6 +8401,9 @@ class _SpacerTile extends StatelessWidget {
 // FB Changed (20261220): created this tile. It shows the next visible pass of
 // the ISS and opens the full pass list when pressed. The passes come from the
 // controller, which calculates them on the device.
+// FB Changed (20261221): the ISS sightings tile no longer opens the pass list
+// when pressed. It only shows the next visible pass. The old comment stays
+// above, for history.
 class _IssTile extends StatelessWidget {
   const _IssTile({required this.controller});
 
@@ -8461,6 +8477,10 @@ class _IssTile extends StatelessWidget {
             ),
           );
         }
+        // FB Changed (20261221): the ISS sightings tile no longer opens the
+        // pass list on a tap. The old InkWell wrapper is kept, commented, for
+        // history.
+        /*
         return InkWell(
           borderRadius: BorderRadius.circular(8),
           onTap: () => showDialog<void>(
@@ -8469,6 +8489,8 @@ class _IssTile extends StatelessWidget {
           ),
           child: body,
         );
+        */
+        return body;
       },
     );
   }

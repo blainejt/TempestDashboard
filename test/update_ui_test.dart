@@ -76,8 +76,13 @@ const String _hex =
 // history.
 // const String _pageUrl =
 //     'https://github.com/blainejt/TempestDashboard/releases/tag/v0.0.8-alpha';
+// FB Changed (20261221): the app version is 0.0.9 now, so the demo update is
+// 0.0.10 to stay newer than the app. The old line is kept, commented, for
+// history.
+// const String _pageUrl =
+//     'https://github.com/blainejt/TempestDashboard/releases/tag/v0.0.9-alpha';
 const String _pageUrl =
-    'https://github.com/blainejt/TempestDashboard/releases/tag/v0.0.9-alpha';
+    'https://github.com/blainejt/TempestDashboard/releases/tag/v0.0.10-alpha';
 
 UpdateInfo _demoUpdate({
   String notes = "What's new\n\n• Update check added.",
@@ -105,7 +110,10 @@ UpdateInfo _demoUpdate({
     // FB Changed (20261221): the demo update is 0.0.9 now. The old line is
     // kept, commented, for history.
     // tag: 'v0.0.8-alpha',
-    tag: 'v0.0.9-alpha',
+    // FB Changed (20261221): the demo update is 0.0.10 now. The old line is
+    // kept, commented, for history.
+    // tag: 'v0.0.9-alpha',
+    tag: 'v0.0.10-alpha',
     // version: '0.0.2',
     // version: '0.0.3',
     // FB Changed (20261218): the demo update is 0.0.5 now. The old line is
@@ -121,7 +129,10 @@ UpdateInfo _demoUpdate({
     // FB Changed (20261221): the demo update is 0.0.9 now. The old line is
     // kept, commented, for history.
     // version: '0.0.8',
-    version: '0.0.9',
+    // FB Changed (20261221): the demo update is 0.0.10 now. The old line is
+    // kept, commented, for history.
+    // version: '0.0.9',
+    version: '0.0.10',
     notes: notes,
     releasePageUrl: page,
     asset: const UpdateAsset(
@@ -142,7 +153,10 @@ UpdateInfo _demoUpdate({
       // FB Changed (20261221): the demo update is 0.0.9 now. The old line is
       // kept, commented, for history.
       // name: 'tempest-dashboard-0.0.8-windows-x64.zip',
-      name: 'tempest-dashboard-0.0.9-windows-x64.zip',
+      // FB Changed (20261221): the demo update is 0.0.10 now. The old line is
+      // kept, commented, for history.
+      // name: 'tempest-dashboard-0.0.9-windows-x64.zip',
+      name: 'tempest-dashboard-0.0.10-windows-x64.zip',
       downloadUrl:
           // 'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.2-alpha/tempest-dashboard-0.0.2-windows-x64.zip',
           // 'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.3-alpha/tempest-dashboard-0.0.3-windows-x64.zip',
@@ -159,7 +173,10 @@ UpdateInfo _demoUpdate({
           // FB Changed (20261221): the demo update is 0.0.9 now. The old line
           // is kept, commented, for history.
           // 'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.8-alpha/tempest-dashboard-0.0.8-windows-x64.zip',
-          'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.9-alpha/tempest-dashboard-0.0.9-windows-x64.zip',
+          // FB Changed (20261221): the demo update is 0.0.10 now. The old line
+          // is kept, commented, for history.
+          // 'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.9-alpha/tempest-dashboard-0.0.9-windows-x64.zip',
+          'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.10-alpha/tempest-dashboard-0.0.10-windows-x64.zip',
       size: 12345,
       sha256: _hex,
     ),
@@ -189,7 +206,10 @@ String _releaseJson() {
     // FB Changed (20261221): the demo update is 0.0.9 now. The old line is
     // kept, commented, for history.
     // 'tag_name': 'v0.0.8-alpha',
-    'tag_name': 'v0.0.9-alpha',
+    // FB Changed (20261221): the demo update is 0.0.10 now. The old line is
+    // kept, commented, for history.
+    // 'tag_name': 'v0.0.9-alpha',
+    'tag_name': 'v0.0.10-alpha',
     // 'name': 'Tempest Dashboard 0.0.2 Alpha',
     // 'name': 'Tempest Dashboard 0.0.3 Alpha',
     // FB Changed (20261218): the demo update is 0.0.5 now. The old line is
@@ -205,7 +225,10 @@ String _releaseJson() {
     // FB Changed (20261221): the demo update is 0.0.9 now. The old line is
     // kept, commented, for history.
     // 'name': 'Tempest Dashboard 0.0.8 Alpha',
-    'name': 'Tempest Dashboard 0.0.9 Alpha',
+    // FB Changed (20261221): the demo update is 0.0.10 now. The old line is
+    // kept, commented, for history.
+    // 'name': 'Tempest Dashboard 0.0.9 Alpha',
+    'name': 'Tempest Dashboard 0.0.10 Alpha',
     'body': "## What's new\n\n* **Update check** added.",
     'html_url': _pageUrl,
     'draft': false,
@@ -229,7 +252,10 @@ String _releaseJson() {
         // FB Changed (20261221): the demo update is 0.0.9 now. The old line
         // is kept, commented, for history.
         // 'name': 'tempest-dashboard-0.0.8-windows-x64.zip',
-        'name': 'tempest-dashboard-0.0.9-windows-x64.zip',
+        // FB Changed (20261221): the demo update is 0.0.10 now. The old line
+        // is kept, commented, for history.
+        // 'name': 'tempest-dashboard-0.0.9-windows-x64.zip',
+        'name': 'tempest-dashboard-0.0.10-windows-x64.zip',
         'browser_download_url':
             // 'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.2-alpha/tempest-dashboard-0.0.2-windows-x64.zip',
             // 'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.3-alpha/tempest-dashboard-0.0.3-windows-x64.zip',
@@ -246,7 +272,10 @@ String _releaseJson() {
             // FB Changed (20261221): the demo update is 0.0.9 now. The old
             // line is kept, commented, for history.
             // 'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.8-alpha/tempest-dashboard-0.0.8-windows-x64.zip',
-            'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.9-alpha/tempest-dashboard-0.0.9-windows-x64.zip',
+            // FB Changed (20261221): the demo update is 0.0.10 now. The old
+            // line is kept, commented, for history.
+            // 'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.9-alpha/tempest-dashboard-0.0.9-windows-x64.zip',
+            'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.10-alpha/tempest-dashboard-0.0.10-windows-x64.zip',
         'size': 12345,
         'digest': 'sha256:$_hex',
       },
@@ -439,7 +468,10 @@ void main() {
     // FB Changed (20261221): the demo update is 0.0.9 now. The old line is
     // kept, commented, for history.
     // expect(find.byTooltip('Update available: v0.0.8 Alpha'), findsNothing);
-    expect(find.byTooltip('Update available: v0.0.9 Alpha'), findsNothing);
+    // FB Changed (20261221): the demo update is 0.0.10 now. The old line is
+    // kept, commented, for history.
+    // expect(find.byTooltip('Update available: v0.0.9 Alpha'), findsNothing);
+    expect(find.byTooltip('Update available: v0.0.10 Alpha'), findsNothing);
     expect(find.text('Update'), findsNothing);
     expect(find.text('Click to update'), findsOneWidget);
     expect(
@@ -504,7 +536,10 @@ void main() {
       // FB Changed (20261221): the demo update is 0.0.9 now. The old line is
       // kept, commented, for history.
       // find.text('Tempest Dashboard v0.0.8 Alpha is ready to download.'),
-      find.text('Tempest Dashboard v0.0.9 Alpha is ready to download.'),
+      // FB Changed (20261221): the demo update is 0.0.10 now. The old line is
+      // kept, commented, for history.
+      // find.text('Tempest Dashboard v0.0.9 Alpha is ready to download.'),
+      find.text('Tempest Dashboard v0.0.10 Alpha is ready to download.'),
       findsOneWidget,
     );
     // FB Changed (20261217): the app version is 0.0.2 now. The old line is
@@ -528,7 +563,10 @@ void main() {
     // FB Changed (20261221): the app version is 0.0.8 now, so the dialog says
     // "You have v0.0.8 Alpha.". The old line is kept, commented, for history.
     // expect(find.text('You have v0.0.7 Alpha.'), findsOneWidget);
-    expect(find.text('You have v0.0.8 Alpha.'), findsOneWidget);
+    // FB Changed (20261221): the app version is 0.0.9 now, so the dialog says
+    // "You have v0.0.9 Alpha.". The old line is kept, commented, for history.
+    // expect(find.text('You have v0.0.8 Alpha.'), findsOneWidget);
+    expect(find.text('You have v0.0.9 Alpha.'), findsOneWidget);
     // FB Changed (20261220): the dialog asks a yes or no question now.
     expect(find.text('Install it now?'), findsOneWidget);
     expect(find.text("What's new"), findsOneWidget);
@@ -575,7 +613,10 @@ void main() {
     // FB Changed (20261221): the demo update is 0.0.9 now. The old line is
     // kept, commented, for history.
     // expect(find.byTooltip('Update available: v0.0.8 Alpha'), findsNothing);
-    expect(find.byTooltip('Update available: v0.0.9 Alpha'), findsNothing);
+    // FB Changed (20261221): the demo update is 0.0.10 now. The old line is
+    // kept, commented, for history.
+    // expect(find.byTooltip('Update available: v0.0.9 Alpha'), findsNothing);
+    expect(find.byTooltip('Update available: v0.0.10 Alpha'), findsNothing);
 
     // Remove the screen so the clock timer stops before the test ends.
     await tester.pumpWidget(const SizedBox.shrink());
@@ -742,7 +783,10 @@ void main() {
     // FB Changed (20261221): the demo update is 0.0.9 now. The old line is
     // kept, commented, for history.
     // expect(find.byTooltip('Update available: v0.0.8 Alpha'), findsNothing);
-    expect(find.byTooltip('Update available: v0.0.9 Alpha'), findsNothing);
+    // FB Changed (20261221): the demo update is 0.0.10 now. The old line is
+    // kept, commented, for history.
+    // expect(find.byTooltip('Update available: v0.0.9 Alpha'), findsNothing);
+    expect(find.byTooltip('Update available: v0.0.10 Alpha'), findsNothing);
 
     // A finished check with a newer release turns the version into the dot.
     await controller.checkForUpdatesNow();
@@ -771,7 +815,10 @@ void main() {
     // FB Changed (20261221): the demo update is 0.0.9 now. The old line is
     // kept, commented, for history.
     // expect(find.byTooltip('Update available: v0.0.8 Alpha'), findsNothing);
-    expect(find.byTooltip('Update available: v0.0.9 Alpha'), findsNothing);
+    // FB Changed (20261221): the demo update is 0.0.10 now. The old line is
+    // kept, commented, for history.
+    // expect(find.byTooltip('Update available: v0.0.9 Alpha'), findsNothing);
+    expect(find.byTooltip('Update available: v0.0.10 Alpha'), findsNothing);
     // FB Changed (20261220): the version keeps its own tooltip; the update
     // notice is separate. The old line is kept, commented, for history.
     // expect(find.byTooltip(appVersionTooltip), findsNothing);
@@ -820,7 +867,10 @@ void main() {
     // FB Changed (20261221): the demo update is 0.0.9 now. The old line is
     // kept, commented, for history.
     // expect(controller.availableUpdate?.version, '0.0.8');
-    expect(controller.availableUpdate?.version, '0.0.9');
+    // FB Changed (20261221): the demo update is 0.0.10 now. The old line is
+    // kept, commented, for history.
+    // expect(controller.availableUpdate?.version, '0.0.9');
+    expect(controller.availableUpdate?.version, '0.0.10');
 
     // 11 hours later no check has run.
     await tester.pump(const Duration(hours: 11));
@@ -884,7 +934,10 @@ void main() {
     // FB Changed (20261221): the demo update is 0.0.9 now. The old line is
     // kept, commented, for history.
     // expect(find.text('Update available: v0.0.8 Alpha'), findsOneWidget);
-    expect(find.text('Update available: v0.0.9 Alpha'), findsOneWidget);
+    // FB Changed (20261221): the demo update is 0.0.10 now. The old line is
+    // kept, commented, for history.
+    // expect(find.text('Update available: v0.0.9 Alpha'), findsOneWidget);
+    expect(find.text('Update available: v0.0.10 Alpha'), findsOneWidget);
     final ready = tester.widget<OutlinedButton>(
       find.widgetWithText(OutlinedButton, 'Check for updates'),
     );
@@ -973,6 +1026,38 @@ void main() {
     );
   });
 
+  // FB Changed (20261221): the Update dialog must keep its wide, always visible
+  // scroll bar even when the saved dashboard scroll bar setting is off.
+  testWidgets('the update dialog keeps a wide visible scroll bar', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      ScrollAreaScope(
+        alwaysVisible: false,
+        child: MaterialApp(
+          home: Scaffold(
+            body: UpdateDialog(
+              update: _demoUpdate(),
+              openUrl: (uri) async => true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final barFinder = find.descendant(
+      of: find.byType(UpdateDialog),
+      matching: find.byType(Scrollbar),
+    );
+    expect(barFinder, findsOneWidget);
+    final bar = tester.widget<Scrollbar>(barFinder);
+    expect(bar.thumbVisibility, isTrue);
+    expect(bar.trackVisibility, isTrue);
+    expect(bar.thickness, appScrollbarThickness);
+    expect(bar.interactive, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('settings shows the Updates section and checks on the button',
       (WidgetTester tester) async {
     final support = Directory.systemTemp.createTempSync('tempest_update_set');
@@ -1022,7 +1107,10 @@ void main() {
     // FB Changed (20261221): the demo update is 0.0.9 now. The old line is
     // kept, commented, for history.
     // expect(find.text('Update available: v0.0.8 Alpha'), findsOneWidget);
-    expect(find.text('Update available: v0.0.9 Alpha'), findsOneWidget);
+    // FB Changed (20261221): the demo update is 0.0.10 now. The old line is
+    // kept, commented, for history.
+    // expect(find.text('Update available: v0.0.9 Alpha'), findsOneWidget);
+    expect(find.text('Update available: v0.0.10 Alpha'), findsOneWidget);
     expect(find.text('View update'), findsOneWidget);
 
     // View update opens the same dialog above the Settings dialog.
@@ -1091,7 +1179,10 @@ void main() {
     // FB Changed (20261221): the demo update is 0.0.9 now. The old line is
     // kept, commented, for history.
     // expect(find.text('Update available: v0.0.8 Alpha'), findsOneWidget);
-    expect(find.text('Update available: v0.0.9 Alpha'), findsOneWidget);
+    // FB Changed (20261221): the demo update is 0.0.10 now. The old line is
+    // kept, commented, for history.
+    // expect(find.text('Update available: v0.0.9 Alpha'), findsOneWidget);
+    expect(find.text('Update available: v0.0.10 Alpha'), findsOneWidget);
     expect(find.text('View update'), findsOneWidget);
     expect(find.textContaining('Last check failed:'), findsNothing);
 
@@ -1122,7 +1213,10 @@ void main() {
     // FB Changed (20261221): the demo update is 0.0.9 now. The old line is
     // kept, commented, for history.
     // expect(find.text('Update available: v0.0.8 Alpha'), findsOneWidget);
-    expect(find.text('Update available: v0.0.9 Alpha'), findsOneWidget);
+    // FB Changed (20261221): the demo update is 0.0.10 now. The old line is
+    // kept, commented, for history.
+    // expect(find.text('Update available: v0.0.9 Alpha'), findsOneWidget);
+    expect(find.text('Update available: v0.0.10 Alpha'), findsOneWidget);
     expect(find.text('Last check failed: No internet connection.'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());

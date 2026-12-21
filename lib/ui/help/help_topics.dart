@@ -802,9 +802,18 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'the sky is at least civil twilight dark (the Sun is 6 degrees or more '
         'below the horizon), and the highest point is 10 degrees or more above '
         'the horizon.\n\n'
+        // FB Changed (20261221): the dashboard ISS tile no longer opens the
+        // full pass list on a tap. The old help lines are kept, commented, for
+        // history.
+        /*
         'The tile shows the next visible pass. Press the tile for the full '
         'list, with the start time, the highest point, where it appears and '
         'disappears, the peak time and how long it is visible.\n\n'
+        */
+        'The tile shows the next visible pass. The full list, with the start '
+        'time, the highest point, where it appears and disappears, the peak '
+        'time and how long it is visible, opens from the ISS location and days '
+        'button in the layout editor.\n\n'
         'In the dialog, Days ahead sets the length of the list (1 to 14, '
         'default 7). Latitude and Longitude are optional: leave both blank to '
         'use the weather station location, or enter a point to check passes '
