@@ -58,6 +58,8 @@ void main() {
     // kept, commented, for history.
     // FB Changed (20261221): the app version is 0.0.9 now. The old line is
     // kept, commented, for history.
+    // FB Changed (20261221): the app version is 0.0.10 now. The old line is
+    // kept, commented, for history.
     // expect(appVersion, '0.0.1');
     // expect(appVersion, '0.0.2');
     // expect(appVersion, '0.0.3');
@@ -66,7 +68,8 @@ void main() {
     // expect(appVersion, '0.0.6');
     // expect(appVersion, '0.0.7');
     // expect(appVersion, '0.0.8');
-    expect(appVersion, '0.0.9');
+    // expect(appVersion, '0.0.9');
+    expect(appVersion, '0.0.10');
     expect(appVersion, matches(RegExp(r'^\d+\.\d+\.\d+$')));
   });
 
@@ -135,6 +138,9 @@ void main() {
     // FB Changed (20261221): the app version is 0.0.9 now, so the version
     // text and tooltip show 0.0.9. The old lines are kept, commented, for
     // history.
+    // FB Changed (20261221): the app version is 0.0.10 now, so the version
+    // text and tooltip show 0.0.10. The old lines are kept, commented, for
+    // history.
     // expect(appVersionWithStage, 'v0.0.1 Alpha');
     // expect(appVersionWithStage, 'v0.0.2 Alpha');
     // expect(appVersionWithStage, 'v0.0.3 Alpha');
@@ -143,7 +149,8 @@ void main() {
     // expect(appVersionWithStage, 'v0.0.6 Alpha');
     // expect(appVersionWithStage, 'v0.0.7 Alpha');
     // expect(appVersionWithStage, 'v0.0.8 Alpha');
-    expect(appVersionWithStage, 'v0.0.9 Alpha');
+    // expect(appVersionWithStage, 'v0.0.9 Alpha');
+    expect(appVersionWithStage, 'v0.0.10 Alpha');
     // expect(appVersionTooltip, 'Tempest Dashboard v0.0.1 Alpha');
     // expect(appVersionTooltip, 'Tempest Dashboard v0.0.2 Alpha');
     // expect(appVersionTooltip, 'Tempest Dashboard v0.0.3 Alpha');
@@ -152,7 +159,10 @@ void main() {
     // expect(appVersionTooltip, 'Tempest Dashboard v0.0.6 Alpha');
     // expect(appVersionTooltip, 'Tempest Dashboard v0.0.7 Alpha');
     // expect(appVersionTooltip, 'Tempest Dashboard v0.0.8 Alpha');
-    expect(appVersionTooltip, 'Tempest Dashboard v0.0.9 Alpha');
+    // FB Changed (20261221): the app version is 0.0.10 now, so the tooltip
+    // shows 0.0.10. The old line is kept, commented, for history.
+    // expect(appVersionTooltip, 'Tempest Dashboard v0.0.9 Alpha');
+    expect(appVersionTooltip, 'Tempest Dashboard v0.0.10 Alpha');
   });
 
   test('the app version matches pubspec.yaml', () {
@@ -231,7 +241,11 @@ void main() {
     // update and 0.0.10 is. The old line is kept, commented, for history.
     // expect(isNewerVersion('0.0.9'), isTrue);
     expect(isNewerVersion('0.0.9'), isFalse);
-    expect(isNewerVersion('0.0.10'), isTrue);
+    // FB Changed (20261221): the app version is 0.0.10 now, so 0.0.10 is not
+    // an update and 0.0.11 is. The old line is kept, commented, for history.
+    // expect(isNewerVersion('0.0.10'), isTrue);
+    expect(isNewerVersion('0.0.10'), isFalse);
+    expect(isNewerVersion('0.0.11'), isTrue);
     expect(isNewerVersion('bad'), isFalse);
     expect(isNewerVersion(''), isFalse);
     expect(isNewerVersion('1.-1.0'), isFalse);
@@ -322,6 +336,8 @@ void main() {
     // commented, for history.
     // FB Changed (20261221): the version is 0.0.9 now. The old line is kept,
     // commented, for history.
+    // FB Changed (20261221): the version is 0.0.10 now. The old line is kept,
+    // commented, for history.
     // expect(find.text('v0.0.1 Alpha'), findsOneWidget);
     // expect(find.text('v0.0.2 Alpha'), findsOneWidget);
     // expect(find.text('v0.0.3 Alpha'), findsOneWidget);
@@ -330,7 +346,8 @@ void main() {
     // expect(find.text('v0.0.6 Alpha'), findsOneWidget);
     // expect(find.text('v0.0.7 Alpha'), findsOneWidget);
     // expect(find.text('v0.0.8 Alpha'), findsOneWidget);
-    expect(find.text('v0.0.9 Alpha'), findsOneWidget);
+    // expect(find.text('v0.0.9 Alpha'), findsOneWidget);
+    expect(find.text('v0.0.10 Alpha'), findsOneWidget);
     expect(find.byTooltip(appVersionTooltip), findsOneWidget);
     // Remove the screen, so the clock timer stops before the test ends.
     await tester.pumpWidget(const SizedBox.shrink());
