@@ -4,6 +4,7 @@
 // right file for each platform, every failure of the GitHub call, the saved
 // cache file and the controller: one check a day, the saved dot after a
 // restart, and a failed check that keeps a known update.
+// FB Changed (20261220): the automatic check now repeats every 12 hours.
 
 import 'dart:async';
 import 'dart:convert';
@@ -509,7 +510,13 @@ void main() {
     expect(other.error, 'The update check failed.');
   });
 
-  test('the automatic check runs at most once a day; the button always runs',
+  // FB Changed (20261220): the automatic check now runs at launch and from
+  // the 12 hour timer. The old test names are kept, commented, for history.
+  // FB Changed (20261220): the automatic check now runs at most once in 12
+  // hours, and the app repeats it every 12 hours while it stays open.
+  // test('the automatic check runs at most once a day; the button always runs',
+  // test('the automatic check runs at most once in 12 hours; the button always runs',
+  test('the automatic check always runs at launch and the button always runs',
       () async {
     final support = Directory.systemTemp.createTempSync('tempest_update_auto');
     addTearDown(() => support.deleteSync(recursive: true));
@@ -539,13 +546,30 @@ void main() {
     expect(controller.updateLastCheckedUtc, now);
     expect(controller.updateChecking, isFalse);
 
-    // 23 hours later the check is skipped.
-    now = now.add(const Duration(hours: 23));
-    await controller.autoCheckForUpdates();
-    expect(calls, 1);
-
-    // A day and an hour later it runs again.
-    now = now.add(const Duration(hours: 2));
+    // FB Changed (20261220): the automatic check now always asks GitHub when
+    // it runs; the launch check and the 12 hour timer call it. The old guarded
+    // steps are kept, commented, for history.
+    // // 23 hours later the check is skipped.
+    // now = now.add(const Duration(hours: 23));
+    // await controller.autoCheckForUpdates();
+    // expect(calls, 1);
+    //
+    // // A day and an hour later it runs again.
+    // now = now.add(const Duration(hours: 2));
+    // await controller.autoCheckForUpdates();
+    // expect(calls, 2);
+    //
+    // // 11 hours later the check is skipped.
+    // now = now.add(const Duration(hours: 11));
+    // await controller.autoCheckForUpdates();
+    // expect(calls, 1);
+    //
+    // // 12 hours after the last check it runs again.
+    // now = now.add(const Duration(hours: 1));
+    // await controller.autoCheckForUpdates();
+    // expect(calls, 2);
+    // A restart five minutes after a check still asks GitHub at launch.
+    now = now.add(const Duration(minutes: 5));
     await controller.autoCheckForUpdates();
     expect(calls, 2);
 
@@ -601,17 +625,26 @@ void main() {
     addTearDown(second.dispose);
     var notified = 0;
     second.addListener(() => notified++);
+    // FB Changed (20261220): the launch check now always asks GitHub, even
+    // when the saved check is only an hour old. The old lines are kept,
+    // commented, for history.
+    // await second.startUpdateCheck();
+    // expect(second.availableUpdate?.version, '0.0.2');
+    // expect(second.updateLastCheckedUtc, start);
+    // expect(second.updateError, isNull);
+    // expect(notified, greaterThan(0));
+    // expect(secondCalls, 0);
+    //
+    // // Still inside the same day, so the check does not ask GitHub again.
+    // await second.autoCheckForUpdates();
+    // expect(secondCalls, 0);
+    // expect(second.availableUpdate?.version, '0.0.2');
     await second.startUpdateCheck();
     expect(second.availableUpdate?.version, '0.0.2');
-    expect(second.updateLastCheckedUtc, start);
+    expect(second.updateLastCheckedUtc, start.add(const Duration(hours: 1)));
     expect(second.updateError, isNull);
     expect(notified, greaterThan(0));
-    expect(secondCalls, 0);
-
-    // Still inside the same day, so the check does not ask GitHub again.
-    await second.autoCheckForUpdates();
-    expect(secondCalls, 0);
-    expect(second.availableUpdate?.version, '0.0.2');
+    expect(secondCalls, 1);
 
     // A day and an hour after the saved check, the start check asks GitHub.
     var thirdCalls = 0;
@@ -661,12 +694,16 @@ void main() {
       // FB Changed (20261220): the app version is 0.0.5 now, so this test's
       // demo release is 0.0.6 to stay newer than the app. The old lines are
       // kept, commented, for history.
+      // FB Changed (20261221): the app version is 0.0.6 now, so this test's
+      // demo release is 0.0.7 to stay newer than the app. The old lines are
+      // kept, commented, for history.
       // FB Changed (20261218): the app version is 0.0.4 now, so this test's
       // demo release is 0.0.5 to stay newer than the app. The old line is
       // kept, commented, for history.
       // return _ok(_releaseJson(tag: 'v0.0.4-alpha'));
       // return _ok(_releaseJson(tag: 'v0.0.5-alpha'));
-      return _ok(_releaseJson(tag: 'v0.0.6-alpha'));
+      // return _ok(_releaseJson(tag: 'v0.0.6-alpha'));
+      return _ok(_releaseJson(tag: 'v0.0.7-alpha'));
     });
     // FB Changed (20261217): the app version is 0.0.2 now, so current version
     // 0.0.1 keeps the 0.0.3 demo release an update. The old line is kept,
@@ -685,11 +722,14 @@ void main() {
     // expect(controller.availableUpdate?.version, '0.0.3');
     // FB Changed (20261220): the demo release in this test is 0.0.6 now. The
     // old line is kept, commented, for history.
+    // FB Changed (20261221): the demo release in this test is 0.0.7 now. The
+    // old line is kept, commented, for history.
     // FB Changed (20261218): the demo release in this test is 0.0.5 now. The
     // old line is kept, commented, for history.
     // expect(controller.availableUpdate?.version, '0.0.4');
     // expect(controller.availableUpdate?.version, '0.0.5');
-    expect(controller.availableUpdate?.version, '0.0.6');
+    // expect(controller.availableUpdate?.version, '0.0.6');
+    expect(controller.availableUpdate?.version, '0.0.7');
 
     fail = true;
     await controller.checkForUpdatesNow();
@@ -701,11 +741,14 @@ void main() {
     // expect(controller.availableUpdate?.version, '0.0.3');
     // FB Changed (20261220): the demo release in this test is 0.0.6 now. The
     // old line is kept, commented, for history.
+    // FB Changed (20261221): the demo release in this test is 0.0.7 now. The
+    // old line is kept, commented, for history.
     // FB Changed (20261218): the demo release in this test is 0.0.5 now. The
     // old line is kept, commented, for history.
     // expect(controller.availableUpdate?.version, '0.0.4');
     // expect(controller.availableUpdate?.version, '0.0.5');
-    expect(controller.availableUpdate?.version, '0.0.6');
+    // expect(controller.availableUpdate?.version, '0.0.6');
+    expect(controller.availableUpdate?.version, '0.0.7');
     expect(controller.updateError, 'GitHub answered with code 500.');
   });
 

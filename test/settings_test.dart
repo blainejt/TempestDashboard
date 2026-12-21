@@ -125,6 +125,30 @@ void main() {
     expect(loaded.fullScreen, isTrue);
   });
 
+  // FB Changed (20261220): the scroll bar choice is saved by the controller
+  // and loads again. An old profile uses the dynamic bar.
+  test('the saved scroll bar setting is kept', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_scrollbar');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    final old = Profile.fromJson(<String, dynamic>{
+      'stationId': '134458',
+    });
+    expect(old.alwaysShowScrollbar, isFalse);
+    expect(controller.profile.alwaysShowScrollbar, isFalse);
+    await controller.updateProfile(alwaysShowScrollbar: true);
+    expect(controller.profile.alwaysShowScrollbar, isTrue);
+    final file = File('${support.path}/profile.json');
+    final saved = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    expect(saved['alwaysShowScrollbar'], isTrue);
+    final loaded = await Profile.load(file);
+    expect(loaded.alwaysShowScrollbar, isTrue);
+  });
+
   test('an empty page has zero height', () {
     const grid = GridSpec(columns: 12, rowHeight: 82, gap: 8, padding: 12);
     const page = PageSpec(id: 'blank', name: 'Blank', tiles: <TileSpec>[]);

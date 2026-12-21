@@ -7,6 +7,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+// FB Changed (20261220): the radar decode and the ISS pass search run in a
+// background isolate.
+import 'dart:isolate';
 // FB Changed (20261215): the sea level pressure reduction uses powers.
 import 'dart:math' as math;
 
@@ -16,6 +19,8 @@ import 'package:flutter/services.dart';
 // FB Changed (20261215): the start log line uses the app name.
 import '../core/app_info.dart';
 import '../core/health.dart';
+// FB Changed (20261220): the ISS pass list is calculated on the device.
+import '../core/iss_orbit.dart';
 import '../core/log.dart';
 import '../core/paths.dart';
 import '../core/profile.dart';
@@ -34,6 +39,9 @@ import '../data/sources/cyclone.dart';
 import '../data/sources/image_source.dart';
 // FB Changed (20261213): the local radar tile finds the nearest NWS station.
 import '../data/sources/nws_radar.dart';
+// FB Changed (20261220): the ISS orbit record and the NEXRAD Level 2 reader.
+import '../data/sources/iss_tle.dart';
+import '../data/sources/nexrad_level2.dart';
 import '../data/sources/registry.dart';
 import '../data/sources/wms.dart';
 import '../data/weatherflow/models.dart';
@@ -427,6 +435,23 @@ class AppController extends ChangeNotifier {
   String? satelliteMessage;
   // FB Changed (20261213): a message just for the local radar tile.
   String? localRadarMessage;
+  // FB Changed (20261220): the ISS spotting tile. The passes are calculated
+  // on this device from the saved CelesTrak orbit record for the station
+  // location or the custom point in the ISS dialog.
+  List<IssPass> issPasses = <IssPass>[];
+  DateTime? issPassesAt;
+  DateTime? issTleEpochUtc;
+  String? issMessage;
+  bool issBusy = false;
+  IssTle? _issTle;
+  DateTime? _issTleFetchedAt;
+  bool _busyIss = false;
+  int _issRun = 0;
+  bool _issPending = false;
+  // FB Changed (20261220): one-shot timer that calculates the pass list again
+  // after the next pass sets. It uses the saved orbit record, so this needs
+  // no network call.
+  Timer? _issRecompute;
   String? alertsMessage;
   String? stormMessage;
   String? airMessage;
@@ -442,10 +467,18 @@ class AppController extends ChangeNotifier {
   // updateError holds the last failure in plain words and is cleared by the
   // next good check. _disposed stops a late answer from notifying listeners
   // after the app closes.
+  // FB Changed (20261220): updateLastCheckedUtc is the time of the last check
+  // and now only feeds the Settings line. Checks run at launch and every 12
+  // hours after that.
   UpdateInfo? availableUpdate;
   bool updateChecking = false;
   String? updateError;
   DateTime? updateLastCheckedUtc;
+  // FB Changed (20261220): the repeat update check runs every 12 hours while
+  // the app stays open. Before this the app checked only at start, so a Pi
+  // that stays on never checked again. The timer is separate from the data
+  // timers in _timers, so a config reload does not cancel it.
+  Timer? _updateTimer;
   bool _disposed = false;
   // FB Changed (20261218): the update install state shown in the update
   // dialog and the Updates section. updateInstalling is true while a
@@ -472,6 +505,16 @@ class AppController extends ChangeNotifier {
   NwsRadarClient? _nwsRadar;
   List<RadarSite> _radarSites = <RadarSite>[];
   DateTime? _radarSitesTime;
+  // FB Changed (20261220): the official NEXRAD Level 2 client, the saved
+  // tilt 1 loop and the last volume key and target. A new scan adds to the
+  // loop; the same key reuses it without a download.
+  NexradLevel2Client? _nexradClient;
+  final List<ImageFrame> _nexradLoop = <ImageFrame>[];
+  String? _nexradLastKey;
+  String? _nexradStation;
+  String? _nexradBoundsKey;
+  // FB Changed (20261220): the CelesTrak orbit record client for the ISS.
+  IssTleClient? _issClient;
 
   final List<Timer> _timers = <Timer>[];
   // FB Changed (20261215): a retry for the one minute history rows when a
@@ -552,6 +595,10 @@ class AppController extends ChangeNotifier {
     _cycloneClient = CycloneClient();
     _airClient = AirClient();
     _nwsRadar = NwsRadarClient();
+    // FB Changed (20261220): the clients for the NEXRAD Level 2 radar and the
+    // ISS orbit record.
+    _nexradClient = NexradLevel2Client();
+    _issClient = IssTleClient();
     ready = true;
     notifyListeners();
     if (token == null || profile.stationId.isEmpty) {
@@ -584,6 +631,10 @@ class AppController extends ChangeNotifier {
     health.ensure('cyclone', 'Tropical storms');
     health.ensure('air', 'Air quality');
     health.ensure('config', 'Config files');
+    // FB Changed (20261220): old line kept for history. Like the local radar
+    // entry, the ISS health entry is added only when the tile asks for it, so
+    // the status strip stays clean for owners without the tile.
+    // health.ensure('iss', 'ISS passes');
     for (final source in registries.values.expand(
       (registry) => registry.sources,
     )) {
@@ -648,6 +699,8 @@ class AppController extends ChangeNotifier {
       // FB Changed (20261213): a new layout may add or remove the local radar
       // tile, so start or stop that worker now.
       unawaited(pollLocalRadar());
+      // FB Changed (20261220): a new layout may add or remove the ISS tile.
+      unawaited(pollIss());
     }
     notifyListeners();
     // FB Changed (20261214): a new layout may add or remove the lightning
@@ -1658,6 +1711,10 @@ class AppController extends ChangeNotifier {
         return health.lastSuccessOf('cyclone') ?? observation?.time;
       case 'air':
         return health.lastSuccessOf('air') ?? observation?.time;
+      // FB Changed (20261220): the ISS tile shows when its pass list was
+      // calculated in the last seconds.
+      case 'iss':
+        return issPassesAt;
       // FB Changed (20261214): the wind tile's max gust comes from the
       // statistics, which refresh every 30 minutes. The frame says when those
       // arrived, not the live wind time. The old fall through to the default
@@ -1760,6 +1817,12 @@ class AppController extends ChangeNotifier {
   /// station. The older RIDGE GIF stays as the first fallback, then the
   /// smallest regional source in the radar registry. The national mosaic tile
   /// does not change.
+  // FB Changed (20261220): the primary source is now the official NOAA/NWS
+  /// NEXRAD Level 2 volume file for the nearest station. The controller
+  /// downloads it, decodes the super-resolution base reflectivity at tilt 1
+  /// (the lowest elevation cut) and draws the frames itself. If that fails,
+  /// the RIDGE GIF and the smallest regional registry source stay as the
+  /// fallbacks. The national mosaic tile does not change.
   Future<void> pollLocalRadar() async {
     if (_images == null || _isPaused('localRadar') || !localRadarWanted) {
       return;
@@ -1798,8 +1861,13 @@ class AppController extends ChangeNotifier {
             // is the low-bandwidth image, not the super-resolution product.
             // source = ridgeSourceFor(site);
             // label = '${site.id} · ${site.name}';
-            source = superResolutionRadarSourceFor(site, point);
-            label = '${site.id} · ${site.name} · super resolution';
+            // FB Changed (20261220): old lines kept for history. The WMS
+            // layer was replaced by the official NEXRAD Level 2 file, which
+            // the app decodes and draws at tilt 1.
+            // source = superResolutionRadarSourceFor(site, point);
+            // label = '${site.id} · ${site.name} · super resolution';
+            source = nexradLevel2SourceFor(site, point);
+            label = '${site.id} · ${site.name} · NEXRAD Level 2 tilt 1';
           }
         } catch (error) {
           // The registry fallback below is still a usable local view.
@@ -1888,7 +1956,16 @@ class AppController extends ChangeNotifier {
       for (final candidate in candidates) {
         final candidateBounds = _localRadarBoundsFor(candidate, point);
         try {
-          frames = await _loadLocalRadarFrames(candidate, candidateBounds);
+          // FB Changed (20261220): old line kept for history. The Level 2
+          // source is downloaded, decoded and drawn in this app.
+          // frames = await _loadLocalRadarFrames(candidate, candidateBounds);
+          frames = candidate.adapter == 'nexrad-l2' && site != null
+              ? await _loadNexradLocalRadarFrames(
+                  candidate,
+                  candidateBounds,
+                  site.id,
+                )
+              : await _loadLocalRadarFrames(candidate, candidateBounds);
           chosen = candidate;
           bounds = candidateBounds;
           break;
@@ -1909,7 +1986,10 @@ class AppController extends ChangeNotifier {
       // official NWS state boundary image is drawn over it and recoloured to
       // white. A failure here must not hide the radar, so it is only logged.
       ImageFrame? border;
-      if (chosen.id.startsWith('noaa_sr_') && _inNwsCoverage(point)) {
+      // FB Changed (20261220): old line kept for history. Both
+      // super-resolution views get the map overlays.
+      // if (chosen.id.startsWith('noaa_sr_') && _inNwsCoverage(point)) {
+      if (_isNexradOverlaySource(chosen.id) && _inNwsCoverage(point)) {
         // State lines do not move. Keep the first copy until the station
         // changes; a failed first fetch is tried again on the next poll.
         border = localRadarBorder;
@@ -1955,7 +2035,10 @@ class AppController extends ChangeNotifier {
       // not move, so the first copy is kept until the station changes. A
       // failure is only logged and is retried after 30 minutes, not on every
       // four-minute radar poll.
-      if (chosen.id.startsWith('noaa_sr_') && _inNwsCoverage(point)) {
+      // FB Changed (20261220): old line kept for history. Both
+      // super-resolution views get the map overlays.
+      // if (chosen.id.startsWith('noaa_sr_') && _inNwsCoverage(point)) {
+      if (_isNexradOverlaySource(chosen.id) && _inNwsCoverage(point)) {
         var roads = localRadarRoads;
         if (roads == null && !_roadsPaused) {
           try {
@@ -2096,6 +2179,377 @@ class AppController extends ChangeNotifier {
       throw SourceHttpException('${source.name} sent no frame');
     }
     return frames;
+  }
+
+  /// FB Changed (20261220): true when the local radar source in use is drawn
+  /// by the NEXRAD Level 2 reader. Both super-resolution views get the state
+  /// line and road overlays.
+  bool _isNexradOverlaySource(String id) =>
+      id.startsWith('noaa_sr_') || id.startsWith('noaa_l2_');
+
+  /// FB Changed (20261220): downloads the newest official NEXRAD Level 2
+  /// volume file for the station and draws the super-resolution reflectivity
+  /// at tilt 1 in a background isolate. The last four decoded scans are kept
+  /// for the loop. When the bucket has no newer file, the saved loop comes
+  /// back without a new download or decode.
+  Future<List<ImageFrame>> _loadNexradLocalRadarFrames(
+    SourceSpec source,
+    LatLngBounds bounds,
+    String stationCode,
+  ) async {
+    final client = _nexradClient;
+    if (client == null) {
+      throw StateError('The NEXRAD Level 2 client is not ready');
+    }
+    final code = stationCode.trim().toUpperCase();
+    final ref = await client.latestVolumeRef(code);
+    if (ref == null) {
+      throw NexradLevel2Exception('No NEXRAD Level 2 file for $code');
+    }
+    final boundsKey =
+        '${bounds.south},${bounds.west},${bounds.north},${bounds.east}';
+    final sameTarget = _nexradStation == code && _nexradBoundsKey == boundsKey;
+    if (sameTarget && _nexradLastKey == ref.key && _nexradLoop.isNotEmpty) {
+      return List<ImageFrame>.from(_nexradLoop);
+    }
+    final bytes = await client.fetchVolume(ref);
+    final height = _radarFrameHeight(bounds);
+    final result = await Isolate.run(
+      () => decodeAndRenderNexradTilt1(
+        NexradRenderRequest(
+          key: ref.key,
+          bytes: bytes,
+          south: bounds.south,
+          west: bounds.west,
+          north: bounds.north,
+          east: bounds.east,
+          width: nexradFrameWidth,
+          height: height,
+        ),
+      ),
+    );
+    final frame = ImageFrame(
+      bytes: result.pngBytes,
+      time: result.scanUtc,
+      sourceId: source.id,
+      attribution: source.attribution,
+      licence: source.licence,
+    );
+    if (!sameTarget) {
+      _nexradLoop.clear();
+      _nexradStation = code;
+      _nexradBoundsKey = boundsKey;
+    }
+    _nexradLastKey = ref.key;
+    _nexradLoop.add(frame);
+    while (_nexradLoop.length > 4) {
+      _nexradLoop.removeAt(0);
+    }
+    return List<ImageFrame>.from(_nexradLoop);
+  }
+
+  /// FB Changed (20261220): true when the current layout has an ISS spotting
+  /// tile. The worker stays idle for every owner who does not use the tile.
+  bool get issWanted {
+    final current = layout;
+    if (current == null) {
+      return false;
+    }
+    for (final page in current.pages) {
+      for (final tile in page.tiles) {
+        if (tile.type == 'iss') {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /// FB Changed (20261220): the point used for the ISS pass list. The custom
+  /// point in the ISS dialog wins; otherwise the weather station location.
+  LatLng? _issPoint() {
+    final lat = profile.issLatitude;
+    final lon = profile.issLongitude;
+    if (lat != null &&
+        lon != null &&
+        lat.isFinite &&
+        lon.isFinite &&
+        lat >= -90 &&
+        lat <= 90 &&
+        lon >= -180 &&
+        lon <= 180) {
+      return LatLng(lat, lon);
+    }
+    return stationPoint;
+  }
+
+  /// FB Changed (20261220): true when the ISS list uses a custom point.
+  bool get issUsesCustomPoint {
+    final lat = profile.issLatitude;
+    final lon = profile.issLongitude;
+    return lat != null &&
+        lon != null &&
+        lat.isFinite &&
+        lon.isFinite &&
+        lat >= -90 &&
+        lat <= 90 &&
+        lon >= -180 &&
+        lon <= 180;
+  }
+
+  /// FB Changed (20261220): the point the ISS pass list is calculated for.
+  LatLng? get issLocationPoint => _issPoint();
+
+  /// FB Changed (20261220): passes that have not ended yet. The tile and the
+  /// dialog use this list, so an ended pass is never shown as the next pass.
+  List<IssPass> get issUpcomingPasses {
+    final now = DateTime.now().toUtc();
+    return issPasses
+        .where((pass) => pass.setUtc.isAfter(now))
+        .toList(growable: false);
+  }
+
+  /// FB Changed (20261220): the next visible pass, or the one in progress.
+  IssPass? get issNextPass {
+    final upcoming = issUpcomingPasses;
+    return upcoming.isEmpty ? null : upcoming.first;
+  }
+
+  File get _issTleFile => File('${paths.supportDir.path}/iss_tle.txt');
+
+  Future<CachedIssTle?> _readIssTleCache() async {
+    try {
+      final file = _issTleFile;
+      if (!await file.exists()) {
+        return null;
+      }
+      return decodeCachedIssTle(await file.readAsString());
+    } catch (error) {
+      AppLog.instance.warn('ISS orbit cache read failed (${error.runtimeType})');
+      return null;
+    }
+  }
+
+  Future<void> _saveIssTleCache(DateTime fetchedAtUtc, IssTle tle) async {
+    try {
+      await _issTleFile.writeAsString(
+        encodeCachedIssTle(fetchedAtUtc, tle),
+        flush: true,
+      );
+    } catch (error) {
+      AppLog.instance.warn('ISS orbit cache save failed (${error.runtimeType})');
+    }
+  }
+
+  /// FB Changed (20261220): calculates the visible ISS passes on the device
+  /// for the station location, or for the custom point in the ISS dialog.
+  /// The CelesTrak orbit record is saved for six hours, so the app asks for
+  /// it at most once per six hours as CelesTrak asks.
+  Future<void> pollIss() async {
+    if (_issClient == null || _isPaused('iss') || !issWanted) {
+      return;
+    }
+    if (_busyIss) {
+      _issRun++;
+      _issPending = true;
+      return;
+    }
+    final point = _issPoint();
+    if (point == null) {
+      issPasses = <IssPass>[];
+      issMessage =
+          'Add your station location in Settings to calculate ISS passes';
+      health.ensure('iss', 'ISS passes');
+      health.markDisabled('iss', issMessage!);
+      notifyListeners();
+      return;
+    }
+    final run = ++_issRun;
+    _busyIss = true;
+    issBusy = true;
+    notifyListeners();
+    try {
+      final now = DateTime.now().toUtc();
+      var tle = _issTle;
+      var fetchedAt = _issTleFetchedAt;
+      if (tle == null || fetchedAt == null) {
+        final cached = await _readIssTleCache();
+        if (cached != null) {
+          tle = cached.tle;
+          fetchedAt = cached.fetchedAtUtc;
+          _issTle = tle;
+          _issTleFetchedAt = fetchedAt;
+        }
+      }
+      var note = '';
+      final stale =
+          fetchedAt == null || now.difference(fetchedAt) >= issTleRefresh;
+      if (stale) {
+        try {
+          final fresh = await _issClient!.fetch();
+          if (run != _issRun) {
+            return;
+          }
+          tle = fresh;
+          fetchedAt = now;
+          _issTle = fresh;
+          _issTleFetchedAt = now;
+          await _saveIssTleCache(now, fresh);
+        } on RateLimited catch (error) {
+          AppLog.instance.warn('ISS orbit refresh paused: ${error.message}');
+          if (tle == null) {
+            rethrow;
+          }
+          note = 'Orbit data could not refresh; using the saved record.';
+        } on IssTleException catch (error) {
+          AppLog.instance.warn('ISS orbit refresh failed: ${error.message}');
+          if (tle == null) {
+            rethrow;
+          }
+          note = 'Orbit data could not refresh; using the saved record.';
+        } catch (error) {
+          AppLog.instance.warn(
+            'ISS orbit refresh failed (${error.runtimeType})',
+          );
+          if (tle == null) {
+            throw IssTleException('The ISS orbit data is not available');
+          }
+          note = 'Orbit data could not refresh; using the saved record.';
+        }
+      }
+      if (tle == null) {
+        throw IssTleException('The ISS orbit data is not available');
+      }
+      final tleText = '${tle.name}\n${tle.line1}\n${tle.line2}';
+      final days = profile.issDays.clamp(1, 14).toInt();
+      final startUtc = DateTime.now().toUtc();
+      final passes = await Isolate.run(
+        () => calculateIssPassesFor(
+          tleText: tleText,
+          latitudeDeg: point.latitude,
+          longitudeDeg: point.longitude,
+          startUtcMs: startUtc.millisecondsSinceEpoch,
+          days: days,
+        ),
+      );
+      if (run != _issRun) {
+        return;
+      }
+      final finishedAt = DateTime.now().toUtc();
+      issPasses = passes;
+      issPassesAt = finishedAt;
+      issTleEpochUtc = tle.epochUtc;
+      issMessage = note.isEmpty ? null : note;
+      health.ensure('iss', 'ISS passes');
+      health.markOk(
+        'iss',
+        message: passes.isEmpty
+            ? 'No visible passes in $days days'
+            : '${passes.length} visible '
+                  '${passes.length == 1 ? 'pass' : 'passes'} in $days days',
+      );
+      _scheduleIssRecompute(passes, finishedAt);
+    } on RateLimited catch (error) {
+      if (run == _issRun) {
+        AppLog.instance.warn('ISS passes paused: ${error.message}');
+        _pauseFor('iss', error);
+        // FB Changed (20261220): a slow down answer is a failure, not an empty
+        // pass list. Tell the tile when there is nothing to show.
+        if (issPasses.isEmpty) {
+          issMessage =
+              'CelesTrak asked us to slow down. ISS passes will retry later.';
+          health.ensure('iss', 'ISS passes');
+          health.markError('iss', issMessage!);
+        }
+      }
+    } catch (error) {
+      if (run == _issRun) {
+        AppLog.instance.warn('ISS passes failed (${error.runtimeType})');
+        issPasses = <IssPass>[];
+        issMessage = 'ISS passes are not available';
+        health.ensure('iss', 'ISS passes');
+        health.markError('iss', issMessage!);
+      }
+    } finally {
+      _busyIss = false;
+      // FB Changed (20261220): old block kept for history. The busy flag is
+      // now cleared on every exit, so a queued call that stops at the guard
+      // (tile removed or source paused) cannot leave the dialog busy.
+      // if (run == _issRun) {
+      //   issBusy = false;
+      //   notifyListeners();
+      // }
+      issBusy = false;
+      if (!_disposed) {
+        notifyListeners();
+      }
+      if (_issPending) {
+        _issPending = false;
+        unawaited(pollIss());
+      }
+    }
+  }
+
+  /// FB Changed (20261220): sets one timer for the end of the current or next
+  /// pass, so the list moves on to the next pass without waiting for the six
+  /// hour orbit record refresh. With no pass in sight it waits for the orbit
+  /// refresh, which also runs the search again.
+  void _scheduleIssRecompute(List<IssPass> passes, DateTime now) {
+    _issRecompute?.cancel();
+    _issRecompute = null;
+    final upcoming = passes
+        .where((pass) => pass.setUtc.isAfter(now))
+        .toList(growable: false);
+    var wait = issTleRefresh;
+    if (upcoming.isNotEmpty) {
+      wait = upcoming.first.setUtc.difference(now) + const Duration(seconds: 30);
+      if (wait < const Duration(minutes: 1)) {
+        wait = const Duration(minutes: 1);
+      }
+      if (wait > issTleRefresh) {
+        wait = issTleRefresh;
+      }
+    }
+    _issRecompute = Timer(wait, () {
+      _issRecompute = null;
+      unawaited(pollIss());
+    });
+  }
+
+  /// FB Changed (20261220): saves the ISS spotting choices and calculates the
+  /// pass list again now. A bad latitude or longitude is rejected with a
+  /// FormatException that the dialog shows.
+  Future<void> updateIssSettings({
+    int? days,
+    double? latitude,
+    double? longitude,
+    bool useStationLocation = false,
+  }) async {
+    if (days != null) {
+      profile.issDays = days.clamp(1, 14);
+    }
+    if (useStationLocation) {
+      profile.issLatitude = null;
+      profile.issLongitude = null;
+    } else if (latitude != null || longitude != null) {
+      if (latitude == null ||
+          longitude == null ||
+          !latitude.isFinite ||
+          !longitude.isFinite ||
+          latitude < -90 ||
+          latitude > 90 ||
+          longitude < -180 ||
+          longitude > 180) {
+        throw const FormatException(
+          'Enter a latitude from -90 to 90 and a longitude from -180 to 180.',
+        );
+      }
+      profile.issLatitude = latitude;
+      profile.issLongitude = longitude;
+    }
+    await _saveProfile();
+    notifyListeners();
+    await pollIss();
   }
 
   /// The NWS API covers the United States and its territories. The site
@@ -3107,6 +3561,11 @@ class AppController extends ChangeNotifier {
         (_) => unawaited(pollAir()),
       ),
     );
+    // FB Changed (20261220): the ISS orbit record refreshes every six hours,
+    // as CelesTrak asks. Between fetches the pass list uses the saved record.
+    _timers.add(
+      Timer.periodic(issTleRefresh, (_) => unawaited(pollIss())),
+    );
     _timers.add(
       Timer.periodic(const Duration(seconds: 5), (_) {
         _checkConfig();
@@ -3116,6 +3575,9 @@ class AppController extends ChangeNotifier {
       unawaited(pollAlerts());
       unawaited(pollRadar());
       unawaited(pollLocalRadar());
+      // FB Changed (20261220): calculate the ISS pass list at start when the
+      // layout has an ISS tile.
+      unawaited(pollIss());
       unawaited(pollSatellite());
       unawaited(pollStorms());
       unawaited(pollAir());
@@ -3392,6 +3854,8 @@ class AppController extends ChangeNotifier {
     // FB Changed (20261220): the full screen start choice is saved with the
     // profile too.
     bool? fullScreen,
+    // FB Changed (20261220): save the scroll bar choice with the profile.
+    bool? alwaysShowScrollbar,
   }) async {
     final stationChanged =
         stationId != null && stationId.trim() != profile.stationId;
@@ -3435,6 +3899,10 @@ class AppController extends ChangeNotifier {
     // FB Changed (20261220): save the full screen start choice.
     if (fullScreen != null) {
       profile.fullScreen = fullScreen;
+    }
+    // FB Changed (20261220): save the scroll bar choice.
+    if (alwaysShowScrollbar != null) {
+      profile.alwaysShowScrollbar = alwaysShowScrollbar;
     }
     await _saveProfile();
     notifyListeners();
@@ -3492,6 +3960,18 @@ class AppController extends ChangeNotifier {
       _startTimers();
       unawaited(pollRadar());
       unawaited(pollLocalRadar());
+      // FB Changed (20261220): the ISS pass list and the Level 2 radar loop
+      // belong to the old station too.
+      issPasses = <IssPass>[];
+      issPassesAt = null;
+      issMessage = null;
+      _issRecompute?.cancel();
+      _issRecompute = null;
+      _nexradLoop.clear();
+      _nexradLastKey = null;
+      _nexradStation = null;
+      _nexradBoundsKey = null;
+      unawaited(pollIss());
       unawaited(pollSatellite());
     }
     // FB Changed (20261213): a source change must take effect now, not after
@@ -3633,6 +4113,10 @@ class AppController extends ChangeNotifier {
     await restoreSavedUpdate();
     _notifyUpdate();
     await autoCheckForUpdates();
+    // FB Changed (20261220): autoCheckForUpdates now sets the 12 hour timer
+    // when it ends, so the separate call here is not needed. The old line is
+    // kept, commented, for history.
+    // scheduleUpdateCheck();
   }
 
   // FB Changed (20261218): removes the waiting and backup folders after a
@@ -3775,20 +4259,73 @@ class AppController extends ChangeNotifier {
   // the last try is 24 hours old or older. A clock that moved back counts as
   // old, so the app checks again. A failure stays in the Settings status and
   // keeps any update found earlier.
+  // FB Changed (20261220): the automatic check now always asks GitHub when it
+  // runs. It runs at launch and then every 12 hours from the timer that this
+  // method sets when it ends. The old interval guard is kept, commented, for
+  // history.
   Future<void> autoCheckForUpdates() async {
     try {
-      final now = _now().toUtc();
-      final last = updateLastCheckedUtc;
-      if (last != null &&
-          !now.isBefore(last) &&
-          now.difference(last) < updateCheckInterval) {
-        return;
-      }
+      // FB Changed (20261220): the old guarded check is kept, commented, for
+      // history.
+      // final now = _now().toUtc();
+      // final last = updateLastCheckedUtc;
+      // if (last != null &&
+      //     !now.isBefore(last) &&
+      //     now.difference(last) < updateCheckInterval) {
+      //   return;
+      // }
       await _runUpdateCheck();
     } catch (error) {
       AppLog.instance.warn('Update check skipped: $error');
+    } finally {
+      // FB Changed (20261220): set the next check 12 hours from now, also
+      // when the check failed or another check was already running.
+      _scheduleUpdateCheck();
     }
   }
+
+  // FB Changed (20261220): starts one timer for the next automatic update
+  // check after updateCheckInterval (12 hours). The timer calls
+  // autoCheckForUpdates, which runs the check and sets the next timer, so the
+  // gap is always 12 hours from the end of the last check. A closed app
+  // cancels the timer. It never throws.
+  void _scheduleUpdateCheck() {
+    try {
+      _updateTimer?.cancel();
+      if (_disposed) {
+        return;
+      }
+      _updateTimer = Timer(updateCheckInterval, () {
+        // FB Changed (20261220): the timer runs the same automatic check as
+        // the launch, which sets the next timer when it ends.
+        _updateTimer = null;
+        unawaited(autoCheckForUpdates());
+      });
+    } catch (error) {
+      AppLog.instance.warn('Update timer could not start: $error');
+    }
+  }
+
+  // FB Changed (20261220): the old repeat helper is kept, commented, for
+  // history. The timer now calls autoCheckForUpdates, which runs the check,
+  // handles its errors and sets the next timer.
+  /*
+  Future<void> _periodicUpdateCheck() async {
+    _updateTimer = null;
+    if (_disposed) {
+      return;
+    }
+    try {
+      await _runUpdateCheck();
+    } catch (error) {
+      AppLog.instance.warn('Update check failed: $error');
+    } finally {
+      if (!_disposed) {
+        _scheduleUpdateCheck();
+      }
+    }
+  }
+  */
 
   // FB Changed (20261217): the Check for updates button in Settings. It
   // always asks GitHub, even when the last check is less than a day old.
@@ -3880,6 +4417,9 @@ class AppController extends ChangeNotifier {
     // FB Changed (20261218): a running update download is cancelled too.
     _installCancel?.cancel();
     _installCancel = null;
+    // FB Changed (20261220): the 12 hour update check stops with the app.
+    _updateTimer?.cancel();
+    _updateTimer = null;
     _disposed = true;
     _updateClient.close();
     _socket?.stop();
@@ -3889,6 +4429,12 @@ class AppController extends ChangeNotifier {
     _airClient?.close();
     _images?.close();
     _nwsRadar?.close();
+    // FB Changed (20261220): close the NEXRAD Level 2 and ISS orbit clients.
+    _nexradClient?.close();
+    _issClient?.close();
+    // FB Changed (20261220): the ISS pass list timer stops with the app.
+    _issRecompute?.cancel();
+    _issRecompute = null;
     super.dispose();
   }
 }

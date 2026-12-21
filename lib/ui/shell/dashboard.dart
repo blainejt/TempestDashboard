@@ -19,6 +19,8 @@ import '../../app/app.dart';
 // bar shows the version and release stage.
 import '../../core/app_info.dart';
 import '../../core/health.dart';
+// FB Changed (20261220): a failed scroll bar choice rollback is logged here.
+import '../../core/log.dart';
 import '../../core/profile.dart';
 import '../../core/time_format.dart';
 // FB Changed (20261220): the window mode helper switches between a normal
@@ -30,9 +32,27 @@ import '../../data/update/update_client.dart';
 import '../../state/app_controller.dart';
 import '../../state/providers.dart';
 import '../layout/layout_spec.dart';
+// FB Changed (20261220): the dashboard page now scrolls inside a wide, always
+// visible scrollbar that works on a touch screen.
+import '../scroll_area.dart';
 import '../tiles/tiles.dart';
 import '../tiles/tile_frame.dart';
 import '../update/update_dialog.dart';
+
+// FB Changed (20261220): the update notice colour. Yellow is bright on the
+// dark top bar and stays visible to colour blind users; red can look black.
+const Color updateNoticeYellow = Color(0xFFFFEB3B);
+
+// FB Changed (20261220): the data age moved to the left end of the footer, so
+// the old 10 character gap to the age is gone. The old constant is kept,
+// commented, for history.
+// const double footerUpdateAgeGap = 56.0;
+
+// FB Changed (20261220): touch friendly footer sizes. The footer is taller,
+// and the controls have 44 px or larger tap targets and clear gaps.
+const double footerHeight = 52.0;
+const double footerAgeHealthGap = 20.0;
+const double footerUpdateToggleGap = 20.0;
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -121,6 +141,36 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     }
   }
 
+  // FB Changed (20261220): the footer button switches the dashboard scroll bar
+  // between dynamic and always visible for touch screens, and saves the choice
+  // so the next start and the Settings switch use the same value. An error
+  // shows a short message, never a crash.
+  Future<void> _toggleScrollbar() async {
+    final controller = ref.read(appControllerProvider);
+    final previous = controller.profile.alwaysShowScrollbar;
+    final next = !previous;
+    try {
+      await controller.updateProfile(alwaysShowScrollbar: next);
+    } catch (error) {
+      // FB Changed (20261220): a failed save puts the old choice back, so the
+      // screen and the saved file agree. The old plain catch is kept,
+      // commented, for history.
+      // if (mounted) {
+      try {
+        await controller.updateProfile(alwaysShowScrollbar: previous);
+      } catch (rollbackError) {
+        AppLog.instance.warn(
+          'Scroll bar choice rollback failed: $rollbackError',
+        );
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('The scroll bar choice did not save.')),
+        );
+      }
+    }
+  }
+
   // FB Changed (20261220): keep the button icon and the saved choice in step
   // when the window enters or leaves full screen from another control. The
   // old callback lines are kept, commented, for history.
@@ -202,11 +252,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
               onPage: (index) => setState(() => _page = index),
               onSettings: _openSettings,
               onLayout: _openLayoutEditor,
+              // FB Changed (20261220): the update notice moved from the top
+              // bar to the bottom strip. The old top bar lines are kept,
+              // commented, for history.
               // FB Changed (20261217): the top bar needs the newer release,
               // when one is known, and the callback that opens the update
               // dialog.
-              update: controller.availableUpdate,
-              onUpdate: _openUpdateDialog,
+              // update: controller.availableUpdate,
+              // onUpdate: _openUpdateDialog,
               // FB Changed (20261220): the top bar gets the window mode and the
               // callback that switches it.
               fullScreen: _fullScreen,
@@ -224,7 +277,25 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                 ),
               ),
             ),
-            _StatusStrip(health: controller.health),
+            // FB Changed (20261220): the update link moved to the bottom strip,
+            // left of the data age. The old line is kept, commented, for
+            // history.
+            // _StatusStrip(health: controller.health),
+            // FB Changed (20261220): the footer also gets the scroll bar toggle
+            // state and callback, so the button sits on the dashboard. The old
+            // call is kept, commented, for history.
+            // _StatusStrip(
+            //   health: controller.health,
+            //   availableUpdate: controller.availableUpdate,
+            //   onUpdate: _openUpdateDialog,
+            // ),
+            _StatusStrip(
+              health: controller.health,
+              availableUpdate: controller.availableUpdate,
+              onUpdate: _openUpdateDialog,
+              scrollbarAlwaysVisible: controller.profile.alwaysShowScrollbar,
+              onToggleScrollbar: _toggleScrollbar,
+            ),
           ],
         ),
       ),
@@ -244,6 +315,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
   // FB Changed (20261217): opens the update dialog from the orange dot by the
   // version. A dialog that fails to open shows a short message, never a
   // crash.
+  // FB Changed (20261220): the dialog now opens from the yellow Update notice
+  // between the clock and the version.
+  // FB Changed (20261220): the dialog now opens from Click to update in the
+  // bottom strip, left of the data age.
   Future<void> _openUpdateDialog() async {
     final update = ref.read(appControllerProvider).availableUpdate;
     if (update == null || !mounted) {
@@ -301,6 +376,10 @@ class _TopBar extends StatelessWidget {
   //   required this.update,
   //   required this.onUpdate,
   // });
+  // FB Changed (20261220): the top bar no longer takes the update or its
+  // callback. The old constructor is kept, commented, for history. The new
+  // constructor below has no update fields.
+  /*
   const _TopBar({
     required this.station,
     required this.profile,
@@ -311,6 +390,18 @@ class _TopBar extends StatelessWidget {
     required this.onLayout,
     required this.update,
     required this.onUpdate,
+    required this.fullScreen,
+    required this.onFullScreen,
+  });
+  */
+  const _TopBar({
+    required this.station,
+    required this.profile,
+    required this.pages,
+    required this.page,
+    required this.onPage,
+    required this.onSettings,
+    required this.onLayout,
     required this.fullScreen,
     required this.onFullScreen,
   });
@@ -325,8 +416,12 @@ class _TopBar extends StatelessWidget {
   // FB Changed (20261217): the newer release shown by the orange dot, and the
   // callback that opens the update dialog. Null update keeps the plain
   // version text.
-  final UpdateInfo? update;
-  final VoidCallback onUpdate;
+  // FB Changed (20261220): the update now shows as a yellow Update notice
+  // between the clock and the version; the version text stays plain.
+  // FB Changed (20261220): the update fields moved off the top bar. They are
+  // kept, commented, for history.
+  // final UpdateInfo? update;
+  // final VoidCallback onUpdate;
   // FB Changed (20261220): the current full screen state and the callback
   // that switches between a window and full screen.
   final bool fullScreen;
@@ -446,51 +541,99 @@ class _TopBar extends StatelessWidget {
                       //     ),
                       //   ),
                       // ),
-                      if (update == null)
-                        Tooltip(
-                          message: appVersionTooltip,
-                          child: Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: Text(
-                              appVersionWithStage,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                                color: Colors.white.withValues(alpha: 0.55),
-                              ),
-                            ),
-                          ),
-                        )
-                      else
+                      // FB Changed (20261220): the update notice is separate
+                      // from the version now. It sits between the clock and
+                      // the version in yellow, so it is easy to see and does
+                      // not look black to colour blind users. The version text
+                      // keeps the app name tooltip in both states. The old
+                      // version-with-orange-dot block is kept, commented, for
+                      // history.
+                      // if (update == null)
+                      //   Tooltip(
+                      //     message: appVersionTooltip,
+                      //     child: Padding(
+                      //       padding: const EdgeInsets.only(right: 8),
+                      //       child: Text(
+                      //         appVersionWithStage,
+                      //         style: TextStyle(
+                      //           fontSize: 11,
+                      //           fontWeight: FontWeight.w500,
+                      //           color: Colors.white.withValues(alpha: 0.55),
+                      //         ),
+                      //       ),
+                      //     ),
+                      //   )
+                      // else
+                      //   Tooltip(
+                      //     message: 'Update available: ${update!.versionLabel}',
+                      //     child: InkWell(
+                      //       onTap: onUpdate,
+                      //       borderRadius: BorderRadius.circular(6),
+                      //       child: Padding(
+                      //         padding: const EdgeInsets.fromLTRB(4, 14, 8, 14),
+                      //         child: Row(
+                      //           mainAxisSize: MainAxisSize.min,
+                      //           children: <Widget>[
+                      //             Container(
+                      //               width: 8,
+                      //               height: 8,
+                      //               decoration: const BoxDecoration(
+                      //                 color: Color(0xFFFFB347),
+                      //                 shape: BoxShape.circle,
+                      //               ),
+                      //             ),
+                      //             const SizedBox(width: 6),
+                      //             Text(
+                      //               appVersionWithStage,
+                      //               style: TextStyle(
+                      //                 fontSize: 11,
+                      //                 fontWeight: FontWeight.w500,
+                      //                 color:
+                      //                     Colors.white.withValues(alpha: 0.55),
+                      //               ),
+                      //             ),
+                      //           ],
+                      //         ),
+                      //       ),
+                      //     ),
+                      //   ),
+                      // FB Changed (20261220): the top bar update notice moved
+                      // to the bottom strip. The old block is kept, commented,
+                      // for history.
+                      /*
+                      if (update != null)
                         Tooltip(
                           message: 'Update available: ${update!.versionLabel}',
                           child: InkWell(
                             onTap: onUpdate,
                             borderRadius: BorderRadius.circular(6),
                             child: Padding(
-                              // FB Changed (20261217): the tap area now fills
-                              // most of the 44 pixel bar, so the update dot is
-                              // easy to hit on a phone as well.
-                              padding: const EdgeInsets.fromLTRB(4, 14, 8, 14),
+                              // FB Changed (20261220): the notice has a tall
+                              // tap area and sits left of the version text,
+                              // so it is easy to hit on a touch screen.
+                              padding: const EdgeInsets.fromLTRB(6, 12, 8, 12),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: <Widget>[
                                   Container(
-                                    width: 8,
-                                    height: 8,
+                                    width: 9,
+                                    height: 9,
                                     decoration: const BoxDecoration(
-                                      color: Color(0xFFFFB347),
+                                      color: updateNoticeYellow,
                                       shape: BoxShape.circle,
                                     ),
                                   ),
                                   const SizedBox(width: 6),
+                                  // FB Changed (20261220): the short word keeps
+                                  // the notice between the clock and the version
+                                  // on a narrow 760 pixel Pi window. The full
+                                  // text is in the tooltip.
                                   Text(
-                                    appVersionWithStage,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w500,
-                                      color:
-                                          Colors.white.withValues(alpha: 0.55),
+                                    'Update',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: updateNoticeYellow,
                                     ),
                                   ),
                                 ],
@@ -498,6 +641,21 @@ class _TopBar extends StatelessWidget {
                             ),
                           ),
                         ),
+                      */
+                      Tooltip(
+                        message: appVersionTooltip,
+                        child: Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: Text(
+                            appVersionWithStage,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: Colors.white.withValues(alpha: 0.55),
+                            ),
+                          ),
+                        ),
+                      ),
                       // FB Changed (20261220): show the full screen toggle on
                       // desktop builds only. The icon and tooltip match the
                       // current mode.
@@ -619,10 +777,17 @@ class _GridPage extends StatelessWidget {
         // );
         // final height = maxY * grid.rowHeight + (maxY - 1) * grid.gap;
         final height = pagePixelHeight(page, grid);
-        return SingleChildScrollView(
-          child: SizedBox(
-            height: height,
-            child: Stack(
+        // FB Changed (20261220): the page scroll view now has an always
+        // visible, wide scrollbar that is easy to drag on a touch screen. The
+        // old direct SingleChildScrollView is kept, commented, for history.
+        // return SingleChildScrollView(
+        //   child: SizedBox(
+        return ScrollArea(
+          builder: (context, scrollController) => SingleChildScrollView(
+            controller: scrollController,
+            child: SizedBox(
+              height: height,
+              child: Stack(
               children: [
                 for (final tile in page.tiles)
                   Positioned(
@@ -653,6 +818,8 @@ class _GridPage extends StatelessWidget {
               ],
             ),
           ),
+          // FB Changed (20261220): closes the scroll view inside ScrollArea.
+          ),
         );
       },
     );
@@ -660,9 +827,27 @@ class _GridPage extends StatelessWidget {
 }
 
 class _StatusStrip extends StatelessWidget {
-  const _StatusStrip({required this.health});
+  // FB Changed (20261220): the strip also shows the update link and opens the
+  // update dialog. The old constructor line is kept, commented, for history.
+  // const _StatusStrip({required this.health});
+  const _StatusStrip({
+    required this.health,
+    this.availableUpdate,
+    this.onUpdate,
+    // FB Changed (20261220): the scroll bar toggle state and callback are new.
+    this.scrollbarAlwaysVisible = false,
+    this.onToggleScrollbar,
+  });
 
   final HealthRegistry health;
+  // FB Changed (20261220): the newer release, when one is known, and the
+  // callback that opens the update dialog from the footer link.
+  final UpdateInfo? availableUpdate;
+  final VoidCallback? onUpdate;
+  // FB Changed (20261220): the scroll bar toggle state and the callback from
+  // the footer button.
+  final bool scrollbarAlwaysVisible;
+  final VoidCallback? onToggleScrollbar;
 
   @override
   Widget build(BuildContext context) {
@@ -671,7 +856,10 @@ class _StatusStrip extends StatelessWidget {
       builder: (context, _) {
         final items = health.items;
         return Container(
-          height: 30,
+          // FB Changed (20261220): taller footer for finger friendly controls.
+          // The old height is kept, commented, for history.
+          // height: 30,
+          height: footerHeight,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
             border: Border(
@@ -680,6 +868,31 @@ class _StatusStrip extends StatelessWidget {
           ),
           child: Row(
             children: [
+              // FB Changed (20261220): the data age is now the first item on the
+              // far left, before all the update times. The old age text that
+              // sat on the right is kept, commented, for history.
+              // Text(
+              //   'age ${age(items.isEmpty ? null : items.first.lastSuccess)}',
+              //   style: TextStyle(
+              //     fontSize: 10.5,
+              //     color: Colors.white.withValues(alpha: 0.5),
+              //   ),
+              // ),
+              Text(
+                'age ${age(items.isEmpty ? null : items.first.lastSuccess)}',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: Colors.white.withValues(alpha: 0.5),
+                ),
+              ),
+              // FB Changed (20261220): clear space after the age, before the
+              // first update time.
+              const SizedBox(width: footerAgeHealthGap),
+              // FB Changed (20261220): the health items scroll sideways in the
+              // free space, so the update link and the scroll bar button stay
+              // on screen on a narrow 760 px Pi window. The old unrolled items
+              // and Spacer are kept, commented, for history.
+              /*
               for (final item in items)
                 Padding(
                   padding: const EdgeInsets.only(right: 14),
@@ -702,11 +915,108 @@ class _StatusStrip extends StatelessWidget {
                   ),
                 ),
               const Spacer(),
-              Text(
-                'age ${age(items.isEmpty ? null : items.first.lastSuccess)}',
-                style: TextStyle(
-                  fontSize: 10.5,
-                  color: Colors.white.withValues(alpha: 0.5),
+              */
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: <Widget>[
+                      for (final item in items)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 14),
+                          child: Row(
+                            children: <Widget>[
+                              Icon(
+                                _icon(item.state),
+                                size: 11,
+                                color: _colour(item.state),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                '${item.label} ${_stateLabel(item)}',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  color: Colors.white
+                                      .withValues(alpha: 0.65),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              // FB Changed (20261220): the update link sits next to the scroll
+              // bar button, with a 44 px tap target for touch screens. The old
+              // link and its gap to the age are kept, commented, for history.
+              /*
+              if (availableUpdate != null) ...<Widget>[
+                InkWell(
+                  key: const Key('footer-update-link'),
+                  onTap: onUpdate,
+                  borderRadius: BorderRadius.circular(4),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    child: Text(
+                      'Click to update',
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: updateNoticeYellow,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: footerUpdateAgeGap),
+              ],
+              */
+              if (availableUpdate != null) ...<Widget>[
+                SizedBox(
+                  height: 44,
+                  child: InkWell(
+                    key: const Key('footer-update-link'),
+                    onTap: onUpdate,
+                    borderRadius: BorderRadius.circular(4),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Center(
+                        child: Text(
+                          'Click to update',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: updateNoticeYellow,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                // FB Changed (20261220): plenty of space between the touch
+                // targets on each side of the scroll bar button.
+                const SizedBox(width: footerUpdateToggleGap),
+              ],
+              // FB Changed (20261220): the show/hide scroll bar button sits in
+              // the bottom right corner. Its 48 px tap target works with a
+              // finger, and the icon turns yellow when the static bar is on.
+              IconButton(
+                key: const Key('footer-scrollbar-toggle'),
+                onPressed: onToggleScrollbar,
+                tooltip: scrollbarAlwaysVisible
+                    ? 'Use dynamic scroll bar'
+                    : 'Always show scroll bar',
+                iconSize: 24,
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                padding: EdgeInsets.zero,
+                icon: Icon(
+                  Icons.view_sidebar_outlined,
+                  color: scrollbarAlwaysVisible
+                      ? updateNoticeYellow
+                      : Colors.white.withValues(alpha: 0.7),
                 ),
               ),
             ],

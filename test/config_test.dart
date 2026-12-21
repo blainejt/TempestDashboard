@@ -106,6 +106,94 @@ void main() {
     expect(tileTypes.contains('current'), isTrue);
   });
 
+  // FB Changed (20261220): the combined Sun and moon tile is retired. It stays
+  // valid for old layouts and is dropped when the layout loads; the picker has
+  // no entry.
+  test('the retired combined Sun and moon tile is not in the picker', () {
+    expect(tileTypeLabels.containsKey('astronomy'), isFalse);
+    expect(tileTypes.contains('astronomy'), isTrue);
+    final layout = LayoutSpec.fromJson(<String, dynamic>{
+      'schema': 'tempest.layout/1',
+      'id': 'old',
+      'grid': <String, dynamic>{
+        'columns': 12,
+        'rowHeight': 82,
+        'gap': 8,
+        'padding': 12,
+      },
+      'pages': <dynamic>[
+        <String, dynamic>{
+          'id': 'main',
+          'name': 'Main',
+          'tiles': <dynamic>[
+            <String, dynamic>{
+              'id': 'old_sun_moon',
+              'type': 'astronomy',
+              'title': 'Sun and moon',
+              'x': 0,
+              'y': 0,
+              'w': 4,
+              'h': 2,
+              'options': <String, dynamic>{},
+            },
+            <String, dynamic>{
+              'id': 'sun',
+              'type': 'sun',
+              'title': 'Sun',
+              'x': 4,
+              'y': 0,
+              'w': 4,
+              'h': 2,
+              'options': <String, dynamic>{},
+            },
+          ],
+        },
+      ],
+    });
+    expect(layout.pages.first.tiles.map((tile) => tile.id), <String>['sun']);
+  });
+
+  // FB Changed (20261221): the tile data picker is grouped and sorted. Every
+  // picker label appears in exactly one group, the groups follow the agreed
+  // order, and the labels inside each group are in alphabetical order.
+  test('the tile picker groups and sorts every tile type', () {
+    expect(
+      tileTypeGroups.map((group) => group.title).toList(),
+      <String>[
+        'Tempest station data',
+        '3rd party weather',
+        'Outer space',
+        'Dashboard tools',
+      ],
+    );
+    final seen = <String>[];
+    for (final group in tileTypeGroups) {
+      final labels = group.types
+          .map((type) => tileTypeLabels[type] ?? '')
+          .toList();
+      expect(labels.every((label) => label.isNotEmpty), isTrue);
+      final sorted = List<String>.from(labels)..sort();
+      expect(labels, sorted, reason: group.title);
+      seen.addAll(group.types);
+    }
+    expect(seen.toSet().length, seen.length);
+    expect(seen.toSet(), tileTypeLabels.keys.toSet());
+    expect(
+      tileTypeGroups.first.types,
+      <String>[
+        'forecast',
+        'lightning',
+        'pressure',
+        'rain',
+        'temperature',
+        'wind',
+      ],
+    );
+    expect(tileTypeGroups[1].types.first, 'air');
+    expect(tileTypeGroups[2].types, <String>['iss', 'moon', 'sun']);
+    expect(tileTypeGroups[3].types, <String>['clock', 'status', 'spacer']);
+  });
+
   test('minimal layout validates', () {
     final json = _read('config/layouts/minimal.json');
     expect(validateLayout(json), isEmpty);

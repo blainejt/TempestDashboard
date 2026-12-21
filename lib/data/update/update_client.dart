@@ -27,7 +27,12 @@ const String updateReleasesPageUrl =
 
 /// FB Changed (20261217): the app asks GitHub no more than once in this time
 /// unless the user presses Check for updates.
-const Duration updateCheckInterval = Duration(hours: 24);
+/// FB Changed (20261220): this is now the delay between automatic checks. The
+/// app checks at launch and then every 12 hours while it stays open, so a
+/// Raspberry Pi left on gets new releases without a restart. The old 24 hour
+/// line is kept, commented, for history.
+// const Duration updateCheckInterval = Duration(hours: 24);
+const Duration updateCheckInterval = Duration(hours: 12);
 
 /// FB Changed (20261217): how long one check waits for GitHub.
 const Duration updateRequestTimeout = Duration(seconds: 10);
@@ -162,6 +167,8 @@ class UpdateInfo {
 /// a small cache file. The last check time stops the app from asking GitHub
 /// more than once a day; the found update keeps the orange dot on after a
 /// restart; the error is the last failure in plain words.
+/// FB Changed (20261220): the saved time now marks the last check for the
+/// Settings line. Checks run at launch and every 12 hours after that.
 class UpdateSnapshot {
   const UpdateSnapshot({this.lastCheckUtc, this.available, this.error});
 

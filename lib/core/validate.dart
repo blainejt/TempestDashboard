@@ -4,6 +4,9 @@
 
 // FB Changed (20261213): added the separate sun, moon and UV tiles. The old
 // astronomy tile stays, so saved layouts keep working.
+// FB Changed (20261220): the combined Sun and moon tile is retired. Sun and
+// moon are separate tiles. The type stays in this set only so an old layout
+// still validates; LayoutSpec drops the retired tile. The picker has no entry.
 const Set<String> tileTypes = <String>{
   // FB Changed (20261214): current is the retired Now tile. It duplicated the
   // temperature and wind tiles. It stays in this set only so an old layout
@@ -14,6 +17,8 @@ const Set<String> tileTypes = <String>{
   'rain',
   'lightning',
   'pressure',
+  // FB Changed (20261220): the combined Sun and moon tile is retired. The
+  // validation entry stays for old layouts only, like current and uv.
   'astronomy',
   'sun',
   'moon',
@@ -35,6 +40,9 @@ const Set<String> tileTypes = <String>{
   // the owner can end a row or leave a gap. It shows no data and needs no
   // source. It is a normal tile type, so old layouts still validate.
   'spacer',
+  // FB Changed (20261220): the ISS spotting tile. It shows visible passes
+  // that are calculated on this device from the official orbit record.
+  'iss',
 };
 
 /// Names shown in the layout editor's tile type menu.
@@ -51,7 +59,9 @@ const Map<String, String> tileTypeLabels = <String, String>{
   'rain': 'Rain (gauge and sky icon)',
   'lightning': 'Lightning',
   'pressure': 'Pressure',
-  'astronomy': 'Sun and moon (combined)',
+  // FB Changed (20261220): the combined Sun and moon tile is gone from the
+  // picker. The old label is kept, commented, for history.
+  // 'astronomy': 'Sun and moon (combined)',
   // FB Changed (20261214): the sun tile now holds the UV data too.
   // 'sun': 'Sun (rise and set)',
   'sun': 'Sun (rise, set and UV)',
@@ -76,7 +86,55 @@ const Map<String, String> tileTypeLabels = <String, String>{
   // FB Changed (20261215): the spacer tile in the layout editor picker. The
   // words in brackets tell the owner what it does.
   'spacer': 'Spacer (empty space)',
+  // FB Changed (20261220): the ISS spotting tile in the layout editor.
+  'iss': 'ISS spotting (visible passes)',
 };
+
+// FB Changed (20261221): the tile data picker is grouped and sorted now. The
+// first group holds the Tempest station data, the second the 3rd party
+// weather data, the third the outer space tiles, and the last the dashboard
+// tools. Each group lists its tile types alphabetically by the shown label, so
+// the picker has a fixed order that is easy to scan.
+class TileTypeGroup {
+  const TileTypeGroup(this.title, this.types);
+
+  /// The heading shown above the group in the tile picker.
+  final String title;
+
+  /// The tile type keys in this group, in sorted label order.
+  final List<String> types;
+}
+
+// FB Changed (20261221): the grouped and sorted tile picker order. Every key
+// in tileTypeLabels must appear in exactly one group; a test checks this.
+const List<TileTypeGroup> tileTypeGroups = <TileTypeGroup>[
+  TileTypeGroup('Tempest station data', <String>[
+    'forecast',
+    'lightning',
+    'pressure',
+    'rain',
+    'temperature',
+    'wind',
+  ]),
+  TileTypeGroup('3rd party weather', <String>[
+    'air',
+    'alerts',
+    'localRadar',
+    'radar',
+    'satellite',
+    'cyclone',
+  ]),
+  TileTypeGroup('Outer space', <String>[
+    'iss',
+    'moon',
+    'sun',
+  ]),
+  TileTypeGroup('Dashboard tools', <String>[
+    'clock',
+    'status',
+    'spacer',
+  ]),
+];
 
 const Set<String> sourceAdapters = <String>{
   'wms',

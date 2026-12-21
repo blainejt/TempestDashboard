@@ -17,9 +17,15 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
   // FB Changed (20261215): settings topics.
   'settings': HelpTopic(
     title: 'Settings',
+    // FB Changed (20261221): the help names the new About and credits area.
+    // The old body lines are kept, commented, for history.
+    // body: 'Settings holds the station, the saved keys, units, rain source, '
+    //     'time and date, theme and layout, loops and image sources, theme '
+    //     'share, source health and the config folder.\n\n'
     body: 'Settings holds the station, the saved keys, units, rain source, '
         'time and date, theme and layout, loops and image sources, theme '
-        'share, source health and the config folder.\n\n'
+        'share, source health, the config folder, updates, about and '
+        'credits, and licenses.\n\n'
         'A change takes effect after you press "Save and close". The X at the '
         'top asks before it closes if a change is not saved.\n\n'
         'Press the i button near any part of the dialog for help on that '
@@ -100,7 +106,19 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'custom layout and appears in this list.\n\n'
         'Start full screen: on opens the app full screen, off opens a normal '
         'window. The full screen button in the top bar switches now and saves '
-        'the same choice.',
+        // FB Changed (20261220): the old last line is kept, commented, for
+        // history. The scroll bar choice follows it.
+        // 'the same choice.',
+        'the same choice.\n\n'
+        'Always show scroll bar: off uses the normal scroll bar that fades in '
+        'and out. On keeps a wide scroll bar visible for touch screens. The '
+        // FB Changed (20261220): the dashboard footer button switches the same
+        // choice. The old last line is kept, commented, for history.
+        // 'bar sits beside the tiles and does not cover them.',
+        'bar sits beside the tiles and does not cover them.\n\n'
+        'The scroll bar button at the bottom right corner of the dashboard '
+        'switches the same choice, next to Click to update. The data age is '
+        'now at the far left of the footer, before the update times.',
   ),
   'layout': HelpTopic(
     title: 'Layout editor',
@@ -149,11 +167,35 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
   ),
   'configfolder': HelpTopic(
     title: 'Config folder',
-    body: 'The app keeps its settings, layouts, themes and source files in '
-        'this folder.\n\n'
+    // FB Changed (20261220): Windows and Linux installs keep their files
+    // inside the app folder now, in a userdata folder next to the app file.
+    // The old body is kept, commented, for history.
+    // body: 'The app keeps its settings, layouts, themes and source files in '
+    //     'this folder.\n\n'
+    //     'Radar, satellite and storm sources are data-only JSON files in the '
+    //     'config folder. Edit one and save it. The app reads it again within '
+    //     'five seconds.',
+    body: 'The app keeps its settings, layouts, themes, keys, logs and source '
+        'files in this folder.\n\n'
+        'On Windows, Linux and Raspberry Pi this is the userdata folder next '
+        'to the app file, inside the folder the app is run from. Each copy of '
+        'the app in its own folder has its own userdata folder, so two copies '
+        'never share settings or keys. On Android the files stay in the app\'s '
+        'own storage.\n\n'
+        'The app folder must be writable. If the app is in a read-only folder, '
+        'such as Program Files, move the whole app folder to a folder where you '
+        'can save files.\n\n'
         'Radar, satellite and storm sources are data-only JSON files in the '
         'config folder. Edit one and save it. The app reads it again within '
-        'five seconds.',
+        // FB Changed (20261220): the old last line is kept, commented, for
+        // history. The one-time migration note follows it.
+        // 'five seconds.',
+        'five seconds.\n\n'
+        'On Windows and Linux, older versions saved their files in a shared '
+        'folder under AppData or ~/.local/share. On the first start of this '
+        'version, the app copies those saved files into userdata once, so '
+        'settings, layouts and keys are kept. The old folder stays on disk, '
+        'and another copy of the app does not copy it again.',
   ),
   // FB Changed (20261215): layout editor topics.
   'editor': HelpTopic(
@@ -165,12 +207,31 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'Page: pick the page to edit. The + and bin buttons add and remove a '
         'page.\n'
         'Page name: shown on the page button at the top of the dashboard.\n\n'
+        // FB Changed (20261220): the tile data picker is a dialog with a scroll
+        // bar that stays visible. The old lines are kept, commented, for
+        // history.
+        // 'Each tile row has arrows to move the tile, "Tile shows" to pick the '
+        // 'type, Title for the tile heading, W and H for width and height in '
+        // 'grid squares, and a bin to remove it. The row below holds the text '
+        // 'size, the value size and the options for the tile type. The i '
+        // 'button next to Text opens help for these shared controls. The i '
+        // 'button at the end of the row opens help for the tile type.\n\n'
+        // 'Add tile: adds a tile at the end of the page.\n\n'
         'Each tile row has arrows to move the tile, "Tile shows" to pick the '
         'type, Title for the tile heading, W and H for width and height in '
         'grid squares, and a bin to remove it. The row below holds the text '
         'size, the value size and the options for the tile type. The i '
         'button next to Text opens help for these shared controls. The i '
         'button at the end of the row opens help for the tile type.\n\n'
+        // FB Changed (20261221): the tile picker is grouped and sorted now.
+        // The old line is kept, commented, for history.
+        // 'Tile shows and Add tile open the tile data picker. It has a wide '
+        'Tile shows and Add tile open the tile data picker. The list is '
+        'grouped under Tempest station data, 3rd party weather, Outer space '
+        'and Dashboard tools, and sorted by name inside each group. It has a '
+        'wide scroll bar that stays visible, so a finger can scroll the list '
+        'on a touch screen. The tile list in the editor also keeps its '
+        'scroll bar visible.\n\n'
         'Add tile: adds a tile at the end of the page.\n\n'
         'Save layout: in the top right corner. It stays there while you '
         'scroll the tile list. The X asks before it closes if a change is '
@@ -598,11 +659,15 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'size changes the labels and the numbers drawn in the graph or '
         'gauge.',
   ),
+  // FB Changed (20261220): the combined Sun and moon tile is retired. The old
+  // help topic is kept, commented, for history.
+  /*
   'tile_astronomy': HelpTopic(
     title: 'Sun and moon (combined) tile',
     body: 'One tile that shows sun and moon times together. The separate Sun '
         'tile and Moon tile show the same data in more detail.',
   ),
+  */
   'tile_sun': HelpTopic(
     title: 'Sun tile',
     // FB Changed (20261215): the help names the new Earth daylight picture.
@@ -662,8 +727,19 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
   ),
   'tile_localRadar': HelpTopic(
     title: 'Local radar tile',
+    // FB Changed (20261220): the local radar now uses the NEXRAD Level 2
+    // super-resolution base reflectivity at tilt 1. The old body is kept,
+    // commented, for history.
+    // body: 'A radar loop from the nearest NWS radar station, with state lines '
+    //     'and major roads on top. Press the tile for a large view.\n\n'
+    //     'Options: Frames sets how many frames to show (0 means all), and Loop '
+    //     'speed sets the wait between frames.',
     body: 'A radar loop from the nearest NWS radar station, with state lines '
-        'and major roads on top. Press the tile for a large view.\n\n'
+        'and major roads on top. The app downloads the official NOAA/NWS '
+        'NEXRAD Level 2 file and draws the super-resolution base reflectivity '
+        'at tilt 1 (the lowest elevation cut, 0.25 km gates) on this device. '
+        'If that file cannot be read, the tile uses the RIDGE loop or the '
+        'smallest regional source. Press the tile for a large view.\n\n'
         'Options: Frames sets how many frames to show (0 means all), and Loop '
         'speed sets the wait between frames.',
   ),
@@ -715,5 +791,29 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'it move along by its width or down by its height.\n\n'
         'A Spacer has no title, no time and no options. Use W and H to size '
         'it, and the arrows to move it in the list.',
+  ),
+  // FB Changed (20261220): help for the new ISS spotting tile.
+  'tile_iss': HelpTopic(
+    title: 'ISS spotting tile',
+    body: 'Visible passes of the International Space Station for the next '
+        'days. The app calculates the passes on this device from the official '
+        'orbit record from CelesTrak (NORAD 25544) and saves that record for '
+        'six hours. A pass is listed only when the station is in sunlight, '
+        'the sky is at least civil twilight dark (the Sun is 6 degrees or more '
+        'below the horizon), and the highest point is 10 degrees or more above '
+        'the horizon.\n\n'
+        'The tile shows the next visible pass. Press the tile for the full '
+        'list, with the start time, the highest point, where it appears and '
+        'disappears, the peak time and how long it is visible.\n\n'
+        'In the dialog, Days ahead sets the length of the list (1 to 14, '
+        'default 7). Latitude and Longitude are optional: leave both blank to '
+        'use the weather station location, or enter a point to check passes '
+        // FB Changed (20261220): the old last line is kept, commented, for
+        // history. The layout editor button note follows it.
+        // 'for another place. Use station location clears the custom point.',
+        'for another place. Use station location clears the custom point.\n\n'
+        'In the layout editor, the ISS tile row has an ISS location and days '
+        'button. It opens this same dialog, so the override is easy to reach '
+        'on a touch screen.',
   ),
 };

@@ -6,7 +6,7 @@ satellite pictures, weather alerts, tropical storms and air quality on one
 screen. It runs on Windows, Linux, Raspberry Pi and Android and is built with
 Flutter.
 
-The current version is **0.0.5**. The top bar shows it as `v0.0.5 Alpha`.
+The current version is **0.0.6**. The top bar shows it as `v0.0.6 Alpha`.
 
 The user guide with screenshots is at [tempestdashboard.thenerdgroup.net](https://tempestdashboard.thenerdgroup.net/).
 
@@ -21,17 +21,17 @@ the file for your platform:
 
 | Platform | File | Runs on |
 | --- | --- | --- |
-| Windows | `tempest-dashboard-0.0.5-windows-x64.zip` | Windows 10 or 11, 64-bit |
-| Linux PC | `tempest-dashboard-0.0.5-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
-| Raspberry Pi | `tempest-dashboard-0.0.5-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
-| Android | `tempest-dashboard-0.0.5-android.apk` | Android 7.0 (API level 24) or newer |
+| Windows | `tempest-dashboard-0.0.6-windows-x64.zip` | Windows 10 or 11, 64-bit |
+| Linux PC | `tempest-dashboard-0.0.6-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
+| Raspberry Pi | `tempest-dashboard-0.0.6-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
+| Android | `tempest-dashboard-0.0.6-android.apk` | Android 7.0 (API level 24) or newer |
 
 The release file names hold the version number. A newer release has its own
 version in the file names.
 
 ### Windows
 
-1. Download `tempest-dashboard-0.0.5-windows-x64.zip`.
+1. Download `tempest-dashboard-0.0.6-windows-x64.zip`.
 2. Unpack the zip. Keep the whole folder together. It holds
    `tempest_dashboard.exe`, the `.dll` files and the `data` folder.
 3. Run `tempest_dashboard.exe`.
@@ -43,15 +43,15 @@ it also runs on a PC without the Visual C++ Redistributable.
 
 ### Linux PC
 
-1. Download `tempest-dashboard-0.0.5-linux-x64.tar.gz`.
+1. Download `tempest-dashboard-0.0.6-linux-x64.tar.gz`.
 2. Install the system libraries (Ubuntu and Debian):
    ```sh
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
    ```
 3. Unpack the file and start the app:
    ```sh
-   tar -xzf tempest-dashboard-0.0.5-linux-x64.tar.gz
-   cd tempest-dashboard-0.0.5-linux-x64
+   tar -xzf tempest-dashboard-0.0.6-linux-x64.tar.gz
+   cd tempest-dashboard-0.0.6-linux-x64
    ./tempest_dashboard
    ```
 4. Keep the whole folder together. The `lib` and `data` folders must stay next
@@ -81,18 +81,18 @@ ways. See [image/README.md](image/README.md) for the full steps.
   [Releases page](https://github.com/blainejt/TempestDashboard/releases). The
   Trixie and Bookworm versions are in the same pre-release.
 
-1. Download `tempest-dashboard-0.0.5-linux-arm64.tar.gz`.
+1. Download `tempest-dashboard-0.0.6-linux-arm64.tar.gz`.
 2. Install the system libraries and start the app the same way as on Linux:
    ```sh
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
-   tar -xzf tempest-dashboard-0.0.5-linux-arm64.tar.gz
-   cd tempest-dashboard-0.0.5-linux-arm64
+   tar -xzf tempest-dashboard-0.0.6-linux-arm64.tar.gz
+   cd tempest-dashboard-0.0.6-linux-arm64
    ./tempest_dashboard
    ```
 
 ### Android
 
-1. Download `tempest-dashboard-0.0.5-android.apk` on the phone, or copy the
+1. Download `tempest-dashboard-0.0.6-android.apk` on the phone, or copy the
    file to the phone.
 2. Open the file. If Android asks, allow this app or browser to install apps.
 3. Open **Tempest Dashboard**.
@@ -114,8 +114,12 @@ The top bar holds the app icon, the station name, buttons for each page, a
 clock with seconds, the version, an **Edit layout** button and a **Settings**
 button. On Windows and Linux it also has a full screen button that switches
 between a normal window and full screen. Until a station is saved, the top bar
-shows the app name. The strip at the bottom of the screen shows the state of
-every data source.
+shows the app name. The strip at the bottom of the screen starts with the data
+age on the far left, before the update times of every data source. At the
+bottom right corner is the scroll bar button, with a large tap target for
+touch screens. It switches the dashboard page scroll bar between the normal
+dynamic bar and a wide bar that always stays visible beside the tiles. Next to
+it, when a newer release exists, is **Click to update**.
 
 ### Tiles
 
@@ -128,7 +132,6 @@ every data source.
 | Lightning | Lightning strikes near your station today, the distance and time of the last strike, and a count by distance. A bolt flashes when a new strike arrives. |
 | Sun | Sunrise, sunset, day length, the UV index and solar radiation, plus an Earth picture with the daylight side bright and the night side dark. |
 | Moon | The moon phase, moonrise, moonset and the next moon phases. |
-| Sun and moon (combined) | One tile with sun and moon times together. |
 | Forecast | The WeatherFlow forecast for the next 1 to 7 days. |
 | Alerts | Active weather alerts for your area. Press an alert to open its official page in your browser. |
 | Radar | A radar loop for a national or regional view. Press the tile for a large view. |
@@ -150,7 +153,11 @@ every data source.
   current layout. When you save, the copy becomes your own layout. The
   built-in layouts stay unchanged.
 - In the layout editor you can add, remove and move tiles, change tile types,
-  titles, sizes and options, and add or remove pages.
+  titles, sizes and options, and add or remove pages. **Tile shows** and
+  **Add tile** open the tile data picker. The list is grouped as **Tempest
+  station data**, **3rd party weather**, **Outer space** and **Dashboard
+  tools**, sorted by name inside each group. That list and the editor tile list
+  keep a wide scroll bar visible all the time for touch screens.
 
 ### Settings
 
@@ -163,9 +170,13 @@ first. The sections are:
 - **Units**: default temperature, wind, rain and pressure units.
 - **Rain**: measured station rain or the WeatherFlow nearcast.
 - **Time and date**: clock format and date style.
-- **Look and layout**: theme, layout, the **Start full screen** switch and the
-  **Open layout editor** button. The switch chooses whether the app opens full
-  screen or in a normal window, and the app saves the choice.
+- **Look and layout**: theme, layout, the **Start full screen** switch, the
+  **Always show scroll bar** switch and the **Open layout editor** button. The
+  full screen switch chooses whether the app opens full screen or in a normal
+  window. The scroll bar switch off uses the normal bar that fades in and out;
+  on keeps a wide bar visible for touch screens beside the tiles, not over
+  them. The scroll bar button at the bottom right of the dashboard switches the
+  same choice while you view the pages. The app saves both choices.
 - **Loops and image sources**: loop speed, radar source and satellite source.
   **Automatic** picks the source nearest your station.
 - **Theme share**: copy or import a theme as a WX1 code or a JSON file (up to
@@ -175,6 +186,10 @@ first. The sections are:
 - **Config folder**: the full path of the app data folder.
 - **Updates**: the current version, the build commit id, **Check for updates**
   and **View update** when a newer release is ready. See [Updates](#updates).
+- **About**: **About Tempest Dashboard** opens the About dialog with the app
+  name, version, release date and the full list of data sources with their
+  licences. Press a credit to open its official page. The dialog also has an
+  **Open-source licenses** button.
 - **Licenses**: **View open-source licenses** opens the license page for
   Flutter and the Dart packages used by the app. It also shows the build
   commit id.
@@ -189,12 +204,14 @@ of its own. It needs an internet connection.
 
 | Data | Source |
 | --- | --- |
-| Station data, forecast, station statistics | WeatherFlow Tempest API (REST and WebSocket). Needs your WeatherFlow token. |
+| Station data, forecast, station statistics, nearcast rain | WeatherFlow Tempest API (REST and WebSocket). Needs your WeatherFlow token. |
 | Air quality | OpenAQ nearest station. Needs a free OpenAQ key. |
-| Radar | NWS (US) and local radar loops, DWD (Germany), ECCC (Canada), MET Norway (Nordic). More sources are in the radar source file; some are off by default. |
-| Satellite | EUMETSAT MTG (Europe, Africa, Indian Ocean), NASA GIBS GOES-East and GOES-West, Himawari (NASA GIBS). |
+| Radar | NOAA/NWS RIDGE and regional loops, local NOAA/NWS NEXRAD Level 2 radar, DWD (Germany), ECCC (Canada), MET Norway (Nordic). More sources are in the radar source file; some are off by default. |
+| Satellite | EUMETSAT MTG (Europe, Africa, Indian Ocean), NASA GIBS GOES-East and GOES-West (NOAA/NESDIS/STAR), Himawari (NASA GIBS, JMA). |
 | Alerts | NWS (US) and ECCC (Canada). The MeteoAlarm entry in the alert source file is off and has no feed yet. |
 | Tropical storms | GDACS and NHC. |
+| ISS passes | CelesTrak orbit record (NORAD 25544), calculated on this device. |
+| Map outlines, roads and Earth picture | Natural Earth outlines, U.S. Census Bureau TIGERweb major roads, NASA Blue Marble Earth picture. |
 
 Radar, satellite, alert, storm and air quality sources are data-only JSON
 files in the `sources` folder of the app data folder. Edit one and save it.
@@ -282,9 +299,21 @@ without it.
 
 ### Where the app keeps its files
 
-The app keeps its files in its own data folder. The full path is shown at the
-bottom of Settings, in **Config folder**. On Windows this folder sits under
-your user `AppData` folder. On Android the files stay in the app's own storage.
+The app keeps its files in its own `userdata` folder. On Windows, Linux and
+Raspberry Pi this folder sits next to the app file, inside the folder the app
+is run from. Every copy of the app in its own folder keeps its own `userdata`
+folder, so two copies never share settings, layouts or keys. On Android the
+files stay in the app's own storage. The full path is shown at the bottom of
+Settings, in **Config folder**.
+
+On Windows and Linux, older versions saved their files in a shared per-user
+folder (on Windows under `AppData`, on Linux under `~/.local/share`). On the
+first start of this version, the app copies the saved files from that old
+folder into `userdata`, so settings, layouts, themes and keys are kept. The old
+folder stays on disk, and the app does not copy it again. Each copy of the app
+keeps its own `userdata` folder after that. The app needs permission to save
+files in its own folder. If the app is in a read-only folder, move the whole
+app folder to a folder where you can save files.
 
 | Item | Contents |
 | --- | --- |
@@ -296,9 +325,10 @@ your user `AppData` folder. On Android the files stay in the app's own storage.
 | `logs/` | `tempest_dashboard.log`. |
 
 The token and the OpenAQ key stay on this PC. The app never writes them to the
-log. On Linux and Raspberry Pi the app limits the `secrets` folder and its
-files to the owner. On Windows and Android the app uses the normal user
-profile protection. Do not share the `secrets` folder.
+log. On Windows, Linux and Raspberry Pi the app limits the `secrets` folder
+and its files to your user account and the system administrators (Windows
+needs an NTFS drive for this). On Android the app's own storage protects them.
+Do not share the `secrets` folder.
 
 ### Troubleshooting
 
@@ -311,6 +341,7 @@ profile protection. Do not share the `secrets` folder.
 | The Air quality tile asks for a key. | Add a free OpenAQ key in Settings. |
 | A radar or satellite tile is empty. | The source may not cover your area. Check **Settings**, **Source health**, and pick another source under **Loops and image sources**. |
 | The Alerts tile is empty. | Alert data covers the US (NWS) and Canada (ECCC) only. Check **Settings**, **Source health**. |
+| "The app folder is not writable. Move the app to a folder where you can save files." | Move the whole app folder to a folder where you can save files, such as your Documents folder. |
 | Another problem. | Open `logs/tempest_dashboard.log` in the config folder. Tokens are not written there. |
 
 ## Updates
@@ -319,29 +350,29 @@ The app checks GitHub Releases when it starts, at most once every 24 hours,
 and when you press **Check for updates** in Settings. It uses only the public
 GitHub releases address and needs no login.
 
-When a newer release exists, a small orange dot shows next to the version in
-the top bar. Click the version, or press **View update** in Settings, to open
-the update dialog. The dialog shows the new version and its release notes. It
-has these buttons:
+When a newer release exists, the strip at the bottom shows **Click to update**
+at the bottom right, next to the scroll bar button. Press it, or press **View
+update** in Settings, to open the update dialog. The dialog shows the new version, its
+release notes and the question **Install it now?**. It has these buttons:
 
-- **Install update** downloads the release file for this platform, checks its
-  SHA-256 value against the value from GitHub, and installs it.
-- **Later** closes the dialog.
+- **Yes** downloads the release file for this platform, checks its SHA-256
+  value against the value from GitHub, and installs it now.
+- **No** closes the dialog.
 - **Open release page** opens the release in your browser.
 
 On Windows, Linux and Raspberry Pi, the app unpacks the update into a waiting
-folder, writes a small helper script in the app data folder, closes, and
+folder inside `userdata`, writes a small helper script there, closes, and
 starts the helper. The helper waits for the app to close, backs up the old app
-files, copies the new files into the same folder, and starts the new version.
-If the copy fails, the helper puts the old files back and writes an error
-note. The next start shows that note in Settings. The new version removes
-the waiting and backup folders when it starts. Your settings, layouts and
-themes stay in the app data folder and are not changed.
+files without `userdata`, copies the new files into the same folder, and
+starts the new version. If the copy fails, the helper puts the old files back
+and writes an error note. The next start shows that note in Settings. The new
+version removes the waiting and backup folders when it starts. Your `userdata`
+folder, with your settings, layouts, themes and keys, is not changed.
 
 On Android, the app downloads the APK, checks its SHA-256 value, and opens the
 Android system installer. If Android asks, allow Tempest Dashboard to install
-apps, then press **Install update** again. Tap **Install** on the system
-screen. Your settings stay.
+apps, then press **Try again**. Tap **Install** on the system screen. Your
+settings stay.
 
 The dialog shows the download progress and a **Cancel** button. If the
 download or check fails, the dialog shows the reason with **Try again** and
@@ -461,12 +492,12 @@ not through Google Play.
 | `image/` | The Raspberry Pi image build files, the installer for an existing Pi, and the image guide. |
 | `lib/main.dart` | App start, window setup and error guards. |
 | `lib/app/` | Root app widget and dialog scopes. |
-| `lib/core/` | Version info, profile, paths, validation, units, secrets, astronomy helpers and logging. |
+| `lib/core/` | Version info, profile, paths, validation, units, secrets, astronomy helpers, data credits and logging. |
 | `lib/data/` | WeatherFlow REST and WebSocket clients, radar/satellite/alert/storm/air sources and map outlines. |
 | `lib/data/update/` | Update check against GitHub Releases, release notes, the saved check result and the update installer. |
 | `lib/ui/update/` | The update dialog with the new version, release notes, install progress and the release page button. |
 | `lib/state/` | App controller and providers. |
-| `lib/ui/` | Dashboard, settings, layout editor, help topics, themes and tiles. |
+| `lib/ui/` | Dashboard, settings, layout editor, help topics, About dialog, themes and tiles. |
 | `config/` | Built-in layouts, themes and data sources. |
 | `assets/` | App icon, Earth map and map outline files. |
 | `test/` | Unit and widget tests. |
@@ -478,7 +509,9 @@ not through Google Play.
 
 The app version is kept in `lib/core/app_info.dart` and `pubspec.yaml`. A test
 checks that the two values match. The fallback version in
-`windows/runner/Runner.rc` should match too.
+`windows/runner/Runner.rc` should match too. `appReleaseDate` in
+`lib/core/app_info.dart` holds the release date shown in the About dialog.
+Update it on every release.
 
 The top bar shows the version with a release stage:
 
@@ -505,32 +538,33 @@ GitHub Actions builds the apps and creates the release. The workflow file is
 
 To make a release:
 
-1. Set the same version in `pubspec.yaml` and `lib/core/app_info.dart`.
+1. Set the same version in `pubspec.yaml` and `lib/core/app_info.dart`. Set
+   `appReleaseDate` in `lib/core/app_info.dart` to the release date.
 2. Update the version and file names in this README.
 3. Commit and push the changes to `main`.
 4. Make a tag that starts with `v` and push it:
 
    ```sh
-   git tag -a v0.0.5 -m "Tempest Dashboard 0.0.5 Alpha"
-   git push origin v0.0.5
+   git tag -a v0.0.6 -m "Tempest Dashboard 0.0.6 Alpha"
+   git push origin v0.0.6
    ```
 
 5. GitHub builds four files and creates the release with a title that shows
-   the version and stage, for example **Tempest Dashboard 0.0.5 Alpha**.
+   the version and stage, for example **Tempest Dashboard 0.0.6 Alpha**.
 6. If a build fails, no release is made. Fix the problem and push the fix to
    `main`. Then move the tag to the new commit and push the tag again. Move a
    tag only when no release was made for it:
 
    ```sh
-   git tag -f -a v0.0.5 -m "Tempest Dashboard 0.0.5 Alpha"
-   git push --force origin v0.0.5
+   git tag -f -a v0.0.6 -m "Tempest Dashboard 0.0.6 Alpha"
+   git push --force origin v0.0.6
    ```
 
 This repository uses immutable releases. After GitHub publishes a release,
 its tag and files cannot be changed. A tag name that had a release cannot be
 used again, even after the release is deleted. To fix a released version,
-make a new release with a new tag name, for example `v0.0.5-alpha`. The title
-still shows the version and stage: **Tempest Dashboard 0.0.5 Alpha**.
+make a new release with a new tag name, for example `v0.0.6-alpha`. The title
+still shows the version and stage: **Tempest Dashboard 0.0.6 Alpha**.
 
 The app's update check reads the latest published full release. Mark a
 release as a pre-release on GitHub if the app should not offer it. Keep the

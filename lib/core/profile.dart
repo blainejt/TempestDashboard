@@ -32,6 +32,15 @@ class Profile {
     // FB Changed (20261220): remember whether the app opens full screen. Off
     // opens in a normal window, so both modes are available.
     this.fullScreen = false,
+    // FB Changed (20261220): true keeps the wide static scroll bar visible.
+    // False uses the normal bar that fades in and out.
+    this.alwaysShowScrollbar = false,
+    // FB Changed (20261220): ISS spotting choices. issDays is the length of
+    // the pass list (1 to 14, default 7). The optional issLatitude and
+    // issLongitude replace the weather station location when both are set.
+    this.issDays = 7,
+    this.issLatitude,
+    this.issLongitude,
   });
 
   String stationId;
@@ -66,6 +75,19 @@ class Profile {
   /// window.
   bool fullScreen;
 
+  /// FB Changed (20261220): true keeps the wide static scroll bar visible on
+  /// the dashboard and other scroll areas. False uses the platform default
+  /// bar, which shows while scrolling and then fades away.
+  bool alwaysShowScrollbar;
+
+  /// FB Changed (20261220): number of days in the ISS pass list, 1 to 14.
+  int issDays;
+
+  /// FB Changed (20261220): optional custom point for the ISS pass list.
+  /// Null means use the weather station location.
+  double? issLatitude;
+  double? issLongitude;
+
   Map<String, dynamic> toJson() => <String, dynamic>{
     'schema': 'tempest.profile/1',
     'stationId': stationId,
@@ -92,6 +114,12 @@ class Profile {
     'showNearcastRain': showNearcastRain,
     // FB Changed (20261220): save the full screen start choice.
     'fullScreen': fullScreen,
+    // FB Changed (20261220): save the scroll bar choice.
+    'alwaysShowScrollbar': alwaysShowScrollbar,
+    // FB Changed (20261220): save the ISS spotting choices.
+    'issDays': issDays,
+    'issLatitude': issLatitude,
+    'issLongitude': issLongitude,
   };
 
   static Profile fromJson(Map<String, dynamic> json) {
@@ -164,6 +192,18 @@ class Profile {
       fullScreen: json['fullScreen'] is bool
           ? json['fullScreen'] as bool
           : false,
+      // FB Changed (20261220): an old profile has no scroll bar choice, so it
+      // uses the normal bar that fades in and out.
+      alwaysShowScrollbar: json['alwaysShowScrollbar'] is bool
+          ? json['alwaysShowScrollbar'] as bool
+          : false,
+      // FB Changed (20261220): an old profile has no ISS choices, so it uses
+      // the station location for 7 days.
+      issDays: json['issDays'] is num
+          ? (json['issDays'] as num).toInt().clamp(1, 14)
+          : 7,
+      issLatitude: _issCoordinate(json['issLatitude'], 90),
+      issLongitude: _issCoordinate(json['issLongitude'], 180),
     );
   }
 
@@ -196,4 +236,17 @@ class Profile {
       AppLog.instance.error('Profile save failed', error);
     }
   }
+}
+
+// FB Changed (20261220): reads one saved ISS coordinate. A bad value is null,
+// so the pass list falls back to the weather station location.
+double? _issCoordinate(Object? value, double limit) {
+  if (value is! num) {
+    return null;
+  }
+  final number = value.toDouble();
+  if (!number.isFinite || number < -limit || number > limit) {
+    return null;
+  }
+  return number;
 }

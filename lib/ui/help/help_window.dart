@@ -12,6 +12,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'help_topics.dart';
+// FB Changed (20261220): the help text now scrolls inside a wide, always
+// visible scrollbar that works on a touch screen.
+import '../scroll_area.dart';
 
 // FB Changed (20261215): the topics are exported, so a caller that shows or
 // checks help text needs only this import. The old single-file version held
@@ -186,12 +189,20 @@ class _HelpWindowState extends State<_HelpWindow> {
                 ),
               ),
               Flexible(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
-                  child: SelectableText(
-                    widget.topic.body,
-                    style: const TextStyle(fontSize: 12, height: 1.35),
-                  ),
+                // FB Changed (20261220): the help text now sits inside a wide,
+                // always visible scrollbar for touch screens. The old direct
+                // SingleChildScrollView is kept, commented, for history.
+                // child: SingleChildScrollView(
+                child: ScrollArea(
+                  builder: (context, scrollController) =>
+                      SingleChildScrollView(
+                        controller: scrollController,
+                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+                        child: SelectableText(
+                          widget.topic.body,
+                          style: const TextStyle(fontSize: 12, height: 1.35),
+                        ),
+                      ),
                 ),
               ),
             ],

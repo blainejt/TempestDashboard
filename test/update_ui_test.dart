@@ -9,6 +9,8 @@
 // these tests is 0.0.4. The old lines are kept, commented, for history.
 // FB Changed (20261220): the app version is 0.0.5 now, so the demo update in
 // these tests is 0.0.6. The old lines are kept, commented, for history.
+// FB Changed (20261221): the app version is 0.0.6 now, so the demo update in
+// these tests is 0.0.7. The old lines are kept, commented, for history.
 
 import 'dart:async';
 import 'dart:convert';
@@ -27,9 +29,15 @@ import 'package:tempest_dashboard/core/app_info.dart';
 import 'package:tempest_dashboard/core/paths.dart';
 import 'package:tempest_dashboard/data/update/update_cache.dart';
 import 'package:tempest_dashboard/data/update/update_client.dart';
+// FB Changed (20261220): the fake installer lets the timer test use the real
+// startUpdateCheck path without real file work.
+import 'package:tempest_dashboard/data/update/update_installer.dart';
 import 'package:tempest_dashboard/state/app_controller.dart';
 import 'package:tempest_dashboard/state/providers.dart';
 import 'package:tempest_dashboard/ui/layout/layout_spec.dart';
+// FB Changed (20261220): the footer button test wraps the dashboard in the
+// scroll area scope, like the real app does.
+import 'package:tempest_dashboard/ui/scroll_area.dart';
 import 'package:tempest_dashboard/ui/settings/settings_screen.dart';
 import 'package:tempest_dashboard/ui/shell/dashboard.dart';
 import 'package:tempest_dashboard/ui/theme/theme_spec.dart';
@@ -51,10 +59,14 @@ const String _hex =
 // kept, commented, for history.
 // const String _pageUrl =
 //     'https://github.com/blainejt/TempestDashboard/releases/tag/v0.0.4-alpha';
+// FB Changed (20261221): the demo update is 0.0.7 now. The old line is kept,
+// commented, for history.
 // const String _pageUrl =
 //     'https://github.com/blainejt/TempestDashboard/releases/tag/v0.0.5-alpha';
+// const String _pageUrl =
+//     'https://github.com/blainejt/TempestDashboard/releases/tag/v0.0.6-alpha';
 const String _pageUrl =
-    'https://github.com/blainejt/TempestDashboard/releases/tag/v0.0.6-alpha';
+    'https://github.com/blainejt/TempestDashboard/releases/tag/v0.0.7-alpha';
 
 UpdateInfo _demoUpdate({
   String notes = "What's new\n\n• Update check added.",
@@ -71,16 +83,22 @@ UpdateInfo _demoUpdate({
     // kept, commented, for history.
     // FB Changed (20261220): the demo update is 0.0.6 now. The old lines are
     // kept, commented, for history.
+    // FB Changed (20261221): the demo update is 0.0.7 now. The old line is
+    // kept, commented, for history.
     // tag: 'v0.0.4-alpha',
     // tag: 'v0.0.5-alpha',
-    tag: 'v0.0.6-alpha',
+    // tag: 'v0.0.6-alpha',
+    tag: 'v0.0.7-alpha',
     // version: '0.0.2',
     // version: '0.0.3',
     // FB Changed (20261218): the demo update is 0.0.5 now. The old line is
     // kept, commented, for history.
+    // FB Changed (20261221): the demo update is 0.0.7 now. The old line is
+    // kept, commented, for history.
     // version: '0.0.4',
     // version: '0.0.5',
-    version: '0.0.6',
+    // version: '0.0.6',
+    version: '0.0.7',
     notes: notes,
     releasePageUrl: page,
     asset: const UpdateAsset(
@@ -90,17 +108,23 @@ UpdateInfo _demoUpdate({
       // kept, commented, for history.
       // FB Changed (20261218): the demo update is 0.0.5 now. The old line is
       // kept, commented, for history.
+      // FB Changed (20261221): the demo update is 0.0.7 now. The old line is
+      // kept, commented, for history.
       // name: 'tempest-dashboard-0.0.4-windows-x64.zip',
       // name: 'tempest-dashboard-0.0.5-windows-x64.zip',
-      name: 'tempest-dashboard-0.0.6-windows-x64.zip',
+      // name: 'tempest-dashboard-0.0.6-windows-x64.zip',
+      name: 'tempest-dashboard-0.0.7-windows-x64.zip',
       downloadUrl:
           // 'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.2-alpha/tempest-dashboard-0.0.2-windows-x64.zip',
           // 'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.3-alpha/tempest-dashboard-0.0.3-windows-x64.zip',
           // FB Changed (20261218): the demo update is 0.0.5 now. The old line
           // is kept, commented, for history.
+          // FB Changed (20261221): the demo update is 0.0.7 now. The old line
+          // is kept, commented, for history.
           // 'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.4-alpha/tempest-dashboard-0.0.4-windows-x64.zip',
           // 'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.5-alpha/tempest-dashboard-0.0.5-windows-x64.zip',
-          'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.6-alpha/tempest-dashboard-0.0.6-windows-x64.zip',
+          // 'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.6-alpha/tempest-dashboard-0.0.6-windows-x64.zip',
+          'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.7-alpha/tempest-dashboard-0.0.7-windows-x64.zip',
       size: 12345,
       sha256: _hex,
     ),
@@ -119,16 +143,22 @@ String _releaseJson() {
     // kept, commented, for history.
     // FB Changed (20261218): the demo update is 0.0.5 now. The old line is
     // kept, commented, for history.
+    // FB Changed (20261221): the demo update is 0.0.7 now. The old line is
+    // kept, commented, for history.
     // 'tag_name': 'v0.0.4-alpha',
     // 'tag_name': 'v0.0.5-alpha',
-    'tag_name': 'v0.0.6-alpha',
+    // 'tag_name': 'v0.0.6-alpha',
+    'tag_name': 'v0.0.7-alpha',
     // 'name': 'Tempest Dashboard 0.0.2 Alpha',
     // 'name': 'Tempest Dashboard 0.0.3 Alpha',
     // FB Changed (20261218): the demo update is 0.0.5 now. The old line is
     // kept, commented, for history.
+    // FB Changed (20261221): the demo update is 0.0.7 now. The old line is
+    // kept, commented, for history.
     // 'name': 'Tempest Dashboard 0.0.4 Alpha',
     // 'name': 'Tempest Dashboard 0.0.5 Alpha',
-    'name': 'Tempest Dashboard 0.0.6 Alpha',
+    // 'name': 'Tempest Dashboard 0.0.6 Alpha',
+    'name': 'Tempest Dashboard 0.0.7 Alpha',
     'body': "## What's new\n\n* **Update check** added.",
     'html_url': _pageUrl,
     'draft': false,
@@ -141,17 +171,23 @@ String _releaseJson() {
         // are kept, commented, for history.
         // FB Changed (20261218): the demo update is 0.0.5 now. The old line
         // is kept, commented, for history.
+        // FB Changed (20261221): the demo update is 0.0.7 now. The old line
+        // is kept, commented, for history.
         // 'name': 'tempest-dashboard-0.0.4-windows-x64.zip',
         // 'name': 'tempest-dashboard-0.0.5-windows-x64.zip',
-        'name': 'tempest-dashboard-0.0.6-windows-x64.zip',
+        // 'name': 'tempest-dashboard-0.0.6-windows-x64.zip',
+        'name': 'tempest-dashboard-0.0.7-windows-x64.zip',
         'browser_download_url':
             // 'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.2-alpha/tempest-dashboard-0.0.2-windows-x64.zip',
             // 'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.3-alpha/tempest-dashboard-0.0.3-windows-x64.zip',
             // FB Changed (20261218): the demo update is 0.0.5 now. The old
             // line is kept, commented, for history.
+            // FB Changed (20261221): the demo update is 0.0.7 now. The old line
+            // is kept, commented, for history.
             // 'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.4-alpha/tempest-dashboard-0.0.4-windows-x64.zip',
             // 'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.5-alpha/tempest-dashboard-0.0.5-windows-x64.zip',
-            'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.6-alpha/tempest-dashboard-0.0.6-windows-x64.zip',
+            // 'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.6-alpha/tempest-dashboard-0.0.6-windows-x64.zip',
+            'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.7-alpha/tempest-dashboard-0.0.7-windows-x64.zip',
         'size': 12345,
         'digest': 'sha256:$_hex',
       },
@@ -176,10 +212,26 @@ class _MemoryUpdateCache extends UpdateCache {
   }
 }
 
+// FB Changed (20261220): finishPendingUpdate does real file work that never
+// ends on the fake widget test clock. This installer answers at once, so the
+// real startUpdateCheck path can be tested.
+class _NoFileInstallService extends UpdateInstallService {
+  @override
+  Future<String?> finishPendingUpdate({
+    required Directory supportDir,
+    required Directory cacheDir,
+  }) async {
+    return null;
+  }
+}
+
 AppController _controller(
   Directory support, {
   http.Client? client,
   DateTime? checkedAt,
+  // FB Changed (20261220): the timer test passes a fake installer, so the
+  // launch path needs no real file work on the fake test clock.
+  UpdateInstallService? installer,
 }) {
   for (final name in <String>['layouts', 'themes', 'sources', 'secrets', 'logs']) {
     Directory('${support.path}/$name').createSync(recursive: true);
@@ -196,6 +248,8 @@ AppController _controller(
     // FB Changed (20261217): the widget tests use the in-memory cache above
     // and never write the cache file inside the fake test clock.
     updateCache: _MemoryUpdateCache(),
+    // FB Changed (20261220): lets the timer test start without real file work.
+    updateInstaller: installer,
     now: () => checkedAt ?? DateTime.utc(2026, 12, 17, 12),
   );
   // A spacer tile is enough to draw the dashboard; the theme comes from the
@@ -261,7 +315,10 @@ Future<void> _openSettings(
 }
 
 void main() {
-  testWidgets('the top bar shows an update dot and opens the update dialog',
+  // FB Changed (20261220): the update link moved from the top bar to the
+  // bottom strip. The old test name is kept, commented, for history.
+  // testWidgets('the top bar shows an update dot and opens the update dialog',
+  testWidgets('the footer shows a Click to update link and opens the dialog',
       (WidgetTester tester) async {
     final support = Directory.systemTemp.createTempSync('tempest_update_bar');
     addTearDown(() => support.deleteSync(recursive: true));
@@ -280,8 +337,12 @@ void main() {
     expect(tester.takeException(), isNull);
 
     // The version text stays, now with the update tooltip.
+    // FB Changed (20261220): the version keeps its own app tooltip when an
+    // update is known; the update notice is separate yellow text between the
+    // clock and the version. The old line is kept, commented, for history.
     expect(find.text(appVersionWithStage), findsOneWidget);
-    expect(find.byTooltip(appVersionTooltip), findsNothing);
+    // expect(find.byTooltip(appVersionTooltip), findsNothing);
+    expect(find.byTooltip(appVersionTooltip), findsOneWidget);
     // FB Changed (20261217): the demo update is 0.0.3 now. The old line is
     // kept, commented, for history.
     // FB Changed (20261217): the demo update is 0.0.4 now. The old line is
@@ -294,11 +355,67 @@ void main() {
     // kept, commented, for history.
     // expect(find.byTooltip('Update available: v0.0.4 Alpha'), findsOneWidget);
     // expect(find.byTooltip('Update available: v0.0.5 Alpha'), findsOneWidget);
-    expect(find.byTooltip('Update available: v0.0.6 Alpha'), findsOneWidget);
+    // FB Changed (20261220): the update link moved from the top bar to the
+    // bottom strip. The old tooltip, yellow notice and position checks are
+    // kept, commented, for history.
+    // expect(find.byTooltip('Update available: v0.0.6 Alpha'), findsOneWidget);
+    // expect(find.text('Update'), findsOneWidget);
+    // final noticeText = tester.widget<Text>(find.text('Update'));
+    // expect(noticeText.style?.color, updateNoticeYellow);
+    // final noticeLeft = tester.getTopLeft(find.text('Update')).dx;
+    // final noticeRight = tester.getTopRight(find.text('Update')).dx;
+    // final versionLeft =
+    //     tester.getTopLeft(find.text(appVersionWithStage)).dx;
+    // expect(
+    //   noticeLeft,
+    //   greaterThan(tester.getCenter(find.byType(MaterialApp)).dx),
+    // );
+    // expect(noticeRight, lessThanOrEqualTo(versionLeft));
+    // FB Changed (20261221): the demo update is 0.0.7 now. The old line is
+    // kept, commented, for history.
+    // expect(find.byTooltip('Update available: v0.0.6 Alpha'), findsNothing);
+    expect(find.byTooltip('Update available: v0.0.7 Alpha'), findsNothing);
+    expect(find.text('Update'), findsNothing);
+    expect(find.text('Click to update'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text('Click to update')).style?.color,
+      updateNoticeYellow,
+    );
+    final linkRect =
+        tester.getRect(find.byKey(const Key('footer-update-link')));
+    final ageRect = tester.getRect(find.textContaining('age ').last);
+    final toggleRect =
+        tester.getRect(find.byKey(const Key('footer-scrollbar-toggle')));
+    expect(
+      linkRect.center.dy,
+      greaterThan(tester.getCenter(find.byType(MaterialApp)).dy),
+    );
+    // FB Changed (20261220): the age moved to the far left first, the update
+    // link and the scroll bar button sit on the right with touch sizes and a
+    // clear gap. The old 10 character age-link gap checks are kept, commented,
+    // for history.
+    // expect(ageRect.left - linkRect.right, greaterThanOrEqualTo(60));
+    // expect(ageRect.left - linkRect.right, lessThanOrEqualTo(120));
+    // expect(ageRect.left - linkTextRect.right, greaterThanOrEqualTo(55));
+    // expect(ageRect.left - linkTextRect.right, lessThanOrEqualTo(80));
+    expect(ageRect.left, lessThan(30));
+    expect(ageRect.right, lessThan(linkRect.left));
+    expect(linkRect.height, greaterThanOrEqualTo(44));
+    expect(toggleRect.width, greaterThanOrEqualTo(48));
+    expect(toggleRect.height, greaterThanOrEqualTo(48));
+    expect(toggleRect.left, greaterThan(linkRect.right));
+    expect(toggleRect.left - linkRect.right, greaterThanOrEqualTo(16));
+    expect(toggleRect.right, greaterThanOrEqualTo(800 - 24));
 
-    // Tapping the version opens the update dialog with the release notes.
-    await tester.tap(find.text(appVersionWithStage));
+    // Pressing the footer link opens the update dialog with the release notes.
+    // The old top bar taps are kept, commented, for history.
+    // await tester.tap(find.text(appVersionWithStage));
+    // await tester.tap(find.text('Update'));
+    await tester.tap(find.text('Click to update'));
     await tester.pumpAndSettle();
+    // FB Changed (20261220): the notice now says Update, so the dialog title
+    // is the only text that says Update available. The old note is kept,
+    // commented, for history.
     expect(find.text('Update available'), findsOneWidget);
     expect(
       // FB Changed (20261217): the demo update is 0.0.3 now. The old line is
@@ -311,9 +428,12 @@ void main() {
       // kept, commented, for history.
       // FB Changed (20261218): the demo update is 0.0.5 now. The old line is
       // kept, commented, for history.
+      // FB Changed (20261221): the demo update is 0.0.7 now. The old line is
+      // kept, commented, for history.
       // find.text('Tempest Dashboard v0.0.4 Alpha is ready to download.'),
       // find.text('Tempest Dashboard v0.0.5 Alpha is ready to download.'),
-      find.text('Tempest Dashboard v0.0.6 Alpha is ready to download.'),
+      // find.text('Tempest Dashboard v0.0.6 Alpha is ready to download.'),
+      find.text('Tempest Dashboard v0.0.7 Alpha is ready to download.'),
       findsOneWidget,
     );
     // FB Changed (20261217): the app version is 0.0.2 now. The old line is
@@ -328,16 +448,32 @@ void main() {
     // kept, commented, for history.
     // expect(find.text('You have v0.0.3 Alpha.'), findsOneWidget);
     // expect(find.text('You have v0.0.4 Alpha.'), findsOneWidget);
-    expect(find.text('You have v0.0.5 Alpha.'), findsOneWidget);
+    // FB Changed (20261221): the app version is 0.0.6 now, so the dialog says
+    // "You have v0.0.6 Alpha.". The old line is kept, commented, for history.
+    // expect(find.text('You have v0.0.5 Alpha.'), findsOneWidget);
+    expect(find.text('You have v0.0.6 Alpha.'), findsOneWidget);
+    // FB Changed (20261220): the dialog asks a yes or no question now.
+    expect(find.text('Install it now?'), findsOneWidget);
     expect(find.text("What's new"), findsOneWidget);
     expect(find.textContaining('Update check added.'), findsOneWidget);
-    expect(find.text('Later'), findsOneWidget);
+    // FB Changed (20261220): Later and Install update are No and Yes now. The
+    // old lines are kept, commented, for history.
+    // expect(find.text('Later'), findsOneWidget);
+    expect(find.text('No'), findsOneWidget);
+    expect(find.text('Yes'), findsOneWidget);
     expect(find.text('Open release page'), findsOneWidget);
 
-    // Later closes the dialog and leaves the dot in place.
-    await tester.tap(find.text('Later'));
+    // No closes the dialog and leaves the footer link in place.
+    // FB Changed (20261220): the old Later tap is kept, commented, for history.
+    // await tester.tap(find.text('Later'));
+    await tester.tap(find.text('No'));
     await tester.pumpAndSettle();
     expect(find.text('Update available'), findsNothing);
+    // FB Changed (20261220): the footer Click to update link stays after the
+    // dialog closes. The old yellow Update notice line is kept, commented, for
+    // history.
+    // expect(find.text('Update'), findsOneWidget);
+    expect(find.text('Click to update'), findsOneWidget);
     // FB Changed (20261217): the demo update is 0.0.3 now. The old line is
     // kept, commented, for history.
     // FB Changed (20261217): the demo update is 0.0.4 now. The old line is
@@ -350,9 +486,137 @@ void main() {
     // kept, commented, for history.
     // expect(find.byTooltip('Update available: v0.0.4 Alpha'), findsOneWidget);
     // expect(find.byTooltip('Update available: v0.0.5 Alpha'), findsOneWidget);
-    expect(find.byTooltip('Update available: v0.0.6 Alpha'), findsOneWidget);
+    // FB Changed (20261220): the footer link has no update tooltip now. The
+    // old tooltip line is kept, commented, for history.
+    // expect(find.byTooltip('Update available: v0.0.6 Alpha'), findsOneWidget);
+    // FB Changed (20261221): the demo update is 0.0.7 now. The old line is
+    // kept, commented, for history.
+    // expect(find.byTooltip('Update available: v0.0.6 Alpha'), findsNothing);
+    expect(find.byTooltip('Update available: v0.0.7 Alpha'), findsNothing);
 
     // Remove the screen so the clock timer stops before the test ends.
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // FB Changed (20261220): the health items scroll sideways in the footer, so
+  // the Click to update link and the age stay on screen on a narrow Pi window.
+  testWidgets('the footer stays on screen on a narrow Pi window', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(760, 400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support = Directory.systemTemp.createTempSync('tempest_footer_pi');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support)
+      ..availableUpdate = _demoUpdate()
+      ..updateLastCheckedUtc = DateTime.utc(2026, 12, 17, 12);
+    for (final label in <String>[
+      'WeatherFlow',
+      'Station statistics',
+      'Alerts',
+      'Radar',
+      'Satellite',
+      'Tropical storms',
+      'Air quality',
+      'Config files',
+    ]) {
+      final id = label.toLowerCase().replaceAll(' ', '_');
+      controller.health.ensure(id, label);
+      controller.health.markOk(id);
+    }
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          appControllerProvider.overrideWith((ref) => controller),
+        ],
+        child: const MaterialApp(home: DashboardScreen()),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    final link = tester.getRect(find.text('Click to update'));
+    final ageText = tester.getRect(find.textContaining('age ').last);
+    final toggle =
+        tester.getRect(find.byKey(const Key('footer-scrollbar-toggle')));
+    final firstUpdate = tester.getRect(find.textContaining('WeatherFlow').first);
+    expect(link.left, greaterThanOrEqualTo(0));
+    expect(link.right, lessThanOrEqualTo(760));
+    expect(ageText.left, lessThan(30));
+    expect(ageText.right, lessThan(firstUpdate.left));
+    expect(toggle.right, lessThanOrEqualTo(760));
+    expect(toggle.left, greaterThan(link.right));
+    expect(toggle.width, greaterThanOrEqualTo(48));
+    expect(toggle.height, greaterThanOrEqualTo(48));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // FB Changed (20261220): the footer scroll bar button switches the dashboard
+  // scroll bar between dynamic and always visible for touch screens.
+  testWidgets('the footer scroll bar button toggles the static scroll bar', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_footer_bar');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          appControllerProvider.overrideWith((ref) => controller),
+        ],
+        child: MaterialApp(
+          builder: (context, child) => AnimatedBuilder(
+            animation: controller,
+            builder: (context, _) => ScrollAreaScope(
+              alwaysVisible: controller.profile.alwaysShowScrollbar,
+              child: child ?? const SizedBox.shrink(),
+            ),
+          ),
+          home: const DashboardScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(controller.profile.alwaysShowScrollbar, isFalse);
+    expect(find.byKey(const Key('footer-scrollbar-toggle')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('footer-scrollbar-toggle')));
+    // FB Changed (20261220): the profile field changes at once, but the save
+    // finishes on real file work and then the scope rebuilds. Wait for the
+    // static bar to show. The old field-only wait is kept, commented, for
+    // history.
+    // for (var i = 0; i < 60 && !controller.profile.alwaysShowScrollbar; i++) {
+    for (var i = 0;
+        i < 80 && tester.widgetList(find.byType(Scrollbar)).isEmpty;
+        i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    expect(controller.profile.alwaysShowScrollbar, isTrue);
+    expect(find.byType(Scrollbar), findsWidgets);
+    final staticBar = tester.widget<Scrollbar>(
+      find.byType(Scrollbar).first,
+    );
+    expect(staticBar.thumbVisibility, isTrue);
+    await tester.tap(find.byKey(const Key('footer-scrollbar-toggle')));
+    for (var i = 0;
+        i < 80 && tester.widgetList(find.byType(Scrollbar)).isNotEmpty;
+        i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    expect(controller.profile.alwaysShowScrollbar, isFalse);
+    expect(find.byType(Scrollbar), findsNothing);
+    // FB Changed (20261220): wait for the save to close the file before the
+    // temp folder cleanup. The old direct pump is kept, commented, for history.
+    // await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -386,7 +650,10 @@ void main() {
     // kept, commented, for history.
     // expect(find.byTooltip('Update available: v0.0.4 Alpha'), findsNothing);
     // expect(find.byTooltip('Update available: v0.0.5 Alpha'), findsNothing);
-    expect(find.byTooltip('Update available: v0.0.6 Alpha'), findsNothing);
+    // FB Changed (20261221): the demo update is 0.0.7 now. The old line is
+    // kept, commented, for history.
+    // expect(find.byTooltip('Update available: v0.0.6 Alpha'), findsNothing);
+    expect(find.byTooltip('Update available: v0.0.7 Alpha'), findsNothing);
 
     // A finished check with a newer release turns the version into the dot.
     await controller.checkForUpdatesNow();
@@ -403,11 +670,70 @@ void main() {
     // kept, commented, for history.
     // expect(find.byTooltip('Update available: v0.0.4 Alpha'), findsOneWidget);
     // expect(find.byTooltip('Update available: v0.0.5 Alpha'), findsOneWidget);
-    expect(find.byTooltip('Update available: v0.0.6 Alpha'), findsOneWidget);
-    expect(find.byTooltip(appVersionTooltip), findsNothing);
+    // FB Changed (20261220): the footer Click to update link replaces the top
+    // bar update notice. The old tooltip line is kept, commented, for history.
+    // expect(find.byTooltip('Update available: v0.0.6 Alpha'), findsOneWidget);
+    // FB Changed (20261221): the demo update is 0.0.7 now. The old line is
+    // kept, commented, for history.
+    // expect(find.byTooltip('Update available: v0.0.6 Alpha'), findsNothing);
+    expect(find.byTooltip('Update available: v0.0.7 Alpha'), findsNothing);
+    // FB Changed (20261220): the version keeps its own tooltip; the update
+    // notice is separate. The old line is kept, commented, for history.
+    // expect(find.byTooltip(appVersionTooltip), findsNothing);
+    expect(find.byTooltip(appVersionTooltip), findsOneWidget);
     expect(find.text(appVersionWithStage), findsOneWidget);
+    // FB Changed (20261220): the footer Click to update link appears when a
+    // new release is found. The old yellow notice line is kept, commented,
+    // for history.
+    // expect(find.text('Update'), findsOneWidget);
+    expect(find.text('Click to update'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // FB Changed (20261220): the open app now repeats the update check every 12
+  // hours after launch. The widget test clock lets 12 hours pass at once.
+  testWidgets('the open app checks again 12 hours after launch', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_update_timer');
+    addTearDown(() => support.deleteSync(recursive: true));
+    var calls = 0;
+    final client = MockClient((request) async {
+      calls++;
+      return http.Response.bytes(utf8.encode(_releaseJson()), 200);
+    });
+    final controller = _controller(
+      support,
+      client: client,
+      installer: _NoFileInstallService(),
+    );
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    // FB Changed (20261220): startUpdateCheck is the real launch path. It
+    // checks at launch and sets the 12 hour timer.
+    await controller.startUpdateCheck();
+    await tester.pump();
+    expect(calls, 1);
+    // FB Changed (20261221): the demo update is 0.0.7 now. The old line is
+    // kept, commented, for history.
+    // expect(controller.availableUpdate?.version, '0.0.6');
+    expect(controller.availableUpdate?.version, '0.0.7');
+
+    // 11 hours later no check has run.
+    await tester.pump(const Duration(hours: 11));
+    expect(calls, 1);
+
+    // 12 hours after the launch check the timer asks GitHub again.
+    await tester.pump(const Duration(hours: 1));
+    await tester.pump();
+    expect(calls, 2);
+
+    // The next timer is set, so another 12 hours gives a third check.
+    await tester.pump(const Duration(hours: 12));
+    await tester.pump();
+    expect(calls, 3);
   });
 
   testWidgets('settings disables Check for updates while a check runs',
@@ -448,7 +774,10 @@ void main() {
     // kept, commented, for history.
     // expect(find.text('Update available: v0.0.4 Alpha'), findsOneWidget);
     // expect(find.text('Update available: v0.0.5 Alpha'), findsOneWidget);
-    expect(find.text('Update available: v0.0.6 Alpha'), findsOneWidget);
+    // FB Changed (20261221): the demo update is 0.0.7 now. The old line is
+    // kept, commented, for history.
+    // expect(find.text('Update available: v0.0.6 Alpha'), findsOneWidget);
+    expect(find.text('Update available: v0.0.7 Alpha'), findsOneWidget);
     final ready = tester.widget<OutlinedButton>(
       find.widgetWithText(OutlinedButton, 'Check for updates'),
     );
@@ -477,8 +806,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(opened.toString(), _pageUrl);
     expect(find.textContaining('The browser did not open.'), findsNothing);
-    // The dialog stays open for a second look or for Later.
-    expect(find.text('Later'), findsOneWidget);
+    // The dialog stays open for a second look or for No.
+    // FB Changed (20261220): Later is No now. The old line is kept, commented,
+    // for history.
+    // expect(find.text('Later'), findsOneWidget);
+    expect(find.text('No'), findsOneWidget);
   });
 
   testWidgets('the update dialog shows a clear error when the browser fails',
@@ -499,7 +831,10 @@ void main() {
       find.text('The browser did not open. Open $_pageUrl'),
       findsOneWidget,
     );
-    expect(find.text('Later'), findsOneWidget);
+    // FB Changed (20261220): Later is No now. The old line is kept, commented,
+    // for history.
+    // expect(find.text('Later'), findsOneWidget);
+    expect(find.text('No'), findsOneWidget);
   });
 
   testWidgets('an update dialog with no notes or a bad link stays safe',
@@ -571,7 +906,10 @@ void main() {
     // kept, commented, for history.
     // expect(find.text('Update available: v0.0.4 Alpha'), findsOneWidget);
     // expect(find.text('Update available: v0.0.5 Alpha'), findsOneWidget);
-    expect(find.text('Update available: v0.0.6 Alpha'), findsOneWidget);
+    // FB Changed (20261221): the demo update is 0.0.7 now. The old line is
+    // kept, commented, for history.
+    // expect(find.text('Update available: v0.0.6 Alpha'), findsOneWidget);
+    expect(find.text('Update available: v0.0.7 Alpha'), findsOneWidget);
     expect(find.text('View update'), findsOneWidget);
 
     // View update opens the same dialog above the Settings dialog.
@@ -582,8 +920,14 @@ void main() {
     expect(find.text('Update available'), findsOneWidget);
     expect(find.textContaining('Update check added.'), findsOneWidget);
     expect(find.text('Open release page'), findsOneWidget);
+    // FB Changed (20261220): the dialog now has No and Yes buttons.
+    expect(find.text('No'), findsOneWidget);
+    expect(find.text('Yes'), findsOneWidget);
 
-    await tester.tap(find.text('Later'));
+    // FB Changed (20261220): Later is No now. The old tap is kept, commented,
+    // for history.
+    // await tester.tap(find.text('Later'));
+    await tester.tap(find.text('No'));
     await tester.pumpAndSettle();
     expect(find.text('Update available'), findsNothing);
     expect(find.text('Current version: $appVersionWithStage'), findsOneWidget);
@@ -625,7 +969,10 @@ void main() {
     // kept, commented, for history.
     // expect(find.text('Update available: v0.0.4 Alpha'), findsOneWidget);
     // expect(find.text('Update available: v0.0.5 Alpha'), findsOneWidget);
-    expect(find.text('Update available: v0.0.6 Alpha'), findsOneWidget);
+    // FB Changed (20261221): the demo update is 0.0.7 now. The old line is
+    // kept, commented, for history.
+    // expect(find.text('Update available: v0.0.6 Alpha'), findsOneWidget);
+    expect(find.text('Update available: v0.0.7 Alpha'), findsOneWidget);
     expect(find.text('View update'), findsOneWidget);
     expect(find.textContaining('Last check failed:'), findsNothing);
 
@@ -647,7 +994,10 @@ void main() {
     // kept, commented, for history.
     // expect(find.text('Update available: v0.0.4 Alpha'), findsOneWidget);
     // expect(find.text('Update available: v0.0.5 Alpha'), findsOneWidget);
-    expect(find.text('Update available: v0.0.6 Alpha'), findsOneWidget);
+    // FB Changed (20261221): the demo update is 0.0.7 now. The old line is
+    // kept, commented, for history.
+    // expect(find.text('Update available: v0.0.6 Alpha'), findsOneWidget);
+    expect(find.text('Update available: v0.0.7 Alpha'), findsOneWidget);
     expect(find.text('Last check failed: No internet connection.'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());

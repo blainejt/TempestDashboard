@@ -360,7 +360,7 @@ result.
 | Item | Path |
 | --- | --- |
 | Tempest Dashboard program | `/home/pi/tempest-dashboard/tempest_dashboard` |
-| Tempest Dashboard settings and logs | Its config folder under `~/.local/share/` (shown in Settings as **Config folder**) |
+| Tempest Dashboard settings and logs | The `userdata` folder next to the app file (shown in Settings as **Config folder**) |
 | PiConsole program and settings | `/home/pi/wfpiconsole` (`wfpiconsole.ini` holds the settings) |
 | PiConsole log | `/home/pi/wfpiconsole/wfpiconsole.log` (after a start) |
 | First-boot guide on the desktop | `/home/pi/Desktop/START-HERE.txt` |

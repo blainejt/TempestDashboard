@@ -404,7 +404,10 @@ class UpdateInstallService {
     }
     if (result == 'permission') {
       return const UpdateInstallOutcome.failed(
-        'Allow installs for Tempest Dashboard, then tap Install update again.',
+        // FB Changed (20261220): the dialog button is Try again after this
+        // error. The old text is kept, commented, for history.
+        // 'Allow installs for Tempest Dashboard, then tap Install update again.',
+        'Allow installs for Tempest Dashboard, then tap Try again.',
       );
     }
     return const UpdateInstallOutcome.failed(
@@ -646,7 +649,16 @@ String buildWindowsUpdateScript({
   required String backupDir,
   required String errorFile,
   required int pid,
+  // FB Changed (20261220): the excluded folder name comes from paths.dart, so
+  // the layout and the update helper cannot drift apart.
+  String dataFolderName = portableDataFolderName,
 }) {
+  // FB Changed (20261220): the backup excludes the saved userdata folder, and
+  // the restore leaves it alone. An update copies only the app files and
+  // never overwrites or removes the owner's profile, layouts or secrets.
+  // The old backup and restore lines are kept, commented, for history.
+  // robocopy "%APP_DIR%" "%BACKUP_DIR%" /MIR /COPY:DAT /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >nul
+  // robocopy "%BACKUP_DIR%" "%APP_DIR%" /MIR /COPY:DAT /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >nul
   return '''@echo off
 setlocal
 set "APP_DIR=${_cmdValue(appDir)}"
@@ -661,14 +673,14 @@ if not errorlevel 1 (
   goto wait
 )
 if exist "%BACKUP_DIR%" rmdir /S /Q "%BACKUP_DIR%"
-robocopy "%APP_DIR%" "%BACKUP_DIR%" /MIR /COPY:DAT /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >nul
+robocopy "%APP_DIR%" "%BACKUP_DIR%" /MIR /XD "%APP_DIR%\\$dataFolderName" /COPY:DAT /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 goto fail_backup
 robocopy "%NEW_DIR%" "%APP_DIR%" /E /COPY:DAT /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 goto fail_restore
 start "" "%APP_DIR%\\tempest_dashboard.exe"
 exit /b 0
 :fail_restore
-robocopy "%BACKUP_DIR%" "%APP_DIR%" /MIR /COPY:DAT /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >nul
+robocopy "%BACKUP_DIR%" "%APP_DIR%" /MIR /XD "%APP_DIR%\\$dataFolderName" /COPY:DAT /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >nul
 > "%ERROR_FILE%" echo The update could not be copied. The old version was kept.
 exit /b 1
 :fail_backup
@@ -687,11 +699,23 @@ String buildLinuxUpdateScript({
   required String backupDir,
   required String errorFile,
   required int pid,
+  // FB Changed (20261220): the kept folder name comes from paths.dart, so the
+  // layout and the update helper cannot drift apart.
+  String dataFolderName = portableDataFolderName,
 }) {
   final app = _shQuote(appDir);
   final next = _shQuote(newDir);
   final backup = _shQuote(backupDir);
   final error = _shQuote(errorFile);
+  // FB Changed (20261220): the backup leaves out the saved userdata folder,
+  // and a failed copy leaves it alone too. An update copies only the app
+  // files and keeps the owner's profile, layouts and secrets. The old backup
+  // and cleanup lines are kept, commented, for history.
+  // if ! cp -a "$APP_DIR"/. "$BACKUP_DIR"/; then
+  //   printf '%s\\n' 'The update could not be copied. The old version was kept.' > "$ERROR_FILE"
+  //   exit 1
+  // fi
+  // find "$APP_DIR" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null
   return '''#!/bin/sh
 APP_DIR=$app
 NEW_DIR=$next
@@ -703,12 +727,18 @@ while kill -0 "\$PID" 2>/dev/null; do
 done
 rm -rf "\$BACKUP_DIR"
 mkdir -p "\$BACKUP_DIR"
-if ! cp -a "\$APP_DIR"/. "\$BACKUP_DIR"/; then
+backup_ok=1
+for item in "\$APP_DIR"/* "\$APP_DIR"/.[!.]* "\$APP_DIR"/..?*; do
+  [ -e "\$item" ] || [ -L "\$item" ] || continue
+  [ "\$item" = "\$APP_DIR/$dataFolderName" ] && continue
+  cp -a "\$item" "\$BACKUP_DIR"/ || backup_ok=0
+done
+if [ "\$backup_ok" -ne 1 ]; then
   printf '%s\\n' 'The update could not be copied. The old version was kept.' > "\$ERROR_FILE"
   exit 1
 fi
 if ! cp -a "\$NEW_DIR"/. "\$APP_DIR"/; then
-  find "\$APP_DIR" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null
+  find "\$APP_DIR" -mindepth 1 -maxdepth 1 ! -name $dataFolderName -exec rm -rf {} + 2>/dev/null
   cp -a "\$BACKUP_DIR"/. "\$APP_DIR"/ 2>/dev/null
   printf '%s\\n' 'The update could not be copied. The old version was kept.' > "\$ERROR_FILE"
   exit 1
