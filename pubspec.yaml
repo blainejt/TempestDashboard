@@ -25,6 +25,8 @@ publish_to: 'none'
 # is kept, commented, for history.
 # FB Changed (20261221): the version is 0.0.7 with build 7 now. The old line
 # is kept, commented, for history.
+# FB Changed (20261221): the version is 0.0.8 with build 8 now. The old line
+# is kept, commented, for history.
 # version: 1.0.0+1
 # version: 0.0.1+1
 # version: 0.0.2+2
@@ -32,7 +34,8 @@ publish_to: 'none'
 # version: 0.0.4+4
 # version: 0.0.5+5
 # version: 0.0.6+6
-version: 0.0.7+7
+# version: 0.0.7+7
+version: 0.0.8+8
 
 environment:
   sdk: '>=3.14.0 <4.0.0'

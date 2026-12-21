@@ -15,6 +15,8 @@
 // FB Changed (20261221): the version is 0.0.7 now. The release date stays
 // 2026-12-21; the updater window and script-free update arrived in this
 // version.
+// FB Changed (20261221): the version is 0.0.8 now. The release date stays
+// 2026-12-21; the Settings scroll bar fix arrived in this version.
 
 import 'dart:math' as math;
 
@@ -38,6 +40,8 @@ const String appName = 'Tempest Dashboard';
 // commented, for history.
 // FB Changed (20261221): the version is 0.0.7 now. The old lines are kept,
 // commented, for history.
+// FB Changed (20261221): the version is 0.0.8 now. The old lines are kept,
+// commented, for history.
 // const String appVersion = '1.0.0';
 // const String appVersion = '0.0.1';
 // const String appVersion = '0.0.2';
@@ -45,7 +49,8 @@ const String appName = 'Tempest Dashboard';
 // const String appVersion = '0.0.4';
 // const String appVersion = '0.0.5';
 // const String appVersion = '0.0.6';
-const String appVersion = '0.0.7';
+// const String appVersion = '0.0.7';
+const String appVersion = '0.0.8';
 
 // FB Changed (20261221): the public release date of this version, as an ISO
 // date. The About dialog shows it. Update it with appVersion on every release.
@@ -63,6 +68,8 @@ const String appReleaseDate = '2026-12-21';
 // commented, for history.
 // FB Changed (20261221): the build number is 7 now. The old line is kept,
 // commented, for history.
+// FB Changed (20261221): the build number is 8 now. The old line is kept,
+// commented, for history.
 /// FB Changed (20261215): the build number, the part after "+" in pubspec.yaml.
 // const String appBuild = '1';
 // const String appBuild = '2';
@@ -70,7 +77,8 @@ const String appReleaseDate = '2026-12-21';
 // const String appBuild = '4';
 // const String appBuild = '5';
 // const String appBuild = '6';
-const String appBuild = '7';
+// const String appBuild = '7';
+const String appBuild = '8';
 
 /// FB Changed (20261215): the version in short form, for example "v1.0.0".
 const String appVersionLabel = 'v$appVersion';
