@@ -1,0 +1,1127 @@
+// Tempest Dashboard
+// FB Changed (20261222): added these tests for the footer alert ticker, the
+// alert list dialog, the saved ticker option and the alert type counts. No
+// network or browser is used.
+
+// FB Changed (20261222): the station change test also uses an alert client,
+// the WeatherFlow client, HTTP mocks and a memory update cache. No real
+// network is used.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+// The SDK marks the material import path; the widgets still build.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:tempest_dashboard/core/paths.dart';
+import 'package:tempest_dashboard/core/profile.dart';
+import 'package:tempest_dashboard/data/sources/alerts.dart';
+// FB Changed (20261222): the memory update cache type lives in update_cache.
+import 'package:tempest_dashboard/data/update/update_cache.dart';
+import 'package:tempest_dashboard/data/update/update_client.dart';
+import 'package:tempest_dashboard/data/weatherflow/models.dart';
+import 'package:tempest_dashboard/data/weatherflow/weatherflow_client.dart';
+import 'package:tempest_dashboard/state/app_controller.dart';
+import 'package:tempest_dashboard/state/providers.dart';
+import 'package:tempest_dashboard/ui/alerts/alert_ticker.dart';
+import 'package:tempest_dashboard/ui/layout/layout_spec.dart';
+import 'package:tempest_dashboard/ui/settings/settings_screen.dart';
+import 'package:tempest_dashboard/ui/shell/dashboard.dart';
+import 'package:tempest_dashboard/ui/theme/theme_spec.dart';
+
+// FB Changed (20261222): the station change test needs no update cache file.
+class _MemoryUpdateCache extends UpdateCache {
+  _MemoryUpdateCache() : super(File('tempest_alert_memory_cache.json'));
+
+  UpdateSnapshot? saved;
+
+  @override
+  Future<UpdateSnapshot?> read() async => saved;
+
+  @override
+  Future<void> write(UpdateSnapshot snapshot) async {
+    saved = snapshot;
+  }
+}
+
+// FB Changed (20261222): a controller with a layout that has no Alerts tile,
+// so the ticker tests prove the footer works without that tile.
+AppController _controller(Directory support) {
+  for (final name in <String>[
+    'layouts',
+    'themes',
+    'sources',
+    'secrets',
+    'logs',
+  ]) {
+    Directory('${support.path}/$name').createSync(recursive: true);
+  }
+  final controller = AppController(
+    paths: AppPaths(supportDir: support, cacheDir: support),
+    bundle: rootBundle,
+  );
+  controller.layout = const LayoutSpec(
+    id: 'test',
+    name: 'Test',
+    grid: GridSpec(columns: 12, rowHeight: 82, gap: 8, padding: 12),
+    pages: <PageSpec>[
+      PageSpec(
+        id: 'main',
+        name: 'Main',
+        tiles: <TileSpec>[
+          TileSpec(
+            id: 'gap',
+            type: 'spacer',
+            title: 'Spacer',
+            x: 0,
+            y: 0,
+            w: 12,
+            h: 1,
+          ),
+        ],
+      ),
+    ],
+  );
+  controller.theme = ThemeSpec.fromJson(
+    jsonDecode(File('config/themes/minimal.json').readAsStringSync())
+        as Map<String, dynamic>,
+  );
+  return controller;
+}
+
+// FB Changed (20261222): the three test alerts cover a warning, a watch and
+// an advisory with different issue times.
+List<WeatherAlert> _alerts() {
+  return <WeatherAlert>[
+    WeatherAlert(
+      id: 'watch',
+      title: 'Winter Storm Watch',
+      severity: 'Moderate',
+      source: 'NWS',
+      event: 'Winter Storm Watch',
+      sent: DateTime.utc(2026, 12, 22, 8),
+      // FB Changed (20261222): each sample alert carries the covered area,
+      // full warning text and safety steps for the dialog and tile tests.
+      ends: DateTime.utc(2026, 12, 23, 12),
+      area: 'Central Pennsylvania',
+      description: 'Heavy snow possible Wednesday night.',
+      instruction: 'Monitor later forecasts.',
+      // FB Changed (20261222): the issuing office and official page let the
+      // dialog tests check both details.
+      senderName: 'NWS State College PA',
+      url: 'https://www.weather.gov/',
+    ),
+    WeatherAlert(
+      id: 'warning',
+      title: 'Flood Warning',
+      severity: 'Severe',
+      source: 'NWS',
+      event: 'Flood Warning',
+      sent: DateTime.utc(2026, 12, 22, 12),
+      area: 'Blair County',
+      description: 'Flooding in low-lying areas is expected.',
+      instruction: 'Turn around, don\'t drown.',
+      senderName: 'NWS State College PA',
+      url: 'https://www.weather.gov/',
+    ),
+    WeatherAlert(
+      id: 'advisory',
+      title: 'Wind Advisory',
+      severity: 'Moderate',
+      source: 'NWS',
+      event: 'Wind Advisory',
+      sent: DateTime.utc(2026, 12, 22, 10),
+      area: 'Allegheny Front',
+      description: 'West winds 20 to 30 mph are expected.',
+      instruction: 'Secure outdoor objects.',
+      senderName: 'NWS Pittsburgh PA',
+      url: 'https://www.weather.gov/',
+    ),
+  ];
+}
+
+// FB Changed (20261222): a small update object proves the ticker stays left of
+// the Click to update link on a narrow Pi sized window.
+const UpdateInfo _demoUpdate = UpdateInfo(
+  // FB Changed (20261222): the app version is 0.5.1 now, so the demo update is 0.5.2 to stay newer than the app. The old line is kept, commented, for history.
+  // tag: 'v0.5.1-beta',
+  tag: 'v0.5.2-beta',
+  // version: '0.5.1',
+  version: '0.5.2',
+  notes: 'Test update',
+  releasePageUrl:
+      // FB Changed (20261222): the app version is 0.5.1 now, so the demo update is 0.5.2 to stay newer than the app. The old line is kept, commented, for history.
+      // 'https://github.com/blainejt/TempestDashboard/releases/tag/v0.5.1-beta',
+      'https://github.com/blainejt/TempestDashboard/releases/tag/v0.5.2-beta',
+  asset: UpdateAsset(
+    // FB Changed (20261222): the app version is 0.5.1 now, so the demo update is 0.5.2 to stay newer than the app. The old line is kept, commented, for history.
+    // name: 'tempest-dashboard-0.5.1-windows-x64.zip',
+    name: 'tempest-dashboard-0.5.2-windows-x64.zip',
+    // downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.5.1-beta/tempest-dashboard-0.5.1-windows-x64.zip',
+    downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.5.2-beta/tempest-dashboard-0.5.2-windows-x64.zip',
+    size: 10,
+  ),
+);
+
+// FB Changed (20261222): mount the dashboard with the supplied controller and
+// wait for its first frame. The ticker animates forever, so the tests never
+// use pumpAndSettle while the dashboard is on screen.
+Future<void> _pumpDashboard(
+  WidgetTester tester,
+  AppController controller,
+) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: <Override>[
+        appControllerProvider.overrideWith((ref) => controller),
+      ],
+      child: const MaterialApp(home: DashboardScreen()),
+    ),
+  );
+  await tester.pump();
+}
+
+// FB Changed (20261222): wait for open files to close, then remove a test temp
+// folder. A profile save in a widget test can leave a file busy for a moment.
+void _cleanUpTemp(Directory support) {
+  addTearDown(() async {
+    await pumpEventQueue(times: 10);
+    for (var attempt = 0; attempt < 10; attempt++) {
+      try {
+        if (support.existsSync()) {
+          support.deleteSync(recursive: true);
+        }
+        return;
+      } on FileSystemException {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    }
+  });
+}
+
+void main() {
+  // FB Changed (20261222): the footer ticker takes the age and health space,
+  // shows only the total count, scrolls newest to oldest and stays left of
+  // the update link and scroll bar button. The old wording is kept,
+  // commented, for history.
+  // FB Changed (20261222): the footer ticker takes the age and health space,
+  // shows the total and type counts, scrolls newest to oldest and stays left
+  // of the update link and scroll bar button.
+  // FB Changed (20261222): the footer badge now shows only the total count,
+  // not the type counts.
+  testWidgets('active alerts scroll in the footer without an Alerts tile', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(760, 500);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support = Directory.systemTemp.createTempSync('tempest_alert_ticker');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support)
+      ..alerts = _alerts()
+      ..availableUpdate = _demoUpdate;
+    await _pumpDashboard(tester, controller);
+    expect(tester.takeException(), isNull);
+
+    expect(find.byKey(const Key('alert-ticker')), findsOneWidget);
+    expect(find.text('Alerts'), findsNothing);
+    // FB Changed (20261222): the footer badge shows only the total size of
+    // the alert list, not the type counts. The old check is kept, commented,
+    // for history.
+    // expect(
+    //   find.text('3 alerts · 1 warning · 1 watch · 1 advisory'),
+    //   findsOneWidget,
+    // );
+    expect(find.text('3 alerts'), findsOneWidget);
+    expect(find.textContaining('warnings'), findsNothing);
+    // FB Changed (20261222): the badge wraps its short text instead of taking
+    // most of the footer width like the old full type summary did.
+    final badge = find.ancestor(
+      of: find.text('3 alerts'),
+      matching: find.byType(Tooltip),
+    );
+    expect(badge, findsOneWidget);
+    expect(tester.getSize(badge).width, lessThan(120));
+    expect(find.textContaining('age '), findsNothing);
+
+    final ticker = find.byKey(const Key('alert-ticker'));
+    final tickerText = tester.widget<Text>(
+      find.descendant(
+        of: ticker,
+        matching: find.textContaining('WARNING · Flood Warning'),
+      ),
+    );
+    final content = tickerText.data ?? '';
+    expect(content.indexOf('Flood Warning'), greaterThanOrEqualTo(0));
+    expect(
+      content.indexOf('Flood Warning'),
+      lessThan(content.indexOf('Wind Advisory')),
+    );
+    expect(
+      content.indexOf('Wind Advisory'),
+      lessThan(content.indexOf('Winter Storm Watch')),
+    );
+
+    final tickerRect = tester.getRect(ticker);
+    final linkRect = tester.getRect(
+      find.byKey(const Key('footer-update-link')),
+    );
+    final toggleRect = tester.getRect(
+      find.byKey(const Key('footer-scrollbar-toggle')),
+    );
+    expect(tickerRect.left, greaterThanOrEqualTo(0));
+    expect(tickerRect.right, lessThanOrEqualTo(linkRect.left));
+    expect(linkRect.right, lessThanOrEqualTo(toggleRect.left));
+    expect(toggleRect.right, lessThanOrEqualTo(760));
+
+    // FB Changed (20261222): the text moves left over time, which proves the
+    // scrolling ticker runs and does not sit still.
+    final before = tester.getTopLeft(
+      find.descendant(
+        of: ticker,
+        matching: find.textContaining('WARNING · Flood Warning'),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    final after = tester.getTopLeft(
+      find.descendant(
+        of: ticker,
+        matching: find.textContaining('WARNING · Flood Warning'),
+      ),
+    );
+    expect(after.dx, lessThan(before.dx));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261222): with more than one alert, pressing the ticker
+  // opens a dialog with every alert newest first, and the close button
+  // returns to the dashboard.
+  testWidgets('tapping the ticker opens and closes the alert dialog', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_alert_dialog');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support)..alerts = _alerts();
+    await _pumpDashboard(tester, controller);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const Key('alert-ticker')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('alerts-dialog')), findsOneWidget);
+    expect(find.text('Active alerts (3)'), findsOneWidget);
+    expect(find.text('Flood Warning'), findsOneWidget);
+    expect(find.text('Wind Advisory'), findsOneWidget);
+    expect(find.text('Winter Storm Watch'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Flood Warning')).dy,
+      lessThan(tester.getTopLeft(find.text('Wind Advisory')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('Wind Advisory')).dy,
+      lessThan(tester.getTopLeft(find.text('Winter Storm Watch')).dy),
+    );
+
+    // FB Changed (20261222): an alert change while the dialog is open refreshes
+    // the list. Removing the watch leaves two alerts and no watch row.
+    controller.alerts = <WeatherAlert>[
+      controller.alerts[1],
+      controller.alerts[2],
+    ];
+    controller.notifyListeners();
+    await tester.pump();
+    expect(find.text('Active alerts (2)'), findsOneWidget);
+    expect(find.text('Winter Storm Watch'), findsNothing);
+    expect(find.text('Flood Warning'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('alerts-dialog-close')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('alerts-dialog')), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261222): a single alert still scrolls, and pressing the
+  // ticker opens its details dialog. The old comment is kept, commented, for
+  // history.
+  // FB Changed (20261222): a single alert still scrolls, but the ticker does
+  // not open a dialog because there is nothing more to list.
+  testWidgets('a single alert does not open the alert dialog', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_alert_one');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support)
+      ..alerts = <WeatherAlert>[
+        WeatherAlert(
+          id: 'one',
+          title: 'Flood Warning',
+          severity: 'Severe',
+          source: 'NWS',
+          event: 'Flood Warning',
+          sent: DateTime.utc(2026, 12, 22, 12),
+          // FB Changed (20261222): the single alert carries details so the
+          // ticker tap test can check them.
+          area: 'Blair County',
+          description: 'Flooding in low-lying areas is expected.',
+          instruction: 'Turn around, don\'t drown.',
+        ),
+      ];
+    await _pumpDashboard(tester, controller);
+    // FB Changed (20261222): the badge shows the total only. The old line is
+    // kept, commented, for history.
+    // expect(find.text('1 alert · 1 warning'), findsOneWidget);
+    expect(find.text('1 alert'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('alert-ticker')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('alerts-dialog')), findsNothing);
+    // FB Changed (20261222): one alert opens its details dialog from the
+    // ticker, so the full warning text is reachable without an Alerts tile.
+    expect(find.byKey(const Key('alert-detail-dialog')), findsOneWidget);
+    expect(find.text('Area: Blair County'), findsOneWidget);
+    expect(
+      find.text('Flooding in low-lying areas is expected.'),
+      findsOneWidget,
+    );
+    expect(find.text('Turn around, don\'t drown.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('alert-detail-close')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('alert-detail-dialog')), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261222): turning the option off leaves the normal footer
+  // with the data age, even while alerts remain active. No footer alert button
+  // shows, because the saved switch is the on/off choice for the ticker. The
+  // old test did not check the alert button; it stays, commented, for history.
+  // // FB Changed (20261222): turning the option off leaves the normal footer
+  // // with the data age, even while alerts remain active.
+  testWidgets('the ticker hides when the saved option is off', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_alert_off');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support)
+      ..alerts = _alerts()
+      ..profile.showAlertTicker = false;
+    await _pumpDashboard(tester, controller);
+    expect(find.byKey(const Key('alert-ticker')), findsNothing);
+    expect(find.textContaining('age '), findsOneWidget);
+    expect(find.byKey(const Key('footer-scrollbar-toggle')), findsOneWidget);
+    // FB Changed (20261222): the Settings switch off means no ticker and no
+    // footer alert button.
+    expect(find.byKey(const Key('footer-show-ticker')), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261222): the ticker close button hides the ticker for this
+  // session and shows the normal footer with the data age. A small alert
+  // button in the footer brings the ticker back. The saved Settings switch
+  // keeps its value. The old wording is kept, commented, for history.
+  // FB Changed (20261222): the ticker close button hides the ticker and shows
+  // the normal footer with the data age. A small alert button in the footer
+  // brings the ticker back. Both save the Show alert ticker choice.
+  testWidgets('the ticker close button hides it and the footer button shows it', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(760, 500);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support = Directory.systemTemp.createTempSync('tempest_alert_close');
+    _cleanUpTemp(support);
+    final controller = _controller(support)..alerts = _alerts();
+    await _pumpDashboard(tester, controller);
+    expect(tester.takeException(), isNull);
+
+    expect(find.byKey(const Key('alert-ticker')), findsOneWidget);
+    expect(find.byKey(const Key('alert-ticker-close')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('alert-ticker-close')));
+    await tester.pump();
+    expect(find.byKey(const Key('alert-ticker')), findsNothing);
+    expect(find.textContaining('age '), findsOneWidget);
+    expect(controller.profile.showAlertTicker, isTrue);
+    expect(find.byKey(const Key('footer-show-ticker')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('footer-show-ticker')));
+    await tester.pump();
+    expect(find.byKey(const Key('alert-ticker')), findsOneWidget);
+    expect(controller.profile.showAlertTicker, isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261222): the data status icon stays in the footer while the
+  // ticker covers the health items. Red marks an error such as no internet or
+  // an offline Tempest, and amber marks stale data. The icon is display only;
+  // the X button shows the full age and health strip, and the normal footer
+  // keeps the icon while a source is stale. The old wording is kept, commented,
+  // for history.
+  // FB Changed (20261222): the data status icon stays in the footer while the
+  // ticker covers the health items. Red marks an error such as no internet or
+  // an offline Tempest, and amber marks stale data. Pressing the icon shows
+  // the full age and health strip, and the normal footer keeps the icon while
+  // a source is stale.
+  testWidgets('the footer keeps a data status icon beside the ticker', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(760, 500);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support = Directory.systemTemp.createTempSync('tempest_alert_health');
+    _cleanUpTemp(support);
+    final controller = _controller(support)..alerts = _alerts();
+    controller.health.ensure('weatherflow', 'WeatherFlow');
+    controller.health.ensure('radar', 'Radar');
+    controller.health.markError('weatherflow', 'No internet connection.');
+    await _pumpDashboard(tester, controller);
+    expect(tester.takeException(), isNull);
+
+    final status = find.byKey(const Key('footer-data-status'));
+    expect(status, findsOneWidget);
+    expect(
+      find.descendant(of: status, matching: find.byIcon(Icons.error_outline)),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<Tooltip>(status).message,
+      contains('WeatherFlow error'),
+    );
+
+    // FB Changed (20261222): a stale source turns the icon amber and names
+    // the source in the tooltip.
+    controller.health.markOk('weatherflow', message: 'Live');
+    controller.health.markStale('radar', 'No fresh data');
+    await tester.pump();
+    expect(
+      find.descendant(of: status, matching: find.byIcon(Icons.schedule)),
+      findsOneWidget,
+    );
+    expect(tester.widget<Tooltip>(status).message, contains('Radar stale'));
+
+    // FB Changed (20261222): the status icon is display only, so a tap on it
+    // never closes the ticker. Only the X button does.
+    await tester.tap(status);
+    await tester.pump();
+    expect(find.byKey(const Key('alert-ticker')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('alert-ticker-close')));
+    await tester.pump();
+    expect(find.byKey(const Key('alert-ticker')), findsNothing);
+    expect(find.textContaining('age '), findsOneWidget);
+    expect(find.textContaining('Radar stale'), findsOneWidget);
+    expect(find.byKey(const Key('footer-data-status')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('footer-data-status')),
+        matching: find.byIcon(Icons.schedule),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261222): after X closes the ticker on a narrow Pi sized
+  // window, the normal footer keeps the stale data icon, the footer alert
+  // button, the update link and the scroll bar button on screen without an
+  // overflow.
+  testWidgets('the narrow normal footer keeps status, alert and update controls', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(760, 500);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support = Directory.systemTemp.createTempSync('tempest_alert_narrow');
+    _cleanUpTemp(support);
+    final controller = _controller(support)
+      ..alerts = _alerts()
+      ..availableUpdate = _demoUpdate;
+    controller.health.ensure('radar', 'Radar');
+    controller.health.markStale('radar', 'No fresh data');
+    await _pumpDashboard(tester, controller);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const Key('alert-ticker-close')));
+    await tester.pump();
+    expect(find.byKey(const Key('alert-ticker')), findsNothing);
+    expect(find.textContaining('age '), findsOneWidget);
+    final status = find.byKey(const Key('footer-data-status'));
+    final show = find.byKey(const Key('footer-show-ticker'));
+    final link = find.byKey(const Key('footer-update-link'));
+    final toggle = find.byKey(const Key('footer-scrollbar-toggle'));
+    expect(status, findsOneWidget);
+    expect(show, findsOneWidget);
+    expect(link, findsOneWidget);
+    expect(toggle, findsOneWidget);
+    expect(
+      find.descendant(of: status, matching: find.byIcon(Icons.schedule)),
+      findsOneWidget,
+    );
+    final statusRect = tester.getRect(status);
+    final ageRect = tester.getRect(find.textContaining('age '));
+    final showRect = tester.getRect(show);
+    final linkRect = tester.getRect(link);
+    final toggleRect = tester.getRect(toggle);
+    expect(statusRect.left, greaterThanOrEqualTo(0));
+    expect(statusRect.right, lessThanOrEqualTo(ageRect.left));
+    expect(showRect.right, lessThanOrEqualTo(linkRect.left));
+    expect(linkRect.right, lessThanOrEqualTo(toggleRect.left));
+    expect(toggleRect.right, lessThanOrEqualTo(760));
+
+    await tester.tap(show);
+    await tester.pump();
+    expect(find.byKey(const Key('alert-ticker')), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261222): the Settings dialog has the switch, and the saved
+  // choice survives a profile save and load. An old profile keeps it on.
+  test('the alert ticker option saves and loads', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_alert_save');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    expect(controller.profile.showAlertTicker, isTrue);
+    expect(
+      Profile.fromJson(<String, dynamic>{'stationId': '134458'})
+          .showAlertTicker,
+      isTrue,
+    );
+    await controller.updateProfile(showAlertTicker: false);
+    expect(controller.profile.showAlertTicker, isFalse);
+    final file = File('${support.path}/profile.json');
+    final saved = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    expect(saved['showAlertTicker'], isFalse);
+    final loaded = await Profile.load(file);
+    expect(loaded.showAlertTicker, isFalse);
+  });
+
+  testWidgets('the Settings dialog shows the alert ticker switch', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_alert_switch');
+    addTearDown(() => support.deleteSync(recursive: true));
+    for (final name in <String>[
+      'layouts',
+      'themes',
+      'sources',
+      'secrets',
+      'logs',
+    ]) {
+      Directory('${support.path}/$name').createSync(recursive: true);
+    }
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          appControllerProvider.overrideWith((ref) => controller),
+        ],
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => const SettingsScreen(),
+                  ),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    final tileFinder = find.byKey(const Key('show-alert-ticker'));
+    expect(tileFinder, findsOneWidget);
+    expect(tester.widget<SwitchListTile>(tileFinder).value, isTrue);
+    expect(find.text('Show alert ticker'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261222): a narrow footer keeps a fixed total count in view.
+  // The full type counts move in the ticker text, so nothing is lost.
+  // FB Changed (20261222): the badge shows the total count only and the type
+  // counts no longer move in the ticker text.
+  testWidgets('a narrow ticker keeps a fixed total count', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 300,
+              height: 52,
+              child: AlertTicker(alerts: _alerts(), hour12: false),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('3 alerts'), findsOneWidget);
+    // FB Changed (20261222): the moving text no longer carries the type
+    // summary, because the badge shows the total only. The old check is
+    // kept, commented, for history.
+    // expect(
+    //   find.textContaining('3 alerts · 1 warning · 1 watch · 1 advisory'),
+    //   findsOneWidget,
+    // );
+    expect(find.textContaining('3 alerts ·'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261222): each alert on the Alerts tile takes one line, with
+  // the title and the source and issue time on the same row.
+  testWidgets('each alert on the Alerts tile is one line', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support = Directory.systemTemp.createTempSync('tempest_alert_tile');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support)
+      ..alerts = _alerts()
+      ..layout = const LayoutSpec(
+        id: 'test-tile',
+        name: 'Test tile',
+        grid: GridSpec(columns: 12, rowHeight: 82, gap: 8, padding: 12),
+        pages: <PageSpec>[
+          PageSpec(
+            id: 'main',
+            name: 'Main',
+            tiles: <TileSpec>[
+              TileSpec(
+                id: 'alerts',
+                type: 'alerts',
+                title: 'Alerts',
+                x: 0,
+                y: 0,
+                w: 12,
+                h: 5,
+              ),
+            ],
+          ),
+        ],
+      );
+    await _pumpDashboard(tester, controller);
+    expect(tester.takeException(), isNull);
+    // FB Changed (20261222): the tile frame shows the title in upper case.
+    // The old line is kept, commented, for history.
+    // expect(find.text('Alerts'), findsOneWidget);
+    expect(find.text('ALERTS'), findsOneWidget);
+    final title = find.text('Winter Storm Watch');
+    expect(title, findsOneWidget);
+    expect(tester.widget<Text>(title).maxLines, 1);
+    final meta = find.textContaining('NWS · issued');
+    expect(meta, findsWidgets);
+    // FB Changed (20261222): the source and issue time also stay on one line.
+    expect(tester.widget<Text>(meta.first).maxLines, 1);
+    final titleRect = tester.getRect(title);
+    final metaRect = tester.getRect(meta.first);
+    expect((titleRect.center.dy - metaRect.center.dy).abs(), lessThan(1.0));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261222): the all-alerts dialog shows the covered area, the
+  // full warning text and the safety steps for each alert.
+  testWidgets('the alert dialog shows area, full text and safety steps', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support = Directory.systemTemp.createTempSync('tempest_alert_text');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support)..alerts = _alerts();
+    await _pumpDashboard(tester, controller);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const Key('alert-ticker')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('alerts-dialog')), findsOneWidget);
+    expect(find.text('Area: Blair County'), findsOneWidget);
+    expect(find.text('Area: Central Pennsylvania'), findsOneWidget);
+    expect(find.text('Area: Allegheny Front'), findsOneWidget);
+    expect(
+      find.text('Flooding in low-lying areas is expected.'),
+      findsOneWidget,
+    );
+    expect(find.text('Heavy snow possible Wednesday night.'), findsOneWidget);
+    expect(find.text('West winds 20 to 30 mph are expected.'), findsOneWidget);
+    expect(find.text('What to do'), findsNWidgets(3));
+    expect(find.text('Turn around, don\'t drown.'), findsOneWidget);
+    expect(find.text('Monitor later forecasts.'), findsOneWidget);
+    expect(find.text('Secure outdoor objects.'), findsOneWidget);
+    expect(find.textContaining('ends '), findsOneWidget);
+    // FB Changed (20261222): the meta line names the NWS office and each
+    // alert has its own "Open official page" button.
+    expect(find.textContaining('NWS State College PA'), findsNWidgets(2));
+    expect(find.textContaining('NWS Pittsburgh PA'), findsOneWidget);
+    expect(find.text('Open official page'), findsNWidgets(3));
+
+    await tester.tap(find.byKey(const Key('alerts-dialog-close')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261222): pressing an alert on the Alerts tile opens its
+  // details, with the covered area, full warning text and safety steps.
+  testWidgets('pressing an Alerts tile row opens the alert details', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support = Directory.systemTemp.createTempSync('tempest_alert_detail');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support)
+      ..alerts = _alerts()
+      ..layout = const LayoutSpec(
+        id: 'test-detail',
+        name: 'Test detail',
+        grid: GridSpec(columns: 12, rowHeight: 82, gap: 8, padding: 12),
+        pages: <PageSpec>[
+          PageSpec(
+            id: 'main',
+            name: 'Main',
+            tiles: <TileSpec>[
+              TileSpec(
+                id: 'alerts',
+                type: 'alerts',
+                title: 'Alerts',
+                x: 0,
+                y: 0,
+                w: 12,
+                h: 5,
+              ),
+            ],
+          ),
+        ],
+      );
+    await _pumpDashboard(tester, controller);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Winter Storm Watch'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('alert-detail-dialog')), findsOneWidget);
+    expect(find.text('Alert details'), findsOneWidget);
+    expect(find.text('Area: Central Pennsylvania'), findsOneWidget);
+    expect(find.text('Heavy snow possible Wednesday night.'), findsOneWidget);
+    expect(find.text('What to do'), findsOneWidget);
+    expect(find.text('Monitor later forecasts.'), findsOneWidget);
+    // FB Changed (20261222): the dialog names the NWS office and has its own
+    // button for the official page.
+    expect(find.textContaining('NWS State College PA'), findsOneWidget);
+    expect(find.text('Open official page'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('alert-detail-close')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('alert-detail-dialog')), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261222): real NWS alerts have a long county list and a
+  // multi-line description. The dialog wraps that text at large text size
+  // without an overflow or a clipped paragraph.
+  testWidgets('the alert dialog fits long NWS text and large text', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final longArea = List<String>.generate(
+      41,
+      (index) => 'County $index, PA',
+    ).join('; ');
+    const longDescription =
+        '* WHAT...Flooding caused by earlier heavy rain is expected.\n\n'
+        '* WHERE...A portion of central Pennsylvania.\n\n'
+        '* WHEN...Until 9:15 AM EST tomorrow.\n\n'
+        '* IMPACTS...Minor flooding in low-lying and poor drainage areas.';
+    final alert = WeatherAlert(
+      id: 'long',
+      title: 'Flood Warning',
+      severity: 'Severe',
+      source: 'NWS',
+      event: 'Flood Warning',
+      sent: DateTime.utc(2026, 12, 22, 12),
+      area: longArea,
+      description: longDescription,
+      instruction: 'Turn around, don\'t drown.',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+          child: Scaffold(
+            body: AlertListDialog(
+              alerts: <WeatherAlert>[alert],
+              hour12: false,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Area: $longArea'), findsOneWidget);
+    expect(find.text(longDescription), findsOneWidget);
+    expect(find.text('Turn around, don\'t drown.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261222): large text gets a taller ticker line, so it is not
+  // cut off by the old fixed 22 pixel height.
+  testWidgets('large text gets a taller ticker line', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+          child: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 600,
+                height: 52,
+                child: AlertTicker(alerts: _alerts(), hour12: false),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    final marquee = tester.getSize(
+      find.byKey(const Key('alert-ticker-marquee')),
+    );
+    expect(marquee.height, greaterThan(22));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261222): a station change clears the old station's alerts,
+  // starts a new poll at once, and throws away an old reply that arrives late.
+  test('a station change clears old alerts and drops an old reply', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_alert_station');
+    // FB Changed (20261222): the cleanup below waits for the controller to
+    // close its file work before it deletes the temp folder. The old direct
+    // delete is kept, commented, for history.
+    // addTearDown(() => support.deleteSync(recursive: true));
+    for (final name in <String>[
+      'layouts',
+      'themes',
+      'sources',
+      'secrets',
+      'logs',
+    ]) {
+      Directory('${support.path}/$name').createSync(recursive: true);
+    }
+    final oldStarted = Completer<void>();
+    final oldReply = Completer<http.Response>();
+    final newReply = Completer<http.Response>();
+    final alertClient = AlertsClient(
+      client: MockClient((request) async {
+        if (request.url.host == 'api.weather.gov') {
+          final point = request.url.queryParameters['point'] ?? '';
+          if (point.startsWith('40.0000')) {
+            if (!oldStarted.isCompleted) {
+              oldStarted.complete();
+            }
+            return oldReply.future;
+          }
+          if (point.startsWith('41.0000')) {
+            return newReply.future;
+          }
+        }
+        return http.Response(
+          jsonEncode(<String, dynamic>{'features': <dynamic>[]}),
+          200,
+        );
+      }),
+    );
+    final weatherFlow = MockClient((request) async {
+      if (request.url.path.endsWith('/stations')) {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'stations': <dynamic>[
+              <String, dynamic>{
+                'station_id': 222,
+                'name': 'New Station',
+                'latitude': 41.0,
+                'longitude': -90.0,
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      return http.Response('{"error":"test"}', 500);
+    });
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+      weatherFlowClientFor: (_) =>
+          WeatherFlowClient(token: 'test-token', client: weatherFlow),
+      alertsClient: alertClient,
+      updateClient: UpdateClient(
+        httpClient: MockClient((request) async => http.Response('{}', 500)),
+        currentVersion: '0.5.0',
+        platformKey: 'windows-x64',
+      ),
+      updateCache: _MemoryUpdateCache(),
+      now: () => DateTime.utc(2026, 12, 22, 12),
+    );
+    // FB Changed (20261222): close the controller, let in-flight file writes
+    // finish, then remove the temp folder. A failed try waits and retries, so
+    // a busy Windows file does not fail the test after its checks passed.
+    addTearDown(() async {
+      controller.dispose();
+      await pumpEventQueue(times: 10);
+      for (var attempt = 0; attempt < 10; attempt++) {
+        try {
+          if (support.existsSync()) {
+            support.deleteSync(recursive: true);
+          }
+          return;
+        } on FileSystemException {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+      }
+    });
+    await controller.bootstrap();
+    controller.token = 'test-token';
+    controller.profile
+      ..stationId = '111'
+      ..stationName = 'Old Station'
+      ..latitude = 40.0
+      ..longitude = -89.0;
+    controller.station = Station(
+      id: 111,
+      name: 'Old Station',
+      latitude: 40.0,
+      longitude: -89.0,
+    );
+
+    final oldPoll = controller.pollAlerts();
+    await oldStarted.future.timeout(const Duration(seconds: 5));
+    await controller.updateProfile(stationId: '222');
+    expect(controller.profile.stationId, '222');
+    expect(controller.alerts, isEmpty);
+
+    newReply.complete(
+      http.Response(
+        jsonEncode(<String, dynamic>{
+          'features': <dynamic>[
+            <String, dynamic>{
+              'properties': <String, dynamic>{
+                'headline': 'New Watch',
+                'event': 'Winter Storm Watch',
+                'severity': 'Moderate',
+                'sent': '2026-12-22T13:00:00Z',
+              },
+            },
+          ],
+        }),
+        200,
+      ),
+    );
+    await pumpEventQueue(times: 40);
+    // FB Changed (20261222): the title now uses the official event name, so
+    // the new alert shows "Winter Storm Watch". The old expectation is kept,
+    // commented, for history.
+    // expect(
+    //   controller.alerts.map((alert) => alert.title).toList(),
+    //   <String>['New Watch'],
+    // );
+    expect(
+      controller.alerts.map((alert) => alert.title).toList(),
+      <String>['Winter Storm Watch'],
+    );
+
+    oldReply.complete(
+      http.Response(
+        jsonEncode(<String, dynamic>{
+          'features': <dynamic>[
+            <String, dynamic>{
+              'properties': <String, dynamic>{
+                'headline': 'Old Warning',
+                'event': 'Flood Warning',
+                'severity': 'Severe',
+                'sent': '2026-12-22T12:00:00Z',
+              },
+            },
+          ],
+        }),
+        200,
+      ),
+    );
+    await oldPoll.timeout(const Duration(seconds: 5));
+    await pumpEventQueue(times: 20);
+    // FB Changed (20261222): the title now uses the official event name, so
+    // the new alert shows "Winter Storm Watch". The old expectation is kept,
+    // commented, for history.
+    // expect(
+    //   controller.alerts.map((alert) => alert.title).toList(),
+    //   <String>['New Watch'],
+    // );
+    expect(
+      controller.alerts.map((alert) => alert.title).toList(),
+      <String>['Winter Storm Watch'],
+    );
+  });
+}

@@ -38,6 +38,43 @@ class HealthRegistry extends ChangeNotifier {
 
   List<SourceHealth> get items => _items.values.toList(growable: false);
 
+  // FB Changed (20261222): the sources that are stale or in error, in the
+  // order they were added. The footer uses this for its data status icon.
+  List<SourceHealth> get badItems =>
+      _items.values.where((item) => item.isBad).toList(growable: false);
+
+  // FB Changed (20261222): the worst state across all sources. An error beats
+  // a stale source. Disabled, waiting and healthy sources do not count as a
+  // problem, so the icon stays green while a feed is simply off.
+  HealthState get worstState {
+    var worst = HealthState.ok;
+    for (final item in _items.values) {
+      if (item.state == HealthState.error) {
+        return HealthState.error;
+      }
+      if (item.state == HealthState.stale) {
+        worst = HealthState.stale;
+      }
+    }
+    return worst;
+  }
+
+  // FB Changed (20261222): a short plain text tooltip for the footer data
+  // status icon. It names up to four bad sources, so a lost internet
+  // connection or an offline Tempest station can be read at a glance.
+  String get statusSummary {
+    final bad = badItems;
+    if (bad.isEmpty) {
+      return 'Data status: no problems';
+    }
+    final parts = bad.take(4).map(
+          (item) => '${item.label} '
+              '${item.state == HealthState.error ? 'error' : 'stale'}',
+        );
+    final extra = bad.length > 4 ? ' and ${bad.length - 4} more' : '';
+    return 'Data status: ${parts.join(', ')}$extra';
+  }
+
   SourceHealth ensure(String id, String label) {
     return _items.putIfAbsent(id, () => SourceHealth(id: id, label: label));
   }

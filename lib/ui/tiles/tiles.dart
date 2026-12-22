@@ -7,7 +7,10 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:url_launcher/url_launcher.dart';
+// FB Changed (20261222): the Alerts tile no longer launches links itself,
+// because its details dialog owns the official page link. The old import
+// line is kept, commented, for history.
+// import 'package:url_launcher/url_launcher.dart';
 
 // The SDK marks the material import path; the widgets still build.
 // ignore: deprecated_member_use
@@ -58,6 +61,9 @@ import '../../state/app_controller.dart';
 // issDurationLabel from iss_dialog.dart. The old comment and import line are
 // kept, commented, for history.
 import '../iss/iss_dialog.dart';
+// FB Changed (20261222): the Alerts tile opens the shared alert details
+// dialog, so the full warning text and covered area are one press away.
+import '../alerts/alert_ticker.dart';
 // FB Changed (20261221): the shared Earth picture with the day and night mask
 // is used by the Sun tile and the ISS ground track map.
 import '../earth/day_night_earth.dart';
@@ -6970,6 +6976,10 @@ class _AlertsTile extends StatelessWidget {
             : const Color(0xFF58D68D);
         // FB Changed (20261212): show the issue time, the source and a tap
         // target that opens the official alert page when the feed gives one.
+        // FB Changed (20261222): each alert now takes one line: a short colour
+        // bar, the title, the source and issue time in small text, then the
+        // open icon. The old two-line row is kept, commented, for history.
+        /*
         return InkWell(
           onTap: alert.url == null ? null : () => _openAlert(alert.url!),
           child: Padding(
@@ -7012,8 +7022,118 @@ class _AlertsTile extends StatelessWidget {
             ),
           ),
         );
+        */
+        // FB Changed (20261222): one line per alert. The title shares the
+        // line with the source and issue time, so more alerts fit in the
+        // tile. Long text is cut with an ellipsis, never wrapped.
+        return InkWell(
+          // FB Changed (20261222): a press now opens the alert details dialog
+          // with the covered area, full warning text and safety steps. The
+          // official page opens from the dialog row. The old direct browser
+          // opener is kept, commented, for history.
+          // onTap: alert.url == null ? null : () => _openAlert(alert.url!),
+          onTap: () => _openAlertDetails(context, alert),
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Container(
+                  width: 4,
+                  height: 16,
+                  margin: const EdgeInsets.only(right: 8),
+                  color: colour,
+                ),
+                Expanded(
+                  flex: 3,
+                  child: Text(
+                    alert.title,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: _labelStyle(context, size: 13),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    _alertMeta(alert),
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: _labelStyle(context, size: 10.5),
+                  ),
+                ),
+                // FB Changed (20261222): the row now opens the in-app alert
+                // details, not the browser, so a chevron replaces the old
+                // open-in-new icon and shows for every alert. The old block
+                // is kept, commented, for history.
+                /*
+                if (alert.url != null)
+                  const Padding(
+                    padding: EdgeInsets.only(left: 6),
+                    child: Icon(
+                      Icons.open_in_new,
+                      size: 11,
+                      color: Colors.white54,
+                    ),
+                  ),
+                */
+                const Padding(
+                  padding: EdgeInsets.only(left: 6),
+                  child: Icon(
+                    Icons.chevron_right,
+                    size: 16,
+                    color: Colors.white54,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
       },
     );
+  }
+
+  // FB Changed (20261222): opens the details dialog for one alert. A dialog
+  // that fails to open is logged and never stops the tile.
+  Future<void> _openAlertDetails(
+    BuildContext context,
+    WeatherAlert alert,
+  ) async {
+    try {
+      await showDialog<void>(
+        context: context,
+        // FB Changed (20261222): the details dialog follows controller
+        // updates, so a changed or expired alert does not stay stale. The old
+        // fixed builder is kept, commented, for history.
+        // builder: (_) => AlertDetailDialog(
+        //   alert: alert,
+        //   hour12: controller.profile.hour12,
+        // ),
+        builder: (_) => AnimatedBuilder(
+          animation: controller,
+          builder: (context, _) {
+            for (final item in controller.alerts) {
+              if (item.id == alert.id) {
+                return AlertDetailDialog(
+                  alert: item,
+                  hour12: controller.profile.hour12,
+                );
+              }
+            }
+            return AlertListDialog(
+              alerts: const <WeatherAlert>[],
+              hour12: controller.profile.hour12,
+            );
+          },
+        ),
+      );
+    } catch (error) {
+      AppLog.instance.warn('Alert details dialog failed: $error');
+    }
   }
 
   // FB Changed (20261213): alert times follow the 12/24-hour choice too.
@@ -7028,6 +7148,10 @@ class _AlertsTile extends StatelessWidget {
         '${clock(issued.toLocal(), hour12: controller.profile.hour12)}';
   }
 
+  // FB Changed (20261222): the tile now opens the alert details dialog, which
+  // opens the official page from its row. The old direct browser opener is
+  // kept, commented, for history.
+  /*
   static Future<void> _openAlert(String value) async {
     final uri = Uri.tryParse(value);
     if (uri == null || !uri.isScheme('https')) {
@@ -7042,6 +7166,7 @@ class _AlertsTile extends StatelessWidget {
       AppLog.instance.warn('Alert link failed: $error');
     }
   }
+  */
 }
 
 class _ImageTile extends StatefulWidget {

@@ -722,7 +722,9 @@ void main() {
       // demo release is 0.5.1 Beta to stay newer than the app. The old line is
       // kept, commented, for history.
       // return _ok(_releaseJson(tag: 'v0.0.11-alpha'));
-      return _ok(_releaseJson(tag: 'v0.5.1-beta'));
+      // FB Changed (20261222): the app version is 0.5.1 now, so the demo release is 0.5.2 to stay newer than the app. The old line is kept, commented, for history.
+      // return _ok(_releaseJson(tag: 'v0.5.1-beta'));
+      return _ok(_releaseJson(tag: 'v0.5.2-beta'));
     });
     // FB Changed (20261217): the app version is 0.0.2 now, so current version
     // 0.0.1 keeps the 0.0.3 demo release an update. The old line is kept,
@@ -762,7 +764,9 @@ void main() {
     // FB Changed (20261222): the demo release in this test is 0.5.1 now. The
     // old line is kept, commented, for history.
     // expect(controller.availableUpdate?.version, '0.0.11');
-    expect(controller.availableUpdate?.version, '0.5.1');
+    // FB Changed (20261222): the app version is 0.5.1 now, so the demo release is 0.5.2 to stay newer than the app. The old line is kept, commented, for history.
+    // expect(controller.availableUpdate?.version, '0.5.1');
+    expect(controller.availableUpdate?.version, '0.5.2');
 
     fail = true;
     await controller.checkForUpdatesNow();
@@ -795,7 +799,9 @@ void main() {
     // FB Changed (20261222): the demo release in this test is 0.5.1 now. The
     // old line is kept, commented, for history.
     // expect(controller.availableUpdate?.version, '0.0.11');
-    expect(controller.availableUpdate?.version, '0.5.1');
+    // FB Changed (20261222): the app version is 0.5.1 now, so the demo release is 0.5.2 to stay newer than the app. The old line is kept, commented, for history.
+    // expect(controller.availableUpdate?.version, '0.5.1');
+    expect(controller.availableUpdate?.version, '0.5.2');
     expect(controller.updateError, 'GitHub answered with code 500.');
   });
 

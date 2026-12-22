@@ -40,6 +40,9 @@ class Profile {
     // FB Changed (20261220): true keeps the wide static scroll bar visible.
     // False uses the normal bar that fades in and out.
     this.alwaysShowScrollbar = false,
+    // FB Changed (20261222): true shows active alerts in a scrolling ticker
+    // in the dashboard footer on every page. Old profiles default to true.
+    this.showAlertTicker = true,
     // FB Changed (20261220): ISS spotting choices. issDays is the length of
     // the pass list (1 to 14, default 7). The optional issLatitude and
     // issLongitude replace the weather station location when both are set.
@@ -89,6 +92,11 @@ class Profile {
   /// bar, which shows while scrolling and then fades away.
   bool alwaysShowScrollbar;
 
+  /// FB Changed (20261222): true shows a scrolling ticker in the dashboard
+  /// footer while one or more alerts are active. False hides the ticker and
+  /// leaves the footer as it was.
+  bool showAlertTicker;
+
   /// FB Changed (20261220): number of days in the ISS pass list, 1 to 14.
   int issDays;
 
@@ -127,6 +135,8 @@ class Profile {
     'fullScreen': fullScreen,
     // FB Changed (20261220): save the scroll bar choice.
     'alwaysShowScrollbar': alwaysShowScrollbar,
+    // FB Changed (20261222): save the alert ticker choice.
+    'showAlertTicker': showAlertTicker,
     // FB Changed (20261220): save the ISS spotting choices.
     'issDays': issDays,
     'issLatitude': issLatitude,
@@ -217,6 +227,11 @@ class Profile {
       alwaysShowScrollbar: json['alwaysShowScrollbar'] is bool
           ? json['alwaysShowScrollbar'] as bool
           : false,
+      // FB Changed (20261222): an old profile has no alert ticker choice, so
+      // the ticker is on. It only shows while alerts are active.
+      showAlertTicker: json['showAlertTicker'] is bool
+          ? json['showAlertTicker'] as bool
+          : true,
       // FB Changed (20261220): an old profile has no ISS choices, so it uses
       // the station location for 7 days.
       issDays: json['issDays'] is num

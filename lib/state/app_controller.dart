@@ -105,13 +105,21 @@ class AppController extends ChangeNotifier {
     UpdateCache? updateCache,
     DateTime Function()? now,
     UpdateInstallService? updateInstaller,
+    // FB Changed (20261222): a test can pass a fake alert client, so the
+    // station change alert reset needs no network. The old constructor stays
+    // the same apart from this optional value.
+    AlertsClient? alertsClient,
   }) : _weatherFlowClientFor =
            weatherFlowClientFor ??
            ((token) => WeatherFlowClient(token: token)),
        _updateClient = updateClient ?? UpdateClient(),
        _injectedUpdateCache = updateCache,
        _now = now ?? DateTime.now,
-       _updateInstaller = updateInstaller ?? UpdateInstallService();
+       // FB Changed (20261222): the old initializer line is kept, commented,
+       // for history. The comma joins it to the new injected alert client.
+       // _updateInstaller = updateInstaller ?? UpdateInstallService();
+       _updateInstaller = updateInstaller ?? UpdateInstallService(),
+       _injectedAlertsClient = alertsClient;
 
   // FB Changed (20261215): builds the WeatherFlow client for a token.
   final WeatherFlowClient Function(String token) _weatherFlowClientFor;
@@ -124,6 +132,8 @@ class AppController extends ChangeNotifier {
   final DateTime Function() _now;
   // FB Changed (20261218): the update installer. Tests can replace it.
   final UpdateInstallService _updateInstaller;
+  // FB Changed (20261222): the alert client from a test, when one is given.
+  final AlertsClient? _injectedAlertsClient;
   UpdateCache get _updateCache =>
       _injectedUpdateCache ??
       UpdateCache(File('${paths.cacheDir.path}/updates/update_check.json'));
@@ -509,6 +519,8 @@ class AppController extends ChangeNotifier {
 
   WeatherFlowClient? _wf;
   WeatherFlowSocket? _socket;
+  // FB Changed (20261222): the alert client from a test or the real client.
+  // The injected value is kept so bootstrap can choose it.
   AlertsClient? _alertsClient;
   CycloneClient? _cycloneClient;
   AirClient? _airClient;
@@ -542,6 +554,9 @@ class AppController extends ChangeNotifier {
   bool _busyWeather = false;
   bool _busyForecast = false;
   bool _busyAlerts = false;
+  // FB Changed (20261222): each station change starts a new alert run. An
+  // answer from an old point checks this number and is thrown away.
+  int _alertsRun = 0;
   bool _busyRadar = false;
   bool _busySatellite = false;
   // FB Changed (20261214): guard for the station statistics call.
@@ -609,7 +624,10 @@ class AppController extends ChangeNotifier {
     await _loadConfig();
     _registerHealth();
     _images = ImageSourceLoader();
-    _alertsClient = AlertsClient();
+    // FB Changed (20261222): use the injected alert client in tests when one
+    // is given. The old line is kept, commented, for history.
+    // _alertsClient = AlertsClient();
+    _alertsClient = _injectedAlertsClient ?? AlertsClient();
     _cycloneClient = CycloneClient();
     _airClient = AirClient();
     _nwsRadar = NwsRadarClient();
@@ -1336,6 +1354,9 @@ class AppController extends ChangeNotifier {
     if (point == null) {
       return;
     }
+    // FB Changed (20261222): remember which station run this poll belongs to.
+    // A station change bumps the number and makes this answer old.
+    final run = _alertsRun;
     _busyAlerts = true;
     try {
       final registry = registries['alerts'];
@@ -1351,7 +1372,15 @@ class AppController extends ChangeNotifier {
           }
           try {
             if (source.adapter == 'nws') {
-              collected.addAll(await _alertsClient!.fetchNws(point));
+              // FB Changed (20261222): throw away an answer for an old station.
+              // The old lines are kept, commented, for history.
+              // collected.addAll(await _alertsClient!.fetchNws(point));
+              // used++;
+              final fetched = await _alertsClient!.fetchNws(point);
+              if (run != _alertsRun) {
+                return;
+              }
+              collected.addAll(fetched);
               used++;
             } else if (source.adapter == 'eccc') {
               final box =
@@ -1362,18 +1391,41 @@ class AppController extends ChangeNotifier {
                     north: point.latitude + 2,
                     east: point.longitude + 2,
                   );
-              collected.addAll(await _alertsClient!.fetchEccc(box));
+              // FB Changed (20261222): check the station run after this await
+              // too. The old lines are kept, commented, for history.
+              // collected.addAll(await _alertsClient!.fetchEccc(box));
+              // used++;
+              final fetched = await _alertsClient!.fetchEccc(box);
+              if (run != _alertsRun) {
+                return;
+              }
+              collected.addAll(fetched);
               used++;
             }
           } on RateLimited catch (error) {
+            // FB Changed (20261222): an old station's pause must not affect
+            // the new station. The old code ran below without this check.
+            if (run != _alertsRun) {
+              return;
+            }
             AppLog.instance.warn('Alert source ${source.id} paused: $error');
             _pauseFor('alerts', error);
             paused = true;
             break;
           } catch (error) {
+            // FB Changed (20261222): an old station's failure is not logged
+            // against the new station. The old code ran below without a check.
+            if (run != _alertsRun) {
+              return;
+            }
             AppLog.instance.warn('Alert source ${source.id} failed: $error');
           }
         }
+      }
+      // FB Changed (20261222): a station change while the sources ran makes
+      // this list old, so it is not written over the new station's alerts.
+      if (run != _alertsRun) {
+        return;
       }
       alerts = collected;
       // FB Changed (20261212): old lines kept for history. A 429 message stays.
@@ -1393,7 +1445,13 @@ class AppController extends ChangeNotifier {
       }
       notifyListeners();
     } finally {
-      _busyAlerts = false;
+      // FB Changed (20261222): an old run after a station change must not
+      // clear the busy flag of the new run. The old line is kept, commented,
+      // for history.
+      // _busyAlerts = false;
+      if (run == _alertsRun) {
+        _busyAlerts = false;
+      }
     }
   }
 
@@ -3929,6 +3987,8 @@ class AppController extends ChangeNotifier {
     bool? fullScreen,
     // FB Changed (20261220): save the scroll bar choice with the profile.
     bool? alwaysShowScrollbar,
+    // FB Changed (20261222): save the alert ticker choice with the profile.
+    bool? showAlertTicker,
   }) async {
     final stationChanged =
         stationId != null && stationId.trim() != profile.stationId;
@@ -3982,6 +4042,10 @@ class AppController extends ChangeNotifier {
     // FB Changed (20261220): save the scroll bar choice.
     if (alwaysShowScrollbar != null) {
       profile.alwaysShowScrollbar = alwaysShowScrollbar;
+    }
+    // FB Changed (20261222): save the alert ticker choice.
+    if (showAlertTicker != null) {
+      profile.showAlertTicker = showAlertTicker;
     }
     await _saveProfile();
     notifyListeners();
@@ -4037,12 +4101,23 @@ class AppController extends ChangeNotifier {
       // FB Changed (20261214): the local fetch state goes too.
       localRadarFreshness = const ImageFreshness();
       _localRadarImageHash = null;
+      // FB Changed (20261222): alerts belong to the old station too. Clear
+      // them now, ignore an answer still on the way for the old point, and
+      // let the new point poll right after the timers restart. The old code
+      // did not clear alerts or start a new alert poll.
+      _alertsRun++;
+      _busyAlerts = false;
+      alerts = <WeatherAlert>[];
+      alertsMessage = null;
       await _startWeather();
       // FB Changed (20261212): a new station changes the radar and satellite
       // source, so rebuild the timers from the new refreshSeconds.
       _startTimers();
       unawaited(pollRadar());
       unawaited(pollLocalRadar());
+      // FB Changed (20261222): fetch alerts for the new station now, so the
+      // ticker does not wait for the next five minute timer.
+      unawaited(pollAlerts());
       // FB Changed (20261220): the ISS pass list and the Level 2 radar loop
       // belong to the old station too.
       issPasses = <IssPass>[];

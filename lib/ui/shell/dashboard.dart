@@ -28,9 +28,13 @@ import '../../core/time_format.dart';
 import '../../core/window_mode.dart';
 // FB Changed (20261217): the top bar shows an update dot and opens the update
 // dialog when a newer release is known.
+import '../../data/sources/alerts.dart';
 import '../../data/update/update_client.dart';
 import '../../state/app_controller.dart';
 import '../../state/providers.dart';
+// FB Changed (20261222): the footer can show the scrolling alert ticker
+// instead of the age and health text while alerts are active.
+import '../alerts/alert_ticker.dart';
 import '../layout/layout_spec.dart';
 // FB Changed (20261220): the dashboard page now scrolls inside a wide, always
 // visible scrollbar that works on a touch screen.
@@ -110,6 +114,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
   // is still running.
   bool _fullScreen = false;
   bool _windowModeBusy = false;
+  // FB Changed (20261222): true after the footer X closes the alert ticker in
+  // this session. The footer alert button sets it back to false. The saved
+  // Show alert ticker switch in Settings is not changed by X.
+  bool _tickerClosedInFooter = false;
 
   // FB Changed (20261220): listen for full screen events and read the current
   // mode, so the button starts with the right icon. A failed plugin call is
@@ -208,6 +216,37 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
       }
     }
   }
+
+  // FB Changed (20261222): the footer ticker X now hides the ticker only for
+  // this session with local state, so it never changes the saved Settings
+  // switch. The old profile-saving helper is kept, commented, for history.
+  /*
+  Future<void> _setAlertTicker(bool show) async {
+    final controller = ref.read(appControllerProvider);
+    final previous = controller.profile.showAlertTicker;
+    if (previous == show) {
+      return;
+    }
+    try {
+      await controller.updateProfile(showAlertTicker: show);
+    } catch (error) {
+      try {
+        await controller.updateProfile(showAlertTicker: previous);
+      } catch (rollbackError) {
+        AppLog.instance.warn(
+          'Alert ticker choice rollback failed: $rollbackError',
+        );
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('The alert ticker choice did not save.'),
+          ),
+        );
+      }
+    }
+  }
+  */
 
   // FB Changed (20261220): keep the button icon and the saved choice in step
   // when the window enters or leaves full screen from another control. The
@@ -333,6 +372,31 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
               onUpdate: _openUpdateDialog,
               scrollbarAlwaysVisible: controller.profile.alwaysShowScrollbar,
               onToggleScrollbar: _toggleScrollbar,
+              // FB Changed (20261222): the footer gets the active alerts, the
+              // saved ticker choice, the clock style and the dialog opener.
+              // The alerts poll runs on every page, so the ticker works even
+              // when no Alerts tile is on the layout.
+              alerts: controller.alerts,
+              hour12: controller.profile.hour12,
+              // FB Changed (20261222): the footer ticker X hides the ticker
+              // only for this session; the footer alert button brings it back.
+              // The saved Settings switch still turns the ticker on or off.
+              // The old saved-profile line is kept, commented, for history.
+              // showAlertTicker: controller.profile.showAlertTicker,
+              showAlertTicker: controller.profile.showAlertTicker &&
+                  !_tickerClosedInFooter,
+              onOpenAlerts: _openAlertsDialog,
+              // FB Changed (20261222): X closes the ticker for this session.
+              // The footer alert button exists only while the Settings switch
+              // is on, so Off leaves the normal footer without that button.
+              // The old lines are kept, commented, for history.
+              // onHideTicker: () => _setAlertTicker(false),
+              // onShowTicker: () => _setAlertTicker(true),
+              onHideTicker: () =>
+                  setState(() => _tickerClosedInFooter = true),
+              onShowTicker: controller.profile.showAlertTicker
+                  ? () => setState(() => _tickerClosedInFooter = false)
+                  : null,
             ),
           ],
         ),
@@ -381,6 +445,70 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('The update dialog did not open.')),
+        );
+      }
+    }
+  }
+
+  // FB Changed (20261222): opens the alert dialog from the ticker. One alert
+  // opens its details; two or more open the full alert list. A dialog that
+  // fails to open shows a short message, never a crash. The old wording is
+  // kept, commented, for history.
+  // FB Changed (20261222): opens the full alert list from the ticker when two
+  // or more alerts are active. A dialog that fails to open shows a short
+  // message, never a crash.
+  Future<void> _openAlertsDialog() async {
+    final controller = ref.read(appControllerProvider);
+    final alerts = controller.alerts;
+    // FB Changed (20261222): the ticker also opens details for one alert.
+    // The old guard is kept, commented, for history.
+    // if (alerts.length < 2 || !mounted) {
+    if (alerts.isEmpty || !mounted) {
+      return;
+    }
+    try {
+      await showDialog<void>(
+        context: context,
+        // FB Changed (20261222): the dialog follows controller updates, so an
+        // alert that expires or changes while the dialog is open is refreshed
+        // instead of showing a stale list. The old fixed-list builder is kept,
+        // commented, for history.
+        // builder: (_) => AlertListDialog(
+        //   alerts: alerts,
+        //   hour12: controller.profile.hour12,
+        // ),
+        // FB Changed (20261222): one alert opens the details dialog; two or
+        // more open the full list. The old builder is kept, commented, for
+        // history.
+        // builder: (_) => AnimatedBuilder(
+        //   animation: controller,
+        //   builder: (context, _) => AlertListDialog(
+        //     alerts: controller.alerts,
+        //     hour12: controller.profile.hour12,
+        //   ),
+        // ),
+        builder: (_) => AnimatedBuilder(
+          animation: controller,
+          builder: (context, _) {
+            final current = controller.alerts;
+            if (current.length == 1) {
+              return AlertDetailDialog(
+                alert: current.first,
+                hour12: controller.profile.hour12,
+              );
+            }
+            return AlertListDialog(
+              alerts: current,
+              hour12: controller.profile.hour12,
+            );
+          },
+        ),
+      );
+    } catch (error) {
+      AppLog.instance.warn('Alerts dialog failed: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('The alerts list did not open.')),
         );
       }
     }
@@ -964,6 +1092,17 @@ class _StatusStrip extends StatelessWidget {
     // FB Changed (20261220): the scroll bar toggle state and callback are new.
     this.scrollbarAlwaysVisible = false,
     this.onToggleScrollbar,
+    // FB Changed (20261222): the footer also takes the active alerts, the
+    // saved ticker switch, the clock style and the callback that opens the
+    // full alert list. Empty alerts keep the old footer layout.
+    this.alerts = const <WeatherAlert>[],
+    this.hour12 = false,
+    this.showAlertTicker = false,
+    this.onOpenAlerts,
+    // FB Changed (20261222): callbacks that hide the ticker from its close
+    // button and show it again from the footer alert button.
+    this.onHideTicker,
+    this.onShowTicker,
   });
 
   final HealthRegistry health;
@@ -975,6 +1114,15 @@ class _StatusStrip extends StatelessWidget {
   // the footer button.
   final bool scrollbarAlwaysVisible;
   final VoidCallback? onToggleScrollbar;
+  // FB Changed (20261222): the active alerts, clock style, ticker switch and
+  // dialog opener for the footer ticker.
+  final List<WeatherAlert> alerts;
+  final bool hour12;
+  final bool showAlertTicker;
+  final VoidCallback? onOpenAlerts;
+  // FB Changed (20261222): the footer ticker close and show callbacks.
+  final VoidCallback? onHideTicker;
+  final VoidCallback? onShowTicker;
 
   @override
   Widget build(BuildContext context) {
@@ -982,6 +1130,19 @@ class _StatusStrip extends StatelessWidget {
       animation: health,
       builder: (context, _) {
         final items = health.items;
+        // FB Changed (20261222): the footer keeps the data health visible
+        // while the ticker is on, and shows a stale or error icon in the
+        // normal footer when the internet data or the Tempest station has a
+        // problem. The old footer showed neither.
+        // FB Changed (20261222): the health registry now gives the bad items,
+        // the worst state and the tooltip text, so the footer and other views
+        // share one rule. The old local list is kept, commented, for history.
+        // final badItems =
+        //     items.where((item) => item.isBad).toList(growable: false);
+        final badItems = health.badItems;
+        final worstState = health.worstState;
+        final statusSummary = health.statusSummary;
+        final tickerActive = showAlertTicker && alerts.isNotEmpty;
         return Container(
           // FB Changed (20261220): taller footer for finger friendly controls.
           // The old height is kept, commented, for history.
@@ -1005,6 +1166,117 @@ class _StatusStrip extends StatelessWidget {
               //     color: Colors.white.withValues(alpha: 0.5),
               //   ),
               // ),
+              // FB Changed (20261222): while the ticker switch is on and
+              // alerts are active, the ticker takes this space from the age
+              // text up to the Click to update link. The old age and health
+              // footer stays in the else branch, unchanged, for times with no
+              // active alerts or with the ticker switch off.
+              // FB Changed (20261222): the data status icon and the ticker
+              // close button now sit beside the ticker, so data health stays
+              // visible and the ticker can be closed from the footer. The old
+              // branch line is kept, commented, for history.
+              // if (showAlertTicker && alerts.isNotEmpty)
+              if (tickerActive) ...<Widget>[
+                // FB Changed (20261222): the data status icon stays in the
+                // footer while the ticker is on. Green means no problems,
+                // amber means stale data and red means an error. It is display
+                // only now, so X is the one ticker close control and a tap on
+                // the status icon never hides the ticker. The old tap-to-hide
+                // button is kept, commented, for history.
+                /*
+                Tooltip(
+                  message: onHideTicker == null
+                      ? _statusSummary(items)
+                      : '${_statusSummary(items)}. Press to show the data '
+                          'status.',
+                  child: IconButton(
+                    key: const Key('footer-data-status'),
+                    onPressed: onHideTicker,
+                    iconSize: 18,
+                    constraints:
+                        const BoxConstraints(minWidth: 36, minHeight: 44),
+                    padding: EdgeInsets.zero,
+                    icon: Icon(
+                      _statusIcon(_worstState(items)),
+                      color: _colour(_worstState(items)),
+                    ),
+                  ),
+                ),
+                */
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Tooltip(
+                    key: const Key('footer-data-status'),
+                    message: statusSummary,
+                    child: Icon(
+                      _statusIcon(worstState),
+                      size: 18,
+                      color: _colour(worstState),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: AlertTicker(
+                    alerts: alerts,
+                    hour12: hour12,
+                    // FB Changed (20261222): the ticker also opens the details
+                    // dialog for one alert, so the callback is always passed.
+                    // The old line is kept, commented, for history.
+                    // onOpenAll: alerts.length > 1 ? onOpenAlerts : null,
+                    onOpenAll: onOpenAlerts,
+                  ),
+                ),
+                // FB Changed (20261222): the close button hides the ticker and
+                // returns to the normal footer with the data age and health
+                // strip. The saved choice turns off, so the ticker stays
+                // closed until the footer alert button or Settings turns it
+                // on again.
+                IconButton(
+                  key: const Key('alert-ticker-close'),
+                  onPressed: onHideTicker,
+                  tooltip: 'Hide alert ticker',
+                  iconSize: 18,
+                  constraints:
+                      const BoxConstraints(minWidth: 44, minHeight: 44),
+                  padding: EdgeInsets.zero,
+                  icon: Icon(
+                    Icons.close,
+                    color: Colors.white.withValues(alpha: 0.75),
+                  ),
+                ),
+              ]
+              else ...<Widget>[
+              // FB Changed (20261222): in the normal footer the data status
+              // icon shows at the left of the age when any source is stale or
+              // in error, so a lost internet connection or an offline Tempest
+              // station is visible even when the health text scrolls off
+              // screen. Green adds nothing here because the health list shows
+              // every source.
+              if (badItems.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  // FB Changed (20261222): use the shared health registry
+                  // values for the icon. The old calls are kept, commented, for
+                  // history.
+                  // child: Tooltip(
+                  //   key: const Key('footer-data-status'),
+                  //   message: _statusSummary(items),
+                  //   child: Icon(
+                  //     _statusIcon(_worstState(items)),
+                  //     size: 18,
+                  //     color: _colour(_worstState(items)),
+                  //   ),
+                  // ),
+                  child: Tooltip(
+                    key: const Key('footer-data-status'),
+                    message: statusSummary,
+                    child: Icon(
+                      _statusIcon(worstState),
+                      size: 18,
+                      color: _colour(worstState),
+                    ),
+                  ),
+                ),
               Text(
                 'age ${age(items.isEmpty ? null : items.first.lastSuccess)}',
                 style: TextStyle(
@@ -1074,6 +1346,30 @@ class _StatusStrip extends StatelessWidget {
                   ),
                 ),
               ),
+              // FB Changed (20261222): when the ticker is off but alerts are
+              // active, a small alert button in the footer turns the ticker
+              // back on. The old footer had no such button.
+              // FB Changed (20261222): the footer alert button shows only
+              // after X closed the ticker in this session. With the Settings
+              // switch off, onShowTicker is null and the footer has no alert
+              // button. The old condition is kept, commented, for history.
+              // if (alerts.isNotEmpty)
+              if (alerts.isNotEmpty && onShowTicker != null)
+                IconButton(
+                  key: const Key('footer-show-ticker'),
+                  onPressed: onShowTicker,
+                  tooltip: 'Show alert ticker',
+                  iconSize: 20,
+                  constraints:
+                      const BoxConstraints(minWidth: 44, minHeight: 44),
+                  padding: EdgeInsets.zero,
+                  icon: const Icon(
+                    Icons.warning_amber_rounded,
+                    color: alertWatchColor,
+                  ),
+                ),
+              // FB Changed (20261222): closes the footer else branch above.
+              ],
               // FB Changed (20261220): the update link sits next to the scroll
               // bar button, with a 44 px tap target for touch screens. The old
               // link and its gap to the age are kept, commented, for history.
@@ -1152,6 +1448,55 @@ class _StatusStrip extends StatelessWidget {
       },
     );
   }
+
+  // FB Changed (20261222): the worst state rule moved to HealthRegistry, so
+  // the footer and other views share it. The old helper is kept, commented,
+  // for history.
+  /*
+  static HealthState _worstState(List<SourceHealth> items) {
+    var worst = HealthState.ok;
+    for (final item in items) {
+      if (item.state == HealthState.error) {
+        return HealthState.error;
+      }
+      if (item.state == HealthState.stale) {
+        worst = HealthState.stale;
+      }
+    }
+    return worst;
+  }
+  */
+
+  // FB Changed (20261222): the icon for the footer data status. Red error and
+  // amber stale match the source icons; a green check means no problems.
+  static IconData _statusIcon(HealthState state) {
+    switch (state) {
+      case HealthState.error:
+        return Icons.error_outline;
+      case HealthState.stale:
+        return Icons.schedule;
+      case HealthState.ok:
+      case HealthState.disabled:
+      case HealthState.unknown:
+        return Icons.check_circle_outline;
+    }
+  }
+
+  // FB Changed (20261222): the tooltip text rule moved to HealthRegistry. The
+  // old helper is kept, commented, for history.
+  /*
+  static String _statusSummary(List<SourceHealth> items) {
+    final bad = items.where((item) => item.isBad).toList(growable: false);
+    if (bad.isEmpty) {
+      return 'Data status: no problems';
+    }
+    final parts = bad.take(4).map(
+          (item) => '${item.label} ${_stateLabel(item)}',
+        );
+    final extra = bad.length > 4 ? ' and ${bad.length - 4} more' : '';
+    return 'Data status: ${parts.join(', ')}$extra';
+  }
+  */
 
   static IconData _icon(HealthState state) {
     switch (state) {

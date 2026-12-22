@@ -182,7 +182,95 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'bar sits beside the tiles and does not cover them.\n\n'
         'The scroll bar button at the bottom right corner of the dashboard '
         'switches the same choice, next to Click to update. The data age is '
-        'now at the far left of the footer, before the update times.',
+        // FB Changed (20261222): old line kept, commented, for history.
+        // 'now at the far left of the footer, before the update times.',
+        'now at the far left of the footer, before the update times.\n\n'
+        // FB Changed (20261222): the help now names the alert ticker switch.
+        // FB Changed (20261222): the ticker badge now shows only the total
+        // number of alerts. The old wording about type counts is kept,
+        // commented, for history.
+        // 'Show alert ticker: on shows active weather alerts in a scrolling '
+        // 'ticker in the footer on every page, even when no Alerts tile is on '
+        // 'the page. The ticker shows the alert count and the count of each '
+        // 'type (warning, watch, advisory and so on). The alerts scroll from '
+        // 'newest to oldest. When more than one alert is active, press the '
+        // 'ticker to open the full list in a dialog and close it with X. Off '
+        // 'hides the ticker and leaves the normal footer. The ticker only shows '
+        // 'while alerts are active.',
+        // FB Changed (20261222): the help now says the ticker shows the
+        // covered area and the dialog shows the area, full warning text and
+        // safety steps. The old lines are kept, commented, for history.
+        // 'Show alert ticker: on shows active weather alerts in a scrolling '
+        // 'ticker in the footer on every page, even when no Alerts tile is on '
+        // 'the page. A small badge shows only the number of alerts. The alerts '
+        // 'scroll from newest to oldest. When more than one alert is active, '
+        // 'press the ticker to open the full list in a dialog and close it '
+        // 'with X. Off hides the ticker and leaves the normal footer. The '
+        // 'ticker only shows while alerts are active.',
+        // FB Changed (20261222): pressing the ticker with one alert now opens
+        // its details. The old lines are kept, commented, for history.
+        // 'Show alert ticker: on shows active weather alerts in a scrolling '
+        // 'ticker in the footer on every page, even when no Alerts tile is on '
+        // 'the page. A small badge shows only the number of alerts. Each alert '
+        // 'in the ticker shows its type, name, covered area and issue time. '
+        // 'The alerts scroll from newest to oldest. When more than one alert is '
+        // 'active, press the ticker to open the full list in a dialog and '
+        // 'close it with X. The dialog shows each alert with its covered area, '
+        // 'full warning text and safety steps. Off hides the ticker and leaves '
+        // 'the normal footer. The ticker only shows while alerts are active.',
+        // FB Changed (20261222): the help now names the ticker close button,
+        // the footer alert button and the data status icon. The old lines are
+        // kept, commented, for history.
+        // 'Show alert ticker: on shows active weather alerts in a scrolling '
+        // 'ticker in the footer on every page, even when no Alerts tile is on '
+        // 'the page. A small badge shows only the number of alerts. Each alert '
+        // 'in the ticker shows its type, name, covered area and issue time. '
+        // 'The alerts scroll from newest to oldest. Press the ticker to open '
+        // 'the alert dialog and close it with X. With one alert the dialog '
+        // 'shows its details; with more alerts it shows the full list. Each '
+        // 'alert shows its covered area, full warning text and safety steps. '
+        // 'Off hides the ticker and leaves the normal footer. The ticker only '
+        // 'shows while alerts are active.',
+        // FB Changed (20261222): the help now says X hides the ticker for this
+        // session, the data status icon is display only and the Settings
+        // switch Off leaves the normal footer without an alert button. The old
+        // lines are kept, commented, for history.
+        // 'Show alert ticker: on shows active weather alerts in a scrolling '
+        // 'ticker in the footer on every page, even when no Alerts tile is on '
+        // 'the page. A small badge shows only the number of alerts. Each alert '
+        // 'in the ticker shows its type, name, covered area and issue time. '
+        // 'The alerts scroll from newest to oldest. Press the ticker to open '
+        // 'the alert dialog and close it with X. With one alert the dialog '
+        // 'shows its details; with more alerts it shows the full list. Each '
+        // 'alert shows its covered area, full warning text and safety steps. '
+        // 'X on the ticker hides it and returns to the normal footer. A data '
+        // 'status icon sits at the left of the ticker: green when data is '
+        // 'current, amber when data is stale and red when a source, the '
+        // 'internet connection or the Tempest station has an error. Press it '
+        // 'to show the full data age and health strip. In the normal footer the '
+        // 'icon shows at the left of the age when any source is stale or in '
+        // 'error. When alerts are active and the ticker is off, a small alert '
+        // 'button in the footer turns the ticker back on. Off hides the ticker '
+        // 'and leaves the normal footer. The ticker only shows while alerts are '
+        // 'active.',
+        'Show alert ticker: on shows active weather alerts in a scrolling '
+        'ticker in the footer on every page, even when no Alerts tile is on '
+        'the page. A small badge shows only the number of alerts. Each alert '
+        'in the ticker shows its type, name, covered area and issue time. '
+        'The alerts scroll from newest to oldest. Press the ticker to open '
+        'the alert dialog and close it with X. With one alert the dialog '
+        'shows its details; with more alerts it shows the full list. Each '
+        'alert shows its covered area, full warning text and safety steps. '
+        'X on the ticker hides it for this session and returns to the normal '
+        'footer; a small alert button in the footer turns the ticker back '
+        'on. A data status icon sits at the left of the ticker: green when '
+        'data is current, amber when data is stale and red when a source, '
+        'the internet connection or the Tempest station has an error. Close '
+        'the ticker, or read the normal footer, to see every source time and '
+        'state. In the normal footer the icon shows at the left of the age '
+        'when any source is stale or in error. Off hides the ticker and '
+        'leaves the normal footer with no alert button. The ticker only '
+        'shows while alerts are active.',
   ),
   'layout': HelpTopic(
     title: 'Layout editor',
@@ -777,9 +865,28 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
   ),
   'tile_alerts': HelpTopic(
     title: 'Alerts tile',
+    // FB Changed (20261222): the tile now shows one line per alert, so the
+    // help says so. The old opening lines are kept, commented, for history.
+    // body: 'Active weather alerts for your area from the configured alert '
+    //     'sources. Press an alert to open its official page in your browser.\n\n'
+    // FB Changed (20261222): the tile now opens the alert details dialog with
+    // the covered area, full warning text and safety steps. The old lines
+    // are kept, commented, for history.
+    // body: 'Active weather alerts for your area from the configured alert '
+    //     'sources. Each alert shows its title, source and issue time on one '
+    //     'line. Press an alert to open its official page in your browser.\n\n'
     body: 'Active weather alerts for your area from the configured alert '
-        'sources. Press an alert to open its official page in your browser.\n\n'
-        'Option: Items sets how many alerts to show, from 1 to 6.',
+        'sources. Each alert shows its title, source and issue time on one '
+        'line. Press an alert to open its details: the covered area, the full '
+        'warning text and the safety steps. Press the alert in the dialog to '
+        'open its official page in your browser.\n\n'
+        // FB Changed (20261222): old line kept, commented, for history.
+        // 'Option: Items sets how many alerts to show, from 1 to 6.',
+        'Option: Items sets how many alerts to show, from 1 to 6.\n\n'
+        // FB Changed (20261222): the tile help points to the footer ticker.
+        'The Show alert ticker option in Settings, Look and layout, also shows '
+        'active alerts in the dashboard footer on every page, even when this '
+        'tile is not on the page.',
   ),
   'tile_radar': HelpTopic(
     title: 'Radar tile',

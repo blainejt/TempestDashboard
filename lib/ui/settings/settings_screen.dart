@@ -81,6 +81,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _fullScreen = false;
   // FB Changed (20261220): true keeps the wide static scroll bar visible.
   bool _alwaysShowScrollbar = false;
+  // FB Changed (20261222): true shows the scrolling alert ticker in the footer
+  // while alerts are active.
+  bool _showAlertTicker = true;
   // FB Changed (20261221): saved local error reports shown at the top of
   // Settings, newest first.
   List<SavedErrorReport> _savedReports = const <SavedErrorReport>[];
@@ -113,6 +116,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _fullScreen = controller.profile.fullScreen;
     // FB Changed (20261220): show the saved scroll bar choice.
     _alwaysShowScrollbar = controller.profile.alwaysShowScrollbar;
+    // FB Changed (20261222): show the saved alert ticker choice.
+    _showAlertTicker = controller.profile.showAlertTicker;
     // FB Changed (20261221): load the saved local error reports for the notice
     // at the top of Settings.
     _savedReports = _readSavedReports(controller);
@@ -671,6 +676,46 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   onChanged: (value) =>
                       setState(() => _alwaysShowScrollbar = value),
                 ),
+              // FB Changed (20261222): alert ticker switch. On shows active
+              // alerts in a scrolling footer ticker on every page. Off leaves
+              // the normal footer. The ticker only shows while alerts exist.
+              SwitchListTile(
+                key: const Key('show-alert-ticker'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Show alert ticker'),
+                // FB Changed (20261222): the text names the ticker close
+                // button, the footer alert button and the data status icon.
+                // The old lines are kept, commented, for history.
+                // subtitle: const Text(
+                //   'On shows active weather alerts in a scrolling ticker in the '
+                //   'footer on every page, even without an Alerts tile. Press '
+                //   'the ticker to see all alerts when there is more than one. '
+                //   'Off hides the ticker.',
+                // ),
+                // FB Changed (20261222): X now hides the ticker for this
+                // session only, and Off leaves a normal footer with no alert
+                // button. The old lines are kept, commented, for history.
+                // subtitle: const Text(
+                //   'On shows active weather alerts in a scrolling ticker in the '
+                //   'footer on every page, even without an Alerts tile. Press '
+                //   'the ticker to open the alert dialog. X on the ticker hides '
+                //   'it and keeps a data status icon in the footer. Off hides '
+                //   'the ticker; when alerts are active, a small alert button in '
+                //   'the footer turns it back on.',
+                // ),
+                subtitle: const Text(
+                  'On shows active weather alerts in a scrolling ticker in the '
+                  'footer on every page, even without an Alerts tile. Press '
+                  'the ticker to open the alert dialog. X on the ticker hides '
+                  'it for this session; a small alert button in the footer '
+                  'turns it back on. A data status icon sits at the left of '
+                  'the ticker. Off hides the ticker and leaves the normal '
+                  'footer.',
+                ),
+                value: _showAlertTicker,
+                onChanged: (value) =>
+                    setState(() => _showAlertTicker = value),
+              ),
               const SizedBox(height: 14),
               const _Section('Loops and image sources', help: 'loops'),
               Row(
@@ -1448,6 +1493,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         fullScreen: _fullScreen,
         // FB Changed (20261220): save the scroll bar choice.
         alwaysShowScrollbar: _alwaysShowScrollbar,
+        // FB Changed (20261222): save the alert ticker choice.
+        showAlertTicker: _showAlertTicker,
       );
       // FB Changed (20261220): apply the chosen window mode at once on a
       // desktop. A failed change is logged and shown; the settings stay saved.
@@ -1493,6 +1540,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     // FB Changed (20261220): a changed scroll bar switch counts as an unsaved
     // change too.
     if (_alwaysShowScrollbar != profile.alwaysShowScrollbar) {
+      return true;
+    }
+    // FB Changed (20261222): a changed alert ticker switch counts as an
+    // unsaved change too.
+    if (_showAlertTicker != profile.showAlertTicker) {
       return true;
     }
     // FB Changed (20261221): a changed title clock size counts as an unsaved

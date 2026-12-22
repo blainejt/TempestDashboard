@@ -44,7 +44,10 @@ publish_to: 'none'
 # version: 0.0.8+8
 # version: 0.0.9+9
 # version: 0.0.10+10
-version: 0.5.0+11
+# FB Changed (20261222): the version is 0.5.1 with build 12 now. The old line
+# is kept, commented, for history.
+# version: 0.5.0+11
+version: 0.5.1+12
 
 environment:
   sdk: '>=3.14.0 <4.0.0'
