@@ -74,6 +74,20 @@ import '../iss/iss_icon.dart';
 import '../layout/layout_spec.dart';
 // import '../map/city_labels.dart';
 
+// FB Changed (20261222): the message shown by the station data tiles when no
+// Tempest station number and token are set.
+const String _needsTempestStationMessage = 'Needs a Tempest station';
+
+// FB Changed (20261222): the waiting message for a Tempest station data tile.
+// Without a station it says it needs one.
+String _stationWaitingText(AppController controller, String waitingText) =>
+    controller.hasTempestStation ? waitingText : _needsTempestStationMessage;
+
+// FB Changed (20261222): true when a station data tile must show the station
+// message instead of its placeholder layout.
+bool _stationMissing(AppController controller) =>
+    !controller.hasTempestStation;
+
 class TileBuilder extends StatelessWidget {
   const TileBuilder({super.key, required this.tile, required this.controller});
 
@@ -546,7 +560,13 @@ class _TemperatureTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final obs = controller.observation;
     if (obs == null) {
-      return const _Empty(message: 'No observation yet');
+      // FB Changed (20261222): with no Tempest station set the tile says it
+      // needs one, instead of the waiting text. The old line is kept,
+      // commented, for history.
+      // return const _Empty(message: 'No observation yet');
+      return _Empty(
+        message: _stationWaitingText(controller, 'No observation yet'),
+      );
     }
     // FB Changed (20261214): the tile's own units. The old line read the
     // profile only.
@@ -905,7 +925,13 @@ class _WindTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final obs = controller.observation;
     if (obs == null) {
-      return const _Empty(message: 'No wind data yet');
+      // FB Changed (20261222): with no Tempest station set the tile says it
+      // needs one, instead of the waiting text. The old line is kept,
+      // commented, for history.
+      // return const _Empty(message: 'No wind data yet');
+      return _Empty(
+        message: _stationWaitingText(controller, 'No wind data yet'),
+      );
     }
     // FB Changed (20261214): the tile's own units. The old line read the
     // profile only.
@@ -2895,6 +2921,11 @@ class _RainTileState extends State<_RainTile>
 
   @override
   Widget build(BuildContext context) {
+    // FB Changed (20261222): with no Tempest station set the tile says it
+    // needs one, instead of showing the waiting placeholders.
+    if (_stationMissing(widget.controller)) {
+      return const _Empty(message: _needsTempestStationMessage);
+    }
     final obs = widget.controller.observation;
     final rate = widget.controller.rainRate ?? 0;
     // FB Changed (20261214): the tile's own units. The old line read the
@@ -4163,6 +4194,11 @@ class _LightningTileState extends State<_LightningTile>
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
+    // FB Changed (20261222): with no Tempest station set the tile says it
+    // needs one, instead of showing the loading placeholders.
+    if (_stationMissing(controller)) {
+      return const _Empty(message: _needsTempestStationMessage);
+    }
     final now = DateTime.now();
     final today = controller.lightningToday;
     final last1 = controller.strikesLastHour;
@@ -4538,7 +4574,13 @@ class _PressureTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final obs = controller.observation;
     if (obs == null) {
-      return const _Empty(message: 'No pressure yet');
+      // FB Changed (20261222): with no Tempest station set the tile says it
+      // needs one, instead of the waiting text. The old line is kept,
+      // commented, for history.
+      // return const _Empty(message: 'No pressure yet');
+      return _Empty(
+        message: _stationWaitingText(controller, 'No pressure yet'),
+      );
     }
     final history = controller.pressureHistory;
     // FB Changed (20261213): old block kept for history. It only showed a
@@ -6762,7 +6804,13 @@ class _ForecastTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final days = controller.forecast?.days ?? const [];
     if (days.isEmpty) {
-      return const _Empty(message: 'Forecast not loaded');
+      // FB Changed (20261222): with no Tempest station set the tile says it
+      // needs one, instead of the waiting text. The old line is kept,
+      // commented, for history.
+      // return const _Empty(message: 'Forecast not loaded');
+      return _Empty(
+        message: _stationWaitingText(controller, 'Forecast not loaded'),
+      );
     }
     final units = controller.profile.units;
     // FB Changed (20261215): the forecast rows get a sky icon, rounded

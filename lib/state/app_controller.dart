@@ -590,9 +590,18 @@ class AppController extends ChangeNotifier {
   DateTime? _countiesFailedAt;
   bool _localRadarPending = false;
 
-  bool get hasStation =>
-      (profile.latitude != null && profile.longitude != null) ||
-      station != null;
+  // FB Changed (20261222): this unused getter treated a saved latitude and
+  // longitude as a station, which is wrong. The station tiles use the new
+  // hasTempestStation getter. The old getter is kept, commented, for history.
+  // bool get hasStation =>
+  //     (profile.latitude != null && profile.longitude != null) ||
+  //     station != null;
+
+  // FB Changed (20261222): true when a Tempest station number and token are
+  // saved. A saved latitude and longitude alone does not count. The station
+  // data tiles read this to say they need a Tempest station when it is not set.
+  bool get hasTempestStation =>
+      (token ?? '').trim().isNotEmpty && profile.stationId.trim().isNotEmpty;
 
   LatLng? get stationPoint {
     final lat = profile.latitude ?? station?.latitude;

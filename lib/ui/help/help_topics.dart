@@ -102,7 +102,12 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'empty, the app uses the station location instead.\n\n'
         'The Air quality tile also needs the OpenAQ key. The station tiles '
         '(temperature, wind, rain, pressure, lightning and forecast) need a '
-        'Tempest station. Remove tiles you do not need in the layout editor.',
+        // FB Changed (20261222): the help says the station tiles name their
+        // need for a station. The old last line is kept, commented, for
+        // history.
+        // 'Tempest station. Remove tiles you do not need in the layout editor.',
+        'Tempest station, and say "Needs a Tempest station" when it is not '
+        'set. Remove tiles you do not need in the layout editor.',
   ),
   'airkey': HelpTopic(
     title: 'OpenAQ key (air quality)',

@@ -350,8 +350,9 @@ The banner goes away. These tiles work at the saved point:
 - Air quality (also needs the free OpenAQ key)
 
 The **Tempest station data** tiles (temperature, wind, rain, pressure,
-lightning and forecast) still need a station. Remove the tiles you do not need
-in the layout editor. If you add a station later and the Location fields are
+lightning and forecast) still need a station, and they say **Needs a Tempest
+station** when no station is set. Remove the tiles you do not need in the
+layout editor. If you add a station later and the Location fields are
 empty, the station lookup fills them in. A location you typed stays. To clear
 the location, empty both fields and press **Save and close**.
 

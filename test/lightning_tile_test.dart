@@ -28,6 +28,10 @@ void main() {
       bundle: rootBundle,
     );
     addTearDown(controller.dispose);
+    // FB Changed (20261222): a station is set with no data yet, so the tile
+    // shows its placeholder layout. With no station it says it needs one.
+    controller.token = 'test-token';
+    controller.profile.stationId = '123';
     const tile = TileSpec(
       id: 'lightning',
       type: 'lightning',
@@ -118,6 +122,10 @@ void main() {
       bundle: rootBundle,
     );
     addTearDown(controller.dispose);
+    // FB Changed (20261222): a station is set with no data yet, so the tile
+    // shows its placeholder layout. With no station it says it needs one.
+    controller.token = 'test-token';
+    controller.profile.stationId = '123';
     const tile = TileSpec(
       id: 'lightning',
       type: 'lightning',
