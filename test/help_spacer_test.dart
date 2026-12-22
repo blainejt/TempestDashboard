@@ -92,6 +92,8 @@ void main() {
       'configfolder',
       'editor',
       'tileoptions',
+      // FB Changed (20261221): the report block and window have help text.
+      'report',
     ]) {
       expect(helpTopics.containsKey(id), isTrue, reason: id);
     }

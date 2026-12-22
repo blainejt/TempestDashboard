@@ -22,6 +22,10 @@
 // removal arrived in this version.
 // FB Changed (20261221): the version is 0.0.10 now. The release date stays
 // 2026-12-21; the CRLF layout hash fix arrived in this version.
+// FB Changed (20261222): the version is 0.5.0 now. The release date is
+// 2026-12-22; the app moves to the Beta stage. This version adds the report
+// window, the ISS spotting tile, radar county lines, the title clock changes
+// and the pressure gauge fill.
 
 import 'dart:math' as math;
 
@@ -51,6 +55,8 @@ const String appName = 'Tempest Dashboard';
 // commented, for history.
 // FB Changed (20261221): the version is 0.0.10 now. The old line is kept,
 // commented, for history.
+// FB Changed (20261222): the version is 0.5.0 now. The old line is kept,
+// commented, for history.
 // const String appVersion = '1.0.0';
 // const String appVersion = '0.0.1';
 // const String appVersion = '0.0.2';
@@ -61,11 +67,15 @@ const String appName = 'Tempest Dashboard';
 // const String appVersion = '0.0.7';
 // const String appVersion = '0.0.8';
 // const String appVersion = '0.0.9';
-const String appVersion = '0.0.10';
+// const String appVersion = '0.0.10';
+const String appVersion = '0.5.0';
 
 // FB Changed (20261221): the public release date of this version, as an ISO
 // date. The About dialog shows it. Update it with appVersion on every release.
-const String appReleaseDate = '2026-12-21';
+// FB Changed (20261222): the release date is the 0.5.0 release date now. The
+// old line is kept, commented, for history.
+// const String appReleaseDate = '2026-12-21';
+const String appReleaseDate = '2026-12-22';
 
 // FB Changed (20261217): the build number is 2 now. The old line is kept,
 // commented, for history.
@@ -85,6 +95,8 @@ const String appReleaseDate = '2026-12-21';
 // commented, for history.
 // FB Changed (20261221): the build number is 10 now. The old line is kept,
 // commented, for history.
+// FB Changed (20261222): the build number is 11 now. The old line is kept,
+// commented, for history.
 /// FB Changed (20261215): the build number, the part after "+" in pubspec.yaml.
 // const String appBuild = '1';
 // const String appBuild = '2';
@@ -95,7 +107,8 @@ const String appReleaseDate = '2026-12-21';
 // const String appBuild = '7';
 // const String appBuild = '8';
 // const String appBuild = '9';
-const String appBuild = '10';
+// const String appBuild = '10';
+const String appBuild = '11';
 
 /// FB Changed (20261215): the version in short form, for example "v1.0.0".
 const String appVersionLabel = 'v$appVersion';

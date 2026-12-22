@@ -6,7 +6,7 @@ satellite pictures, weather alerts, tropical storms and air quality on one
 screen. It runs on Windows, Linux, Raspberry Pi and Android and is built with
 Flutter.
 
-The current version is **0.0.10**. The top bar shows it as `v0.0.10 Alpha`.
+The current version is **0.5.0**. The top bar shows it as `v0.5.0 Beta`.
 
 The user guide with screenshots is at [tempestdashboard.thenerdgroup.net](https://tempestdashboard.thenerdgroup.net/).
 
@@ -21,17 +21,17 @@ the file for your platform:
 
 | Platform | File | Runs on |
 | --- | --- | --- |
-| Windows | `tempest-dashboard-0.0.10-windows-x64.zip` | Windows 10 or 11, 64-bit |
-| Linux PC | `tempest-dashboard-0.0.10-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
-| Raspberry Pi | `tempest-dashboard-0.0.10-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
-| Android | `tempest-dashboard-0.0.10-android.apk` | Android 7.0 (API level 24) or newer |
+| Windows | `tempest-dashboard-0.5.0-windows-x64.zip` | Windows 10 or 11, 64-bit |
+| Linux PC | `tempest-dashboard-0.5.0-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
+| Raspberry Pi | `tempest-dashboard-0.5.0-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
+| Android | `tempest-dashboard-0.5.0-android.apk` | Android 7.0 (API level 24) or newer |
 
 The release file names hold the version number. A newer release has its own
 version in the file names.
 
 ### Windows
 
-1. Download `tempest-dashboard-0.0.10-windows-x64.zip`.
+1. Download `tempest-dashboard-0.5.0-windows-x64.zip`.
 2. Unpack the zip. Keep the whole folder together. It holds
    `tempest_dashboard.exe`, the `.dll` files and the `data` folder.
 3. Run `tempest_dashboard.exe`.
@@ -43,15 +43,15 @@ it also runs on a PC without the Visual C++ Redistributable.
 
 ### Linux PC
 
-1. Download `tempest-dashboard-0.0.10-linux-x64.tar.gz`.
+1. Download `tempest-dashboard-0.5.0-linux-x64.tar.gz`.
 2. Install the system libraries (Ubuntu and Debian):
    ```sh
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
    ```
 3. Unpack the file and start the app:
    ```sh
-   tar -xzf tempest-dashboard-0.0.10-linux-x64.tar.gz
-   cd tempest-dashboard-0.0.10-linux-x64
+   tar -xzf tempest-dashboard-0.5.0-linux-x64.tar.gz
+   cd tempest-dashboard-0.5.0-linux-x64
    ./tempest_dashboard
    ```
 4. Keep the whole folder together. The `lib` and `data` folders must stay next
@@ -81,18 +81,18 @@ ways. See [image/README.md](image/README.md) for the full steps.
   [Releases page](https://github.com/blainejt/TempestDashboard/releases). The
   Trixie and Bookworm versions are in the same pre-release.
 
-1. Download `tempest-dashboard-0.0.10-linux-arm64.tar.gz`.
+1. Download `tempest-dashboard-0.5.0-linux-arm64.tar.gz`.
 2. Install the system libraries and start the app the same way as on Linux:
    ```sh
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
-   tar -xzf tempest-dashboard-0.0.10-linux-arm64.tar.gz
-   cd tempest-dashboard-0.0.10-linux-arm64
+   tar -xzf tempest-dashboard-0.5.0-linux-arm64.tar.gz
+   cd tempest-dashboard-0.5.0-linux-arm64
    ./tempest_dashboard
    ```
 
 ### Android
 
-1. Download `tempest-dashboard-0.0.10-android.apk` on the phone, or copy the
+1. Download `tempest-dashboard-0.5.0-android.apk` on the phone, or copy the
    file to the phone.
 2. Open the file. If Android asks, allow this app or browser to install apps.
 3. Open **Tempest Dashboard**.
@@ -111,8 +111,8 @@ The app needs internet access on every platform.
 ## What the app shows
 
 The top bar holds the app icon, the station name, buttons for each page, a
-clock with seconds, the version, an **Edit layout** button and a **Settings**
-button. On Windows and Linux it also has a full screen button that switches
+title line with the date and the clock with seconds, the version, an **Edit
+layout** button and a **Settings** button. On Windows and Linux it also has a full screen button that switches
 between a normal window and full screen. Until a station is saved, the top bar
 shows the app name. The strip at the bottom of the screen starts with the data
 age on the far left, before the update times of every data source. At the
@@ -132,10 +132,11 @@ it, when a newer release exists, is **Click to update**.
 | Lightning | Lightning strikes near your station today, the distance and time of the last strike, and a count by distance. A bolt flashes when a new strike arrives. |
 | Sun | Sunrise, sunset, day length, the UV index and solar radiation, plus an Earth picture with the daylight side bright and the night side dark. |
 | Moon | The moon phase, moonrise, moonset and the next moon phases. |
+| ISS spotting | The next visible pass of the International Space Station, with a countdown to the start. Over 24 hours the countdown shows days, hours and minutes; under 24 hours it shows hours, minutes and seconds. While a pass is in view the tile counts up from its start time. A small station icon crosses the top right corner. A world map shows where the station is now, its ground track, your point, and the day and night sides. About 10 minutes before a pass, the visible part of the path is yellow. |
 | Forecast | The WeatherFlow forecast for the next 1 to 7 days. |
 | Alerts | Active weather alerts for your area. Press an alert to open its official page in your browser. |
 | Radar | A radar loop for a national or regional view. Press the tile for a large view. |
-| Local radar | A radar loop from the nearest NWS radar station, with state lines and major roads on top. Press the tile for a large view. |
+| Local radar | A radar loop from the nearest NWS radar station, with county lines, state lines and major roads on top. Press the tile for a large view. |
 | Satellite | A satellite cloud loop. Press the tile for a large view. |
 | Tropical storms | Active tropical storms, with position, strength and the time of the last data. |
 | Air quality | The nearest OpenAQ station, with PM2.5 and PM10 values and an air quality band. This tile needs a free OpenAQ key. |
@@ -165,11 +166,12 @@ Press the gear icon to open Settings. Most changes take effect after you press
 **Save and close**. If you try to close with unsaved changes, the app asks
 first. The sections are:
 
+- **Report a problem or idea**: at the top of Settings. Opens one report window for bug reports, change requests and new feature ideas. See [Report a problem or idea](#report-a-problem-or-idea).
 - **Station and credentials**: station number, WeatherFlow token, optional
   OpenAQ key.
 - **Units**: default temperature, wind, rain and pressure units.
 - **Rain**: measured station rain or the WeatherFlow nearcast.
-- **Time and date**: clock format and date style.
+- **Time and date**: clock format, date style and title clock size.
 - **Look and layout**: theme, layout, the **Start full screen** switch, the
   **Always show scroll bar** switch and the **Open layout editor** button. The
   full screen switch chooses whether the app opens full screen or in a normal
@@ -197,6 +199,40 @@ first. The sections are:
 Press the **i** button near any setting, or in the layout editor next to any
 tile, for built-in help on that part.
 
+## Report a problem or idea
+
+The first block in Settings is **Report a problem or idea**. Press the button
+to open one window for a **Bug**, a **Change request** or a **New feature**.
+Pick the type, type a short title and the details. **What will be posted**
+shows the exact text that goes to GitHub. **Copy report** copies it to the
+clipboard. **Open GitHub issue** opens a new issue on GitHub in your browser.
+
+The app never posts by itself. GitHub opens in the browser and the issue is
+public: anyone can read it. Check the title and the preview before you press
+the GitHub submit button.
+
+A report holds your title and details, the app version, build, release date
+and commit, the platform (Windows, Linux PC, Raspberry Pi or Android), the
+operating system version and the screen size. On a Raspberry Pi it also adds
+the Raspberry Pi model. It never includes the WeatherFlow token, the OpenAQ
+key, the station number, your location, saved layouts or themes, or the home
+folder part of file paths. Saved token and key values, secret values in
+links, Bearer values, home folder paths and a station number in text are
+masked before the preview, copy or save.
+
+When the app hits an error, it saves a local error report on this device in
+`userdata/reports`. The report holds the error text, the stack trace, the app
+facts and recent log lines. Settings shows the saved error at the top with
+**Open report** and **Delete**. **Open report** fills the report window as a
+**Bug** with the error text and the recent log lines; you can edit all of it
+before you post. The app keeps at most 20 saved reports and removes the
+oldest. Nothing is sent until you press **Open GitHub issue** and then submit
+the issue on GitHub.
+
+If the browser does not open, the window shows a message and you can press
+**Copy report**. If the web link is too long, the app opens the new issue
+page, copies the report and asks you to paste it.
+
 ## Data sources
 
 The app reads public weather services. It has no user account or cloud service
@@ -211,7 +247,7 @@ of its own. It needs an internet connection.
 | Alerts | NWS (US) and ECCC (Canada). The MeteoAlarm entry in the alert source file is off and has no feed yet. |
 | Tropical storms | GDACS and NHC. |
 | ISS passes | CelesTrak orbit record (NORAD 25544), calculated on this device. |
-| Map outlines, roads and Earth picture | Natural Earth outlines, U.S. Census Bureau TIGERweb major roads, NASA Blue Marble Earth picture. |
+| Map outlines, roads and Earth picture | Natural Earth outlines, U.S. Census Bureau TIGERweb major road and county line overlays, NASA Blue Marble Earth picture. |
 
 Radar, satellite, alert, storm and air quality sources are data-only JSON
 files in the `sources` folder of the app data folder. Edit one and save it.
@@ -323,6 +359,7 @@ app folder to a folder where you can save files.
 | `sources/` | Radar, satellite, alert, tropical storm and air quality source files. |
 | `secrets/` | `weatherflow.token` and `openaq.key`. |
 | `logs/` | `tempest_dashboard.log`. |
+| `reports/` | Saved local error reports for **Report a problem or idea**. |
 
 The token and the OpenAQ key stay on this PC. The app never writes them to the
 log. On Windows, Linux and Raspberry Pi the app limits the `secrets` folder
@@ -551,26 +588,26 @@ To make a release:
 4. Make a tag that starts with `v` and push it:
 
    ```sh
-   git tag -a v0.0.10 -m "Tempest Dashboard 0.0.10 Alpha"
-   git push origin v0.0.10
+   git tag -a v0.5.0 -m "Tempest Dashboard 0.5.0 Beta"
+   git push origin v0.5.0
    ```
 
 5. GitHub builds four files and creates the release with a title that shows
-   the version and stage, for example **Tempest Dashboard 0.0.10 Alpha**.
+   the version and stage, for example **Tempest Dashboard 0.5.0 Beta**.
 6. If a build fails, no release is made. Fix the problem and push the fix to
    `main`. Then move the tag to the new commit and push the tag again. Move a
    tag only when no release was made for it:
 
    ```sh
-   git tag -f -a v0.0.10 -m "Tempest Dashboard 0.0.10 Alpha"
-   git push --force origin v0.0.10
+   git tag -f -a v0.5.0 -m "Tempest Dashboard 0.5.0 Beta"
+   git push --force origin v0.5.0
    ```
 
 This repository uses immutable releases. After GitHub publishes a release,
 its tag and files cannot be changed. A tag name that had a release cannot be
 used again, even after the release is deleted. To fix a released version,
-make a new release with a new tag name, for example `v0.0.10-alpha`. The title
-still shows the version and stage: **Tempest Dashboard 0.0.10 Alpha**.
+make a new release with a new tag name, for example `v0.5.0-beta`. The title
+still shows the version and stage: **Tempest Dashboard 0.5.0 Beta**.
 
 The app's update check reads the latest published full release. Mark a
 release as a pre-release on GitHub if the app should not offer it. Keep the

@@ -17,6 +17,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tempest_dashboard/core/paths.dart';
 // import 'package:tempest_console/data/sources/image_source.dart';
 import 'package:tempest_dashboard/data/sources/image_source.dart';
+// FB Changed (20261221): the city labels were removed on request, so this
+// import is no longer used. The old import line is kept, commented, for
+// history.
+// import 'package:tempest_dashboard/data/map/us_cities.dart';
 // FB Changed (20261213): the new tests set map boxes and line points.
 // import 'package:tempest_console/data/sources/registry.dart';
 import 'package:tempest_dashboard/data/sources/registry.dart';
@@ -185,6 +189,116 @@ void main() {
     expect(
       find.byKey(const ValueKey<String>('local-radar-roads')),
       findsOneWidget,
+    );
+  });
+
+  // FB Changed (20261221): the city labels were removed on request, so the
+  // local radar tile now draws only the county lines. The old test is kept,
+  // commented, for history.
+  /*
+  testWidgets('the local radar tile draws county lines and city labels', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_counties');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    controller.localRadarFrames = <ImageFrame>[_frame()];
+    controller.localRadarBounds = const LatLngBounds(
+      south: 32.5,
+      west: -100.5,
+      north: 38.0,
+      east: -94.1,
+    );
+    controller.localRadarCounties = _frame();
+    controller.usCities = const <CityReference>[
+      CityReference(
+        name: 'Oklahoma City',
+        state: 'OK',
+        latitude: 35.4676,
+        longitude: -97.5164,
+        population: 700000,
+      ),
+      CityReference(
+        name: 'Tulsa',
+        state: 'OK',
+        latitude: 36.154,
+        longitude: -95.9928,
+        population: 400000,
+      ),
+    ];
+    await tester.pumpWidget(
+      _app(
+        const TileSpec(
+          id: 'local',
+          type: 'localRadar',
+          title: 'Local radar',
+          x: 0,
+          y: 0,
+          w: 4,
+          h: 3,
+        ),
+        controller,
+      ),
+    );
+    await tester.pump();
+
+    expect(
+      find.byKey(const ValueKey<String>('local-radar-counties')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('local-radar-cities')),
+      findsOneWidget,
+    );
+  });
+  */
+  // FB Changed (20261221): prove the local radar tile draws the county line
+  // overlay and no city labels.
+  testWidgets('the local radar tile draws county lines', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_counties');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    controller.localRadarFrames = <ImageFrame>[_frame()];
+    controller.localRadarBounds = const LatLngBounds(
+      south: 32.5,
+      west: -100.5,
+      north: 38.0,
+      east: -94.1,
+    );
+    controller.localRadarCounties = _frame();
+    await tester.pumpWidget(
+      _app(
+        const TileSpec(
+          id: 'local',
+          type: 'localRadar',
+          title: 'Local radar',
+          x: 0,
+          y: 0,
+          w: 4,
+          h: 3,
+        ),
+        controller,
+      ),
+    );
+    await tester.pump();
+
+    expect(
+      find.byKey(const ValueKey<String>('local-radar-counties')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('local-radar-cities')),
+      findsNothing,
     );
   });
 }

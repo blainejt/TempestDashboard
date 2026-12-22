@@ -820,6 +820,176 @@ String compassLabel(double azimuthDeg) {
   return names[((normalized / 22.5).round()) % 16];
 }
 
+/// FB Changed (20261221): the point on the Earth straight below the station
+/// at one time. Latitude is geocentric degrees and longitude is degrees east
+/// from -180 to 180. The orbit frame is turned to the Earth fixed frame with
+/// the same sidereal time the look angles use.
+class IssGroundPoint {
+  const IssGroundPoint(this.timeUtc, this.latitudeDeg, this.longitudeDeg);
+
+  final DateTime timeUtc;
+  final double latitudeDeg;
+  final double longitudeDeg;
+}
+
+/// FB Changed (20261221): works out the point on the Earth below the station
+/// from one orbit state and its time. A bad state gives the equator at zero
+/// longitude, never a crash.
+IssGroundPoint issSubSatellitePoint(IssState state, DateTime timeUtc) {
+  final time = timeUtc.toUtc();
+  if (!state.x.isFinite ||
+      !state.y.isFinite ||
+      !state.z.isFinite) {
+    return IssGroundPoint(time, 0.0, 0.0);
+  }
+  final gmst = _gmstRad(_julianDate(time));
+  final cosg = math.cos(gmst);
+  final sing = math.sin(gmst);
+  // TEME to Earth fixed frame: rotate about z by the sidereal time.
+  final ex = state.x * cosg + state.y * sing;
+  final ey = -state.x * sing + state.y * cosg;
+  final ez = state.z;
+  final radius = math.sqrt(ex * ex + ey * ey + ez * ez);
+  if (!radius.isFinite || radius <= 0.0) {
+    return IssGroundPoint(time, 0.0, 0.0);
+  }
+  final latitude = math.asin((ez / radius).clamp(-1.0, 1.0)) * _rad2deg;
+  var longitude = math.atan2(ey, ex) * _rad2deg;
+  if (!longitude.isFinite) {
+    longitude = 0.0;
+  }
+  longitude = ((longitude + 180.0) % 360.0 + 360.0) % 360.0 - 180.0;
+  if (!latitude.isFinite || !longitude.isFinite) {
+    return IssGroundPoint(time, 0.0, 0.0);
+  }
+  return IssGroundPoint(time, latitude, longitude);
+}
+
+/// FB Changed (20261221): the ground points of the station between two times.
+/// The step must be positive and at least one second. The end time is added
+/// when it does not fall on a step. A window that needs more than 5000 points
+/// gets a larger step, so a bad call cannot freeze the screen. The call can
+/// throw [IssOrbitException] when the orbit record cannot be used.
+List<IssGroundPoint> issGroundTrack({
+  required IssSatellite satellite,
+  required DateTime startUtc,
+  required DateTime endUtc,
+  Duration step = const Duration(seconds: 30),
+}) {
+  final start = startUtc.toUtc();
+  final end = endUtc.toUtc();
+  if (!start.isBefore(end) || step <= Duration.zero) {
+    return const <IssGroundPoint>[];
+  }
+  final totalMs = end.difference(start).inMilliseconds;
+  var stepMs = step.inMilliseconds;
+  if (stepMs < 1000) {
+    stepMs = 1000;
+  }
+  if (totalMs ~/ stepMs > 5000) {
+    stepMs = (totalMs / 5000.0).ceil();
+    if (stepMs < 1000) {
+      stepMs = 1000;
+    }
+  }
+  final points = <IssGroundPoint>[];
+  for (var offset = 0; offset <= totalMs; offset += stepMs) {
+    final time = DateTime.fromMillisecondsSinceEpoch(
+      start.millisecondsSinceEpoch + offset,
+      isUtc: true,
+    );
+    points.add(issSubSatellitePoint(satellite.stateAtUtc(time), time));
+  }
+  final last = points.isEmpty ? null : points.last.timeUtc;
+  if (last == null || last.isBefore(end)) {
+    points.add(issSubSatellitePoint(satellite.stateAtUtc(end), end));
+  }
+  return points;
+}
+
+/// FB Changed (20261221): splits a ground track where it jumps across the
+/// date line, so the map never draws a line all the way across the world.
+/// A segment needs at least two points to make a line.
+List<List<IssGroundPoint>> issTrackSegments(List<IssGroundPoint> points) {
+  if (points.isEmpty) {
+    return const <List<IssGroundPoint>>[];
+  }
+  final segments = <List<IssGroundPoint>>[];
+  var current = <IssGroundPoint>[];
+  double? previousLongitude;
+  for (final point in points) {
+    if (!point.latitudeDeg.isFinite || !point.longitudeDeg.isFinite) {
+      continue;
+    }
+    if (previousLongitude != null &&
+        (point.longitudeDeg - previousLongitude).abs() > 180.0) {
+      if (current.length >= 2) {
+        segments.add(current);
+      }
+      current = <IssGroundPoint>[point];
+    } else {
+      current.add(point);
+    }
+    previousLongitude = point.longitudeDeg;
+  }
+  if (current.length >= 2) {
+    segments.add(current);
+  }
+  return segments;
+}
+
+/// FB Changed (20261221): what the ISS spotting tile shows at one moment.
+/// [inProgress] is the pass that can be seen now, [next] is the first pass
+/// that starts later, and [highlight] is the pass whose path the map shows in
+/// yellow.
+class IssSpottingState {
+  const IssSpottingState({
+    required this.inProgress,
+    required this.next,
+    required this.highlight,
+  });
+
+  final IssPass? inProgress;
+  final IssPass? next;
+  final IssPass? highlight;
+}
+
+/// FB Changed (20261221): picks the pass in view, the next pass, and the pass
+/// whose path is highlighted. The highlight starts [lead] before the rise and
+/// lasts until the set. The rule takes [nowUtc], so the tile, the timer and
+/// the tests use the same logic. Passes may come in any order.
+IssSpottingState issSpottingState({
+  required Iterable<IssPass> passes,
+  required DateTime nowUtc,
+  Duration lead = const Duration(minutes: 10),
+}) {
+  final now = nowUtc.toUtc();
+  IssPass? inProgress;
+  IssPass? next;
+  for (final pass in passes) {
+    if (!now.isBefore(pass.riseUtc) && now.isBefore(pass.setUtc)) {
+      if (inProgress == null || pass.riseUtc.isBefore(inProgress.riseUtc)) {
+        inProgress = pass;
+      }
+    } else if (pass.riseUtc.isAfter(now)) {
+      if (next == null || pass.riseUtc.isBefore(next.riseUtc)) {
+        next = pass;
+      }
+    }
+  }
+  IssPass? highlight;
+  if (inProgress != null) {
+    highlight = inProgress;
+  } else if (next != null && next.riseUtc.difference(now) <= lead) {
+    highlight = next;
+  }
+  return IssSpottingState(
+    inProgress: inProgress,
+    next: next,
+    highlight: highlight,
+  );
+}
+
 /// FB Changed (20261220): finds the visible passes in a time window.
 ///
 /// A pass counts when the station rises above the horizon, reaches at least

@@ -23,6 +23,9 @@ import 'package:url_launcher/url_launcher.dart';
 // FB Changed (20261217): the Updates section shows the current version and
 // opens the update dialog.
 import '../../core/app_info.dart';
+// FB Changed (20261221): the report block at the top of Settings reads and
+// deletes local error reports and opens the report window.
+import '../../core/report.dart';
 import '../../core/share_code.dart';
 import '../../core/time_format.dart';
 // FB Changed (20261220): the Start full screen switch changes the window mode
@@ -37,6 +40,8 @@ import '../../state/providers.dart';
 import '../about/about_dialog.dart';
 import '../help/help_window.dart';
 import '../layout/layout_editor.dart';
+// FB Changed (20261221): the report block opens the one report window.
+import '../report/report_dialog.dart';
 // FB Changed (20261220): the Settings content now scrolls inside a wide,
 // always visible scrollbar that works on a touch screen.
 import '../scroll_area.dart';
@@ -65,6 +70,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _saving = false;
   bool _hour12 = false;
   String _dateStyle = 'weekday';
+  // FB Changed (20261221): the saved title clock and date size choice.
+  String _titleClockSize = 'normal';
   int _loopMs = 900;
   String _radarSource = '';
   String _satelliteSource = '';
@@ -74,6 +81,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _fullScreen = false;
   // FB Changed (20261220): true keeps the wide static scroll bar visible.
   bool _alwaysShowScrollbar = false;
+  // FB Changed (20261221): saved local error reports shown at the top of
+  // Settings, newest first.
+  List<SavedErrorReport> _savedReports = const <SavedErrorReport>[];
+  // FB Changed (20261221): a plain line when saved reports could not be read
+  // or deleted, so the report code never fails silently in Settings.
+  String? _savedReportsError;
 
   @override
   void initState() {
@@ -89,6 +102,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _units = controller.profile.units;
     _hour12 = controller.profile.hour12;
     _dateStyle = controller.profile.dateStyle;
+    // FB Changed (20261221): show the saved title clock size choice.
+    _titleClockSize = controller.profile.titleClockSize;
     _loopMs = controller.profile.loopMs;
     _radarSource = controller.profile.radarSource;
     _satelliteSource = controller.profile.satelliteSource;
@@ -98,6 +113,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _fullScreen = controller.profile.fullScreen;
     // FB Changed (20261220): show the saved scroll bar choice.
     _alwaysShowScrollbar = controller.profile.alwaysShowScrollbar;
+    // FB Changed (20261221): load the saved local error reports for the notice
+    // at the top of Settings.
+    _savedReports = _readSavedReports(controller);
   }
 
   // FB Changed (20261215): the dialog route that owns this screen. The help
@@ -252,6 +270,73 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
+              // FB Changed (20261221): the report block sits first, right under
+              // the Settings header, so it is easy to see.
+              const _Section('Report a problem or idea', help: 'report'),
+              const Text(
+                'Tell us about a bug, a change you want or a new feature. '
+                'GitHub opens in your browser and the issue is public. The '
+                'app posts nothing by itself.',
+                style: TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  FilledButton.icon(
+                    key: const Key('report-button'),
+                    onPressed: () => _openReportWindow(),
+                    icon: const Icon(Icons.bug_report_outlined, size: 16),
+                    label: const Text('Report a problem or idea'),
+                  ),
+                ],
+              ),
+              // FB Changed (20261221): when the app saved an error report, the
+              // notice names the count and the newest time with Open report
+              // and Delete buttons.
+              if (_savedReports.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 8),
+                Text(
+                  _savedReportsLabel(_savedReports),
+                  key: const Key('saved-report-notice'),
+                  style: const TextStyle(fontSize: 12),
+                ),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    OutlinedButton.icon(
+                      key: const Key('open-saved-report'),
+                      onPressed: () => _openSavedReport(),
+                      icon: const Icon(Icons.description_outlined, size: 16),
+                      label: const Text('Open report'),
+                    ),
+                    TextButton.icon(
+                      key: const Key('delete-saved-reports'),
+                      onPressed: () => _deleteSavedReports(),
+                      icon: const Icon(Icons.delete_outline, size: 16),
+                      label: const Text('Delete'),
+                    ),
+                  ],
+                ),
+              ],
+              // FB Changed (20261221): a failed read or delete of saved reports
+              // shows a plain line here instead of failing silently.
+              if (_savedReportsError != null) ...<Widget>[
+                const SizedBox(height: 6),
+                Text(
+                  _savedReportsError!,
+                  key: const Key('saved-report-error'),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 14),
               const _Section('Station and credentials', help: 'station'),
               _field(_station, 'Station number', TextInputType.number),
               _keyField(
@@ -469,6 +554,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 12),
+              // FB Changed (20261221): the title clock and date size choice.
+              // The date and the time sit on one row, so one size sets both.
+              _dropdown<String>(
+                label: 'Title clock size',
+                value: _titleClockSize,
+                items: titleClockSizeLabels.entries
+                    .map((entry) => MapEntry(entry.key, entry.value))
+                    .toList(),
+                onChanged: (value) =>
+                    setState(() => _titleClockSize = value),
               ),
               const SizedBox(height: 14),
               const _Section('Look and layout', help: 'theme'),
@@ -899,6 +996,152 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
+  // FB Changed (20261221): reads the saved local error reports for the notice
+  // at the top of Settings. A read error shows no notice and never breaks the
+  // dialog.
+  // FB Changed (20261221): the old method returned an empty list on every
+  // failure. It is kept, commented, for history.
+  /*
+  List<SavedErrorReport> _readSavedReports(AppController controller) {
+    try {
+      return ReportStore(reportsDir: controller.paths.reportsDir).listSync();
+    } catch (_) {
+      return const <SavedErrorReport>[];
+    }
+  }
+  */
+  List<SavedErrorReport> _readSavedReports(AppController controller) {
+    _savedReportsError = null;
+    try {
+      final store = ReportStore(reportsDir: controller.paths.reportsDir);
+      final reports = store.listSync();
+      _savedReportsError = store.lastError;
+      return reports;
+    } catch (_) {
+      _savedReportsError = 'Saved error reports could not be read.';
+      return const <SavedErrorReport>[];
+    }
+  }
+
+  // FB Changed (20261221): the saved error notice text. One report names its
+  // time; more show the count and the newest time.
+  String _savedReportsLabel(List<SavedErrorReport> reports) {
+    final newest = reports.first.savedAtUtc.toLocal();
+    final when = '${dayMonth(newest)}, ${clock(newest)}';
+    if (reports.length == 1) {
+      return '1 saved error report from $when.';
+    }
+    return '${reports.length} saved error reports, newest from $when.';
+  }
+
+  // FB Changed (20261221): opens the report window above Settings. A saved
+  // error fills it as a Bug. Current keys and the station number are passed
+  // only for masking; they are never added to the report.
+  Future<void> _openReportWindow({SavedErrorReport? saved}) async {
+    try {
+      final controller = ref.read(appControllerProvider);
+      final size = MediaQuery.sizeOf(context);
+      final facts = saved?.facts ??
+          ReportFacts.capture(
+            screen: reportScreenLabel(size.width, size.height),
+          );
+      final secrets = <String>[
+        if (controller.token != null) controller.token!,
+        if (controller.openAqKey != null) controller.openAqKey!,
+        _token.text,
+        _openAq.text,
+      ].where((value) => value.trim().isNotEmpty).toList();
+      await showDialog<void>(
+        context: context,
+        builder: (_) => ReportDialog(
+          facts: facts,
+          saved: saved,
+          secrets: secrets,
+          stationId: controller.profile.stationId,
+        ),
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() => _savedReports = _readSavedReports(controller));
+    } catch (_) {
+      _showError('The report window did not open.');
+    }
+  }
+
+  Future<void> _openSavedReport() async {
+    if (_savedReports.isEmpty) {
+      return;
+    }
+    await _openReportWindow(saved: _savedReports.first);
+  }
+
+  // FB Changed (20261221): deletes the local saved error reports after a
+  // clear question. Nothing was sent anywhere, so this only removes local
+  // files from this device.
+  Future<void> _deleteSavedReports() async {
+    if (_savedReports.isEmpty) {
+      return;
+    }
+    final count = _savedReports.length;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete saved error reports?'),
+        content: Text(
+          'This removes $count saved error report '
+          '${count == 1 ? 'file' : 'files'} from this device. Nothing was '
+          'sent to GitHub.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    final controller = ref.read(appControllerProvider);
+    // FB Changed (20261221): a failed delete is remembered and shown as a
+    // plain line. The old lines are kept, commented, for history.
+    // try {
+    //   ReportStore(reportsDir: controller.paths.reportsDir).deleteAllSync();
+    // } catch (_) {
+    //   _showError('Saved error reports were not deleted.');
+    // }
+    // if (!mounted) {
+    //   return;
+    // }
+    // setState(() => _savedReports = _readSavedReports(controller));
+    var failed = false;
+    try {
+      final store = ReportStore(reportsDir: controller.paths.reportsDir);
+      store.deleteAllSync();
+      failed = store.lastError != null;
+    } catch (_) {
+      failed = true;
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _savedReports = _readSavedReports(controller);
+      if (failed) {
+        _savedReportsError = 'Saved error reports were not deleted.';
+      }
+    });
+    if (failed) {
+      _showError('Saved error reports were not deleted.');
+    }
+  }
+
   // FB Changed (20261215): opens the official OpenAQ sign-up page, where the
   // free API key is made. Only an https link is opened. An error shows a
   // short message with the address instead of a crash.
@@ -1194,6 +1437,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         layoutId: _layoutId,
         hour12: _hour12,
         dateStyle: _dateStyle,
+        // FB Changed (20261221): save the title clock size choice.
+        titleClockSize: _titleClockSize,
         loopMs: _loopMs,
         radarSource: _radarSource,
         satelliteSource: _satelliteSource,
@@ -1248,6 +1493,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     // FB Changed (20261220): a changed scroll bar switch counts as an unsaved
     // change too.
     if (_alwaysShowScrollbar != profile.alwaysShowScrollbar) {
+      return true;
+    }
+    // FB Changed (20261221): a changed title clock size counts as an unsaved
+    // change too.
+    if (_titleClockSize != profile.titleClockSize) {
       return true;
     }
     if (_hour12 != profile.hour12 ||

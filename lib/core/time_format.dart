@@ -14,6 +14,56 @@ const Map<String, String> dateStyleLabels = <String, String>{
   'dayMonth': 'Day month (13 Dec 2026)',
 };
 
+// FB Changed (20261221): the owner asked for smaller sizes too. The list now
+// runs from Tiny (8 px) to Extra large (24 px). The old label and size maps
+// are kept, commented, for history.
+/*
+// FB Changed (20261221): the title clock and date size choices. The key is
+// stored in profile.json. The date and the time sit on one row and share one
+// size. The default is 16 px.
+const Map<String, String> titleClockSizeLabels = <String, String>{
+  'normal': 'Normal (16 px)',
+  'large': 'Large (20 px)',
+  'extraLarge': 'Extra large (24 px)',
+};
+
+// FB Changed (20261221): the font size in pixels for each title clock size
+// key.
+const Map<String, double> _titleClockSizes = <String, double>{
+  'normal': 16,
+  'large': 20,
+  'extraLarge': 24,
+};
+*/
+// FB Changed (20261221): the title clock and date size choices, smallest
+// first. The key is stored in profile.json. The date and the time sit on one
+// row and share one size. The default is still 16 px.
+const Map<String, String> titleClockSizeLabels = <String, String>{
+  'tiny': 'Tiny (8 px)',
+  'small': 'Small (10 px)',
+  'compact': 'Compact (12 px)',
+  'medium': 'Medium (14 px)',
+  'normal': 'Normal (16 px)',
+  'large': 'Large (20 px)',
+  'extraLarge': 'Extra large (24 px)',
+};
+
+// FB Changed (20261221): the font size in pixels for each title clock size
+// key, including the new smaller sizes.
+const Map<String, double> _titleClockSizes = <String, double>{
+  'tiny': 8,
+  'small': 10,
+  'compact': 12,
+  'medium': 14,
+  'normal': 16,
+  'large': 20,
+  'extraLarge': 24,
+};
+
+/// FB Changed (20261221): the title clock and date font size in pixels. An
+/// unknown key gives 16 px, so a damaged profile never breaks the top bar.
+double titleClockFontSize(String style) => _titleClockSizes[style] ?? 16;
+
 /// 2026-12-12T18:40:00Z, the form GIBS expects.
 String isoSeconds(DateTime time) {
   final utc = time.toUtc();
@@ -141,3 +191,44 @@ String age(DateTime? time) {
 
 String temperature(double value, String unit) =>
     '${value.toStringAsFixed(1)}°${unit == 'c' ? 'C' : 'F'}';
+
+/// FB Changed (20261221): the countdown to the next visible ISS pass. Over
+/// 24 hours it shows days, hours and minutes. Under 24 hours it shows hours,
+/// minutes and seconds. A zero or past time gives "0h 0m 0s". Seconds round
+/// up, so the timer never reads zero before the pass starts.
+String issCountdownLabel(Duration remaining) {
+  final milliseconds = remaining.inMilliseconds;
+  var seconds = milliseconds <= 0 ? 0 : (milliseconds / 1000).ceil();
+  // FB Changed (20261221): exactly 24 hours is not over 24 hours, so it keeps
+  // the hours, minutes and seconds form.
+  if (seconds > 86400) {
+    final days = seconds ~/ 86400;
+    final hours = (seconds % 86400) ~/ 3600;
+    final minutes = (seconds % 3600) ~/ 60;
+    return '${days}d ${hours}h ${minutes}m';
+  }
+  final hours = seconds ~/ 3600;
+  final minutes = (seconds % 3600) ~/ 60;
+  final secs = seconds % 60;
+  return '${hours}h ${minutes}m ${secs}s';
+}
+
+/// FB Changed (20261221): the time since the visible ISS pass started. The
+/// tile counts up with this while the station can be seen. Hours appear only
+/// when needed. A negative time gives "0s".
+String issSinceLabel(Duration elapsed) {
+  var seconds = elapsed.inSeconds;
+  if (seconds < 0) {
+    seconds = 0;
+  }
+  final hours = seconds ~/ 3600;
+  final minutes = (seconds % 3600) ~/ 60;
+  final secs = seconds % 60;
+  if (hours > 0) {
+    return '${hours}h ${minutes}m ${secs}s';
+  }
+  if (minutes > 0) {
+    return '${minutes}m ${secs}s';
+  }
+  return '${secs}s';
+}

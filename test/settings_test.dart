@@ -25,6 +25,8 @@ import 'package:tempest_dashboard/core/paths.dart';
 import 'package:tempest_dashboard/core/profile.dart';
 // import 'package:tempest_console/core/time_format.dart';
 import 'package:tempest_dashboard/core/time_format.dart';
+// FB Changed (20261221): the size list test also checks the time help text.
+import 'package:tempest_dashboard/ui/help/help_topics.dart';
 // FB Changed (20261214): the pressure unit and the tile unit options.
 // import 'package:tempest_console/core/units.dart';
 import 'package:tempest_dashboard/core/units.dart';
@@ -69,12 +71,74 @@ void main() {
     expect(profile.radarSource, isEmpty);
     // FB Changed (20261214): an old profile shows measured rain, not nearcast.
     expect(profile.showNearcastRain, isFalse);
+    // FB Changed (20261221): an old profile shows the title clock at the
+    // normal 16 px size. An unknown size key falls back to normal too.
+    expect(profile.titleClockSize, 'normal');
+    expect(
+      Profile.fromJson(<String, dynamic>{
+        'stationId': '134458',
+        'titleClockSize': 'huge',
+      }).titleClockSize,
+      'normal',
+    );
+    // FB Changed (20261221): the new smaller size keys load from profile.json.
+    expect(
+      Profile.fromJson(<String, dynamic>{
+        'stationId': '134458',
+        'titleClockSize': 'tiny',
+      }).titleClockSize,
+      'tiny',
+    );
+  });
+
+  // FB Changed (20261221): the Title clock size labels match the shared font
+  // size helper, and an unknown key gives the normal 16 px size.
+  test('the Title clock size choice sets the shared font size', () {
+    // FB Changed (20261221): the list now starts at 8 px and keeps 16 px as
+    // the default. The old key list is kept, commented, for history.
+    // expect(titleClockSizeLabels.keys.toList(), <String>[
+    //   'normal',
+    //   'large',
+    //   'extraLarge',
+    // ]);
+    expect(titleClockSizeLabels.keys.toList(), <String>[
+      'tiny',
+      'small',
+      'compact',
+      'medium',
+      'normal',
+      'large',
+      'extraLarge',
+    ]);
+    expect(titleClockFontSize('tiny'), 8);
+    expect(titleClockFontSize('small'), 10);
+    expect(titleClockFontSize('compact'), 12);
+    expect(titleClockFontSize('medium'), 14);
+    expect(titleClockFontSize('normal'), 16);
+    expect(titleClockFontSize('large'), 20);
+    expect(titleClockFontSize('extraLarge'), 24);
+    expect(titleClockFontSize('unknown'), 16);
+    // FB Changed (20261221): the label text must show the same px size that
+    // the helper returns, so the list and the sizes cannot drift apart.
+    for (final entry in titleClockSizeLabels.entries) {
+      final px = titleClockFontSize(entry.key).toInt();
+      expect(entry.value.contains('$px px'), isTrue, reason: entry.value);
+    }
+    // FB Changed (20261221): the time help text must name every size label,
+    // so the list and the help text can not drift apart.
+    final timeHelp = helpTopics['time']?.body ?? '';
+    for (final label in titleClockSizeLabels.values) {
+      expect(timeHelp.contains(label), isTrue, reason: label);
+    }
   });
 
   test('new profile fields survive a JSON round trip', () {
     final profile = Profile()
       ..hour12 = true
       ..dateStyle = 'iso'
+      // FB Changed (20261221): the title clock size choice survives the round
+      // trip too.
+      ..titleClockSize = 'extraLarge'
       ..loopMs = 1400
       ..radarSource = 'noaa_ktlx_loop'
       ..satelliteSource = 'gibs_goes_east'
@@ -85,6 +149,8 @@ void main() {
     );
     expect(copy.hour12, isTrue);
     expect(copy.dateStyle, 'iso');
+    // FB Changed (20261221): the title clock size survives the round trip.
+    expect(copy.titleClockSize, 'extraLarge');
     expect(copy.loopMs, 1400);
     expect(copy.radarSource, 'noaa_ktlx_loop');
     expect(copy.satelliteSource, 'gibs_goes_east');
@@ -160,6 +226,30 @@ void main() {
     expect(saved['alwaysShowScrollbar'], isTrue);
     final loaded = await Profile.load(file);
     expect(loaded.alwaysShowScrollbar, isTrue);
+  });
+
+  // FB Changed (20261221): the Title clock size choice is saved by the
+  // controller and loads again. An unknown key is ignored.
+  test('the saved Title clock size setting is kept', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_title_size');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    expect(controller.profile.titleClockSize, 'normal');
+    await controller.updateProfile(titleClockSize: 'large');
+    expect(controller.profile.titleClockSize, 'large');
+    final file = File('${support.path}/profile.json');
+    expect(await file.exists(), isTrue);
+    final saved =
+        jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    expect(saved['titleClockSize'], 'large');
+    final loaded = await Profile.load(file);
+    expect(loaded.titleClockSize, 'large');
+    await controller.updateProfile(titleClockSize: 'huge');
+    expect(controller.profile.titleClockSize, 'large');
   });
 
   test('an empty page has zero height', () {
@@ -365,6 +455,91 @@ void main() {
     expect(bar.trackVisibility, isTrue);
     expect(bar.thickness, appScrollbarThickness);
     expect(bar.interactive, isTrue);
+    // FB Changed (20261221): unmount the tree, so ProviderScope disposes the
+    // controller before the test ends.
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // FB Changed (20261221): pick a value in the new Title clock size choice,
+  // press Save and close, and check that the controller keeps the choice.
+  testWidgets('the Title clock size choice saves from Settings', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_title_pick');
+    addTearDown(() => support.deleteSync(recursive: true));
+    for (final name in <String>[
+      'layouts',
+      'themes',
+      'sources',
+      'secrets',
+      'logs',
+    ]) {
+      Directory('${support.path}/$name').createSync(recursive: true);
+    }
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          appControllerProvider.overrideWith((ref) => controller),
+        ],
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => const SettingsScreen(),
+                  ),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    final normal = find.text('Normal (16 px)');
+    await tester.ensureVisible(normal);
+    await tester.pumpAndSettle();
+    expect(normal, findsOneWidget);
+    await tester.tap(normal);
+    await tester.pumpAndSettle();
+    // FB Changed (20261221): pick the smallest size, so a small value goes
+    // through the Settings dialog and the save. The old pick is kept,
+    // commented, for history.
+    // await tester.tap(find.text('Large (20 px)').last);
+    // await tester.pumpAndSettle();
+    // expect(find.text('Large (20 px)'), findsOneWidget);
+    await tester.tap(find.text('Tiny (8 px)').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Tiny (8 px)'), findsOneWidget);
+    // FB Changed (20261221): the save writes the profile file, so let real
+    // async work run in short steps until the dialog closes. This is the same
+    // pattern as the Settings header save test.
+    await tester.tap(find.text('Save and close'));
+    await tester.pump();
+    for (
+      var i = 0;
+      i < 80 && find.text('Save and close').evaluate().isNotEmpty;
+      i++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    // FB Changed (20261221): the saved choice is now the small size. The old
+    // expect line is kept, commented, for history.
+    // expect(controller.profile.titleClockSize, 'large');
+    expect(controller.profile.titleClockSize, 'tiny');
+    expect(find.text('Save and close'), findsNothing);
     // FB Changed (20261221): unmount the tree, so ProviderScope disposes the
     // controller before the test ends.
     await tester.pumpWidget(const SizedBox.shrink());

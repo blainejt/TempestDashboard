@@ -293,4 +293,212 @@ void main() {
     expect(bad.issLatitude, isNull);
     expect(bad.issLongitude, isNull);
   });
+
+  // FB Changed (20261221): the ground point below the station matches the
+  // Earth fixed rotation the look angle test uses, and a bad state gives the
+  // safe equator point.
+  test('the ground point sits under the station and moves along the orbit', () {
+    final tle = IssTle.parse(_issTle);
+    final sat = IssSatellite(tle);
+    final at = tle.epochUtc;
+    final state = sat.stateAtUtc(at);
+    final point = issSubSatellitePoint(state, at);
+    final jd = at.millisecondsSinceEpoch / 86400000.0 + 2440587.5;
+    final tut1 = (jd - 2451545.0) / 36525.0;
+    var temp =
+        -6.2e-6 * tut1 * tut1 * tut1 +
+        0.093104 * tut1 * tut1 +
+        (876600.0 * 3600.0 + 8640184.812866) * tut1 +
+        67310.54841;
+    temp = (temp * math.pi / 180.0 / 240.0) % (2.0 * math.pi);
+    if (temp < 0.0) {
+      temp += 2.0 * math.pi;
+    }
+    final cosg = math.cos(temp);
+    final sing = math.sin(temp);
+    final ex = state.x * cosg + state.y * sing;
+    final ey = -state.x * sing + state.y * cosg;
+    final ez = state.z;
+    final radius = math.sqrt(ex * ex + ey * ey + ez * ez);
+    final expectedLat = math.asin(ez / radius) * 180.0 / math.pi;
+    final expectedLon = math.atan2(ey, ex) * 180.0 / math.pi;
+    final expectedLonWrapped =
+        ((expectedLon + 180.0) % 360.0 + 360.0) % 360.0 - 180.0;
+    expect(point.latitudeDeg, closeTo(expectedLat, 1e-6));
+    expect(
+      (point.longitudeDeg - expectedLonWrapped).abs(),
+      lessThan(1e-6),
+    );
+    expect(point.latitudeDeg.abs(), lessThanOrEqualTo(52.0));
+    expect(point.longitudeDeg, inInclusiveRange(-180.0, 180.0));
+    expect(point.timeUtc, at);
+    final laterAt = at.add(const Duration(minutes: 2));
+    final later = issSubSatellitePoint(sat.stateAtUtc(laterAt), laterAt);
+    expect(later.longitudeDeg, isNot(closeTo(point.longitudeDeg, 0.5)));
+    final bad = issSubSatellitePoint(
+      const IssState(x: double.nan, y: 0, z: 0, vx: 0, vy: 0, vz: 0),
+      at,
+    );
+    expect(bad.latitudeDeg, 0.0);
+    expect(bad.longitudeDeg, 0.0);
+  });
+
+  // FB Changed (20261221): the ground track covers about one orbit, stays in
+  // the ISS latitude band, breaks at the date line, and rejects empty or
+  // zero-step windows.
+  test('the ground track follows the orbit and splits at the date line', () {
+    final tle = IssTle.parse(_issTle);
+    final sat = IssSatellite(tle);
+    final start = DateTime.utc(2026, 12, 20, 20);
+    final track = issGroundTrack(
+      satellite: sat,
+      startUtc: start,
+      endUtc: start.add(const Duration(minutes: 90)),
+      step: const Duration(seconds: 30),
+    );
+    expect(track.length, 181);
+    for (final point in track) {
+      expect(point.latitudeDeg.abs(), lessThanOrEqualTo(53.0));
+      expect(point.longitudeDeg, inInclusiveRange(-180.0, 180.0));
+    }
+    for (var i = 1; i < track.length; i++) {
+      expect(track[i].timeUtc.isAfter(track[i - 1].timeUtc), isTrue);
+    }
+    final segments = issTrackSegments(track);
+    expect(segments.length, greaterThanOrEqualTo(1));
+    for (final segment in segments) {
+      for (var i = 1; i < segment.length; i++) {
+        expect(
+          (segment[i].longitudeDeg - segment[i - 1].longitudeDeg).abs(),
+          lessThanOrEqualTo(180.0),
+        );
+      }
+    }
+    final minLon = track.map((point) => point.longitudeDeg).reduce(math.min);
+    final maxLon = track.map((point) => point.longitudeDeg).reduce(math.max);
+    expect(maxLon - minLon, greaterThan(180.0));
+    expect(
+      issGroundTrack(satellite: sat, startUtc: start, endUtc: start),
+      isEmpty,
+    );
+    expect(
+      issGroundTrack(
+        satellite: sat,
+        startUtc: start,
+        endUtc: start.add(const Duration(minutes: 1)),
+        step: Duration.zero,
+      ),
+      isEmpty,
+    );
+    // FB Changed (20261221): DateTime.utc is not a const value, so the list is
+    // not const. The old list is kept, commented, for history.
+    // final split = issTrackSegments(const <IssGroundPoint>[
+    //   IssGroundPoint(DateTime.utc(2026), 10.0, 179.0),
+    //   IssGroundPoint(DateTime.utc(2026), 10.5, 179.9),
+    //   IssGroundPoint(DateTime.utc(2026), 10.6, -179.8),
+    //   IssGroundPoint(DateTime.utc(2026), 11.0, -179.0),
+    // ]);
+    final at = DateTime.utc(2026);
+    final split = issTrackSegments(<IssGroundPoint>[
+      IssGroundPoint(at, 10.0, 179.0),
+      IssGroundPoint(at, 10.5, 179.9),
+      IssGroundPoint(at, 10.6, -179.8),
+      IssGroundPoint(at, 11.0, -179.0),
+    ]);
+    expect(split.length, 2);
+    expect(split.first.length, 2);
+    expect(split.last.length, 2);
+  });
+
+  // FB Changed (20261221): the tile phase rules pick the pass in view, the
+  // next pass, and the yellow path from 10 minutes before the rise until the
+  // set. The clock is supplied, so the boundary cases are exact.
+  test('the ISS tile phase picks the pass and the 10 minute highlight', () {
+    final start = DateTime.utc(2026, 12, 20, 20);
+    IssPass pass(Duration rise, Duration set) {
+      final length = set - rise;
+      return IssPass(
+        riseUtc: start.add(rise),
+        peakUtc: start.add(
+          rise + Duration(seconds: length.inSeconds ~/ 2),
+        ),
+        setUtc: start.add(set),
+        maxElevationDeg: 40.0,
+        riseAzimuthDeg: 0.0,
+        setAzimuthDeg: 180.0,
+      );
+    }
+
+    final first = pass(
+      const Duration(hours: 1),
+      const Duration(hours: 1, minutes: 5),
+    );
+    final second = pass(
+      const Duration(hours: 5),
+      const Duration(hours: 5, minutes: 6),
+    );
+    final passes = <IssPass>[first, second];
+    final idle = issSpottingState(passes: passes, nowUtc: start);
+    expect(idle.inProgress, isNull);
+    expect(idle.next, same(first));
+    expect(idle.highlight, isNull);
+    // 20 minutes before the pass: no highlight yet.
+    final twenty = issSpottingState(
+      passes: passes,
+      nowUtc: start.add(const Duration(minutes: 40)),
+    );
+    expect(twenty.next, same(first));
+    expect(twenty.highlight, isNull);
+    // One second outside the 10 minute window: still no highlight.
+    final outside = issSpottingState(
+      passes: passes,
+      nowUtc: start.add(const Duration(minutes: 49, seconds: 59)),
+    );
+    expect(outside.highlight, isNull);
+    // Exactly 10 minutes before the pass: the path turns yellow.
+    final ten = issSpottingState(
+      passes: passes,
+      nowUtc: start.add(const Duration(minutes: 50)),
+    );
+    expect(ten.highlight, same(first));
+    // 5 minutes before the pass.
+    final five = issSpottingState(
+      passes: passes,
+      nowUtc: start.add(const Duration(minutes: 55)),
+    );
+    expect(five.inProgress, isNull);
+    expect(five.next, same(first));
+    expect(five.highlight, same(first));
+    // During the pass: in view and highlighted, and the next pass waits.
+    final live = issSpottingState(
+      passes: passes,
+      nowUtc: start.add(const Duration(hours: 1, minutes: 2)),
+    );
+    expect(live.inProgress, same(first));
+    expect(live.next, same(second));
+    expect(live.highlight, same(first));
+    // Just past the set: the count-up ends and the tile moves to the next
+    // pass, with no yellow path until its own 10 minute window.
+    final after = issSpottingState(
+      passes: passes,
+      nowUtc: start.add(const Duration(hours: 1, minutes: 5, seconds: 1)),
+    );
+    expect(after.inProgress, isNull);
+    expect(after.next, same(second));
+    expect(after.highlight, isNull);
+    // After the last set there is nothing left to show.
+    final done = issSpottingState(
+      passes: passes,
+      nowUtc: start.add(const Duration(hours: 5, minutes: 6)),
+    );
+    expect(done.inProgress, isNull);
+    expect(done.next, isNull);
+    expect(done.highlight, isNull);
+    // Unsorted input still picks the earliest future pass.
+    final mixed = issSpottingState(
+      passes: <IssPass>[second, first],
+      nowUtc: start,
+    );
+    expect(mixed.next, same(first));
+  });
 }
