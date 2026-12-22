@@ -61,8 +61,11 @@ fi
 cat "${METAFILE}"
 # FB Changed (20261220): the image must hold Tempest Dashboard 0.0.5 now. The
 # old line is kept, commented, for history.
+# FB Changed (20261222): the image must hold Tempest Dashboard 0.5.0 now. The
+# old line is kept, commented, for history.
 # grep -q '^tempest_dashboard=0\.0\.4$' "${METAFILE}"
-grep -q '^tempest_dashboard=0\.0\.5$' "${METAFILE}"
+# grep -q '^tempest_dashboard=0\.0\.5$' "${METAFILE}"
+grep -q '^tempest_dashboard=0\.5\.0$' "${METAFILE}"
 grep -q '^wfpiconsole=v' "${METAFILE}"
 
 BIN="${ROOTFS}/home/pi/tempest-dashboard/tempest_dashboard"

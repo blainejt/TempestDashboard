@@ -1,8 +1,11 @@
 # FB Changed (20261218): created this workflow. It builds two 64-bit Raspberry
 # FB Changed (20261220): the images hold Tempest Dashboard 0.0.5 now. The old
 # line is kept, commented, for history.
+# FB Changed (20261222): the images hold Tempest Dashboard 0.5.0 now. The old
+# line is kept, commented, for history.
 # Pi OS SD card images with Tempest Dashboard 0.0.4 and WeatherFlow PiConsole
 # Pi OS SD card images with Tempest Dashboard 0.0.5 and WeatherFlow PiConsole
+# Pi OS SD card images with Tempest Dashboard 0.5.0 and WeatherFlow PiConsole
 # preinstalled:
 #   - Trixie: current Raspberry Pi OS 64-bit Desktop
 #   - Bookworm: Legacy Raspberry Pi OS 64-bit Desktop
@@ -210,8 +213,10 @@ jobs:
             echo "# Raspberry Pi OS 64-bit SD images"
             echo
             # FB Changed (20261220): the images hold Tempest Dashboard 0.0.5 now. The old line is kept, commented, for history.
+            # FB Changed (20261222): the images hold Tempest Dashboard 0.5.0 now. The old line is kept, commented, for history.
             # echo "Tempest Dashboard 0.0.4 and WeatherFlow PiConsole, preinstalled on Raspberry Pi OS 64-bit Desktop."
-            echo "Tempest Dashboard 0.0.5 and WeatherFlow PiConsole, preinstalled on Raspberry Pi OS 64-bit Desktop."
+            # echo "Tempest Dashboard 0.0.5 and WeatherFlow PiConsole, preinstalled on Raspberry Pi OS 64-bit Desktop."
+            echo "Tempest Dashboard 0.5.0 and WeatherFlow PiConsole, preinstalled on Raspberry Pi OS 64-bit Desktop."
             echo
             echo "## Files"
             echo

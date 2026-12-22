@@ -2,8 +2,11 @@
 # FB Changed (20261218): created this in-image step. It installs Tempest
 # FB Changed (20261220): the image installs Tempest Dashboard 0.0.5 now. The
 # old line is kept, commented, for history.
+# FB Changed (20261222): the image installs Tempest Dashboard 0.5.0 now. The
+# old line is kept, commented, for history.
 # Dashboard 0.0.4 and WeatherFlow PiConsole with the official PiConsole
 # Dashboard 0.0.5 and WeatherFlow PiConsole with the official PiConsole
+# Dashboard 0.5.0 and WeatherFlow PiConsole with the official PiConsole
 # installer, adds desktop icons and a first-boot guide, and adds the helper
 # that keeps /home/pi valid after the Pi OS wizard renames the first user.
 #
@@ -35,12 +38,16 @@ apt-get install -y --no-install-recommends \
 
 # FB Changed (20261220): the release folder is 0.0.5 now. The old lines are
 # kept, commented, for history.
+# FB Changed (20261222): the release folder is 0.5.0 now. The old lines are
+# kept, commented, for history.
 # echo "== 2. Tempest Dashboard 0.0.4 =="
-echo "== 2. Tempest Dashboard 0.0.5 =="
+# echo "== 2. Tempest Dashboard 0.0.5 =="
+echo "== 2. Tempest Dashboard 0.5.0 =="
 tar -xzf "${SETUP}/tempest-dashboard.tar.gz" -C "${IMGHOME}"
 rm -rf "${IMGHOME}/tempest-dashboard"
 # mv "${IMGHOME}/tempest-dashboard-0.0.4-linux-arm64" "${IMGHOME}/tempest-dashboard"
-mv "${IMGHOME}/tempest-dashboard-0.0.5-linux-arm64" "${IMGHOME}/tempest-dashboard"
+# mv "${IMGHOME}/tempest-dashboard-0.0.5-linux-arm64" "${IMGHOME}/tempest-dashboard"
+mv "${IMGHOME}/tempest-dashboard-0.5.0-linux-arm64" "${IMGHOME}/tempest-dashboard"
 chown -R "${IMGUSER}:${IMGUSER}" "${IMGHOME}/tempest-dashboard"
 chmod 755 "${IMGHOME}/tempest-dashboard/tempest_dashboard"
 
@@ -151,8 +158,11 @@ PICONSOLE_VERSION="$(git -c safe.directory="${IMGHOME}/wfpiconsole" -C "${IMGHOM
 {
 	# FB Changed (20261220): record the 0.0.5 version in the image file. The
 	# old line is kept, commented, for history.
+	# FB Changed (20261222): record the 0.5.0 version in the image file. The
+	# old line is kept, commented, for history.
 	# echo "tempest_dashboard=0.0.4"
-	echo "tempest_dashboard=0.0.5"
+	# echo "tempest_dashboard=0.0.5"
+	echo "tempest_dashboard=0.5.0"
 	echo "wfpiconsole=${PICONSOLE_VERSION}"
 	echo "base=${VERSION_CODENAME}"
 } > /etc/tempest-console-image

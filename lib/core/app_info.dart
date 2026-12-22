@@ -139,9 +139,12 @@ List<int>? _versionParts(String value) {
   return result;
 }
 
-/// FB Changed (20261216): the release stage for a version. A version below
-/// 1.0.0 shows "Beta" below 0.5.0, and "Alpha" from 0.5.0 up. A version from
-/// 1.0.0 up, or a bad value, has no stage label.
+// FB Changed (20261222): the old doc lines said Beta below 0.5.0 and Alpha
+// from 0.5.0 up. That order was wrong, so the lines are kept, commented, for
+// history.
+// /// FB Changed (20261216): the release stage for a version. A version below
+// /// 1.0.0 shows "Beta" below 0.5.0, and "Alpha" from 0.5.0 up. A version from
+// /// 1.0.0 up, or a bad value, has no stage label.
 /// FB Changed (20261216): the stage order is fixed now: "Alpha" below 0.5.0,
 /// "Beta" from 0.5.0 up below 1.0.0, and no label from 1.0.0 up.
 String versionStage(String version) {

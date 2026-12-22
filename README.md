@@ -572,7 +572,7 @@ passes it with `--dart-define=APP_COMMIT=<commit id>`. A build made without
 this option shows `unknown`.
 
 The GitHub release title uses the same stage, for example
-**Tempest Dashboard 0.0.1 Alpha**.
+**Tempest Dashboard 0.5.0 Beta**.
 
 ## How releases are made
 
@@ -581,8 +581,9 @@ GitHub Actions builds the apps and creates the release. The workflow file is
 
 To make a release:
 
-1. Set the same version in `pubspec.yaml` and `lib/core/app_info.dart`. Set
-   `appReleaseDate` in `lib/core/app_info.dart` to the release date.
+1. Set the same version in `pubspec.yaml`, `lib/core/app_info.dart` and
+   `windows/runner/Runner.rc`. Set `appReleaseDate` in
+   `lib/core/app_info.dart` to the release date.
 2. Update the version and file names in this README.
 3. Commit and push the changes to `main`.
 4. Make a tag that starts with `v` and push it:
@@ -594,7 +595,15 @@ To make a release:
 
 5. GitHub builds four files and creates the release with a title that shows
    the version and stage, for example **Tempest Dashboard 0.5.0 Beta**.
-6. If a build fails, no release is made. Fix the problem and push the fix to
+6. After the release is published, point the Raspberry Pi installer and image
+   files at the new `v<version>` arm64 file and its SHA-256 value from the
+   release page: `image/install-pi-apps.sh`,
+   `image/pi-gen/stage-console/00-setup/00-run.sh`,
+   `image/pi-gen/stage-console/00-setup/01-run-chroot.sh`,
+   `image/pi-gen/stage-console/00-setup/files/START-HERE.txt`,
+   `image/verify-rootfs.sh`, `image/README.md` and
+   `.github/workflows/sd-image.yml`. Commit and push those changes to `main`.
+7. If a build fails, no release is made. Fix the problem and push the fix to
    `main`. Then move the tag to the new commit and push the tag again. Move a
    tag only when no release was made for it:
 
