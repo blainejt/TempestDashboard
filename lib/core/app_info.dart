@@ -30,6 +30,10 @@
 // 2026-12-22; this version adds the weather alert ticker, the alert dialogs,
 // the footer data status icon and the closable ticker with a footer alert
 // button.
+// FB Changed (20261222): the version is 0.6.0 now. The release date stays
+// 2026-12-22; this version adds the latitude and longitude location setting
+// for stationless use, hides the setup banner when a location is saved, and
+// shows the station tile messages when no Tempest station is set.
 
 import 'dart:math' as math;
 
@@ -74,7 +78,9 @@ const String appName = 'Tempest Dashboard';
 // const String appVersion = '0.0.10';
 // FB Changed (20261222): the version is 0.5.1 with build 12 now. The old line is kept, commented, for history.
 // const String appVersion = '0.5.0';
-const String appVersion = '0.5.1';
+// FB Changed (20261222): the version is 0.6.0 with build 13 now. The old line is kept, commented, for history.
+// const String appVersion = '0.5.1';
+const String appVersion = '0.6.0';
 
 // FB Changed (20261221): the public release date of this version, as an ISO
 // date. The About dialog shows it. Update it with appVersion on every release.
@@ -82,6 +88,8 @@ const String appVersion = '0.5.1';
 // old line is kept, commented, for history.
 // const String appReleaseDate = '2026-12-21';
 // FB Changed (20261222): 0.5.1 is released on the same day as 0.5.0, so the
+// release date stays 2026-12-22.
+// FB Changed (20261222): 0.6.0 is released on the same day as 0.5.1, so the
 // release date stays 2026-12-22.
 const String appReleaseDate = '2026-12-22';
 
@@ -118,7 +126,9 @@ const String appReleaseDate = '2026-12-22';
 // const String appBuild = '10';
 // FB Changed (20261222): the version is 0.5.1 with build 12 now. The old line is kept, commented, for history.
 // const String appBuild = '11';
-const String appBuild = '12';
+// FB Changed (20261222): the version is 0.6.0 with build 13 now. The old line is kept, commented, for history.
+// const String appBuild = '12';
+const String appBuild = '13';
 
 /// FB Changed (20261215): the version in short form, for example "v1.0.0".
 const String appVersionLabel = 'v$appVersion';
