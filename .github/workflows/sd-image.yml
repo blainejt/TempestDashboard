@@ -7,11 +7,14 @@
 # line is kept, commented, for history.
 # FB Changed (20261222): the images hold Tempest Dashboard 0.6.0 now. The old
 # line is kept, commented, for history.
+# FB Changed (20261222): the images hold Tempest Dashboard 0.6.1 now. The old
+# line is kept, commented, for history.
 # Pi OS SD card images with Tempest Dashboard 0.0.4 and WeatherFlow PiConsole
 # Pi OS SD card images with Tempest Dashboard 0.0.5 and WeatherFlow PiConsole
 # Pi OS SD card images with Tempest Dashboard 0.5.0 and WeatherFlow PiConsole
 # Pi OS SD card images with Tempest Dashboard 0.5.1 and WeatherFlow PiConsole
 # Pi OS SD card images with Tempest Dashboard 0.6.0 and WeatherFlow PiConsole
+# Pi OS SD card images with Tempest Dashboard 0.6.1 and WeatherFlow PiConsole
 # preinstalled:
 #   - Trixie: current Raspberry Pi OS 64-bit Desktop
 #   - Bookworm: Legacy Raspberry Pi OS 64-bit Desktop
@@ -226,7 +229,9 @@ jobs:
             # echo "Tempest Dashboard 0.0.5 and WeatherFlow PiConsole, preinstalled on Raspberry Pi OS 64-bit Desktop."
             # echo "Tempest Dashboard 0.5.0 and WeatherFlow PiConsole, preinstalled on Raspberry Pi OS 64-bit Desktop."
             # echo "Tempest Dashboard 0.5.1 and WeatherFlow PiConsole, preinstalled on Raspberry Pi OS 64-bit Desktop."
-            echo "Tempest Dashboard 0.6.0 and WeatherFlow PiConsole, preinstalled on Raspberry Pi OS 64-bit Desktop."
+            # FB Changed (20261222): the images hold Tempest Dashboard 0.6.1 now. The old line is kept, commented, for history.
+            # echo "Tempest Dashboard 0.6.0 and WeatherFlow PiConsole, preinstalled on Raspberry Pi OS 64-bit Desktop."
+            echo "Tempest Dashboard 0.6.1 and WeatherFlow PiConsole, preinstalled on Raspberry Pi OS 64-bit Desktop."
             echo
             echo "## Files"
             echo
