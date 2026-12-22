@@ -2,6 +2,7 @@
 // FB Changed (20261213): added tests for the new time formats, profile fields
 // and the layout editor's save format.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -16,6 +17,14 @@ import 'package:flutter/services.dart';
 // Settings dialog in the new widget test.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+// FB Changed (20261222): the location tests use a mock WeatherFlow client, a
+// mock update client and a memory update cache. No real network is used.
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:tempest_dashboard/data/sources/alerts.dart';
+import 'package:tempest_dashboard/data/update/update_cache.dart';
+import 'package:tempest_dashboard/data/update/update_client.dart';
+import 'package:tempest_dashboard/data/weatherflow/weatherflow_client.dart';
 // FB Changed (20261214): the rain setting must reach the saved profile.
 // FB Changed (20261215): the package name is tempest_dashboard now. The old
 // package imports are kept, commented, for history.
@@ -544,4 +553,353 @@ void main() {
     // controller before the test ends.
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  // FB Changed (20261222): the Location fields are saved in profile.json and
+  // load again. Bad values are rejected and both empty clears the point.
+  test('the location setting is saved and checked', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_location');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    await controller.updateLocation(latitude: 40.7128, longitude: -74.006);
+    expect(controller.profile.latitude, 40.7128);
+    expect(controller.profile.longitude, -74.006);
+    final file = File('${support.path}/profile.json');
+    expect(await file.exists(), isTrue);
+    final saved = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    expect(saved['latitude'], 40.7128);
+    expect(saved['longitude'], -74.006);
+    final loaded = await Profile.load(file);
+    expect(loaded.latitude, 40.7128);
+    expect(loaded.longitude, -74.006);
+    // A value out of range or one empty field is rejected before it is saved.
+    await expectLater(
+      controller.updateLocation(latitude: 91, longitude: 0),
+      throwsFormatException,
+    );
+    await expectLater(
+      controller.updateLocation(latitude: 10),
+      throwsFormatException,
+    );
+    expect(controller.profile.latitude, 40.7128);
+    expect(controller.profile.longitude, -74.006);
+    // Both empty clears the saved point.
+    await controller.updateLocation();
+    expect(controller.profile.latitude, isNull);
+    expect(controller.profile.longitude, isNull);
+    final cleared =
+        jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    expect(cleared['latitude'], isNull);
+    expect(cleared['longitude'], isNull);
+  });
+
+  // FB Changed (20261222): the station lookup fills the location only when it
+  // is empty. A station change moves an auto-filled point, but a typed point
+  // stays where the owner put it.
+  test('the station fills the location only when it is empty', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_location_fill');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final weatherFlow = MockClient((request) async {
+      if (request.url.path.endsWith('/stations')) {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'stations': <dynamic>[
+              <String, dynamic>{
+                'station_id': 111,
+                'name': 'One',
+                'latitude': 40.0,
+                'longitude': -89.0,
+              },
+              <String, dynamic>{
+                'station_id': 222,
+                'name': 'Two',
+                'latitude': 41.0,
+                'longitude': -90.0,
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      return http.Response('{"error":"test"}', 500);
+    });
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+      weatherFlowClientFor: (_) =>
+          WeatherFlowClient(token: 'test-token', client: weatherFlow),
+    );
+    addTearDown(() async {
+      controller.dispose();
+      await pumpEventQueue(times: 10);
+    });
+    controller.token = 'test-token';
+    await controller.updateProfile(stationId: '111');
+    expect(controller.profile.latitude, 40.0);
+    expect(controller.profile.longitude, -89.0);
+    // The saved point came from station 111, so a new station moves it.
+    await controller.updateProfile(stationId: '222');
+    expect(controller.profile.latitude, 41.0);
+    expect(controller.profile.longitude, -90.0);
+    // A point typed by the owner stays when the station changes.
+    await controller.updateLocation(latitude: 12.5, longitude: -45.25);
+    await controller.updateProfile(stationId: '111');
+    expect(controller.profile.latitude, 12.5);
+    expect(controller.profile.longitude, -45.25);
+  });
+
+  // FB Changed (20261222): the station setup banner is hidden when a location
+  // is saved without a station. Clearing the location brings the banner back.
+  test('a saved location hides the station setup banner', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_location_banner');
+    for (final name in <String>[
+      'layouts',
+      'themes',
+      'sources',
+      'secrets',
+      'logs',
+    ]) {
+      Directory('${support.path}/$name').createSync(recursive: true);
+    }
+    final profile = Profile()
+      ..latitude = 40.0
+      ..longitude = -75.0;
+    await profile.save(File('${support.path}/profile.json'));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+      updateClient: UpdateClient(
+        httpClient: MockClient((request) async => http.Response('{}', 500)),
+        currentVersion: '0.5.1',
+        platformKey: 'windows-x64',
+      ),
+      updateCache: _MemoryUpdateCache(),
+      now: () => DateTime.utc(2026, 12, 22, 12),
+    );
+    addTearDown(() async {
+      controller.dispose();
+      await pumpEventQueue(times: 10);
+      for (var attempt = 0; attempt < 10; attempt++) {
+        try {
+          if (support.existsSync()) {
+            support.deleteSync(recursive: true);
+          }
+          return;
+        } on FileSystemException {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+      }
+    });
+    await controller.bootstrap();
+    expect(controller.setupMessage, isNull);
+    await controller.updateLocation();
+    expect(
+      controller.setupMessage,
+      'Add your station number and WeatherFlow token, or your latitude and '
+      'longitude, in Settings.',
+    );
+    await controller.updateLocation(latitude: 10, longitude: 20);
+    expect(controller.setupMessage, isNull);
+  });
+
+  // FB Changed (20261222): type a latitude and longitude in Settings, get a
+  // plain message for a bad value, then save the good value.
+  testWidgets('the Location fields save from Settings', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(440, 760);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support = Directory.systemTemp.createTempSync('tempest_location_pick');
+    addTearDown(() => support.deleteSync(recursive: true));
+    for (final name in <String>[
+      'layouts',
+      'themes',
+      'sources',
+      'secrets',
+      'logs',
+    ]) {
+      Directory('${support.path}/$name').createSync(recursive: true);
+    }
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          appControllerProvider.overrideWith((ref) => controller),
+        ],
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => const SettingsScreen(),
+                  ),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    final latField = find.byKey(const Key('settings-latitude'));
+    final lonField = find.byKey(const Key('settings-longitude'));
+    await tester.ensureVisible(latField);
+    await tester.pumpAndSettle();
+    // A latitude outside the range shows a plain message and does not save.
+    await tester.enterText(latField, '95');
+    await tester.enterText(lonField, '-75.25');
+    await tester.tap(find.text('Save and close'));
+    await tester.pump();
+    expect(
+      find.text('Latitude must be a number from -90 to 90.'),
+      findsOneWidget,
+    );
+    expect(controller.profile.latitude, isNull);
+    expect(find.text('Save and close'), findsOneWidget);
+    // Fix the latitude and save.
+    await tester.enterText(latField, '40.5');
+    await tester.pump();
+    await tester.tap(find.text('Save and close'));
+    await tester.pump();
+    for (
+      var i = 0;
+      i < 80 && find.text('Save and close').evaluate().isNotEmpty;
+      i++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(controller.profile.latitude, 40.5);
+    expect(controller.profile.longitude, -75.25);
+    expect(find.text('Save and close'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // FB Changed (20261222): a location change clears the old point's alerts,
+  // starts a new poll at once, and throws away an old reply that arrives late.
+  test('a location change clears old alerts and drops an old reply', () async {
+    final support =
+        Directory.systemTemp.createTempSync('tempest_location_alerts');
+    for (final name in <String>[
+      'layouts',
+      'themes',
+      'sources',
+      'secrets',
+      'logs',
+    ]) {
+      Directory('${support.path}/$name').createSync(recursive: true);
+    }
+    final oldStarted = Completer<void>();
+    final newStarted = Completer<void>();
+    final oldReply = Completer<http.Response>();
+    final alertClient = AlertsClient(
+      client: MockClient((request) async {
+        if (request.url.host == 'api.weather.gov') {
+          final point = request.url.queryParameters['point'] ?? '';
+          if (point.startsWith('40.0000')) {
+            if (!oldStarted.isCompleted) {
+              oldStarted.complete();
+            }
+            return oldReply.future;
+          }
+          if (point.startsWith('35.0000')) {
+            if (!newStarted.isCompleted) {
+              newStarted.complete();
+            }
+            return http.Response(
+              jsonEncode(<String, dynamic>{'features': <dynamic>[]}),
+              200,
+            );
+          }
+        }
+        return http.Response(
+          jsonEncode(<String, dynamic>{'features': <dynamic>[]}),
+          200,
+        );
+      }),
+    );
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+      alertsClient: alertClient,
+      updateClient: UpdateClient(
+        httpClient: MockClient((request) async => http.Response('{}', 500)),
+        currentVersion: '0.5.1',
+        platformKey: 'windows-x64',
+      ),
+      updateCache: _MemoryUpdateCache(),
+      now: () => DateTime.utc(2026, 12, 22, 12),
+    );
+    addTearDown(() async {
+      controller.dispose();
+      await pumpEventQueue(times: 10);
+      for (var attempt = 0; attempt < 10; attempt++) {
+        try {
+          if (support.existsSync()) {
+            support.deleteSync(recursive: true);
+          }
+          return;
+        } on FileSystemException {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+      }
+    });
+    await controller.bootstrap();
+    await controller.updateLocation(latitude: 40.0, longitude: -75.0);
+    await oldStarted.future.timeout(const Duration(seconds: 5));
+    await controller.updateLocation(latitude: 35.0, longitude: -90.0);
+    await newStarted.future.timeout(const Duration(seconds: 5));
+    await pumpEventQueue(times: 40);
+    expect(controller.alerts, isEmpty);
+    // The old point's reply arrives late and must not show for the new point.
+    oldReply.complete(
+      http.Response(
+        jsonEncode(<String, dynamic>{
+          'features': <dynamic>[
+            <String, dynamic>{
+              'properties': <String, dynamic>{
+                'headline': 'Old Warning',
+                'event': 'Flood Warning',
+                'severity': 'Severe',
+                'sent': '2026-12-22T12:00:00Z',
+              },
+            },
+          ],
+        }),
+        200,
+      ),
+    );
+    await pumpEventQueue(times: 40);
+    expect(controller.alerts, isEmpty);
+  });
+}
+
+// FB Changed (20261222): the banner test needs no update cache file.
+class _MemoryUpdateCache extends UpdateCache {
+  _MemoryUpdateCache() : super(File('tempest_settings_memory_cache.json'));
+
+  UpdateSnapshot? saved;
+
+  @override
+  Future<UpdateSnapshot?> read() async => saved;
+
+  @override
+  Future<void> write(UpdateSnapshot snapshot) async {
+    saved = snapshot;
+  }
 }

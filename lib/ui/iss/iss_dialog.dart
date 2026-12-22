@@ -172,14 +172,30 @@ class _IssDialogState extends State<IssDialog> {
                       ),
                     ],
                   ),
+                  // FB Changed (20261222): the location can come from the
+                  // latitude and longitude fields in Settings, so the text names
+                  // the location, not the station. The old lines are kept,
+                  // commented, for history.
+                  // Text(
+                  //   point == null
+                  //       ? 'Add your station location in Settings first.'
+                  //       : custom
+                  //       ? 'Custom point: '
+                  //             '${point.latitude.toStringAsFixed(2)}°, '
+                  //             '${point.longitude.toStringAsFixed(2)}°'
+                  //       : 'Station location: '
+                  //             '${point.latitude.toStringAsFixed(2)}°, '
+                  //             '${point.longitude.toStringAsFixed(2)}°',
+                  //   style: theme.textTheme.bodySmall,
+                  // ),
                   Text(
                     point == null
-                        ? 'Add your station location in Settings first.'
+                        ? 'Add your latitude and longitude in Settings first.'
                         : custom
                         ? 'Custom point: '
                               '${point.latitude.toStringAsFixed(2)}°, '
                               '${point.longitude.toStringAsFixed(2)}°'
-                        : 'Station location: '
+                        : 'Location: '
                               '${point.latitude.toStringAsFixed(2)}°, '
                               '${point.longitude.toStringAsFixed(2)}°',
                     style: theme.textTheme.bodySmall,
@@ -270,7 +286,11 @@ class _IssDialogState extends State<IssDialog> {
                                 _lon.clear();
                                 _apply(useStation: true);
                               },
-                        child: const Text('Use station location'),
+                        // FB Changed (20261222): the button clears the custom
+                        // ISS point and uses the Settings location. The old
+                        // label is kept, commented, for history.
+                        // child: const Text('Use station location'),
+                        child: const Text('Use Settings location'),
                       ),
                       FilledButton(
                         key: const Key('iss-apply'),

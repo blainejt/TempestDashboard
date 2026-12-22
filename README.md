@@ -169,6 +169,10 @@ first. The sections are:
 - **Report a problem or idea**: at the top of Settings. Opens one report window for bug reports, change requests and new feature ideas. See [Report a problem or idea](#report-a-problem-or-idea).
 - **Station and credentials**: station number, WeatherFlow token, optional
   OpenAQ key.
+- **Location**: latitude and longitude for alerts, radar, satellite, sun,
+  moon, ISS, tropical storms and air quality. These tiles work without a
+  Tempest station. When you add a station and these fields are empty, the
+  station lookup fills them in. See [Without a Tempest station](#without-a-tempest-station).
 - **Units**: default temperature, wind, rain and pressure units.
 - **Rain**: measured station rain or the WeatherFlow nearcast.
 - **Time and date**: clock format, date style and title clock size.
@@ -267,6 +271,10 @@ The app reads it again within five seconds.
 - A WeatherFlow personal access token.
 - Optional: a free OpenAQ API key for the Air quality tile.
 
+The station and token are optional. You can use the app without a Tempest
+station with a latitude and longitude. See
+[Without a Tempest station](#without-a-tempest-station).
+
 The official Tempest API guide, including how to make a token, is at
 [weatherflow.github.io/Tempest/api](https://weatherflow.github.io/Tempest/api/).
 
@@ -278,7 +286,9 @@ Raspberry Pi, or the **Tempest Dashboard** icon on Android.
 
 On the first run, the app copies the built-in layouts, themes and source files
 to its data folder. The app opens with a banner:
-**Add your station number and WeatherFlow token in Settings.**
+**Add your station number and WeatherFlow token, or your latitude and longitude, in Settings.**
+The banner goes away when you save a station and token that work, or a
+latitude and longitude.
 
 ### Step 2: Make a WeatherFlow token
 
@@ -318,6 +328,32 @@ data source.
   close**.
 - Press **Open layout editor** in Settings, or the layout icon in the top bar,
   to change pages and tiles.
+
+### Without a Tempest station
+
+You can use the location tiles with only a latitude and longitude.
+
+1. Press the gear icon (**Settings**) at the top right of the app.
+2. In **Location**, type decimal degrees: **Latitude** from -90 to 90 and
+   **Longitude** from -180 to 180. South and west are negative, for example
+   `-33.8688` and `151.2093` for Sydney.
+3. Press **Save and close**.
+
+The banner goes away. These tiles work at the saved point:
+
+- Alerts
+- Radar and local radar
+- Satellite
+- Sun and moon
+- ISS spotting
+- Tropical storms
+- Air quality (also needs the free OpenAQ key)
+
+The **Tempest station data** tiles (temperature, wind, rain, pressure,
+lightning and forecast) still need a station. Remove the tiles you do not need
+in the layout editor. If you add a station later and the Location fields are
+empty, the station lookup fills them in. A location you typed stays. To clear
+the location, empty both fields and press **Save and close**.
 
 ### Optional: Air quality key
 
@@ -371,7 +407,8 @@ Do not share the `secrets` folder.
 
 | What you see | What to do |
 | --- | --- |
-| Banner: "Add your station number and WeatherFlow token in Settings." | Add the station number and token in Settings, then press **Save and close**. |
+| Banner: "Add your station number and WeatherFlow token, or your latitude and longitude, in Settings." | Add the station number and token in Settings, or add a Latitude and Longitude in **Location**, then press **Save and close**. |
+| A Sun or ISS tile says "Set latitude and longitude in Settings" or "Add your latitude and longitude in Settings". | Add your Latitude and Longitude in **Location** in Settings, then press **Save and close**. |
 | "The station number must be digits only." | Remove letters, spaces and symbols from the station number. |
 | "Station ... is not on this token. Check the number." | Check the station number. The token must belong to the account that owns the station. |
 | "WeatherFlow rejected the token. Add a current token in Settings." | Make a new token at tempestwx.com (**Settings**, **Data Authorizations**) and paste it in Settings. |

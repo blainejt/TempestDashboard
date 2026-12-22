@@ -64,6 +64,13 @@ import '../data/update/update_installer.dart';
 import '../ui/layout/layout_spec.dart';
 import '../ui/theme/theme_spec.dart';
 
+// FB Changed (20261222): the setup banner for a missing station and a missing
+// location. The station lookup fills the latitude and longitude when they are
+// empty, so a saved location clears this banner.
+const String _stationSetupMessage =
+    'Add your station number and WeatherFlow token, or your latitude and '
+    'longitude, in Settings.';
+
 class AppController extends ChangeNotifier {
   // FB Changed (20261215): a test can pass a fake WeatherFlow client factory,
   // so the station change test needs no network. The default builds the real
@@ -563,6 +570,9 @@ class AppController extends ChangeNotifier {
   bool _busyLightning = false;
   bool _busyStorms = false;
   bool _busyAir = false;
+  // FB Changed (20261222): each location change starts a new air run. An
+  // answer from an old point checks this number and is thrown away.
+  int _airRun = 0;
   // FB Changed (20261213): a source change invalidates an in-flight image
   // request. One pending request runs after the old one finishes.
   int _radarRun = 0;
@@ -638,9 +648,17 @@ class AppController extends ChangeNotifier {
     ready = true;
     notifyListeners();
     if (token == null || profile.stationId.isEmpty) {
-      setupMessage =
-          'Add your station number and WeatherFlow token in Settings.';
+      // FB Changed (20261222): the station banner shows only when no latitude
+      // and longitude is saved too. A saved location serves the location
+      // tiles, so the banner stays hidden. The old lines are kept, commented,
+      // for history.
+      // setupMessage =
+      //     'Add your station number and WeatherFlow token in Settings.';
+      setupMessage = stationPoint == null ? _stationSetupMessage : null;
       health.markDisabled('weatherflow', 'No token or station yet');
+      // FB Changed (20261222): the station statistics need a station too, so
+      // the health entry says so at once instead of waiting on an empty feed.
+      health.markDisabled('lightning', 'No station yet');
     } else {
       await _startWeather();
     }
@@ -839,11 +857,29 @@ class AppController extends ChangeNotifier {
           'Station ${profile.stationId} is not on this token. Check the number.',
         );
       }
+      // FB Changed (20261222): the station fills the latitude and longitude
+      // only when the owner has not set them. If the saved point came from the
+      // previous station and the owner did not change it, a new station moves
+      // the point to the new station location. The old lines are kept,
+      // commented, for history.
+      // station = found;
+      // profile
+      //   ..stationName = found.name
+      //   ..latitude = found.latitude
+      //   ..longitude = found.longitude;
+      final previousStation = station;
+      final locationFromStation =
+          previousStation != null &&
+          profile.latitude == previousStation.latitude &&
+          profile.longitude == previousStation.longitude;
       station = found;
-      profile
-        ..stationName = found.name
-        ..latitude = found.latitude
-        ..longitude = found.longitude;
+      profile.stationName = found.name;
+      if ((profile.latitude == null && profile.longitude == null) ||
+          locationFromStation) {
+        profile
+          ..latitude = found.latitude
+          ..longitude = found.longitude;
+      }
       await _saveProfile();
       health.markOk('weatherflow', message: found.name);
       setupMessage = null;
@@ -1558,9 +1594,16 @@ class AppController extends ChangeNotifier {
     if (point == null) {
       return;
     }
+    // FB Changed (20261222): remember which location run this poll belongs to.
+    // A location change bumps the number and makes this answer old.
+    final run = ++_airRun;
     _busyAir = true;
     try {
       air = await _airClient!.fetch(point, key);
+      // FB Changed (20261222): throw away an answer for an old location.
+      if (run != _airRun) {
+        return;
+      }
       airMessage = air == null ? 'No OpenAQ station within 25 km' : null;
       if (air != null) {
         health.markOk('air', message: air!.stationName);
@@ -1569,16 +1612,37 @@ class AppController extends ChangeNotifier {
       }
       notifyListeners();
     } on RateLimited catch (error) {
+      // FB Changed (20261222): an old location's pause must not affect the new
+      // location.
+      if (run != _airRun) {
+        return;
+      }
       _pauseFor('air', error);
     } on AirException catch (error) {
+      // FB Changed (20261222): an old location's error must not show for the
+      // new location.
+      if (run != _airRun) {
+        return;
+      }
       health.markError('air', error.message);
       airMessage = error.message;
       notifyListeners();
     } catch (error) {
+      // FB Changed (20261222): an old location's failure is not shown for the
+      // new location.
+      if (run != _airRun) {
+        return;
+      }
       AppLog.instance.error('Air poll failed', error);
       health.markError('air', 'Air request failed');
     } finally {
-      _busyAir = false;
+      // FB Changed (20261222): an old run after a location change must not
+      // clear the busy flag of the new run. The old line is kept, commented,
+      // for history.
+      // _busyAir = false;
+      if (run == _airRun) {
+        _busyAir = false;
+      }
     }
   }
 
@@ -2475,8 +2539,13 @@ class AppController extends ChangeNotifier {
     final point = _issPoint();
     if (point == null) {
       issPasses = <IssPass>[];
+      // FB Changed (20261222): the message names the latitude and longitude
+      // fields now, because the ISS tile works without a station. The old line
+      // is kept, commented, for history.
+      // issMessage =
+      //     'Add your station location in Settings to calculate ISS passes';
       issMessage =
-          'Add your station location in Settings to calculate ISS passes';
+          'Add your latitude and longitude in Settings to calculate ISS passes';
       health.ensure('iss', 'ISS passes');
       health.markDisabled('iss', issMessage!);
       notifyListeners();
@@ -3948,7 +4017,11 @@ class AppController extends ChangeNotifier {
     // FB Changed (20261212): socket state must not stay 'live' after a reset.
     socketState = SocketState.stopped;
     socketMessage = null;
-    setupMessage = 'Add your station number and WeatherFlow token in Settings.';
+    // FB Changed (20261222): keep the station banner off when a latitude and
+    // longitude is saved. Without a point the banner comes back. The old line
+    // is kept, commented, for history.
+    // setupMessage = 'Add your station number and WeatherFlow token in Settings.';
+    setupMessage = stationPoint == null ? _stationSetupMessage : null;
     health.markDisabled('weatherflow', 'No token');
     // FB Changed (20261214): the statistics feed needs the same token.
     health.markDisabled('lightning', 'No token');
@@ -3965,6 +4038,113 @@ class AppController extends ChangeNotifier {
     _pauseUntil.remove('air');
     health.markDisabled('air', airMessage!);
     notifyListeners();
+  }
+
+  /// FB Changed (20261222): drops the data that belongs to the old point and
+  /// starts a fresh poll for the tiles that use the location. The station
+  /// data stays, because it belongs to the station, not to the point.
+  void _reloadLocationTiles() {
+    _alertsRun++;
+    _busyAlerts = false;
+    alerts = <WeatherAlert>[];
+    alertsMessage = null;
+    radarFrames = <ImageFrame>[];
+    radarMessage = null;
+    // FB Changed (20261222): the old map box belongs to the old point too. The
+    // new point sets its own bounds on the next fetch.
+    radarBounds = null;
+    radarFreshness = const ImageFreshness();
+    _radarImageHash = null;
+    localRadarFrames = <ImageFrame>[];
+    localRadarBorder = null;
+    localRadarRoads = null;
+    localRadarCounties = null;
+    localRadarBounds = null;
+    localRadarLabel = null;
+    localRadarMessage = null;
+    // FB Changed (20261222): a failed road or county fetch waits 30 minutes
+    // for the old point. A new point retries at once.
+    _roadsFailedAt = null;
+    _countiesFailedAt = null;
+    _localRadarImageHash = null;
+    localRadarFreshness = const ImageFreshness();
+    // FB Changed (20261222): the decoded NEXRAD loop belongs to the old point.
+    _nexradLoop.clear();
+    _nexradLastKey = null;
+    _nexradStation = null;
+    _nexradBoundsKey = null;
+    satelliteFrames = <ImageFrame>[];
+    satelliteMessage = null;
+    // FB Changed (20261222): the old satellite map box goes too.
+    satelliteBounds = null;
+    satelliteFreshness = const ImageFreshness();
+    _satelliteImageHash = null;
+    issPasses = <IssPass>[];
+    issPassesAt = null;
+    issMessage = null;
+    _issRecompute?.cancel();
+    _issRecompute = null;
+    // FB Changed (20261222): drop an air answer still on the way for the old
+    // point, so it cannot write over the new point's air quality.
+    _airRun++;
+    _busyAir = false;
+    air = null;
+    // FB Changed (20261222): with no OpenAQ key the tile keeps its key hint,
+    // because pollAir returns before it sets the message.
+    airMessage = openAqKey == null
+        ? 'Add a free OpenAQ key in Settings'
+        : null;
+    notifyListeners();
+    unawaited(pollAlerts());
+    unawaited(pollRadar());
+    unawaited(pollLocalRadar());
+    unawaited(pollSatellite());
+    unawaited(pollIss());
+    unawaited(pollStorms());
+    unawaited(pollAir());
+  }
+
+  /// FB Changed (20261222): saves the owner's latitude and longitude for the
+  /// tiles that do not need a Tempest station. Call it with both values null
+  /// to clear the point. A bad value is rejected with a FormatException that
+  /// the Settings dialog shows.
+  Future<void> updateLocation({double? latitude, double? longitude}) async {
+    final clear = latitude == null && longitude == null;
+    if (!clear) {
+      if (latitude == null ||
+          longitude == null ||
+          !latitude.isFinite ||
+          !longitude.isFinite ||
+          latitude < -90 ||
+          latitude > 90 ||
+          longitude < -180 ||
+          longitude > 180) {
+        throw const FormatException(
+          'Enter a latitude from -90 to 90 and a longitude from -180 to 180.',
+        );
+      }
+    }
+    final changed =
+        profile.latitude != latitude || profile.longitude != longitude;
+    if (!changed) {
+      return;
+    }
+    profile.latitude = latitude;
+    profile.longitude = longitude;
+    await _saveProfile();
+    // FB Changed (20261222): with no station and no token, the setup banner
+    // follows the location. A saved point hides it and clearing the point
+    // brings it back.
+    if (token == null || profile.stationId.isEmpty) {
+      if (stationPoint == null) {
+        setupMessage = _stationSetupMessage;
+        health.markDisabled('weatherflow', 'No token or station yet');
+        health.markDisabled('lightning', 'No station yet');
+      } else if (setupMessage == _stationSetupMessage) {
+        setupMessage = null;
+      }
+    }
+    _reloadLocationTiles();
   }
 
   Future<void> updateProfile({
@@ -4077,6 +4257,10 @@ class AppController extends ChangeNotifier {
       lightningStats = null;
       lightningStatsTime = null;
       lightningStatsMessage = null;
+      // FB Changed (20261222): the location data clears now live in
+      // _reloadLocationTiles(), shared with a location change. The old lines
+      // are kept, commented, for history.
+      /*
       radarFrames = <ImageFrame>[];
       satelliteFrames = <ImageFrame>[];
       // FB Changed (20261214): the image fetch state belongs to the old
@@ -4109,10 +4293,15 @@ class AppController extends ChangeNotifier {
       _busyAlerts = false;
       alerts = <WeatherAlert>[];
       alertsMessage = null;
+      */
       await _startWeather();
       // FB Changed (20261212): a new station changes the radar and satellite
       // source, so rebuild the timers from the new refreshSeconds.
       _startTimers();
+      // FB Changed (20261222): the location tiles reload through the same
+      // helper as a location change. The old poll lines are kept, commented,
+      // for history.
+      /*
       unawaited(pollRadar());
       unawaited(pollLocalRadar());
       // FB Changed (20261222): fetch alerts for the new station now, so the
@@ -4131,6 +4320,8 @@ class AppController extends ChangeNotifier {
       _nexradBoundsKey = null;
       unawaited(pollIss());
       unawaited(pollSatellite());
+      */
+      _reloadLocationTiles();
     }
     // FB Changed (20261213): a source change must take effect now, not after
     // the old timer fires. The old frames belong to the old source.

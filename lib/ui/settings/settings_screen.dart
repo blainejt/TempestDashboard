@@ -57,6 +57,10 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   late final TextEditingController _station;
+  // FB Changed (20261222): the location fields for the tiles that do not need
+  // a Tempest station. The station lookup fills them when they are empty.
+  late final TextEditingController _latitude;
+  late final TextEditingController _longitude;
   late final TextEditingController _token;
   late final TextEditingController _openAq;
   late final TextEditingController _importCode;
@@ -96,6 +100,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     super.initState();
     final controller = ref.read(appControllerProvider);
     _station = TextEditingController(text: controller.profile.stationId);
+    // FB Changed (20261222): show the saved location, or an empty field.
+    _latitude = TextEditingController(
+      text: _coordinateText(controller.profile.latitude),
+    );
+    _longitude = TextEditingController(
+      text: _coordinateText(controller.profile.longitude),
+    );
     // FB Changed (20261213): show the saved values instead of two empty boxes.
     _token = TextEditingController(text: controller.token ?? '');
     _openAq = TextEditingController(text: controller.openAqKey ?? '');
@@ -141,6 +152,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     // closeHelpWindow();
     closeHelpWindow(_helpRoute);
     _station.dispose();
+    // FB Changed (20261222): the location field controllers close with the
+    // dialog too.
+    _latitude.dispose();
+    _longitude.dispose();
     _token.dispose();
     _openAq.dispose();
     _importCode.dispose();
@@ -429,6 +444,40 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Text(
                 'These are the only keys this app uses. They stay on this device '
                 'and are never written to the log.',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Colors.white.withValues(alpha: 0.5),
+                ),
+              ),
+              // FB Changed (20261222): the Location section for the tiles that
+              // do not need a Tempest station. The station lookup fills these
+              // fields when they are empty.
+              const _Section('Location', help: 'location'),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: _locationField(
+                      key: const Key('settings-latitude'),
+                      controller: _latitude,
+                      label: 'Latitude',
+                      hint: '-90 to 90',
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _locationField(
+                      key: const Key('settings-longitude'),
+                      controller: _longitude,
+                      label: 'Longitude',
+                      hint: '-180 to 180',
+                    ),
+                  ),
+                ],
+              ),
+              Text(
+                'Used by alerts, radar, satellite, sun, moon, ISS, tropical '
+                'storms and air quality. The station lookup fills these when '
+                'they are empty. Decimal degrees; south and west are negative.',
                 style: TextStyle(
                   fontSize: 11,
                   color: Colors.white.withValues(alpha: 0.5),
@@ -1334,6 +1383,34 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
+  // FB Changed (20261222): a location field accepts decimal degrees with a
+  // sign.
+  Widget _locationField({
+    required Key key,
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: TextField(
+        key: key,
+        controller: controller,
+        keyboardType: const TextInputType.numberWithOptions(
+          decimal: true,
+          signed: true,
+        ),
+        autocorrect: false,
+        enableSuggestions: false,
+        decoration: InputDecoration(
+          labelText: label,
+          hintText: hint,
+          isDense: true,
+        ),
+      ),
+    );
+  }
+
   Widget _field(
     TextEditingController controller,
     String label,
@@ -1458,8 +1535,63 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
   */
+  // FB Changed (20261222): shows a saved coordinate without a long tail of
+  // zeros. No saved value shows an empty field.
+  String _coordinateText(double? value) {
+    if (value == null) {
+      return '';
+    }
+    var text = value.toStringAsFixed(6);
+    text = text.replaceFirst(RegExp(r'0+$'), '');
+    if (text.endsWith('.')) {
+      text = text.substring(0, text.length - 1);
+    }
+    return text == '-0' ? '0' : text;
+  }
+
+  // FB Changed (20261222): reads the Location fields. Both empty clears the
+  // point. One empty or a value out of range throws a FormatException with a
+  // plain message for the Settings dialog.
+  ({double? latitude, double? longitude}) _readLocation() {
+    final latText = _latitude.text.trim();
+    final lonText = _longitude.text.trim();
+    if (latText.isEmpty && lonText.isEmpty) {
+      return (latitude: null, longitude: null);
+    }
+    if (latText.isEmpty || lonText.isEmpty) {
+      throw const FormatException(
+        'Enter both latitude and longitude, or leave both empty.',
+      );
+    }
+    final lat = double.tryParse(latText);
+    if (lat == null || !lat.isFinite || lat < -90 || lat > 90) {
+      throw const FormatException(
+        'Latitude must be a number from -90 to 90.',
+      );
+    }
+    final lon = double.tryParse(lonText);
+    if (lon == null || !lon.isFinite || lon < -180 || lon > 180) {
+      throw const FormatException(
+        'Longitude must be a number from -180 to 180.',
+      );
+    }
+    return (latitude: lat, longitude: lon);
+  }
+
   Future<void> _save(AppController controller) async {
     if (_saving) {
+      return;
+    }
+    // FB Changed (20261222): check the location fields before anything is
+    // saved, so a bad number shows a plain message and leaves the dialog open.
+    double? latitude;
+    double? longitude;
+    try {
+      final location = _readLocation();
+      latitude = location.latitude;
+      longitude = location.longitude;
+    } on FormatException catch (error) {
+      _showError(error.message);
       return;
     }
     setState(() => _saving = true);
@@ -1471,6 +1603,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       }
       if (openAq.isNotEmpty && openAq != controller.openAqKey) {
         await controller.setOpenAqKey(openAq);
+      }
+      // FB Changed (20261222): save the location only when its text changed.
+      // A saved coordinate with more than 6 decimals is shown rounded, so an
+      // unrelated Save must not rewrite it and reload the location tiles. The
+      // old call is kept, commented, for history.
+      // await controller.updateLocation(
+      //   latitude: latitude,
+      //   longitude: longitude,
+      // );
+      final locationChanged =
+          _latitude.text.trim() !=
+              _coordinateText(controller.profile.latitude) ||
+          _longitude.text.trim() !=
+              _coordinateText(controller.profile.longitude);
+      if (locationChanged) {
+        await controller.updateLocation(
+          latitude: latitude,
+          longitude: longitude,
+        );
       }
       // FB Changed (20261220): remember the old start mode, so the window
       // changes at once only when the switch changed.
@@ -1521,6 +1672,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _hasChanges(AppController controller) {
     final profile = controller.profile;
     if (_station.text.trim() != profile.stationId) {
+      return true;
+    }
+    // FB Changed (20261222): a changed Location field counts as an unsaved
+    // change too.
+    if (_latitude.text.trim() != _coordinateText(profile.latitude) ||
+        _longitude.text.trim() != _coordinateText(profile.longitude)) {
       return true;
     }
     if (_token.text.trim() != (controller.token ?? '')) {

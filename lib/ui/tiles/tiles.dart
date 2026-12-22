@@ -5625,8 +5625,12 @@ class _SunTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final point = controller.stationPoint;
     if (point == null) {
+      // FB Changed (20261222): the message names the location fields, because
+      // the Sun tile works without a Tempest station. The old message is kept,
+      // commented, for history.
+      // message: 'No station position',
       return const _Empty(
-        message: 'No station position',
+        message: 'Set latitude and longitude in Settings',
         icon: Icons.wb_sunny_outlined,
       );
     }

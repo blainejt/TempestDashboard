@@ -22,7 +22,11 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
     // body: 'Settings holds the station, the saved keys, units, rain source, '
     //     'time and date, theme and layout, loops and image sources, theme '
     //     'share, source health and the config folder.\n\n'
-    body: 'Settings holds the station, the saved keys, units, rain source, '
+    // FB Changed (20261222): the help names the new Location section. The old
+    // body line is kept, commented, for history.
+    // body: 'Settings holds the station, the saved keys, units, rain source, '
+    body: 'Settings holds the station, the location, the saved keys, units, '
+        'rain source, '
         'time and date, theme and layout, loops and image sources, theme '
         'share, source health, the config folder, updates, about and '
         'credits, and licenses.\n\n'
@@ -78,7 +82,27 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'Both values stay on this device. They are never written to the log. '
         'Use the eye button to show or hide a key, and the copy button to '
         'copy it. "Forget saved token" deletes the token from this device. '
-        'To revoke it everywhere, remove it in your WeatherFlow account.',
+        'To revoke it everywhere, remove it in your WeatherFlow account.\n\n'
+        // FB Changed (20261222): the station lookup fills the location fields
+        // when they are empty.
+        'When the Location fields are empty, the station lookup fills them '
+        'with the station latitude and longitude.',
+  ),
+  // FB Changed (20261222): help for the new Location section.
+  'location': HelpTopic(
+    title: 'Location',
+    body: 'Latitude and Longitude place the tiles that do not need a Tempest '
+        'station: alerts, radar, local radar, satellite, sun, moon, ISS, '
+        'tropical storms and air quality.\n\n'
+        'Type decimal degrees: latitude from -90 to 90 and longitude from -180 '
+        'to 180. South and west are negative. Leave both fields empty to clear '
+        'the location.\n\n'
+        'When you add a Tempest station and these fields are empty, the station '
+        'lookup fills them in. A location you typed stays. When the fields are '
+        'empty, the app uses the station location instead.\n\n'
+        'The Air quality tile also needs the OpenAQ key. The station tiles '
+        '(temperature, wind, rain, pressure, lightning and forecast) need a '
+        'Tempest station. Remove tiles you do not need in the layout editor.',
   ),
   'airkey': HelpTopic(
     title: 'OpenAQ key (air quality)',
@@ -826,8 +850,15 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
     // The old body is kept, commented, for history.
     // body: 'Sunrise, sunset, day length, the UV index and solar radiation for '
     //     'your station.',
+    // FB Changed (20261222): the Sun tile works from the Settings location
+    // too, not only from a station. The old line is kept, commented, for
+    // history.
+    // body: 'Sunrise, sunset, day length, the UV index and solar radiation for '
+    //     'your station.\n\n'
     body: 'Sunrise, sunset, day length, the UV index and solar radiation for '
-        'your station.\n\n'
+        'your location. The location is the latitude and longitude in '
+        'Settings; when those are empty, the app uses the station location.'
+        '\n\n'
         'It also shows an Earth picture with the daylight side bright and the '
         'night side dark for the current time. The day and night edge is '
         'calculated on this device with the NOAA solar equations from a NASA '
@@ -1026,7 +1057,12 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // FB Changed (20261220): the old last line is kept, commented, for
         // history. The layout editor button note follows it.
         // 'for another place. Use station location clears the custom point.',
-        'for another place. Use station location clears the custom point.\n\n'
+        // FB Changed (20261222): the button is named Use Settings location now,
+        // because the location can come from the latitude and longitude fields
+        // without a station. The old line is kept, commented, for history.
+        // 'for another place. Use station location clears the custom point.\n\n'
+        'for another place. Use Settings location clears the custom point.'
+        '\n\n'
         'In the layout editor, the ISS tile row has an ISS location and days '
         'button. It opens this same dialog, so the override is easy to reach '
         'on a touch screen.',
