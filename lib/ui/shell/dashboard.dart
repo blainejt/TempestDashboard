@@ -54,6 +54,44 @@ const double footerHeight = 52.0;
 const double footerAgeHealthGap = 20.0;
 const double footerUpdateToggleGap = 20.0;
 
+// FB Changed (20261221): the title shows the date and the time on one row.
+// The gap sits between the date and the time, and both use the Title clock
+// size setting.
+const double titleClockGap = 10.0;
+
+// FB Changed (20261221): the top bar now uses a Row, so this measure helper
+// is no longer used. It is kept, commented, for history.
+/*
+// FB Changed (20261221): the width in pixels of the one-row title clock for
+// the current settings and text size.
+double _titleClockRowWidth(BuildContext context, Profile profile) {
+  final size = titleClockFontSize(profile.titleClockSize);
+  final now = DateTime.now();
+  double measure(String text, double letterSpacing) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          fontSize: size,
+          fontWeight: FontWeight.w600,
+          letterSpacing: letterSpacing,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
+
+  return measure(dateLabel(now, profile.dateStyle), 0.4) +
+      titleClockGap +
+      measure(clock(now, seconds: true, hour12: profile.hour12), 0.6);
+}
+*/
+
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
 
@@ -436,6 +474,22 @@ class _TopBar extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
       child: LayoutBuilder(
         builder: (context, constraints) {
+          // FB Changed (20261221): the one-row title clock is wider than the
+          // old two-row stack. The top bar is now one Row: a flexible left
+          // block, the date and time in the middle, and the version and
+          // buttons on the right. The two side blocks get an equal share of
+          // the free space, so the clock stays centered. When the window is
+          // too narrow, the right block scales down a little, the station
+          // name shortens and the page row scrolls, so the clock can never
+          // cover them. The old Stack layout and width measure are kept,
+          // commented, for history.
+          /*
+          final clockRowWidth = _titleClockRowWidth(context, profile);
+          final half = (constraints.maxWidth - clockRowWidth) / 2 - 10;
+          final oldWidth = constraints.maxWidth * 0.44;
+          final leftWidth = oldWidth < half
+              ? oldWidth
+              : (half < 120.0 ? 120.0 : half);
           return SizedBox(
             height: 44,
             child: Stack(
@@ -443,9 +497,21 @@ class _TopBar extends StatelessWidget {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: SizedBox(
-                    width: constraints.maxWidth * 0.44,
+                    // FB Changed (20261221): the left block uses leftWidth so
+                    // the one-row clock has room in the middle. The old fixed
+                    // width is kept, commented, for history.
+                    // width: constraints.maxWidth * 0.44,
+                    width: leftWidth,
                     child: Row(
                       children: [
+          */
+          return SizedBox(
+            height: 44,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Row(
+                    children: [
                         // FB Changed (20261215): the caption shows the app icon
                         // from the weather-dashboard-icon artwork. The old
                         // generic glyph is kept, commented, for history.
@@ -504,6 +570,11 @@ class _TopBar extends StatelessWidget {
                       ],
                     ),
                   ),
+                // FB Changed (20261221): the clock sits in the middle of the
+                // Row now. It stays centered because the two expanded side
+                // blocks get equal space. The old Stack wrappers are kept,
+                // commented, for history.
+                /*
                 ),
                 Center(child: _TopClock(profile: profile)),
                 Align(
@@ -511,6 +582,17 @@ class _TopBar extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                */
+                _TopClock(profile: profile),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
                       // FB Changed (20261215): the app version sits in the
                       // top caption, left of the two buttons. The tooltip
                       // gives the full app name and version.
@@ -681,7 +763,19 @@ class _TopBar extends StatelessWidget {
                         icon: const Icon(Icons.settings_outlined),
                         tooltip: 'Settings',
                       ),
+                        ],
+                      ),
+                    ),
+                      // FB Changed (20261221): close the FittedBox, the Align
+                      // and the right Expanded, then the top bar Row. The old
+                      // Stack closing lines are kept, commented, for history.
+                      /*
                     ],
+                  ),
+                ),
+              ],
+            ),
+                      */
                   ),
                 ),
               ],
@@ -724,6 +818,13 @@ class _TopClockState extends State<_TopClock> {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
+    // FB Changed (20261221): the title shows the date first and the time
+    // second, on one row and at the same size. The size comes from the Title
+    // clock size setting (16, 20 or 24 px). The old two-row column is kept,
+    // commented, for history.
+    // FB Changed (20261221): the size setting now covers 8 px to 24 px, so the
+    // old range in the comment above is out of date.
+    /*
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -745,6 +846,32 @@ class _TopClockState extends State<_TopClock> {
           style: TextStyle(
             fontSize: 9.5,
             color: Colors.white.withValues(alpha: 0.55),
+          ),
+        ),
+      ],
+    );
+    */
+    final size = titleClockFontSize(widget.profile.titleClockSize);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          dateLabel(now, widget.profile.dateStyle),
+          style: TextStyle(
+            fontSize: size,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.4,
+            color: Colors.white.withValues(alpha: 0.75),
+          ),
+        ),
+        const SizedBox(width: titleClockGap),
+        Text(
+          clock(now, seconds: true, hour12: widget.profile.hour12),
+          style: TextStyle(
+            fontSize: size,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.6,
+            fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
           ),
         ),
       ],

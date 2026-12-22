@@ -19,6 +19,9 @@ import 'app/app.dart';
 import 'core/app_info.dart';
 import 'core/log.dart';
 import 'core/paths.dart';
+// FB Changed (20261221): the global error handlers also save a local error
+// report for the Report a problem or idea window.
+import 'core/report.dart';
 // FB Changed (20261221): the update helper branch and its job variable name.
 import 'data/update/update_applier.dart';
 import 'state/app_controller.dart';
@@ -60,9 +63,14 @@ Future<void> main() async {
       details.exception,
       details.stack,
     );
+    // FB Changed (20261221): save a local error report too. It does nothing
+    // before the app folders are ready and never stops the app.
+    _saveLocalErrorReport('Flutter error', details.exception, details.stack);
   };
   PlatformDispatcher.instance.onError = (error, stack) {
     AppLog.instance.error('Platform error', error, stack);
+    // FB Changed (20261221): save a local error report too.
+    _saveLocalErrorReport('Platform error', error, stack);
     return true;
   };
 
@@ -70,6 +78,9 @@ Future<void> main() async {
 
   await runZonedGuarded<Future<void>>(() async {
     final paths = await AppPaths.init();
+    // FB Changed (20261221): local error reports are saved in userdata/reports
+    // from this point on. An error before the folders exist is only logged.
+    AppReports.instance.attach(paths);
     final controller = AppController(paths: paths, bundle: rootBundle);
     await controller.bootstrap();
     // FB Changed (20261220): the saved profile picks full screen or windowed
@@ -84,10 +95,51 @@ Future<void> main() async {
     );
   }, (error, stack) {
     AppLog.instance.error('Uncaught error', error, stack);
+    // FB Changed (20261221): save a local error report too when the folders
+    // are ready, so the start error can be reported after the next start.
+    _saveLocalErrorReport('Uncaught error', error, stack);
     app = _FatalApp(message: '$error');
   });
 
   runApp(app);
+}
+
+// FB Changed (20261221): saves a local error report from a global error
+// handler. If the report code fails, the error is only in the app log and
+// the app keeps running.
+void _saveLocalErrorReport(String message, Object? error, StackTrace? stack) {
+  try {
+    unawaited(
+      AppReports.instance.captureError(
+        message,
+        error: error,
+        stack: stack,
+        screen: _reportScreenSize(),
+      ),
+    );
+  } catch (_) {
+    // The app log already holds the error.
+  }
+}
+
+// FB Changed (20261221): the screen size text for a saved error report. A
+// failed read shows unknown.
+String _reportScreenSize() {
+  try {
+    final views = PlatformDispatcher.instance.views;
+    if (views.isEmpty) {
+      return 'unknown';
+    }
+    final view = views.first;
+    final ratio = view.devicePixelRatio;
+    if (ratio <= 0) {
+      return 'unknown';
+    }
+    final size = view.physicalSize / ratio;
+    return reportScreenLabel(size.width, size.height);
+  } catch (_) {
+    return 'unknown';
+  }
 }
 
 // FB Changed (20261220): the start mode comes from the saved profile. The old

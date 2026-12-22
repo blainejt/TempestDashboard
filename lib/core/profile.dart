@@ -23,6 +23,11 @@ class Profile {
     this.themeId = 'cockpit',
     this.hour12 = false,
     this.dateStyle = 'weekday',
+    // FB Changed (20261221): the title clock and date size choice (normal,
+    // large or extraLarge). Old profiles use normal (16 px).
+    // FB Changed (20261221): the size list now runs from tiny (8 px) to
+    // extraLarge (24 px). Old profiles still use normal (16 px).
+    this.titleClockSize = 'normal',
     this.loopMs = 900,
     this.radarSource = '',
     this.satelliteSource = '',
@@ -57,6 +62,10 @@ class Profile {
 
   /// One of the keys in [dateStyleLabels].
   String dateStyle;
+
+  /// FB Changed (20261221): one of the keys in [titleClockSizeLabels]. It
+  /// sets the size of the date and the time in the title bar.
+  String titleClockSize;
 
   /// Time each radar or satellite frame is shown, in milliseconds.
   int loopMs;
@@ -107,6 +116,8 @@ class Profile {
     'themeId': themeId,
     'hour12': hour12,
     'dateStyle': dateStyle,
+    // FB Changed (20261221): save the title clock size choice.
+    'titleClockSize': titleClockSize,
     'loopMs': loopMs,
     'radarSource': radarSource,
     'satelliteSource': satelliteSource,
@@ -150,6 +161,11 @@ class Profile {
     final dateStyle = json['dateStyle'] is String
         ? json['dateStyle'] as String
         : 'weekday';
+    // FB Changed (20261221): an old profile has no title clock size, so it
+    // uses normal (16 px). An unknown key falls back to normal too.
+    final titleClockSize = json['titleClockSize'] is String
+        ? json['titleClockSize'] as String
+        : 'normal';
     return Profile(
       stationId: json['stationId'] is String ? json['stationId'] as String : '',
       stationName: json['stationName'] is String
@@ -173,6 +189,10 @@ class Profile {
           : 'cockpit',
       hour12: json['hour12'] is bool ? json['hour12'] as bool : false,
       dateStyle: dateStyleLabels.containsKey(dateStyle) ? dateStyle : 'weekday',
+      // FB Changed (20261221): keep a known title clock size, else normal.
+      titleClockSize: titleClockSizeLabels.containsKey(titleClockSize)
+          ? titleClockSize
+          : 'normal',
       loopMs: json['loopMs'] is num
           ? (json['loopMs'] as num).toInt().clamp(200, 5000)
           : 900,

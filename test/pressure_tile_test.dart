@@ -4,10 +4,15 @@
 // bad painter or a clipped scale fails here.
 
 import 'dart:io';
+// FB Changed (20261221): the painted gauge test reads the pixels of a
+// RepaintBoundary, so it needs the UI image format.
+import 'dart:ui' as ui;
 
 // The SDK marks the material import path; the widgets still build.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+// FB Changed (20261221): the painted gauge test needs the repaint boundary.
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 // FB Changed (20261215): the package name is tempest_dashboard now. The old
@@ -129,6 +134,14 @@ void main() {
     // FB Changed (20261214): the graph reaches the right edge of the tile.
     final tileRight = tester.getTopRight(find.byType(TileBuilder)).dx;
     expect(tester.getTopRight(graph).dx, greaterThan(tileRight - 20));
+    // FB Changed (20261221): the gauge box fills the tile height like the
+    // line graph. The old fixed 58 px gauge height is kept in this note for
+    // history.
+    final gaugeBox = tester.getSize(graph);
+    expect(
+      gaugeBox.height,
+      closeTo(tester.getSize(find.byType(TileBuilder)).height, 0.5),
+    );
     // FB Changed (20261215): three characters (24 px) of empty space sit
     // between the value text and the graph or gauge.
     final gap = find.byKey(const ValueKey('pressure-gap'));
@@ -185,6 +198,9 @@ void main() {
       tester.getSize(graph).height,
       closeTo(tester.getSize(find.byType(TileBuilder)).height, 0.5),
     );
+    // FB Changed (20261221): the gauge and the line graph take the same box.
+    expect(tester.getSize(graph).width, closeTo(gaugeBox.width, 0.5));
+    expect(tester.getSize(graph).height, closeTo(gaugeBox.height, 0.5));
     expect(find.textContaining('H 761.0 '), findsOneWidget);
 
     // FB Changed (20261214): a one row tile must scale the block, not overflow
@@ -376,5 +392,197 @@ void main() {
     final big = await measure(8);
     expect(big[0], closeTo(normal[0], 0.5));
     expect(big[1], greaterThan(normal[1]));
+  });
+
+  // FB Changed (20261221): the gauge dial is the largest round dial that fits
+  // the box above the scale numbers, so a tall box gives a big dial and a
+  // tiny box gives no dial and no crash.
+  test('the pressure gauge dial fills its box', () {
+    final tall = pressureGaugeGeometry(const Size(160, 140), 1.0);
+    expect(tall.radius, greaterThan(60));
+    // The arc top and its two ends stay inside the box, and the numbers keep
+    // their strip at the bottom.
+    expect(tall.centre.dy - tall.radius, greaterThanOrEqualTo(0));
+    expect(
+      tall.centre.dy + tall.radius * 0.588,
+      lessThanOrEqualTo(140 - tall.labelSize * 1.3),
+    );
+    expect(tall.centre.dx - tall.radius, greaterThanOrEqualTo(0));
+    expect(tall.centre.dx + tall.radius, lessThanOrEqualTo(160));
+    // A narrow box limits the dial by its width.
+    final narrow = pressureGaugeGeometry(const Size(80, 140), 1.0);
+    expect(narrow.radius, closeTo(34, 0.01));
+    // A bigger text size makes the numbers bigger, and a tiny box draws no
+    // dial at all.
+    final scaled = pressureGaugeGeometry(const Size(160, 140), 2.0);
+    expect(scaled.labelSize, greaterThan(tall.labelSize));
+    expect(pressureGaugeGeometry(const Size(20, 12), 1.0).radius, 0);
+    expect(pressureGaugeGeometry(Size.zero, 1.0).radius, 0);
+    expect(pressureGaugeGeometry(const Size(160, 140), double.nan).radius,
+        greaterThan(0));
+    // FB Changed (20261221): the edge gap grows with the box, so the ring and
+    // ticks of a very large dial stay inside the box.
+    final square = pressureGaugeGeometry(const Size(300, 300), 1.0);
+    expect(square.centre.dx - square.radius, greaterThanOrEqualTo(10));
+    expect(square.radius * 1.05, lessThanOrEqualTo(150));
+    final huge = pressureGaugeGeometry(const Size(1300, 600), 1.0);
+    expect(
+      huge.centre.dy - huge.radius - huge.radius * 0.09 * 0.5,
+      greaterThanOrEqualTo(0),
+    );
+    expect(huge.centre.dx - huge.radius, greaterThanOrEqualTo(0));
+  });
+
+  // FB Changed (20261221): the painted gauge shows a big dial that fills its
+  // box like the line graph, and nothing is drawn outside the box.
+  testWidgets('the painted pressure gauge fills its box with a large dial', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_gauge_px');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    final now = DateTime.now().toUtc();
+    controller.observation = Observation(
+      time: now,
+      windLull: 0,
+      windAvg: 0,
+      windGust: 0,
+      windDirection: 0,
+      pressure: 1013.2,
+      temperature: 5,
+      humidity: 60,
+      illuminance: 0,
+      uv: 0,
+      solarRadiation: 0,
+      rainAccumulated: 0,
+      precipType: 0,
+      strikeDistance: 0,
+      strikeCount: 0,
+      battery: 2.6,
+      reportIntervalMinutes: 1,
+      dayRain: 0,
+      rainFinal: null,
+      dayRainFinal: 0,
+    );
+    controller.pressureHistory
+      ..clear()
+      ..addAll(<PressurePoint>[
+        for (var i = 6; i >= 0; i--)
+          PressurePoint(
+            now.subtract(Duration(minutes: i * 30)),
+            1011.6 + (6 - i) * 0.25,
+          ),
+      ]);
+    const gaugeTile = TileSpec(
+      id: 'p-gauge-px',
+      type: 'pressure',
+      title: 'PRESSURE',
+      x: 0,
+      y: 0,
+      w: 12,
+      h: 1,
+      options: <String, dynamic>{'style': 'gauge', 'pressureUnit': 'inhg'},
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          backgroundColor: const Color(0xFF000000),
+          body: Center(
+            child: RepaintBoundary(
+              key: const ValueKey('gauge-shot'),
+              child: SizedBox(
+                width: 380,
+                height: 170,
+                child: TileBuilder(tile: gaugeTile, controller: controller),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    final graph = find.byKey(const ValueKey('pressure-graph'));
+    expect(graph, findsOneWidget);
+    final shot = find.byKey(const ValueKey('gauge-shot'));
+    final origin = tester.getTopLeft(shot);
+    final box = tester.getRect(graph).shift(-origin);
+    final boundary = tester.renderObject<RenderRepaintBoundary>(shot);
+    var imageWidth = 0;
+    var imageHeight = 0;
+    late List<int> pixels;
+    await tester.runAsync(() async {
+      final image = await boundary.toImage();
+      final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      imageWidth = image.width;
+      imageHeight = image.height;
+      image.dispose();
+      if (data == null) {
+        throw StateError('The gauge shot has no pixels.');
+      }
+      pixels = data.buffer.asUint8List();
+    });
+    final left = box.left.floor();
+    final top = box.top.floor();
+    final right = box.right.ceil();
+    final bottom = box.bottom.ceil();
+    // The corner of the gauge area has no drawing, so it is the background
+    // to compare every other pixel with.
+    final bgIndex = ((top + 1) * imageWidth + (left + 1)) * 4;
+    final bgR = pixels[bgIndex];
+    final bgG = pixels[bgIndex + 1];
+    final bgB = pixels[bgIndex + 2];
+    var painted = 0;
+    var outside = 0;
+    var minX = imageWidth;
+    var maxX = -1;
+    var minY = imageHeight;
+    var maxY = -1;
+    for (var y = top - 2; y < bottom + 2; y++) {
+      if (y < 0 || y >= imageHeight) {
+        continue;
+      }
+      for (var x = left - 2; x < right + 2; x++) {
+        if (x < 0 || x >= imageWidth) {
+          continue;
+        }
+        final i = (y * imageWidth + x) * 4;
+        final diff =
+            (pixels[i] - bgR).abs() +
+            (pixels[i + 1] - bgG).abs() +
+            (pixels[i + 2] - bgB).abs();
+        if (diff <= 30) {
+          continue;
+        }
+        if (x < left || x >= right || y < top || y >= bottom) {
+          outside++;
+          continue;
+        }
+        painted++;
+        if (x < minX) {
+          minX = x;
+        }
+        if (x > maxX) {
+          maxX = x;
+        }
+        if (y < minY) {
+          minY = y;
+        }
+        if (y > maxY) {
+          maxY = y;
+        }
+      }
+    }
+    // A big dial: the paint spans most of the gauge box height and width.
+    expect(painted, greaterThan(500));
+    expect(maxX - minX + 1, greaterThan(((right - left) * 0.8).round()));
+    expect(maxY - minY + 1, greaterThan(((bottom - top) * 0.75).round()));
+    // Nothing is drawn outside the gauge box.
+    expect(outside, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

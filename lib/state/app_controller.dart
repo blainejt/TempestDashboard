@@ -31,6 +31,12 @@ import '../core/units.dart';
 import '../data/map/land.dart';
 // FB Changed (20261213): the satellite tile draws the bundled country lines.
 import '../data/map/borders.dart';
+// FB Changed (20261221): the local radar map draws county lines for
+// reference. They come from the US Census TIGERweb service. The city labels
+// were removed on request because the list was too small; the old import line
+// is kept, commented, for history.
+// import '../data/map/us_cities.dart';
+import '../data/sources/counties.dart';
 // FB Changed (20261213): the local radar tile adds the US Census road image.
 import '../data/sources/roads.dart';
 import '../data/sources/air.dart';
@@ -142,6 +148,9 @@ class AppController extends ChangeNotifier {
   // FB Changed (20261213): state and province lines for the satellite tile.
   // They come from the same bundled Natural Earth set.
   List<List<LatLng>> stateBorders = const <List<LatLng>>[];
+  // FB Changed (20261221): the city labels were removed on request because the
+  // list was too small. The old field is kept, commented, for history.
+  // List<CityReference> usCities = const <CityReference>[];
 
   List<LayoutSpec> layouts = <LayoutSpec>[];
   List<ThemeSpec> themes = <ThemeSpec>[];
@@ -404,6 +413,9 @@ class AppController extends ChangeNotifier {
   // FB Changed (20261213): the white major road overlay for the local radar.
   // The US Census service supplies it; it is kept until the station changes.
   ImageFrame? localRadarRoads;
+  // FB Changed (20261221): the county line overlay for the US local radar.
+  // The Census service supplies it; it is kept until the station changes.
+  ImageFrame? localRadarCounties;
   LatLngBounds? localRadarBounds;
   String? localRadarLabel;
   final List<PressurePoint> pressureHistory = <PressurePoint>[];
@@ -548,6 +560,9 @@ class AppController extends ChangeNotifier {
   // FB Changed (20261213): a failed road fetch waits 30 minutes, so a broken
   // Census service is not called again on every four-minute radar poll.
   DateTime? _roadsFailedAt;
+  // FB Changed (20261221): the same 30 minute wait for a failed county line
+  // fetch.
+  DateTime? _countiesFailedAt;
   bool _localRadarPending = false;
 
   bool get hasStation =>
@@ -583,6 +598,9 @@ class AppController extends ChangeNotifier {
     // FB Changed (20261213): the state and province lines load with the
     // country lines, so the satellite tile never waits on a map service.
     stateBorders = (await StateBorders.load(bundle)).lines;
+    // FB Changed (20261221): the city labels were removed on request. The old
+    // load line is kept, commented, for history.
+    // usCities = (await UsCities.load(bundle)).cities;
     // FB Changed (20261213): old lines kept for history. The config result was
     // reported before its health entry existed, so the strip said "waiting".
     // await _loadConfig();
@@ -1884,6 +1902,8 @@ class AppController extends ChangeNotifier {
         localRadarFrames = <ImageFrame>[];
         localRadarBorder = null;
         localRadarRoads = null;
+        // FB Changed (20261221): the county lines go with the other overlays.
+        localRadarCounties = null;
         localRadarBounds = null;
         localRadarLabel = null;
         // FB Changed (20261214): no source means no fetch state to show.
@@ -2058,6 +2078,39 @@ class AppController extends ChangeNotifier {
           localRadarRoads = roads;
           notifyListeners();
         }
+        // FB Changed (20261221): county lines from the official US Census
+        // TIGERweb service, drawn under the state lines. The lines do not
+        // move, so the first copy is kept until the station changes. A
+        // failure is logged and retried after 30 minutes, like the roads.
+        var counties = localRadarCounties;
+        if (run == _localRadarRun && counties == null && !_countiesPaused) {
+          try {
+            counties = await _images!.load(
+              source: censusCountiesSourceFor(bounds),
+              bounds: bounds,
+              width: 900,
+              height: _radarFrameHeight(bounds),
+            );
+            if (run == _localRadarRun) {
+              _countiesFailedAt = null;
+            }
+          } catch (error) {
+            // FB Changed (20261221): a failure from an old radar run does not
+            // pause the county fetch for the new station.
+            if (run == _localRadarRun) {
+              _countiesFailedAt = DateTime.now();
+            }
+            AppLog.instance.warn('Local radar counties failed ($error)');
+          }
+        }
+        // FB Changed (20261221): notify only when a new county copy arrives,
+        // not on every poll that reuses the cached copy.
+        if (run == _localRadarRun &&
+            counties != null &&
+            !identical(counties, localRadarCounties)) {
+          localRadarCounties = counties;
+          notifyListeners();
+        }
       }
     } on RateLimited catch (error) {
       if (run == _localRadarRun) {
@@ -2072,6 +2125,8 @@ class AppController extends ChangeNotifier {
         localRadarFrames = <ImageFrame>[];
         localRadarBorder = null;
         localRadarRoads = null;
+        // FB Changed (20261221): the county lines go with the other overlays.
+        localRadarCounties = null;
         localRadarBounds = null;
         localRadarLabel = null;
         // FB Changed (20261214): keep the last successful fetch time and mark
@@ -2299,6 +2354,11 @@ class AppController extends ChangeNotifier {
 
   /// FB Changed (20261220): the point the ISS pass list is calculated for.
   LatLng? get issLocationPoint => _issPoint();
+
+  /// FB Changed (20261221): the saved orbit record, so the ISS tile map can
+  /// show where the station is and the ground track. The field stays private
+  /// because only this controller loads and replaces the record.
+  IssTle? get issTle => _issTle;
 
   /// FB Changed (20261220): passes that have not ended yet. The tile and the
   /// dialog use this list, so an ended pass is never shown as the next pass.
@@ -2557,6 +2617,14 @@ class AppController extends ChangeNotifier {
   // FB Changed (20261213): skip the road call for 30 minutes after a failure.
   bool get _roadsPaused {
     final at = _roadsFailedAt;
+    return at != null &&
+        DateTime.now().difference(at) < const Duration(minutes: 30);
+  }
+
+  // FB Changed (20261221): skip the county line call for 30 minutes after a
+  // failure, the same rule as the road overlay.
+  bool get _countiesPaused {
+    final at = _countiesFailedAt;
     return at != null &&
         DateTime.now().difference(at) < const Duration(minutes: 30);
   }
@@ -3804,6 +3872,8 @@ class AppController extends ChangeNotifier {
     localRadarFrames = <ImageFrame>[];
     localRadarBorder = null;
     localRadarRoads = null;
+    // FB Changed (20261221): the county lines go with the other overlays.
+    localRadarCounties = null;
     localRadarBounds = null;
     localRadarLabel = null;
     localRadarMessage = null;
@@ -3846,6 +3916,9 @@ class AppController extends ChangeNotifier {
     String? themeId,
     bool? hour12,
     String? dateStyle,
+    // FB Changed (20261221): the title clock and date size choice is saved
+    // with the profile too.
+    String? titleClockSize,
     int? loopMs,
     String? radarSource,
     String? satelliteSource,
@@ -3882,6 +3955,12 @@ class AppController extends ChangeNotifier {
     }
     if (dateStyle != null) {
       profile.dateStyle = dateStyle;
+    }
+    // FB Changed (20261221): save the title clock size choice. An unknown key
+    // is ignored, so the saved profile stays valid.
+    if (titleClockSize != null &&
+        titleClockSizeLabels.containsKey(titleClockSize)) {
+      profile.titleClockSize = titleClockSize;
     }
     if (loopMs != null) {
       profile.loopMs = loopMs.clamp(200, 5000);
@@ -3948,6 +4027,10 @@ class AppController extends ChangeNotifier {
       localRadarBorder = null;
       localRadarRoads = null;
       _roadsFailedAt = null;
+      // FB Changed (20261221): the county lines and their retry wait belong
+      // to the old station too.
+      localRadarCounties = null;
+      _countiesFailedAt = null;
       localRadarBounds = null;
       localRadarLabel = null;
       localRadarMessage = null;

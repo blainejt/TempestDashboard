@@ -31,6 +31,8 @@ publish_to: 'none'
 # is kept, commented, for history.
 # FB Changed (20261221): the version is 0.0.10 with build 10 now. The old line
 # is kept, commented, for history.
+# FB Changed (20261222): the version is 0.5.0 with build 11 now. The old line
+# is kept, commented, for history.
 # version: 1.0.0+1
 # version: 0.0.1+1
 # version: 0.0.2+2
@@ -41,7 +43,8 @@ publish_to: 'none'
 # version: 0.0.7+7
 # version: 0.0.8+8
 # version: 0.0.9+9
-version: 0.0.10+10
+# version: 0.0.10+10
+version: 0.5.0+11
 
 environment:
   sdk: '>=3.14.0 <4.0.0'
@@ -83,7 +86,14 @@ flutter:
     # FB Changed (20261215): the app icon for the top caption comes from the
     # weather-dashboard-icon artwork.
     - assets/icon/
-    - assets/map/
+    # FB Changed (20261221): the city labels were removed on request, so the
+    # city list is not used by the app now and is not bundled. The map files
+    # are listed one by one instead of the whole folder. The old line is kept,
+    # commented, for history.
+    # - assets/map/
+    - assets/map/ne_110m_admin_0_boundary_lines_land.geojson
+    - assets/map/ne_110m_admin_1_states_provinces_lines.geojson
+    - assets/map/ne_110m_land.geojson
     # FB Changed (20261215): the Earth base map for the Sun tile.
     - assets/earth/
     - config/layouts/

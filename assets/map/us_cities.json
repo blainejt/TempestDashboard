@@ -1,0 +1,2107 @@
+{
+  "schema": "tempest.cities/1",
+  "vintage": 2025,
+  "source": "U.S. Census Bureau, Vintage 2025 city and town population totals and 2025 Gazetteer places",
+  "cities": [
+    {
+      "name": "New York",
+      "state": "NY",
+      "lat": 40.66271,
+      "lon": -73.93868,
+      "population": 8584629
+    },
+    {
+      "name": "Los Angeles",
+      "state": "CA",
+      "lat": 34.01939,
+      "lon": -118.41083,
+      "population": 3869089
+    },
+    {
+      "name": "Chicago",
+      "state": "IL",
+      "lat": 41.83705,
+      "lon": -87.68494,
+      "population": 2731585
+    },
+    {
+      "name": "Houston",
+      "state": "TX",
+      "lat": 29.78574,
+      "lon": -95.38881,
+      "population": 2397315
+    },
+    {
+      "name": "Phoenix",
+      "state": "AZ",
+      "lat": 33.57215,
+      "lon": -112.09013,
+      "population": 1665481
+    },
+    {
+      "name": "Philadelphia",
+      "state": "PA",
+      "lat": 40.00938,
+      "lon": -75.13335,
+      "population": 1574281
+    },
+    {
+      "name": "San Antonio",
+      "state": "TX",
+      "lat": 29.46281,
+      "lon": -98.52464,
+      "population": 1548422
+    },
+    {
+      "name": "San Diego",
+      "state": "CA",
+      "lat": 32.83039,
+      "lon": -117.12092,
+      "population": 1406106
+    },
+    {
+      "name": "Dallas",
+      "state": "TX",
+      "lat": 32.79333,
+      "lon": -96.76651,
+      "population": 1329491
+    },
+    {
+      "name": "Fort Worth",
+      "state": "TX",
+      "lat": 32.78195,
+      "lon": -97.34857,
+      "population": 1028117
+    },
+    {
+      "name": "Jacksonville",
+      "state": "FL",
+      "lat": 30.33686,
+      "lon": -81.6616,
+      "population": 1017689
+    },
+    {
+      "name": "Austin",
+      "state": "TX",
+      "lat": 30.29862,
+      "lon": -97.75413,
+      "population": 1002632
+    },
+    {
+      "name": "San Jose",
+      "state": "CA",
+      "lat": 37.29601,
+      "lon": -121.81455,
+      "population": 989814
+    },
+    {
+      "name": "Charlotte",
+      "state": "NC",
+      "lat": 35.20905,
+      "lon": -80.83099,
+      "population": 964784
+    },
+    {
+      "name": "Columbus",
+      "state": "OH",
+      "lat": 39.98553,
+      "lon": -82.98559,
+      "population": 938396
+    },
+    {
+      "name": "Indianapolis",
+      "state": "IN",
+      "lat": 39.77666,
+      "lon": -86.14593,
+      "population": 901116
+    },
+    {
+      "name": "San Francisco",
+      "state": "CA",
+      "lat": 37.72724,
+      "lon": -123.03223,
+      "population": 826079
+    },
+    {
+      "name": "Seattle",
+      "state": "WA",
+      "lat": 47.61933,
+      "lon": -122.35154,
+      "population": 784777
+    },
+    {
+      "name": "Denver",
+      "state": "CO",
+      "lat": 39.76185,
+      "lon": -104.88111,
+      "population": 740613
+    },
+    {
+      "name": "Nashville",
+      "state": "TN",
+      "lat": 36.1718,
+      "lon": -86.785,
+      "population": 721074
+    },
+    {
+      "name": "Oklahoma City",
+      "state": "OK",
+      "lat": 35.46708,
+      "lon": -97.51366,
+      "population": 719849
+    },
+    {
+      "name": "Washington",
+      "state": "DC",
+      "lat": 38.90424,
+      "lon": -77.01652,
+      "population": 693645
+    },
+    {
+      "name": "El Paso",
+      "state": "TX",
+      "lat": 31.84778,
+      "lon": -106.43111,
+      "population": 683012
+    },
+    {
+      "name": "Las Vegas",
+      "state": "NV",
+      "lat": 36.2335,
+      "lon": -115.26404,
+      "population": 679817
+    },
+    {
+      "name": "Boston",
+      "state": "MA",
+      "lat": 42.33855,
+      "lon": -71.01825,
+      "population": 672973
+    },
+    {
+      "name": "Detroit",
+      "state": "MI",
+      "lat": 42.38304,
+      "lon": -83.10224,
+      "population": 649095
+    },
+    {
+      "name": "Louisville",
+      "state": "KY",
+      "lat": 38.16538,
+      "lon": -85.64738,
+      "population": 641962
+    },
+    {
+      "name": "Portland",
+      "state": "OR",
+      "lat": 45.53695,
+      "lon": -122.64997,
+      "population": 635109
+    },
+    {
+      "name": "Memphis",
+      "state": "TN",
+      "lat": 35.10916,
+      "lon": -89.96851,
+      "population": 609647
+    },
+    {
+      "name": "Baltimore",
+      "state": "MD",
+      "lat": 39.30003,
+      "lon": -76.61048,
+      "population": 569997
+    },
+    {
+      "name": "Milwaukee",
+      "state": "WI",
+      "lat": 43.06335,
+      "lon": -87.9667,
+      "population": 562407
+    },
+    {
+      "name": "Albuquerque",
+      "state": "NM",
+      "lat": 35.10478,
+      "lon": -106.64681,
+      "population": 556588
+    },
+    {
+      "name": "Fresno",
+      "state": "CA",
+      "lat": 36.78268,
+      "lon": -119.79336,
+      "population": 555549
+    },
+    {
+      "name": "Tucson",
+      "state": "AZ",
+      "lat": 32.15304,
+      "lon": -110.87077,
+      "population": 548371
+    },
+    {
+      "name": "Sacramento",
+      "state": "CA",
+      "lat": 38.56769,
+      "lon": -121.46816,
+      "population": 536449
+    },
+    {
+      "name": "Atlanta",
+      "state": "GA",
+      "lat": 33.76291,
+      "lon": -84.42267,
+      "population": 529110
+    },
+    {
+      "name": "Kansas City",
+      "state": "MO",
+      "lat": 39.12515,
+      "lon": -94.55031,
+      "population": 521220
+    },
+    {
+      "name": "Mesa",
+      "state": "AZ",
+      "lat": 33.39935,
+      "lon": -111.71597,
+      "population": 513656
+    },
+    {
+      "name": "Raleigh",
+      "state": "NC",
+      "lat": 35.83187,
+      "lon": -78.64104,
+      "population": 506306
+    },
+    {
+      "name": "Colorado Springs",
+      "state": "CO",
+      "lat": 38.86726,
+      "lon": -104.76075,
+      "population": 494743
+    },
+    {
+      "name": "Miami",
+      "state": "FL",
+      "lat": 25.77516,
+      "lon": -80.20861,
+      "population": 489812
+    },
+    {
+      "name": "Omaha",
+      "state": "NE",
+      "lat": 41.2627,
+      "lon": -96.05348,
+      "population": 488797
+    },
+    {
+      "name": "Virginia Beach",
+      "state": "VA",
+      "lat": 36.77952,
+      "lon": -76.02914,
+      "population": 453737
+    },
+    {
+      "name": "Long Beach",
+      "state": "CA",
+      "lat": 33.78079,
+      "lon": -118.16818,
+      "population": 450469
+    },
+    {
+      "name": "Oakland",
+      "state": "CA",
+      "lat": 37.76985,
+      "lon": -122.22569,
+      "population": 440838
+    },
+    {
+      "name": "Minneapolis",
+      "state": "MN",
+      "lat": 44.96332,
+      "lon": -93.26832,
+      "population": 430324
+    },
+    {
+      "name": "Bakersfield",
+      "state": "CA",
+      "lat": 35.35317,
+      "lon": -119.03792,
+      "population": 422165
+    },
+    {
+      "name": "Tulsa",
+      "state": "OK",
+      "lat": 36.12795,
+      "lon": -95.90232,
+      "population": 416209
+    },
+    {
+      "name": "Tampa",
+      "state": "FL",
+      "lat": 27.97009,
+      "lon": -82.47967,
+      "population": 413554
+    },
+    {
+      "name": "Aurora",
+      "state": "CO",
+      "lat": 39.70954,
+      "lon": -104.72051,
+      "population": 410053
+    },
+    {
+      "name": "Arlington",
+      "state": "TX",
+      "lat": 32.70071,
+      "lon": -97.12469,
+      "population": 402134
+    },
+    {
+      "name": "Wichita",
+      "state": "KS",
+      "lat": 37.69064,
+      "lon": -97.34584,
+      "population": 400987
+    },
+    {
+      "name": "Cleveland",
+      "state": "OH",
+      "lat": 41.47846,
+      "lon": -81.67943,
+      "population": 363608
+    },
+    {
+      "name": "New Orleans",
+      "state": "LA",
+      "lat": 30.05342,
+      "lon": -89.9345,
+      "population": 362154
+    },
+    {
+      "name": "Henderson",
+      "state": "NV",
+      "lat": 36.00896,
+      "lon": -115.0268,
+      "population": 353289
+    },
+    {
+      "name": "Honolulu",
+      "state": "HI",
+      "lat": 21.32435,
+      "lon": -157.84764,
+      "population": 341868
+    },
+    {
+      "name": "Anaheim",
+      "state": "CA",
+      "lat": 33.8555,
+      "lon": -117.75866,
+      "population": 341008
+    },
+    {
+      "name": "Orlando",
+      "state": "FL",
+      "lat": 28.47282,
+      "lon": -81.32024,
+      "population": 333888
+    },
+    {
+      "name": "Lexington-Fayette",
+      "state": "KY",
+      "lat": 38.04068,
+      "lon": -84.45827,
+      "population": 329751
+    },
+    {
+      "name": "Stockton",
+      "state": "CA",
+      "lat": 37.97655,
+      "lon": -121.3086,
+      "population": 324597
+    },
+    {
+      "name": "Newark",
+      "state": "NJ",
+      "lat": 40.72422,
+      "lon": -74.17257,
+      "population": 323808
+    },
+    {
+      "name": "Riverside",
+      "state": "CA",
+      "lat": 33.93814,
+      "lon": -117.39317,
+      "population": 323057
+    },
+    {
+      "name": "Irvine",
+      "state": "CA",
+      "lat": 33.6784,
+      "lon": -117.77125,
+      "population": 318764
+    },
+    {
+      "name": "Corpus Christi",
+      "state": "TX",
+      "lat": 27.75425,
+      "lon": -97.17338,
+      "population": 317247
+    },
+    {
+      "name": "Santa Ana",
+      "state": "CA",
+      "lat": 33.73633,
+      "lon": -117.8829,
+      "population": 315586
+    },
+    {
+      "name": "Cincinnati",
+      "state": "OH",
+      "lat": 39.14018,
+      "lon": -84.50583,
+      "population": 314367
+    },
+    {
+      "name": "Greensboro",
+      "state": "NC",
+      "lat": 36.09485,
+      "lon": -79.82362,
+      "population": 308667
+    },
+    {
+      "name": "Pittsburgh",
+      "state": "PA",
+      "lat": 40.43994,
+      "lon": -79.97568,
+      "population": 307632
+    },
+    {
+      "name": "St. Paul",
+      "state": "MN",
+      "lat": 44.9489,
+      "lon": -93.10406,
+      "population": 306684
+    },
+    {
+      "name": "Durham",
+      "state": "NC",
+      "lat": 35.97793,
+      "lon": -78.89811,
+      "population": 305561
+    },
+    {
+      "name": "Jersey City",
+      "state": "NJ",
+      "lat": 40.71142,
+      "lon": -74.06476,
+      "population": 302013
+    },
+    {
+      "name": "Lincoln",
+      "state": "NE",
+      "lat": 40.81028,
+      "lon": -96.67486,
+      "population": 301522
+    },
+    {
+      "name": "North Las Vegas",
+      "state": "NV",
+      "lat": 36.28986,
+      "lon": -115.08918,
+      "population": 296653
+    },
+    {
+      "name": "Plano",
+      "state": "TX",
+      "lat": 33.05077,
+      "lon": -96.74794,
+      "population": 293028
+    },
+    {
+      "name": "Gilbert",
+      "state": "AZ",
+      "lat": 33.31034,
+      "lon": -111.74312,
+      "population": 287285
+    },
+    {
+      "name": "Anchorage",
+      "state": "AK",
+      "lat": 61.17425,
+      "lon": -149.28433,
+      "population": 287155
+    },
+    {
+      "name": "Madison",
+      "state": "WI",
+      "lat": 43.08781,
+      "lon": -89.42986,
+      "population": 286233
+    },
+    {
+      "name": "Reno",
+      "state": "NV",
+      "lat": 39.5491,
+      "lon": -119.84991,
+      "population": 283621
+    },
+    {
+      "name": "Chandler",
+      "state": "AZ",
+      "lat": 33.28276,
+      "lon": -111.85182,
+      "population": 278748
+    },
+    {
+      "name": "St. Louis",
+      "state": "MO",
+      "lat": 38.6357,
+      "lon": -90.24458,
+      "population": 278144
+    },
+    {
+      "name": "Chula Vista",
+      "state": "CA",
+      "lat": 32.62767,
+      "lon": -117.01517,
+      "population": 275533
+    },
+    {
+      "name": "Fort Wayne",
+      "state": "IN",
+      "lat": 41.08819,
+      "lon": -85.14279,
+      "population": 275203
+    },
+    {
+      "name": "Buffalo",
+      "state": "NY",
+      "lat": 42.89249,
+      "lon": -78.85969,
+      "population": 274613
+    },
+    {
+      "name": "Lubbock",
+      "state": "TX",
+      "lat": 33.5619,
+      "lon": -101.88888,
+      "population": 273071
+    },
+    {
+      "name": "Laredo",
+      "state": "TX",
+      "lat": 27.56038,
+      "lon": -99.48918,
+      "population": 269515
+    },
+    {
+      "name": "Port St. Lucie",
+      "state": "FL",
+      "lat": 27.28055,
+      "lon": -80.38826,
+      "population": 268062
+    },
+    {
+      "name": "St. Petersburg",
+      "state": "FL",
+      "lat": 27.76273,
+      "lon": -82.64413,
+      "population": 264033
+    },
+    {
+      "name": "Toledo",
+      "state": "OH",
+      "lat": 41.66407,
+      "lon": -83.58186,
+      "population": 263423
+    },
+    {
+      "name": "Glendale",
+      "state": "AZ",
+      "lat": 33.53311,
+      "lon": -112.1899,
+      "population": 260572
+    },
+    {
+      "name": "Winston-Salem",
+      "state": "NC",
+      "lat": 36.10286,
+      "lon": -80.26083,
+      "population": 257271
+    },
+    {
+      "name": "Irving",
+      "state": "TX",
+      "lat": 32.85775,
+      "lon": -96.97002,
+      "population": 257076
+    },
+    {
+      "name": "Chesapeake",
+      "state": "VA",
+      "lat": 36.67938,
+      "lon": -76.30179,
+      "population": 255332
+    },
+    {
+      "name": "Garland",
+      "state": "TX",
+      "lat": 32.90983,
+      "lon": -96.63033,
+      "population": 249625
+    },
+    {
+      "name": "Scottsdale",
+      "state": "AZ",
+      "lat": 33.68427,
+      "lon": -111.86145,
+      "population": 243006
+    },
+    {
+      "name": "Boise",
+      "state": "ID",
+      "lat": 43.59805,
+      "lon": -116.2316,
+      "population": 238429
+    },
+    {
+      "name": "Richmond",
+      "state": "VA",
+      "lat": 37.5314,
+      "lon": -77.47601,
+      "population": 237257
+    },
+    {
+      "name": "Frisco",
+      "state": "TX",
+      "lat": 33.15543,
+      "lon": -96.8226,
+      "population": 236955
+    },
+    {
+      "name": "Cape Coral",
+      "state": "FL",
+      "lat": 26.64319,
+      "lon": -81.99736,
+      "population": 236264
+    },
+    {
+      "name": "McKinney",
+      "state": "TX",
+      "lat": 33.20112,
+      "lon": -96.66416,
+      "population": 236001
+    },
+    {
+      "name": "Huntsville",
+      "state": "AL",
+      "lat": 34.69772,
+      "lon": -86.67667,
+      "population": 233627
+    },
+    {
+      "name": "Norfolk",
+      "state": "VA",
+      "lat": 36.92301,
+      "lon": -76.24464,
+      "population": 231013
+    },
+    {
+      "name": "Hialeah",
+      "state": "FL",
+      "lat": 25.86994,
+      "lon": -80.30286,
+      "population": 230968
+    },
+    {
+      "name": "Spokane",
+      "state": "WA",
+      "lat": 47.66694,
+      "lon": -117.43332,
+      "population": 230783
+    },
+    {
+      "name": "Tacoma",
+      "state": "WA",
+      "lat": 47.2522,
+      "lon": -122.45983,
+      "population": 229816
+    },
+    {
+      "name": "Santa Clarita",
+      "state": "CA",
+      "lat": 34.4165,
+      "lon": -118.50069,
+      "population": 228430
+    },
+    {
+      "name": "Fremont",
+      "state": "CA",
+      "lat": 37.49446,
+      "lon": -121.94115,
+      "population": 226442
+    },
+    {
+      "name": "Baton Rouge",
+      "state": "LA",
+      "lat": 30.44217,
+      "lon": -91.13089,
+      "population": 222795
+    },
+    {
+      "name": "San Bernardino",
+      "state": "CA",
+      "lat": 34.14114,
+      "lon": -117.29463,
+      "population": 222044
+    },
+    {
+      "name": "Fontana",
+      "state": "CA",
+      "lat": 34.10969,
+      "lon": -117.46289,
+      "population": 221223
+    },
+    {
+      "name": "Modesto",
+      "state": "CA",
+      "lat": 37.63753,
+      "lon": -121.00305,
+      "population": 219652
+    },
+    {
+      "name": "Salt Lake City",
+      "state": "UT",
+      "lat": 40.77693,
+      "lon": -111.93099,
+      "population": 218428
+    },
+    {
+      "name": "Moreno Valley",
+      "state": "CA",
+      "lat": 33.92325,
+      "lon": -117.20569,
+      "population": 214263
+    },
+    {
+      "name": "Worcester",
+      "state": "MA",
+      "lat": 42.26948,
+      "lon": -71.80778,
+      "population": 213862
+    },
+    {
+      "name": "Sioux Falls",
+      "state": "SD",
+      "lat": 43.5407,
+      "lon": -96.73196,
+      "population": 213748
+    },
+    {
+      "name": "Yonkers",
+      "state": "NY",
+      "lat": 40.94586,
+      "lon": -73.86745,
+      "population": 212603
+    },
+    {
+      "name": "Des Moines",
+      "state": "IA",
+      "lat": 41.57259,
+      "lon": -93.61024,
+      "population": 212086
+    },
+    {
+      "name": "Grand Prairie",
+      "state": "TX",
+      "lat": 32.67893,
+      "lon": -97.02074,
+      "population": 209434
+    },
+    {
+      "name": "Fayetteville",
+      "state": "NC",
+      "lat": 35.08277,
+      "lon": -78.97352,
+      "population": 209120
+    },
+    {
+      "name": "Little Rock",
+      "state": "AR",
+      "lat": 34.72539,
+      "lon": -92.35856,
+      "population": 206427
+    },
+    {
+      "name": "Rochester",
+      "state": "NY",
+      "lat": 43.16993,
+      "lon": -77.61689,
+      "population": 206108
+    },
+    {
+      "name": "Amarillo",
+      "state": "TX",
+      "lat": 35.1999,
+      "lon": -101.83019,
+      "population": 205130
+    },
+    {
+      "name": "Tallahassee",
+      "state": "FL",
+      "lat": 30.45353,
+      "lon": -84.25227,
+      "population": 204902
+    },
+    {
+      "name": "Overland Park",
+      "state": "KS",
+      "lat": 38.88904,
+      "lon": -94.69058,
+      "population": 203677
+    },
+    {
+      "name": "Columbus",
+      "state": "GA",
+      "lat": 32.51019,
+      "lon": -84.87495,
+      "population": 202171
+    },
+    {
+      "name": "Knoxville",
+      "state": "TN",
+      "lat": 35.97068,
+      "lon": -83.94927,
+      "population": 202021
+    },
+    {
+      "name": "Augusta-Richmond County",
+      "state": "GA",
+      "lat": 33.36553,
+      "lon": -82.07342,
+      "population": 201999
+    },
+    {
+      "name": "Grand Rapids",
+      "state": "MI",
+      "lat": 42.96116,
+      "lon": -85.65557,
+      "population": 201183
+    },
+    {
+      "name": "Peoria",
+      "state": "AZ",
+      "lat": 33.78619,
+      "lon": -112.30804,
+      "population": 200881
+    },
+    {
+      "name": "Mobile",
+      "state": "AL",
+      "lat": 30.66825,
+      "lon": -88.10785,
+      "population": 200824
+    },
+    {
+      "name": "Vancouver",
+      "state": "WA",
+      "lat": 45.63716,
+      "lon": -122.59657,
+      "population": 199698
+    },
+    {
+      "name": "Oxnard",
+      "state": "CA",
+      "lat": 34.19944,
+      "lon": -119.20752,
+      "population": 199651
+    },
+    {
+      "name": "Birmingham",
+      "state": "AL",
+      "lat": 33.52717,
+      "lon": -86.79704,
+      "population": 195893
+    },
+    {
+      "name": "Providence",
+      "state": "RI",
+      "lat": 41.82306,
+      "lon": -71.41878,
+      "population": 195310
+    },
+    {
+      "name": "Montgomery",
+      "state": "AL",
+      "lat": 32.3485,
+      "lon": -86.26731,
+      "population": 195300
+    },
+    {
+      "name": "Chattanooga",
+      "state": "TN",
+      "lat": 35.06596,
+      "lon": -85.24839,
+      "population": 194144
+    },
+    {
+      "name": "Brownsville",
+      "state": "TX",
+      "lat": 25.9894,
+      "lon": -97.48063,
+      "population": 192957
+    },
+    {
+      "name": "Huntington Beach",
+      "state": "CA",
+      "lat": 33.69801,
+      "lon": -118.00383,
+      "population": 191451
+    },
+    {
+      "name": "Tempe",
+      "state": "AZ",
+      "lat": 33.38841,
+      "lon": -111.93178,
+      "population": 190571
+    },
+    {
+      "name": "Akron",
+      "state": "OH",
+      "lat": 41.08046,
+      "lon": -81.52143,
+      "population": 189691
+    },
+    {
+      "name": "Clarksville",
+      "state": "TN",
+      "lat": 36.56643,
+      "lon": -87.34522,
+      "population": 188829
+    },
+    {
+      "name": "Fort Lauderdale",
+      "state": "FL",
+      "lat": 26.14123,
+      "lon": -80.14673,
+      "population": 188677
+    },
+    {
+      "name": "Glendale",
+      "state": "CA",
+      "lat": 34.18139,
+      "lon": -118.24583,
+      "population": 187160
+    },
+    {
+      "name": "Ontario",
+      "state": "CA",
+      "lat": 34.03704,
+      "lon": -117.60596,
+      "population": 187013
+    },
+    {
+      "name": "Elk Grove",
+      "state": "CA",
+      "lat": 38.41462,
+      "lon": -121.38496,
+      "population": 185007
+    },
+    {
+      "name": "Cary",
+      "state": "NC",
+      "lat": 35.7813,
+      "lon": -78.82344,
+      "population": 183582
+    },
+    {
+      "name": "Newport News",
+      "state": "VA",
+      "lat": 37.07614,
+      "lon": -76.52198,
+      "population": 183230
+    },
+    {
+      "name": "Salem",
+      "state": "OR",
+      "lat": 44.9239,
+      "lon": -123.02301,
+      "population": 181779
+    },
+    {
+      "name": "Aurora",
+      "state": "IL",
+      "lat": 41.76346,
+      "lon": -88.2901,
+      "population": 181505
+    },
+    {
+      "name": "Santa Rosa",
+      "state": "CA",
+      "lat": 38.44582,
+      "lon": -122.70618,
+      "population": 179437
+    },
+    {
+      "name": "Eugene",
+      "state": "OR",
+      "lat": 44.05685,
+      "lon": -123.11902,
+      "population": 178618
+    },
+    {
+      "name": "Rancho Cucamonga",
+      "state": "CA",
+      "lat": 34.13031,
+      "lon": -117.56607,
+      "population": 177856
+    },
+    {
+      "name": "Pembroke Pines",
+      "state": "FL",
+      "lat": 26.01472,
+      "lon": -80.34017,
+      "population": 176714
+    },
+    {
+      "name": "Shreveport",
+      "state": "LA",
+      "lat": 32.46688,
+      "lon": -93.79219,
+      "population": 175902
+    },
+    {
+      "name": "Surprise",
+      "state": "AZ",
+      "lat": 33.6708,
+      "lon": -112.45255,
+      "population": 175304
+    },
+    {
+      "name": "Fort Collins",
+      "state": "CO",
+      "lat": 40.54822,
+      "lon": -105.06483,
+      "population": 171500
+    },
+    {
+      "name": "Murfreesboro",
+      "state": "TN",
+      "lat": 35.85392,
+      "lon": -86.42122,
+      "population": 171178
+    },
+    {
+      "name": "Oceanside",
+      "state": "CA",
+      "lat": 33.2246,
+      "lon": -117.30629,
+      "population": 170483
+    },
+    {
+      "name": "Garden Grove",
+      "state": "CA",
+      "lat": 33.77878,
+      "lon": -117.96047,
+      "population": 170455
+    },
+    {
+      "name": "Lancaster",
+      "state": "CA",
+      "lat": 34.69356,
+      "lon": -118.1753,
+      "population": 170084
+    },
+    {
+      "name": "Springfield",
+      "state": "MO",
+      "lat": 37.19416,
+      "lon": -93.29264,
+      "population": 169847
+    },
+    {
+      "name": "Denton",
+      "state": "TX",
+      "lat": 33.21745,
+      "lon": -97.14135,
+      "population": 169431
+    },
+    {
+      "name": "Roseville",
+      "state": "CA",
+      "lat": 38.7703,
+      "lon": -121.31963,
+      "population": 167302
+    },
+    {
+      "name": "Killeen",
+      "state": "TX",
+      "lat": 31.07767,
+      "lon": -97.73195,
+      "population": 161883
+    },
+    {
+      "name": "Palmdale",
+      "state": "CA",
+      "lat": 34.59104,
+      "lon": -118.1054,
+      "population": 161845
+    },
+    {
+      "name": "Paterson",
+      "state": "NJ",
+      "lat": 40.91477,
+      "lon": -74.16283,
+      "population": 161793
+    },
+    {
+      "name": "Corona",
+      "state": "CA",
+      "lat": 33.86197,
+      "lon": -117.56549,
+      "population": 161734
+    },
+    {
+      "name": "Alexandria",
+      "state": "VA",
+      "lat": 38.81925,
+      "lon": -77.08367,
+      "population": 160662
+    },
+    {
+      "name": "Charleston",
+      "state": "SC",
+      "lat": 32.82802,
+      "lon": -79.9729,
+      "population": 159423
+    },
+    {
+      "name": "Salinas",
+      "state": "CA",
+      "lat": 36.69022,
+      "lon": -121.63379,
+      "population": 159134
+    },
+    {
+      "name": "Kansas City",
+      "state": "KS",
+      "lat": 39.12254,
+      "lon": -94.74178,
+      "population": 157805
+    },
+    {
+      "name": "Macon",
+      "state": "GA",
+      "lat": 32.80899,
+      "lon": -83.69406,
+      "population": 157556
+    },
+    {
+      "name": "Hayward",
+      "state": "CA",
+      "lat": 37.62683,
+      "lon": -122.10402,
+      "population": 157113
+    },
+    {
+      "name": "Hollywood",
+      "state": "FL",
+      "lat": 26.03097,
+      "lon": -80.16461,
+      "population": 157019
+    },
+    {
+      "name": "Lakewood",
+      "state": "CO",
+      "lat": 39.69894,
+      "lon": -105.11757,
+      "population": 156927
+    },
+    {
+      "name": "Sunnyvale",
+      "state": "CA",
+      "lat": 37.3858,
+      "lon": -122.02632,
+      "population": 156577
+    },
+    {
+      "name": "Springfield",
+      "state": "MA",
+      "lat": 42.11545,
+      "lon": -72.53998,
+      "population": 154702
+    },
+    {
+      "name": "Bellevue",
+      "state": "WA",
+      "lat": 47.59784,
+      "lon": -122.15648,
+      "population": 154193
+    },
+    {
+      "name": "Naperville",
+      "state": "IL",
+      "lat": 41.74917,
+      "lon": -88.16202,
+      "population": 153114
+    },
+    {
+      "name": "Bridgeport",
+      "state": "CT",
+      "lat": 41.18739,
+      "lon": -73.19576,
+      "population": 152273
+    },
+    {
+      "name": "Joliet",
+      "state": "IL",
+      "lat": 41.51687,
+      "lon": -88.14796,
+      "population": 152241
+    },
+    {
+      "name": "Mesquite",
+      "state": "TX",
+      "lat": 32.75955,
+      "lon": -96.58416,
+      "population": 150693
+    },
+    {
+      "name": "McAllen",
+      "state": "TX",
+      "lat": 26.22497,
+      "lon": -98.24608,
+      "population": 150640
+    },
+    {
+      "name": "Olathe",
+      "state": "KS",
+      "lat": 38.88203,
+      "lon": -94.82005,
+      "population": 150025
+    },
+    {
+      "name": "Savannah",
+      "state": "GA",
+      "lat": 32.01246,
+      "lon": -81.19416,
+      "population": 149440
+    },
+    {
+      "name": "Gainesville",
+      "state": "FL",
+      "lat": 29.67954,
+      "lon": -82.34679,
+      "population": 148671
+    },
+    {
+      "name": "Pasadena",
+      "state": "TX",
+      "lat": 29.655,
+      "lon": -95.15105,
+      "population": 148539
+    },
+    {
+      "name": "Palm Bay",
+      "state": "FL",
+      "lat": 27.9548,
+      "lon": -80.66496,
+      "population": 148092
+    },
+    {
+      "name": "Pomona",
+      "state": "CA",
+      "lat": 34.05849,
+      "lon": -117.76109,
+      "population": 147807
+    },
+    {
+      "name": "Waco",
+      "state": "TX",
+      "lat": 31.55799,
+      "lon": -97.18975,
+      "population": 147788
+    },
+    {
+      "name": "Thornton",
+      "state": "CO",
+      "lat": 39.92043,
+      "lon": -104.94141,
+      "population": 147766
+    },
+    {
+      "name": "Midland",
+      "state": "TX",
+      "lat": 32.02464,
+      "lon": -102.11347,
+      "population": 147615
+    },
+    {
+      "name": "Rockford",
+      "state": "IL",
+      "lat": 42.2593,
+      "lon": -89.06348,
+      "population": 147384
+    },
+    {
+      "name": "Columbia",
+      "state": "SC",
+      "lat": 34.04052,
+      "lon": -80.9061,
+      "population": 147035
+    },
+    {
+      "name": "Visalia",
+      "state": "CA",
+      "lat": 36.32921,
+      "lon": -119.32698,
+      "population": 146541
+    },
+    {
+      "name": "Escondido",
+      "state": "CA",
+      "lat": 33.13305,
+      "lon": -117.07404,
+      "population": 146030
+    },
+    {
+      "name": "Syracuse",
+      "state": "NY",
+      "lat": 43.041,
+      "lon": -76.14355,
+      "population": 144896
+    },
+    {
+      "name": "Meridian",
+      "state": "ID",
+      "lat": 43.61149,
+      "lon": -116.40066,
+      "population": 142988
+    },
+    {
+      "name": "Miramar",
+      "state": "FL",
+      "lat": 25.97253,
+      "lon": -80.33858,
+      "population": 142570
+    },
+    {
+      "name": "Elizabeth",
+      "state": "NJ",
+      "lat": 40.66637,
+      "lon": -74.1935,
+      "population": 141675
+    },
+    {
+      "name": "Victorville",
+      "state": "CA",
+      "lat": 34.52773,
+      "lon": -117.35358,
+      "population": 141395
+    },
+    {
+      "name": "Round Rock",
+      "state": "TX",
+      "lat": 30.52615,
+      "lon": -97.66353,
+      "population": 141282
+    },
+    {
+      "name": "Jackson",
+      "state": "MS",
+      "lat": 32.31583,
+      "lon": -90.21285,
+      "population": 141196
+    },
+    {
+      "name": "Stamford",
+      "state": "CT",
+      "lat": 41.07961,
+      "lon": -73.54608,
+      "population": 139535
+    },
+    {
+      "name": "Lewisville",
+      "state": "TX",
+      "lat": 33.05072,
+      "lon": -96.97462,
+      "population": 139006
+    },
+    {
+      "name": "Coral Springs",
+      "state": "FL",
+      "lat": 26.27072,
+      "lon": -80.2593,
+      "population": 138783
+    },
+    {
+      "name": "New Haven",
+      "state": "CT",
+      "lat": 41.31081,
+      "lon": -72.92495,
+      "population": 138774
+    },
+    {
+      "name": "Fullerton",
+      "state": "CA",
+      "lat": 33.88572,
+      "lon": -117.92803,
+      "population": 138675
+    },
+    {
+      "name": "Torrance",
+      "state": "CA",
+      "lat": 33.83045,
+      "lon": -118.35662,
+      "population": 138391
+    },
+    {
+      "name": "Orange",
+      "state": "CA",
+      "lat": 33.78697,
+      "lon": -117.86127,
+      "population": 138365
+    },
+    {
+      "name": "Cedar Rapids",
+      "state": "IA",
+      "lat": 41.96419,
+      "lon": -91.67917,
+      "population": 137935
+    },
+    {
+      "name": "West Valley City",
+      "state": "UT",
+      "lat": 40.68849,
+      "lon": -112.01176,
+      "population": 137491
+    },
+    {
+      "name": "Hampton",
+      "state": "VA",
+      "lat": 37.04796,
+      "lon": -76.29729,
+      "population": 137315
+    },
+    {
+      "name": "Warren",
+      "state": "MI",
+      "lat": 42.4929,
+      "lon": -83.025,
+      "population": 137138
+    },
+    {
+      "name": "Dayton",
+      "state": "OH",
+      "lat": 39.78474,
+      "lon": -84.19963,
+      "population": 136688
+    },
+    {
+      "name": "Fargo",
+      "state": "ND",
+      "lat": 46.8647,
+      "lon": -96.82908,
+      "population": 136275
+    },
+    {
+      "name": "Pasadena",
+      "state": "CA",
+      "lat": 34.1606,
+      "lon": -118.13795,
+      "population": 135804
+    },
+    {
+      "name": "Kent",
+      "state": "WA",
+      "lat": 47.39001,
+      "lon": -122.21353,
+      "population": 134871
+    },
+    {
+      "name": "Carrollton",
+      "state": "TX",
+      "lat": 32.98939,
+      "lon": -96.89994,
+      "population": 134562
+    },
+    {
+      "name": "Sterling Heights",
+      "state": "MI",
+      "lat": 42.58121,
+      "lon": -83.03032,
+      "population": 133931
+    },
+    {
+      "name": "Santa Clara",
+      "state": "CA",
+      "lat": 37.36462,
+      "lon": -121.96797,
+      "population": 133446
+    },
+    {
+      "name": "Abilene",
+      "state": "TX",
+      "lat": 32.45451,
+      "lon": -99.73815,
+      "population": 131588
+    },
+    {
+      "name": "Norman",
+      "state": "OK",
+      "lat": 35.24057,
+      "lon": -97.3453,
+      "population": 130943
+    },
+    {
+      "name": "Columbia",
+      "state": "MO",
+      "lat": 38.94729,
+      "lon": -92.32639,
+      "population": 130851
+    },
+    {
+      "name": "Pearland",
+      "state": "TX",
+      "lat": 29.55573,
+      "lon": -95.32301,
+      "population": 129930
+    },
+    {
+      "name": "Clovis",
+      "state": "CA",
+      "lat": 36.82781,
+      "lon": -119.68184,
+      "population": 129347
+    },
+    {
+      "name": "North Charleston",
+      "state": "SC",
+      "lat": 32.91788,
+      "lon": -80.065,
+      "population": 129245
+    },
+    {
+      "name": "Athens",
+      "state": "GA",
+      "lat": 33.9496,
+      "lon": -83.37009,
+      "population": 128612
+    },
+    {
+      "name": "College Station",
+      "state": "TX",
+      "lat": 30.58516,
+      "lon": -96.29636,
+      "population": 127472
+    },
+    {
+      "name": "West Palm Beach",
+      "state": "FL",
+      "lat": 26.74511,
+      "lon": -80.12704,
+      "population": 127189
+    },
+    {
+      "name": "Wilmington",
+      "state": "NC",
+      "lat": 34.20923,
+      "lon": -77.88577,
+      "population": 126809
+    },
+    {
+      "name": "Allentown",
+      "state": "PA",
+      "lat": 40.59365,
+      "lon": -75.47839,
+      "population": 126044
+    },
+    {
+      "name": "Topeka",
+      "state": "KS",
+      "lat": 39.03467,
+      "lon": -95.69619,
+      "population": 125795
+    },
+    {
+      "name": "Lakeland",
+      "state": "FL",
+      "lat": 28.0555,
+      "lon": -81.95477,
+      "population": 125520
+    },
+    {
+      "name": "Buckeye",
+      "state": "AZ",
+      "lat": 33.43157,
+      "lon": -112.64163,
+      "population": 125445
+    },
+    {
+      "name": "Goodyear",
+      "state": "AZ",
+      "lat": 33.25403,
+      "lon": -112.36647,
+      "population": 125359
+    },
+    {
+      "name": "Broken Arrow",
+      "state": "OK",
+      "lat": 36.03653,
+      "lon": -95.781,
+      "population": 124991
+    },
+    {
+      "name": "Simi Valley",
+      "state": "CA",
+      "lat": 34.26689,
+      "lon": -118.74846,
+      "population": 124861
+    },
+    {
+      "name": "Rochester",
+      "state": "MN",
+      "lat": 44.0143,
+      "lon": -92.47859,
+      "population": 124292
+    },
+    {
+      "name": "Lafayette",
+      "state": "LA",
+      "lat": 30.2056,
+      "lon": -92.02806,
+      "population": 123311
+    },
+    {
+      "name": "Vallejo",
+      "state": "CA",
+      "lat": 38.10691,
+      "lon": -122.26234,
+      "population": 123287
+    },
+    {
+      "name": "Concord",
+      "state": "CA",
+      "lat": 37.97218,
+      "lon": -122.00159,
+      "population": 123261
+    },
+    {
+      "name": "Arvada",
+      "state": "CO",
+      "lat": 39.83373,
+      "lon": -105.15031,
+      "population": 122901
+    },
+    {
+      "name": "Odessa",
+      "state": "TX",
+      "lat": 31.88046,
+      "lon": -102.34531,
+      "population": 122707
+    },
+    {
+      "name": "Cambridge",
+      "state": "MA",
+      "lat": 42.37604,
+      "lon": -71.11868,
+      "population": 122588
+    },
+    {
+      "name": "New Braunfels",
+      "state": "TX",
+      "lat": 29.69931,
+      "lon": -98.11513,
+      "population": 122492
+    },
+    {
+      "name": "Fairfield",
+      "state": "CA",
+      "lat": 38.26196,
+      "lon": -122.03239,
+      "population": 122489
+    },
+    {
+      "name": "Ann Arbor",
+      "state": "MI",
+      "lat": 42.27615,
+      "lon": -83.73086,
+      "population": 122233
+    },
+    {
+      "name": "Thousand Oaks",
+      "state": "CA",
+      "lat": 34.19329,
+      "lon": -118.87423,
+      "population": 122230
+    },
+    {
+      "name": "Hartford",
+      "state": "CT",
+      "lat": 41.76593,
+      "lon": -72.68158,
+      "population": 121981
+    },
+    {
+      "name": "Berkeley",
+      "state": "CA",
+      "lat": 37.86567,
+      "lon": -122.29873,
+      "population": 121911
+    },
+    {
+      "name": "Independence",
+      "state": "MO",
+      "lat": 39.08547,
+      "lon": -94.35208,
+      "population": 121675
+    },
+    {
+      "name": "Billings",
+      "state": "MT",
+      "lat": 45.78854,
+      "lon": -108.55248,
+      "population": 121239
+    },
+    {
+      "name": "High Point",
+      "state": "NC",
+      "lat": 35.9908,
+      "lon": -79.99271,
+      "population": 120571
+    },
+    {
+      "name": "Nampa",
+      "state": "ID",
+      "lat": 43.58644,
+      "lon": -116.56389,
+      "population": 120384
+    },
+    {
+      "name": "Lowell",
+      "state": "MA",
+      "lat": 42.639,
+      "lon": -71.32102,
+      "population": 119971
+    },
+    {
+      "name": "League City",
+      "state": "TX",
+      "lat": 29.49006,
+      "lon": -95.10909,
+      "population": 119905
+    },
+    {
+      "name": "Conroe",
+      "state": "TX",
+      "lat": 30.32872,
+      "lon": -95.4846,
+      "population": 119564
+    },
+    {
+      "name": "Antioch",
+      "state": "CA",
+      "lat": 37.97834,
+      "lon": -121.79606,
+      "population": 118958
+    },
+    {
+      "name": "Menifee",
+      "state": "CA",
+      "lat": 33.68986,
+      "lon": -117.18438,
+      "population": 118592
+    },
+    {
+      "name": "Richardson",
+      "state": "TX",
+      "lat": 32.97229,
+      "lon": -96.70807,
+      "population": 118542
+    },
+    {
+      "name": "Pompano Beach",
+      "state": "FL",
+      "lat": 26.24162,
+      "lon": -80.13385,
+      "population": 117211
+    },
+    {
+      "name": "Las Cruces",
+      "state": "NM",
+      "lat": 32.32644,
+      "lon": -106.78969,
+      "population": 116978
+    },
+    {
+      "name": "Manchester",
+      "state": "NH",
+      "lat": 42.98494,
+      "lon": -71.44413,
+      "population": 116818
+    },
+    {
+      "name": "West Jordan",
+      "state": "UT",
+      "lat": 40.60267,
+      "lon": -112.00126,
+      "population": 116812
+    },
+    {
+      "name": "Westminster",
+      "state": "CO",
+      "lat": 39.88012,
+      "lon": -105.06151,
+      "population": 116182
+    },
+    {
+      "name": "Evansville",
+      "state": "IN",
+      "lat": 37.98774,
+      "lon": -87.53471,
+      "population": 116176
+    },
+    {
+      "name": "Waterbury",
+      "state": "CT",
+      "lat": 41.5585,
+      "lon": -73.03669,
+      "population": 115771
+    },
+    {
+      "name": "Elgin",
+      "state": "IL",
+      "lat": 42.03896,
+      "lon": -88.32567,
+      "population": 115476
+    },
+    {
+      "name": "Greeley",
+      "state": "CO",
+      "lat": 40.41403,
+      "lon": -104.77104,
+      "population": 115073
+    },
+    {
+      "name": "Temecula",
+      "state": "CA",
+      "lat": 33.49307,
+      "lon": -117.13173,
+      "population": 114865
+    },
+    {
+      "name": "Richmond",
+      "state": "CA",
+      "lat": 37.95228,
+      "lon": -122.36061,
+      "population": 114861
+    },
+    {
+      "name": "Concord",
+      "state": "NC",
+      "lat": 35.39209,
+      "lon": -80.63551,
+      "population": 114598
+    },
+    {
+      "name": "Provo",
+      "state": "UT",
+      "lat": 40.24531,
+      "lon": -111.64506,
+      "population": 114527
+    },
+    {
+      "name": "Rio Rancho",
+      "state": "NM",
+      "lat": 35.28507,
+      "lon": -106.69887,
+      "population": 114419
+    },
+    {
+      "name": "Clearwater",
+      "state": "FL",
+      "lat": 27.97942,
+      "lon": -82.77126,
+      "population": 114364
+    },
+    {
+      "name": "Tuscaloosa",
+      "state": "AL",
+      "lat": 33.2344,
+      "lon": -87.5283,
+      "population": 114316
+    },
+    {
+      "name": "Murrieta",
+      "state": "CA",
+      "lat": 33.57321,
+      "lon": -117.19101,
+      "population": 114124
+    },
+    {
+      "name": "Lansing",
+      "state": "MI",
+      "lat": 42.71434,
+      "lon": -84.56089,
+      "population": 113884
+    },
+    {
+      "name": "Tyler",
+      "state": "TX",
+      "lat": 32.31733,
+      "lon": -95.3064,
+      "population": 113723
+    },
+    {
+      "name": "Miami Gardens",
+      "state": "FL",
+      "lat": 25.94889,
+      "lon": -80.24358,
+      "population": 113579
+    },
+    {
+      "name": "Everett",
+      "state": "WA",
+      "lat": 47.96541,
+      "lon": -122.1899,
+      "population": 113567
+    },
+    {
+      "name": "Allen",
+      "state": "TX",
+      "lat": 33.10722,
+      "lon": -96.67468,
+      "population": 113447
+    },
+    {
+      "name": "Springfield",
+      "state": "IL",
+      "lat": 39.79106,
+      "lon": -89.64457,
+      "population": 112989
+    },
+    {
+      "name": "Beaumont",
+      "state": "TX",
+      "lat": 30.08491,
+      "lon": -94.14533,
+      "population": 112967
+    },
+    {
+      "name": "South Fulton",
+      "state": "GA",
+      "lat": 33.63572,
+      "lon": -84.58342,
+      "population": 112820
+    },
+    {
+      "name": "Carlsbad",
+      "state": "CA",
+      "lat": 33.12928,
+      "lon": -117.28418,
+      "population": 112260
+    },
+    {
+      "name": "Sparks",
+      "state": "NV",
+      "lat": 39.57434,
+      "lon": -119.71515,
+      "population": 111902
+    },
+    {
+      "name": "Gresham",
+      "state": "OR",
+      "lat": 45.50232,
+      "lon": -122.44161,
+      "population": 111513
+    },
+    {
+      "name": "Santa Maria",
+      "state": "CA",
+      "lat": 34.93308,
+      "lon": -120.44356,
+      "population": 111390
+    },
+    {
+      "name": "Hillsboro",
+      "state": "OR",
+      "lat": 45.5268,
+      "lon": -122.93539,
+      "population": 111126
+    },
+    {
+      "name": "Peoria",
+      "state": "IL",
+      "lat": 40.75164,
+      "lon": -89.6172,
+      "population": 110920
+    },
+    {
+      "name": "Davie",
+      "state": "FL",
+      "lat": 26.07917,
+      "lon": -80.28301,
+      "population": 110851
+    },
+    {
+      "name": "Edinburg",
+      "state": "TX",
+      "lat": 26.31837,
+      "lon": -98.15348,
+      "population": 110700
+    },
+    {
+      "name": "Pueblo",
+      "state": "CO",
+      "lat": 38.26923,
+      "lon": -104.61082,
+      "population": 110404
+    },
+    {
+      "name": "Ventura",
+      "state": "CA",
+      "lat": 34.26778,
+      "lon": -119.25421,
+      "population": 109914
+    },
+    {
+      "name": "Palm Coast",
+      "state": "FL",
+      "lat": 29.53684,
+      "lon": -81.24263,
+      "population": 109886
+    },
+    {
+      "name": "Costa Mesa",
+      "state": "CA",
+      "lat": 33.66591,
+      "lon": -117.91234,
+      "population": 108881
+    },
+    {
+      "name": "St. George",
+      "state": "UT",
+      "lat": 37.07701,
+      "lon": -113.57653,
+      "population": 108713
+    },
+    {
+      "name": "Centennial",
+      "state": "CO",
+      "lat": 39.59086,
+      "lon": -104.86375,
+      "population": 108658
+    },
+    {
+      "name": "Downey",
+      "state": "CA",
+      "lat": 33.93824,
+      "lon": -118.13086,
+      "population": 108468
+    }
+  ]
+}

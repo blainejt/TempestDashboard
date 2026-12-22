@@ -15,12 +15,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tempest_dashboard/core/iss_orbit.dart';
 import 'package:tempest_dashboard/core/paths.dart';
+// FB Changed (20261221): the ISS tile tests check the countdown labels and
+// the ground track map.
+import 'package:tempest_dashboard/core/time_format.dart';
+import 'package:tempest_dashboard/data/sources/registry.dart';
 import 'package:tempest_dashboard/state/app_controller.dart';
 import 'package:tempest_dashboard/state/providers.dart';
 import 'package:tempest_dashboard/ui/iss/iss_dialog.dart';
+import 'package:tempest_dashboard/ui/iss/iss_globe.dart';
 import 'package:tempest_dashboard/ui/layout/layout_editor.dart';
 import 'package:tempest_dashboard/ui/layout/layout_spec.dart';
 import 'package:tempest_dashboard/ui/tiles/tiles.dart';
+
+// FB Changed (20261221): a live ISS orbit record for the map tests. No network
+// call is made; the orbit record is parsed from this text.
+const String _sampleIssTle =
+    'ISS (ZARYA)\n'
+    '1 25544U 98067A   26354.54458139  .00003552  00000+0  70354-4 0  9996\n'
+    '2 25544  51.6320  97.7367 0006902 149.1063 211.0333 15.49931960600645';
 
 void main() {
   // FB Changed (20261221): the ISS sightings tile no longer opens the pass
@@ -82,6 +94,22 @@ void main() {
     expect(find.text('Next visible ISS pass'), findsOneWidget);
     expect(find.text('Max 42°'), findsOneWidget);
     expect(find.textContaining('NW → E'), findsOneWidget);
+    // FB Changed (20261221): the tile has the station icon in the top right
+    // corner, a live countdown and the ground track map with the day and
+    // night sides. The old checks above stay, for history.
+    expect(find.byKey(const ValueKey('iss-icon')), findsOneWidget);
+    final iconRect = tester.getRect(find.byKey(const ValueKey('iss-icon')));
+    final tileRect = tester.getRect(find.byType(TileBuilder));
+    expect(tileRect.right - iconRect.right, inInclusiveRange(0, 16));
+    expect(iconRect.top - tileRect.top, inInclusiveRange(0, 16));
+    final countdown = tester.widget<Text>(
+      find.byKey(const ValueKey('iss-countdown')),
+    );
+    expect(countdown.data, matches(RegExp(r'^\d+h \d+m \d+s$')));
+    expect(find.byKey(const ValueKey('iss-globe')), findsOneWidget);
+    expect(find.byKey(const ValueKey('iss-ground-track')), findsOneWidget);
+    final globeSize = tester.getSize(find.byKey(const ValueKey('iss-globe')));
+    expect(globeSize.width / globeSize.height, closeTo(2, 0.05));
     expect(tester.takeException(), isNull);
 
     // FB Changed (20261221): the tile still shows the next pass, and a tap no
@@ -124,13 +152,21 @@ void main() {
     expect(find.text('ISS spotting'), findsNothing);
     */
     await tester.tap(find.text('Max 42°'));
-    await tester.pumpAndSettle();
+    // FB Changed (20261221): the tile now has a moving station icon, so a
+    // fixed short pump replaces pumpAndSettle. The old line is kept,
+    // commented, for history.
+    // await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(IssDialog), findsNothing);
     expect(find.text('Days ahead'), findsNothing);
     expect(find.text('Next visible ISS pass'), findsOneWidget);
     expect(find.text('Max 42°'), findsOneWidget);
     expect(find.textContaining('NW → E'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    // FB Changed (20261221): stop the one second timer and the icon motion
+    // when the tile goes away.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
   });
 
   // FB Changed (20261221): the ISS settings dialog is still opened by the
@@ -277,7 +313,16 @@ void main() {
     expect(find.text('Max 10°'), findsNothing);
     expect(controller.issNextPass?.maxElevationDeg, 42.4);
     expect(controller.issUpcomingPasses.length, 1);
+    // FB Changed (20261221): the ended pass is gone, so the tile counts down
+    // to the future pass with hours, minutes and seconds.
+    final countdown = tester.widget<Text>(
+      find.byKey(const ValueKey('iss-countdown')),
+    );
+    expect(countdown.data, matches(RegExp(r'^\d+h \d+m \d+s$')));
     expect(tester.takeException(), isNull);
+    // FB Changed (20261221): stop the one second timer and the icon motion.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
   });
 
   testWidgets('the ISS tile shows a plain message when there is no pass', (
@@ -314,14 +359,24 @@ void main() {
     );
     await tester.pump();
     expect(find.text('No visible ISS passes in the next days'), findsOneWidget);
+    // FB Changed (20261221): the icon and the map stay on the tile even when
+    // there is no pass in the next days.
+    expect(find.byKey(const ValueKey('iss-icon')), findsOneWidget);
+    expect(find.byKey(const ValueKey('iss-globe')), findsOneWidget);
     expect(tester.takeException(), isNull);
     // FB Changed (20261221): the no-pass tile also ignores a tap and opens
     // nothing.
     await tester.tap(find.text('No visible ISS passes in the next days'));
-    await tester.pumpAndSettle();
+    // FB Changed (20261221): the moving icon needs a fixed pump in place of
+    // pumpAndSettle. The old line is kept, commented, for history.
+    // await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(IssDialog), findsNothing);
     expect(find.text('No visible ISS passes in the next days'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    // FB Changed (20261221): stop the one second timer and the icon motion.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
   });
 
   // FB Changed (20261220): the ISS tile row in the layout editor has a button
@@ -407,5 +462,385 @@ void main() {
     expect(find.text('Layout editor'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // FB Changed (20261221): the countdown labels follow the two time forms.
+  // Over 24 hours shows days, hours and minutes; under 24 hours shows hours,
+  // minutes and seconds. The pass count-up shows the time since it started.
+  test('the ISS countdown and pass labels follow the time forms', () {
+    expect(issCountdownLabel(const Duration(hours: 24)), '24h 0m 0s');
+    expect(
+      issCountdownLabel(const Duration(days: 1, seconds: 1)),
+      '1d 0h 0m',
+    );
+    expect(
+      issCountdownLabel(
+        const Duration(days: 2, hours: 3, minutes: 4, seconds: 50),
+      ),
+      '2d 3h 4m',
+    );
+    expect(
+      issCountdownLabel(const Duration(hours: 5, minutes: 6, seconds: 7)),
+      '5h 6m 7s',
+    );
+    expect(issCountdownLabel(const Duration(seconds: 5)), '0h 0m 5s');
+    expect(issCountdownLabel(const Duration(seconds: -3)), '0h 0m 0s');
+    expect(issCountdownLabel(const Duration(milliseconds: 500)), '0h 0m 1s');
+    expect(issSinceLabel(const Duration(minutes: 2, seconds: 5)), '2m 5s');
+    expect(issSinceLabel(Duration.zero), '0s');
+    expect(
+      issSinceLabel(const Duration(hours: 1, minutes: 2, seconds: 3)),
+      '1h 2m 3s',
+    );
+    expect(issSinceLabel(const Duration(seconds: -4)), '0s');
+  });
+
+  // FB Changed (20261221): a pass more than 24 hours away shows days, hours
+  // and minutes.
+  testWidgets('the ISS tile shows days, hours and minutes over 24 hours', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_iss_days');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    controller.profile.latitude = 40.0;
+    controller.profile.longitude = -75.0;
+    const tile = TileSpec(
+      id: 'iss',
+      type: 'iss',
+      title: 'ISS spotting',
+      x: 0,
+      y: 0,
+      w: 4,
+      h: 2,
+    );
+    final now = DateTime.now().toUtc();
+    final far = IssPass(
+      riseUtc: now.add(
+        const Duration(days: 2, hours: 3, minutes: 4, seconds: 30),
+      ),
+      peakUtc: now.add(const Duration(days: 2, hours: 3, minutes: 9)),
+      setUtc: now.add(const Duration(days: 2, hours: 3, minutes: 12)),
+      maxElevationDeg: 35.0,
+      riseAzimuthDeg: 90.0,
+      setAzimuthDeg: 270.0,
+    );
+    controller.issPasses = <IssPass>[far];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 380,
+              height: 170,
+              child: TileBuilder(tile: tile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final countdown = tester.widget<Text>(
+      find.byKey(const ValueKey('iss-countdown')),
+    );
+    expect(countdown.data, matches(RegExp(r'^2d 3h [34]m$')));
+    expect(find.byKey(const ValueKey('iss-icon')), findsOneWidget);
+    expect(find.byKey(const ValueKey('iss-globe')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  // FB Changed (20261221): while a pass is in view the tile counts up from
+  // the pass start, and the next pass waits its turn.
+  testWidgets('the ISS tile counts up while a pass is in view', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_iss_live');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    controller.profile.latitude = 40.0;
+    controller.profile.longitude = -75.0;
+    const tile = TileSpec(
+      id: 'iss',
+      type: 'iss',
+      title: 'ISS spotting',
+      x: 0,
+      y: 0,
+      w: 4,
+      h: 2,
+    );
+    final now = DateTime.now().toUtc();
+    final live = IssPass(
+      riseUtc: now.subtract(const Duration(minutes: 2, seconds: 5)),
+      peakUtc: now.add(const Duration(seconds: 30)),
+      setUtc: now.add(const Duration(minutes: 3)),
+      maxElevationDeg: 51.0,
+      riseAzimuthDeg: 225.0,
+      setAzimuthDeg: 45.0,
+    );
+    final later = IssPass(
+      riseUtc: now.add(const Duration(hours: 5)),
+      peakUtc: now.add(const Duration(hours: 5, minutes: 4)),
+      setUtc: now.add(const Duration(hours: 5, minutes: 7)),
+      maxElevationDeg: 63.0,
+      riseAzimuthDeg: 315.0,
+      setAzimuthDeg: 90.0,
+    );
+    controller.issPasses = <IssPass>[live, later];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 380,
+              height: 170,
+              child: TileBuilder(tile: tile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('ISS visible now'), findsOneWidget);
+    expect(find.text('Next visible ISS pass'), findsNothing);
+    final countdown = tester.widget<Text>(
+      find.byKey(const ValueKey('iss-countdown')),
+    );
+    expect(countdown.data, matches(RegExp(r'^2m \d+s$')));
+    expect(find.text('Max 51°'), findsOneWidget);
+    expect(find.textContaining('SW → NE'), findsOneWidget);
+    expect(find.byKey(const ValueKey('iss-icon')), findsOneWidget);
+    expect(find.byKey(const ValueKey('iss-globe')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  // FB Changed (20261221): a small two column tile keeps the icon, the
+  // countdown and the map without an overflow.
+  testWidgets('the ISS tile fits a small two column tile', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_iss_small');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    controller.profile.latitude = 40.0;
+    controller.profile.longitude = -75.0;
+    const tile = TileSpec(
+      id: 'iss',
+      type: 'iss',
+      title: 'ISS spotting',
+      x: 0,
+      y: 0,
+      w: 2,
+      h: 2,
+    );
+    final now = DateTime.now().toUtc();
+    controller.issPasses = <IssPass>[
+      IssPass(
+        riseUtc: now.add(const Duration(hours: 3)),
+        peakUtc: now.add(const Duration(hours: 3, minutes: 4)),
+        setUtc: now.add(const Duration(hours: 3, minutes: 7)),
+        maxElevationDeg: 42.4,
+        riseAzimuthDeg: 315.0,
+        setAzimuthDeg: 90.0,
+      ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 220,
+              height: 126,
+              child: TileBuilder(tile: tile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('iss-icon')), findsOneWidget);
+    expect(find.byKey(const ValueKey('iss-countdown')), findsOneWidget);
+    expect(find.byKey(const ValueKey('iss-globe')), findsOneWidget);
+    expect(find.byKey(const ValueKey('iss-ground-track')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  // FB Changed (20261221): the tile hands the yellow path to the map only
+  // from 10 minutes before the pass until the pass ends.
+  testWidgets('the ISS tile highlights the pass path only near the pass', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_iss_soon');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    controller.profile.latitude = 40.0;
+    controller.profile.longitude = -75.0;
+    const tile = TileSpec(
+      id: 'iss',
+      type: 'iss',
+      title: 'ISS spotting',
+      x: 0,
+      y: 0,
+      w: 4,
+      h: 2,
+    );
+    final now = DateTime.now().toUtc();
+    final soon = IssPass(
+      riseUtc: now.add(const Duration(minutes: 5)),
+      peakUtc: now.add(const Duration(minutes: 8)),
+      setUtc: now.add(const Duration(minutes: 11)),
+      maxElevationDeg: 44.0,
+      riseAzimuthDeg: 270.0,
+      setAzimuthDeg: 90.0,
+    );
+    final far = IssPass(
+      riseUtc: now.add(const Duration(minutes: 20)),
+      peakUtc: now.add(const Duration(minutes: 23)),
+      setUtc: now.add(const Duration(minutes: 26)),
+      maxElevationDeg: 44.0,
+      riseAzimuthDeg: 270.0,
+      setAzimuthDeg: 90.0,
+    );
+    controller.issPasses = <IssPass>[soon];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 380,
+              height: 170,
+              child: TileBuilder(tile: tile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    var globe = tester.widget<IssGlobe>(
+      find.byKey(const ValueKey('iss-globe')),
+    );
+    expect(globe.highlightPass, same(soon));
+    // FB Changed (20261221): a pass 20 minutes away is not highlighted. The
+    // one second pump fires the tile timer, so the new pass list is drawn.
+    controller.issPasses = <IssPass>[far];
+    await tester.pump(const Duration(seconds: 1));
+    globe = tester.widget<IssGlobe>(find.byKey(const ValueKey('iss-globe')));
+    expect(globe.highlightPass, isNull);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  // FB Changed (20261221): the globe draws the station track and the observer
+  // on the day and night Earth, and shows the visible path only with a pass.
+  testWidgets('the ISS globe shows the track, observer and visible pass', (
+    WidgetTester tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final tle = IssTle.parse(_sampleIssTle);
+    final now = DateTime.utc(2026, 12, 20, 20);
+    final satellite = IssSatellite(tle);
+    final here = issSubSatellitePoint(satellite.stateAtUtc(now), now);
+    // FB Changed (20261221): the observer point is away from the station, so
+    // both markers draw at different places.
+    final observer = LatLng(
+      here.latitudeDeg >= 0 ? here.latitudeDeg - 20.0 : here.latitudeDeg + 20.0,
+      here.longitudeDeg >= 0
+          ? here.longitudeDeg - 30.0
+          : here.longitudeDeg + 30.0,
+    );
+    final pass = IssPass(
+      riseUtc: now.subtract(const Duration(minutes: 1)),
+      peakUtc: now.add(const Duration(minutes: 1)),
+      setUtc: now.add(const Duration(minutes: 4)),
+      maxElevationDeg: 60.0,
+      riseAzimuthDeg: 270.0,
+      setAzimuthDeg: 90.0,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 260,
+              height: 130,
+              child: IssGlobe(
+                nowUtc: now,
+                tle: tle,
+                observer: observer,
+                highlightPass: pass,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('iss-ground-track')), findsOneWidget);
+    expect(find.text('Visible path'), findsOneWidget);
+    expect(
+      find.byTooltip('ISS ground track · light is day, dark is night'),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel(RegExp('ISS ground track map')),
+      findsOneWidget,
+    );
+    // FB Changed (20261221): let the night mask image finish decoding, then
+    // check that the mask layer is on the map over the Earth picture.
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+    });
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('iss-globe-mask')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    // FB Changed (20261221): with no pass near, the visible path chip is gone
+    // and the station track stays.
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 260,
+              height: 130,
+              child: IssGlobe(
+                nowUtc: now,
+                tle: tle,
+                observer: observer,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Visible path'), findsNothing);
+    expect(find.byKey(const ValueKey('iss-ground-track')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
   });
 }

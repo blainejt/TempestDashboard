@@ -202,6 +202,9 @@ void main() {
       a.sourcesDir,
       a.secretsDir,
       a.logsDir,
+      // FB Changed (20261221): the reports folder for saved error reports is
+      // created inside userdata too.
+      a.reportsDir,
     ]) {
       expect(dir.existsSync(), isTrue, reason: dir.path);
       expect(dir.path, startsWith('${first.path}$sep'));

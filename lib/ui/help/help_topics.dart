@@ -29,7 +29,44 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'A change takes effect after you press "Save and close". The X at the '
         'top asks before it closes if a change is not saved.\n\n'
         'Press the i button near any part of the dialog for help on that '
-        'part. The help window stays open while you edit.',
+        // FB Changed (20261221): the settings help names the new report block
+        // at the top of Settings. The old lines are kept, commented, for
+        // history.
+        // 'part. The help window stays open while you edit.',
+        'part. The help window stays open while you edit.\n\n'
+        'The top of Settings has Report a problem or idea for bugs, change '
+        'requests and new features.',
+  ),
+  // FB Changed (20261221): help for the report block and the report window.
+  'report': HelpTopic(
+    title: 'Report a problem or idea',
+    body: 'The top of Settings has the report block. Press Report a problem '
+        'or idea to open one window for bug reports, change requests and new '
+        'feature ideas.\n\n'
+        'Pick a type, type a short title and the details. What will be posted '
+        'shows the exact text that goes to GitHub. Copy report copies that '
+        'text. Open GitHub issue opens a new issue on GitHub in your browser. '
+        'The app does not post by itself: the issue is public, you check the '
+        'text and press the GitHub submit button.\n\n'
+        'A report holds your title and details, the app version, build, '
+        'release date and commit, the platform (Windows, Linux PC, Raspberry '
+        'Pi or Android), the operating system version and the screen size. On '
+        'a Raspberry Pi it also adds the Raspberry Pi model. The WeatherFlow '
+        'token, the OpenAQ key, the station number, your location, saved '
+        'layouts and themes, and the home folder part of file paths are never '
+        'included. Saved token and key values, link secrets, Bearer values, '
+        'home folder paths and a station number in text are masked before the '
+        'preview, copy or save.\n\n'
+        'When the app hits an error, it saves a local error report in the '
+        'reports folder under userdata. The report holds the error text, the '
+        'stack trace, the app facts and the recent log lines. Settings shows '
+        'the saved error at the top with Open report and Delete. Open report '
+        'fills the window as a Bug; you can edit all of it. The app keeps at '
+        'most 20 saved reports and removes the oldest. Nothing is sent until '
+        'you press Open GitHub issue and submit the issue on GitHub.\n\n'
+        'If the browser does not open, the window shows a message and you can '
+        'press Copy report. If the web link is too long, the app opens the '
+        'new issue page, copies the report and asks you to paste it.',
   ),
   'station': HelpTopic(
     title: 'Station and credentials',
@@ -81,10 +118,37 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
     //     'Date: the order of the day, month and year.\n\n'
     //     'The top clock, tile times and update times all follow these two '
     //     'choices.',
+    // FB Changed (20261221): the title shows the date, then the time, on one
+    // row, and Settings has a Title clock size choice. The old body is kept,
+    // commented, for history.
+    /*
     body: 'Clock: 24-hour (13:05) or 12-hour (1:05 PM).\n\n'
         'Date: the order of the day, month and year.\n\n'
         'The top clock shows hours, minutes and seconds. It follows the 12 or '
         '24 hour choice. Tile times and update times follow these two choices.',
+    */
+    // FB Changed (20261221): the Title clock size list now also has smaller
+    // sizes, from 8 px to 24 px. The old body is kept, commented, for history.
+    /*
+    body: 'Clock: 24-hour (13:05) or 12-hour (1:05 PM).\n\n'
+        'Date: the order of the day, month and year.\n\n'
+        'Title clock size: Normal (16 px), Large (20 px) or Extra large '
+        '(24 px). It sets the size of the date and the time in the title bar. '
+        'The title shows the date first, then the time, on one row.\n\n'
+        'The top clock shows hours, minutes and seconds. It follows the 12 or '
+        '24 hour choice. Tile times and update times follow the Clock and '
+        'Date choices.',
+    */
+    body: 'Clock: 24-hour (13:05) or 12-hour (1:05 PM).\n\n'
+        'Date: the order of the day, month and year.\n\n'
+        'Title clock size: Tiny (8 px), Small (10 px), Compact (12 px), '
+        'Medium (14 px), Normal (16 px), Large (20 px) or Extra large '
+        '(24 px). Normal is the default. It sets the size of the date and the '
+        'time in the title bar. The title shows the date first, then the '
+        'time, on one row.\n\n'
+        'The top clock shows hours, minutes and seconds. It follows the 12 or '
+        '24 hour choice. Tile times and update times follow the Clock and '
+        'Date choices.',
   ),
   'theme': HelpTopic(
     title: 'Theme and layout',
@@ -734,12 +798,31 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
     //     'and major roads on top. Press the tile for a large view.\n\n'
     //     'Options: Frames sets how many frames to show (0 means all), and Loop '
     //     'speed sets the wait between frames.',
-    body: 'A radar loop from the nearest NWS radar station, with state lines '
-        'and major roads on top. The app downloads the official NOAA/NWS '
+    // FB Changed (20261221): the city labels were removed on request because
+    // the list was too small. The old body is kept, commented, for history.
+    /*
+    body: 'A radar loop from the nearest NWS radar station, with county '
+        'lines, state lines, major roads and the largest city names on top. '
+        'The app downloads the official NOAA/NWS '
         'NEXRAD Level 2 file and draws the super-resolution base reflectivity '
         'at tilt 1 (the lowest elevation cut, 0.25 km gates) on this device. '
         'If that file cannot be read, the tile uses the RIDGE loop or the '
         'smallest regional source. Press the tile for a large view.\n\n'
+        'County lines come from the U.S. Census Bureau TIGERweb service. The '
+        'city labels use U.S. Census Bureau population totals and place '
+        'locations. Only the largest cities in view show, and a label that '
+        'would overlap another is skipped.\n\n'
+        'Options: Frames sets how many frames to show (0 means all), and Loop '
+        'speed sets the wait between frames.',
+    */
+    body: 'A radar loop from the nearest NWS radar station, with county '
+        'lines, state lines and major roads on top. The app downloads the '
+        'official NOAA/NWS NEXRAD Level 2 file and draws the '
+        'super-resolution base reflectivity at tilt 1 (the lowest elevation '
+        'cut, 0.25 km gates) on this device. If that file cannot be read, the '
+        'tile uses the RIDGE loop or the smallest regional source. Press the '
+        'tile for a large view.\n\n'
+        'County lines come from the U.S. Census Bureau TIGERweb service.\n\n'
         'Options: Frames sets how many frames to show (0 means all), and Loop '
         'speed sets the wait between frames.',
   ),
@@ -814,6 +897,22 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'time, the highest point, where it appears and disappears, the peak '
         'time and how long it is visible, opens from the ISS location and days '
         'button in the layout editor.\n\n'
+        // FB Changed (20261221): the tile now has a countdown, a passing
+        // station icon and a ground track map with day and night.
+        'The tile has a countdown to the next visible pass. More than 24 '
+        'hours before the pass, it shows days, hours and minutes. Under 24 '
+        'hours before, it shows hours, minutes and seconds. When the pass '
+        'starts, the countdown counts up from the start time until the pass '
+        'ends. Then it counts down to the next pass.\n\n'
+        'A small station icon crosses the top right corner of the tile. A '
+        'world map shows where the station is now, its ground track, your '
+        'point, and the day and night sides of the Earth. About 10 minutes '
+        // FB Changed (20261221): the map is always on the tile, not only when
+        // no pass is overhead. The old lines are kept, commented, for history.
+        // 'before a pass, the visible part of the path is yellow. The map is '
+        // 'shown when no pass is overhead.\n\n'
+        'before a pass, the visible part of the path is yellow. The map stays '
+        'on the tile at all times.\n\n'
         'In the dialog, Days ahead sets the length of the list (1 to 14, '
         'default 7). Latitude and Longitude are optional: leave both blank to '
         'use the weather station location, or enter a point to check passes '

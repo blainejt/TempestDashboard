@@ -43,6 +43,8 @@ class AppPaths {
   Directory get sourcesDir => Directory('${supportDir.path}/sources');
   Directory get secretsDir => Directory('${supportDir.path}/secrets');
   Directory get logsDir => Directory('${supportDir.path}/logs');
+  // FB Changed (20261221): saved local error reports live in userdata/reports.
+  Directory get reportsDir => Directory('${supportDir.path}/reports');
 
   File get tokenFile => File('${secretsDir.path}/weatherflow.token');
   File get openAqKeyFile => File('${secretsDir.path}/openaq.key');
@@ -144,6 +146,8 @@ class AppPaths {
         paths.sourcesDir,
         paths.secretsDir,
         paths.logsDir,
+        // FB Changed (20261221): create the reports folder at start too.
+        paths.reportsDir,
       ]) {
         if (!await dir.exists()) {
           await dir.create(recursive: true);

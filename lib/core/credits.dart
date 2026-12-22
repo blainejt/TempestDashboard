@@ -119,10 +119,27 @@ const List<DataCredit> dataCredits = <DataCredit>[
   ),
   DataCredit(
     name: 'U.S. Census Bureau TIGERweb',
-    provides: 'Major road overlay for the local radar map.',
+    // FB Changed (20261221): the local radar now also draws county lines.
+    // The old line is kept, commented, for history.
+    // provides: 'Major road overlay for the local radar map.',
+    provides: 'Major road and county line overlays for the local radar map.',
     licence: 'Public domain',
     url: 'https://www.census.gov/about/policies/open-gov.html',
   ),
+  // FB Changed (20261221): the city labels were removed on request, so this
+  // city data credit is no longer needed. The old credit is kept, commented,
+  // for history.
+  /*
+  DataCredit(
+    name: 'U.S. Census Bureau city data',
+    provides:
+        'City and town population totals (Vintage 2025) and place '
+        'coordinates (2025 Gazetteer) for the major city labels on the local '
+        'radar map.',
+    licence: 'Public domain',
+    url: 'https://www.census.gov/about/policies/open-gov.html',
+  ),
+  */
   DataCredit(
     name: 'NASA Blue Marble',
     provides: 'Earth day image (earth_day.jpg) used by the Sun tile.',

@@ -14,11 +14,17 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/log.dart';
+// FB Changed (20261221): the ISS tile reads the pass and ground track types
+// and draws the station icon and the ground track map.
+import '../../core/iss_orbit.dart';
 // FB Changed (20261213): the moon tile now uses the local moon calculation.
 import '../../core/lunar.dart';
 // FB Changed (20261215): the day and night mask for the Earth picture in the
 // Sun tile.
-import '../../core/daylight.dart';
+// FB Changed (20261221): the daylight mask moved to the shared DayNightEarth
+// widget, so the Sun tile and the ISS map use one owner. The old import line
+// is kept, commented, for history.
+// import '../../core/daylight.dart';
 // FB Changed (20261213): pressure tendency helper for the pressure tile.
 import '../../core/pressure_trend.dart';
 // FB Changed (20261213): the wind tile draws a sock that follows the speed.
@@ -29,6 +35,10 @@ import '../../core/solar.dart';
 import '../../core/time_format.dart';
 import '../../core/units.dart';
 import '../../data/map/mercator.dart';
+// FB Changed (20261221): the local radar city labels were removed on request
+// because the list was too small. The old import lines are kept, commented,
+// for history.
+// import '../../data/map/us_cities.dart';
 // FB Changed (20261213): the rain look helper names Observation directly.
 import '../../data/weatherflow/models.dart';
 import '../../data/sources/alerts.dart';
@@ -48,7 +58,15 @@ import '../../state/app_controller.dart';
 // issDurationLabel from iss_dialog.dart. The old comment and import line are
 // kept, commented, for history.
 import '../iss/iss_dialog.dart';
+// FB Changed (20261221): the shared Earth picture with the day and night mask
+// is used by the Sun tile and the ISS ground track map.
+import '../earth/day_night_earth.dart';
+// FB Changed (20261221): the ISS tile draws the station on a world map and a
+// small station icon that passes overhead in the top right corner.
+import '../iss/iss_globe.dart';
+import '../iss/iss_icon.dart';
 import '../layout/layout_spec.dart';
+// import '../map/city_labels.dart';
 
 class TileBuilder extends StatelessWidget {
   const TileBuilder({super.key, required this.tile, required this.controller});
@@ -190,6 +208,13 @@ class TileBuilder extends StatelessWidget {
           border: controller.localRadarBorder,
           // FB Changed (20261213): major roads sit under the state lines.
           roads: controller.localRadarRoads,
+          // FB Changed (20261221): county lines sit under the state lines, and
+          // the major city names sit on top of the map for reference.
+          counties: controller.localRadarCounties,
+          // FB Changed (20261221): the city labels were removed on request
+          // because the list was too small. The old line is kept, commented,
+          // for history.
+          // cities: controller.usCities,
           bounds: controller.localRadarBounds,
           message: controller.localRadarMessage,
           // FB Changed (20261214): the last fetch and no-new-image state.
@@ -4927,7 +4952,11 @@ class _PressureTile extends StatelessWidget {
             // FB Changed (20261215): the line graph fills the tile height.
             // The old fixed 52 px height is kept, commented, for history.
             // height: gauge ? 58 : 52,
-            height: gauge ? 58 : maxHeight,
+            // FB Changed (20261221): the gauge box fills the tile height now,
+            // like the line graph. The old fixed 58 px gauge height is kept,
+            // commented, for history.
+            // height: gauge ? 58 : maxHeight,
+            height: maxHeight,
             child: gauge
                 ? CustomPaint(
                     key: const ValueKey('pressure-graph'),
@@ -5014,6 +5043,47 @@ String _pressureScale(Units units, double mbar) {
   return units.pressureScaleLabel(mbar);
 }
 
+// FB Changed (20261221): the dial centre, radius and scale number size for the
+// pressure gauge inside its box. The dial is the largest round dial that fits
+// above the scale numbers, so the gauge fills its box like the line graph
+// does. The arc ends point down and out, so the visible dial runs from the
+// top of the circle down to those ends: 1 + sin(144 degrees) = about 1.588
+// radius. A box with no room gives a zero radius, and the painter draws
+// nothing.
+({Offset centre, double radius, double labelSize}) pressureGaugeGeometry(
+  Size size,
+  double labelScale,
+) {
+  if (!size.width.isFinite ||
+      !size.height.isFinite ||
+      size.width <= 0 ||
+      size.height <= 0) {
+    return (centre: Offset.zero, radius: 0.0, labelSize: 0.0);
+  }
+  final safeScale = labelScale.isFinite && labelScale > 0 ? labelScale : 1.0;
+  // FB Changed (20261221): the edge gap grows a little with the box, so the
+  // ring and the ticks of a very large dial stay inside the box. The old fixed
+  // 6 px gap is kept, commented, for history.
+  // const edge = 6.0;
+  final edge = math.max(6.0, math.min(size.width, size.height) * 0.04);
+  const arcSpan = 1.588;
+  final labelSize = math.max(
+    0.0,
+    math.min(9.0 * safeScale, size.height * 0.16),
+  );
+  final labelBand = labelSize * 1.3 + 6.0;
+  final top = edge;
+  final bottom = math.max(edge, size.height - labelBand);
+  final fitHeight = math.max(0.0, (bottom - top) / arcSpan);
+  final fitWidth = math.max(0.0, size.width / 2.0 - edge);
+  final radius = math.min(fitWidth, fitHeight);
+  final centre = Offset(
+    size.width / 2.0,
+    (top + bottom) / 2.0 + radius * (2.0 - arcSpan) / 2.0,
+  );
+  return (centre: centre, radius: radius, labelSize: labelSize);
+}
+
 class _GaugePainter extends CustomPainter {
   _GaugePainter({
     required this.value,
@@ -5047,6 +5117,11 @@ class _GaugePainter extends CustomPainter {
     // below the bottom edge. The old lines are kept for history.
     // final centre = Offset(size.width / 2, size.height * 0.62);
     // final radius = math.min(size.width * 0.42, size.height * 0.50);
+    // FB Changed (20261221): the gauge box now fills the tile height, so the
+    // dial is the largest round dial that fits above the scale numbers. The
+    // ring, ticks, needle and hub grow with the radius. The old fixed
+    // geometry and 4 px stroke are kept, commented, for history.
+    /*
     final centre = Offset(size.width / 2, size.height * 0.56);
     final radius = math.min(size.width * 0.42, size.height * 0.42);
     const start = math.pi * 0.8;
@@ -5061,6 +5136,27 @@ class _GaugePainter extends CustomPainter {
       ..strokeWidth = 4
       ..strokeCap = StrokeCap.round
       ..color = colour;
+    */
+    final geometry = pressureGaugeGeometry(size, labelScale);
+    final centre = geometry.centre;
+    final radius = geometry.radius;
+    final baseLabelSize = geometry.labelSize;
+    if (radius < 3.0) {
+      return;
+    }
+    const start = math.pi * 0.8;
+    const sweep = math.pi * 1.4;
+    final ringWidth = math.max(4.0, radius * 0.10);
+    final track = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = ringWidth
+      ..strokeCap = StrokeCap.round
+      ..color = colour.withValues(alpha: 0.18);
+    final arc = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = ringWidth
+      ..strokeCap = StrokeCap.round
+      ..color = colour;
     canvas.drawArc(
       Rect.fromCircle(center: centre, radius: radius),
       start,
@@ -5070,18 +5166,35 @@ class _GaugePainter extends CustomPainter {
     );
     // FB Changed (20261214): five tick marks turn the two end numbers into a
     // real scale.
+    // FB Changed (20261221): the tick length and stroke follow the dial size,
+    // so the ticks stay clear on a big dial and do not spill out of a small
+    // one. The old fixed sizes are kept, commented, for history.
+    // final tick = Paint()
+    //   ..color = colour.withValues(alpha: 0.45)
+    //   ..strokeWidth = 1;
+    final tickLength = math.max(4.0, radius * 0.09);
     final tick = Paint()
       ..color = colour.withValues(alpha: 0.45)
-      ..strokeWidth = 1;
+      ..strokeWidth = math.max(1.0, radius * 0.03);
     for (var i = 0; i <= 4; i++) {
       final a = start + sweep * i / 4;
+      // FB Changed (20261221): the old fixed inner and outer points are kept,
+      // commented, for history.
+      // final inner = Offset(
+      //   centre.dx + math.cos(a) * (radius - 4),
+      //   centre.dy + math.sin(a) * (radius - 4),
+      // );
+      // final outer = Offset(
+      //   centre.dx + math.cos(a) * (radius + 2),
+      //   centre.dy + math.sin(a) * (radius + 2),
+      // );
       final inner = Offset(
-        centre.dx + math.cos(a) * (radius - 4),
-        centre.dy + math.sin(a) * (radius - 4),
+        centre.dx + math.cos(a) * (radius - tickLength),
+        centre.dy + math.sin(a) * (radius - tickLength),
       );
       final outer = Offset(
-        centre.dx + math.cos(a) * (radius + 2),
-        centre.dy + math.sin(a) * (radius + 2),
+        centre.dx + math.cos(a) * (radius + tickLength * 0.5),
+        centre.dy + math.sin(a) * (radius + tickLength * 0.5),
       );
       canvas.drawLine(inner, outer, tick);
     }
@@ -5098,14 +5211,29 @@ class _GaugePainter extends CustomPainter {
       centre.dx + math.cos(angle) * radius * 0.82,
       centre.dy + math.sin(angle) * radius * 0.82,
     );
+    // FB Changed (20261221): the needle and the hub follow the dial size too.
+    // The old fixed 2 px needle and 2.5 px hub are kept, commented, for
+    // history.
+    // canvas.drawLine(
+    //   centre,
+    //   tip,
+    //   Paint()
+    //     ..color = colour
+    //     ..strokeWidth = 2,
+    // );
+    // canvas.drawCircle(centre, 2.5, Paint()..color = colour);
     canvas.drawLine(
       centre,
       tip,
       Paint()
         ..color = colour
-        ..strokeWidth = 2,
+        ..strokeWidth = math.max(2.0, radius * 0.05),
     );
-    canvas.drawCircle(centre, 2.5, Paint()..color = colour);
+    canvas.drawCircle(
+      centre,
+      math.max(2.5, radius * 0.06),
+      Paint()..color = colour,
+    );
     // FB Changed (20261214): print the two ends of the scale.
     // FB Changed (20261216): three decimal inHg numbers can be wider than the
     // dial. The font shrinks until the left, middle and right numbers fit on
@@ -5141,7 +5269,11 @@ class _GaugePainter extends CustomPainter {
       );
     }
     */
-    var fontSize = math.min(7.5 * labelScale, size.height * 0.2);
+    // FB Changed (20261221): the number size now comes from the dial layout,
+    // so it grows with the bigger dial. The old lines are kept, commented,
+    // for history.
+    // var fontSize = math.min(7.5 * labelScale, size.height * 0.2);
+    var fontSize = baseLabelSize;
     var style = TextStyle(
       fontSize: fontSize,
       color: colour.withValues(alpha: 0.8),
@@ -5723,6 +5855,10 @@ class _SunTile extends StatelessWidget {
 /// night sides. The base map is NASA GIBS Blue Marble (public domain) bundled
 /// in assets/earth/earth_day.jpg. A night mask is rebuilt every minute from
 /// the NOAA solar position, so the bright side follows the real daylight.
+// FB Changed (20261221): the picture and mask now come from the shared
+// DayNightEarth widget, so the Sun tile and the ISS ground track map use one
+// mask builder. The old stateful widget is kept, commented, for history.
+/*
 class _DaylightEarth extends StatefulWidget {
   const _DaylightEarth({super.key});
 
@@ -5840,6 +5976,21 @@ class _DaylightEarthState extends State<_DaylightEarth> {
           ),
         ),
       ),
+    );
+  }
+}
+*/
+// FB Changed (20261221): created this small wrapper. It keeps the Sun tile
+// look, the old key and the old accessibility labels, and passes the drawing
+// to the shared Earth picture.
+class _DaylightEarth extends StatelessWidget {
+  const _DaylightEarth({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const DayNightEarth(
+      semanticsLabel: 'Earth daylight map',
+      tooltip: 'Earth now · light is day, dark is night',
     );
   }
 }
@@ -6912,6 +7063,11 @@ class _ImageTile extends StatefulWidget {
     this.border,
     // FB Changed (20261213): the white road image for the local radar.
     this.roads,
+    // FB Changed (20261221): the county line image for the local radar map.
+    // The city list was removed on request; the old line is kept, commented,
+    // for history.
+    this.counties,
+    // this.cities = const <CityReference>[],
     // FB Changed (20261213): bundled country lines for the satellite tile.
     this.borders = const <List<LatLng>>[],
     // FB Changed (20261213): bundled state and province lines.
@@ -6937,6 +7093,11 @@ class _ImageTile extends StatefulWidget {
   final bool readOnly;
   final ImageFrame? border;
   final ImageFrame? roads;
+  // FB Changed (20261221): the county line image under the state lines.
+  final ImageFrame? counties;
+  // FB Changed (20261221): the city list was removed on request. The old line
+  // is kept, commented, for history.
+  // final List<CityReference> cities;
   final List<List<LatLng>> borders;
   final List<List<LatLng>> stateLines;
   final ImageFreshness freshness;
@@ -7160,13 +7321,50 @@ class _ImageTileState extends State<_ImageTile> {
               ),
             ),
           );
+    // FB Changed (20261221): the county lines are tinted white at a lower
+    // strength than the state lines, so the states stay easy to see. They sit
+    // over the roads and under the state lines.
+    final countyImage = widget.counties == null
+        ? null
+        : Opacity(
+            opacity: 0.30,
+            child: ColorFiltered(
+              colorFilter: const ColorFilter.mode(
+                Colors.white,
+                BlendMode.srcIn,
+              ),
+              child: Image.memory(
+                widget.counties!.bytes,
+                key: const ValueKey<String>('local-radar-counties'),
+                fit: BoxFit.fill,
+                gaplessPlayback: true,
+                errorBuilder: (context, error, stack) =>
+                    const SizedBox.shrink(),
+              ),
+            ),
+          );
     // FB Changed (20261213): roads first, then the state lines on top.
+    // FB Changed (20261221): the county lines sit between the roads and the
+    // state lines. The old block is kept, commented, for history.
+    /*
     final overlay = (roadImage == null && borderImage == null)
         ? null
         : Stack(
             fit: StackFit.expand,
             children: [
               if (roadImage != null) roadImage,
+              if (borderImage != null) borderImage,
+            ],
+          );
+    */
+    final overlay =
+        (roadImage == null && countyImage == null && borderImage == null)
+        ? null
+        : Stack(
+            fit: StackFit.expand,
+            children: [
+              if (roadImage != null) roadImage,
+              if (countyImage != null) countyImage,
               if (borderImage != null) borderImage,
             ],
           );
@@ -7239,6 +7437,9 @@ class _ImageTileState extends State<_ImageTile> {
                   overlay: overlay,
                   lines: widget.borders,
                   stateLines: widget.stateLines,
+                  // FB Changed (20261221): the city labels were removed on
+                  // request. The old line is kept, commented, for history.
+                  // cities: widget.cities,
                   child: image,
                 ),
               ),
@@ -7442,6 +7643,9 @@ class _FrameImage extends StatelessWidget {
     // FB Changed (20261213): state and province lines, drawn under the country
     // lines.
     this.stateLines = const <List<LatLng>>[],
+    // FB Changed (20261221): the city labels were removed on request. The old
+    // line is kept, commented, for history.
+    // this.cities = const <CityReference>[],
   });
 
   final LatLngBounds? bounds;
@@ -7451,6 +7655,9 @@ class _FrameImage extends StatelessWidget {
   final Widget? overlay;
   final List<List<LatLng>> lines;
   final List<List<LatLng>> stateLines;
+  // FB Changed (20261221): the city list was removed on request. The old line
+  // is kept, commented, for history.
+  // final List<CityReference> cities;
 
   @override
   Widget build(BuildContext context) {
@@ -7507,6 +7714,20 @@ class _FrameImage extends StatelessWidget {
                 ),
               ),
             if (overlay != null) Positioned.fill(child: overlay!),
+            // FB Changed (20261221): the city labels were removed on request
+            // because the list was too small. The old block is kept,
+            // commented, for history.
+            /*
+            if (cities.isNotEmpty)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    key: const ValueKey<String>('local-radar-cities'),
+                    painter: CityLabelsPainter(cities: cities, bounds: box),
+                  ),
+                ),
+              ),
+            */
           ],
         ),
       ),
@@ -7571,6 +7792,11 @@ class _ImageOverlay extends StatelessWidget {
             final border = kind == _ImageOverlayKind.localRadar
                 ? controller.localRadarBorder
                 : null;
+            // FB Changed (20261221): the large local radar view also shows the
+            // county lines and the major city labels.
+            final counties = kind == _ImageOverlayKind.localRadar
+                ? controller.localRadarCounties
+                : null;
             return Column(
               children: [
                 Padding(
@@ -7614,6 +7840,13 @@ class _ImageOverlay extends StatelessWidget {
                       roads: kind == _ImageOverlayKind.localRadar
                           ? controller.localRadarRoads
                           : null,
+                      counties: counties,
+                      // FB Changed (20261221): the city labels were removed on
+                      // request. The old lines are kept, commented, for
+                      // history.
+                      // cities: kind == _ImageOverlayKind.localRadar
+                      //     ? controller.usCities
+                      //     : const <CityReference>[],
                       borders: kind == _ImageOverlayKind.satellite
                           ? controller.borders
                           : const <List<LatLng>>[],
@@ -8404,94 +8637,393 @@ class _SpacerTile extends StatelessWidget {
 // FB Changed (20261221): the ISS sightings tile no longer opens the pass list
 // when pressed. It only shows the next visible pass. The old comment stays
 // above, for history.
-class _IssTile extends StatelessWidget {
+// FB Changed (20261221): the ISS tile now has a live countdown, the station
+// icon that passes overhead in the top right corner, and a world map with the
+// station ground track and the day and night sides. The old tile is kept,
+// commented out, for history.
+// class _IssTile extends StatelessWidget {
+//   const _IssTile({required this.controller});
+//
+//   final AppController controller;
+//
+//   @override
+//   Widget build(BuildContext context) {
+//     return AnimatedBuilder(
+//       animation: controller,
+//       builder: (context, _) {
+//         final message = controller.issMessage;
+//         // FB Changed (20261220): old line kept for history. Ended passes are
+//         // left out, so the tile never calls a finished pass the next pass.
+//         // final passes = controller.issPasses;
+//         final next = controller.issNextPass;
+//         final hour12 = controller.profile.hour12;
+//         final theme = Theme.of(context);
+//         Widget body;
+//         if (next == null) {
+//           body = Center(
+//             child: Padding(
+//               padding: const EdgeInsets.all(12),
+//               child: Text(
+//                 message ?? 'No visible ISS passes in the next days',
+//                 textAlign: TextAlign.center,
+//                 style: _labelStyle(context, size: 12),
+//               ),
+//             ),
+//           );
+//         } else {
+//           body = Padding(
+//             padding: const EdgeInsets.all(12),
+//             child: FittedBox(
+//               fit: BoxFit.scaleDown,
+//               alignment: Alignment.topLeft,
+//               child: Column(
+//                 crossAxisAlignment: CrossAxisAlignment.start,
+//                 mainAxisSize: MainAxisSize.min,
+//                 children: <Widget>[
+//                   Text(
+//                     'Next visible ISS pass',
+//                     style: _labelStyle(context, size: 12),
+//                   ),
+//                   const SizedBox(height: 4),
+//                   Text(
+//                     issPassStartLabel(next.riseUtc, hour12),
+//                     style: _labelStyle(context, size: 14).copyWith(
+//                       color: theme.colorScheme.onSurface,
+//                       fontWeight: FontWeight.w600,
+//                     ),
+//                   ),
+//                   const SizedBox(height: 6),
+//                   Text(
+//                     'Max ${next.maxElevationDeg.round()}°',
+//                     style: _valueStyle(context, 34),
+//                   ),
+//                   const SizedBox(height: 4),
+//                   Text(
+//                     '${next.appearsDirection} → '
+//                     '${next.disappearsDirection} · '
+//                     '${issDurationLabel(next.duration)} · peak '
+//                     '${clock(next.peakUtc, hour12: hour12)}',
+//                     style: _labelStyle(context, size: 12),
+//                   ),
+//                   if (message != null) ...<Widget>[
+//                     const SizedBox(height: 4),
+//                     Text(message, style: _labelStyle(context, size: 11)),
+//                   ],
+//                 ],
+//               ),
+//             ),
+//           );
+//         }
+//         // FB Changed (20261221): the ISS sightings tile no longer opens the
+//         // pass list on a tap. The old InkWell wrapper is kept, commented, for
+//         // history.
+//         /*
+//         return InkWell(
+//           borderRadius: BorderRadius.circular(8),
+//           onTap: () => showDialog<void>(
+//             context: context,
+//             builder: (dialogContext) => IssDialog(controller: controller),
+//           ),
+//           child: body,
+//         );
+//         */
+//         return body;
+//       },
+//     );
+//   }
+// }
+
+// FB Changed (20261221): created this class. It ticks once a second so the
+// countdown, the time since a pass started, and the station marker stay
+// current. It reads the pass list and the orbit record from the controller.
+class _IssTile extends StatefulWidget {
   const _IssTile({required this.controller});
 
   final AppController controller;
 
   @override
+  State<_IssTile> createState() => _IssTileState();
+}
+
+class _IssTileState extends State<_IssTile> {
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    // FB Changed (20261221): one second is enough for the countdown and for
+    // the station marker. The orbit maths is small and stays on this thread.
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) {
+        setState(() {});
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    _tick = null;
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: controller,
+      animation: widget.controller,
       builder: (context, _) {
-        final message = controller.issMessage;
-        // FB Changed (20261220): old line kept for history. Ended passes are
-        // left out, so the tile never calls a finished pass the next pass.
-        // final passes = controller.issPasses;
-        final next = controller.issNextPass;
-        final hour12 = controller.profile.hour12;
-        final theme = Theme.of(context);
-        Widget body;
-        if (next == null) {
-          body = Center(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(
-                message ?? 'No visible ISS passes in the next days',
-                textAlign: TextAlign.center,
-                style: _labelStyle(context, size: 12),
+        final controller = widget.controller;
+        final nowUtc = DateTime.now().toUtc();
+        // FB Changed (20261221): the pass in view, the next pass and the 10
+        // minute path highlight now come from one pure helper, so the tests
+        // use the same rule as the tile. The old inline block is kept,
+        // commented, for history.
+        /*
+        final passes = controller.issPasses;
+        IssPass? inProgress;
+        IssPass? next;
+        for (final pass in passes) {
+          if (inProgress == null &&
+              !nowUtc.isBefore(pass.riseUtc) &&
+              nowUtc.isBefore(pass.setUtc)) {
+            inProgress = pass;
+          } else if (next == null && pass.riseUtc.isAfter(nowUtc)) {
+            next = pass;
+          }
+        }
+        // FB Changed (20261221): the yellow path shows during the 10 minutes
+        // before a pass and while the pass is in view. At other times the map
+        // shows only where the station is now and its ground track.
+        IssPass? highlightPass;
+        if (inProgress != null) {
+          highlightPass = inProgress;
+        } else if (next != null &&
+            next.riseUtc.difference(nowUtc) <= const Duration(minutes: 10)) {
+          highlightPass = next;
+        }
+        */
+        final spotting = issSpottingState(
+          passes: controller.issPasses,
+          nowUtc: nowUtc,
+        );
+        final inProgress = spotting.inProgress;
+        final next = spotting.next;
+        final highlightPass = spotting.highlight;
+        return LayoutBuilder(
+          builder: (context, box) {
+            final widthOk = box.maxWidth.isFinite;
+            final heightOk = box.maxHeight.isFinite;
+            final maxWidth = widthOk ? box.maxWidth : 320.0;
+            final maxHeight = heightOk ? box.maxHeight : 140.0;
+            final compact = maxWidth < 300;
+            final info = _issInfo(
+              context,
+              controller,
+              nowUtc,
+              inProgress,
+              next,
+              compact,
+            );
+            final map = IssGlobe(
+              key: const ValueKey('iss-globe'),
+              nowUtc: nowUtc,
+              tle: controller.issTle,
+              observer: controller.issLocationPoint,
+              highlightPass: highlightPass,
+            );
+            final iconWidth = compact ? 54.0 : 66.0;
+            final icon = Positioned(
+              top: 0,
+              right: 0,
+              child: IgnorePointer(
+                child: IssPassingIcon(
+                  key: const ValueKey('iss-icon'),
+                  width: iconWidth,
+                  height: iconWidth * 0.46,
+                ),
               ),
-            ),
-          );
-        } else {
-          body = Padding(
-            padding: const EdgeInsets.all(12),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.topLeft,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Text(
-                    'Next visible ISS pass',
-                    style: _labelStyle(context, size: 12),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    issPassStartLabel(next.riseUtc, hour12),
-                    style: _labelStyle(context, size: 14).copyWith(
-                      color: theme.colorScheme.onSurface,
-                      fontWeight: FontWeight.w600,
+            );
+            // Wide tiles put the words on the left and the map on the right,
+            // like the Sun tile. Tall tiles stack the map above the words.
+            Widget content;
+            if (maxHeight > maxWidth * 1.05) {
+              content = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    flex: 4,
+                    child: Center(
+                      child: AspectRatio(aspectRatio: 2, child: map),
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Max ${next.maxElevationDeg.round()}°',
-                    style: _valueStyle(context, 34),
-                  ),
                   const SizedBox(height: 4),
-                  Text(
-                    '${next.appearsDirection} → '
-                    '${next.disappearsDirection} · '
-                    '${issDurationLabel(next.duration)} · peak '
-                    '${clock(next.peakUtc, hour12: hour12)}',
-                    style: _labelStyle(context, size: 12),
+                  Expanded(
+                    flex: 5,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: info,
+                      ),
+                    ),
                   ),
-                  if (message != null) ...<Widget>[
-                    const SizedBox(height: 4),
-                    Text(message, style: _labelStyle(context, size: 11)),
-                  ],
                 ],
+              );
+            } else {
+              content = Row(
+                children: [
+                  Expanded(
+                    flex: compact ? 6 : 5,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: info,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 5,
+                    child: Center(
+                      child: AspectRatio(aspectRatio: 2, child: map),
+                    ),
+                  ),
+                ],
+              );
+            }
+            return Padding(
+              padding: const EdgeInsets.all(8),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [content, icon],
               ),
-            ),
-          );
-        }
-        // FB Changed (20261221): the ISS sightings tile no longer opens the
-        // pass list on a tap. The old InkWell wrapper is kept, commented, for
-        // history.
-        /*
-        return InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: () => showDialog<void>(
-            context: context,
-            builder: (dialogContext) => IssDialog(controller: controller),
-          ),
-          child: body,
+            );
+          },
         );
-        */
-        return body;
       },
+    );
+  }
+
+  /// FB Changed (20261221): the words of the tile. The next pass shows a
+  /// countdown. A pass in view counts up from its start time. The map always
+  /// shows the station and the day and night sides, even with no pass.
+  Widget _issInfo(
+    BuildContext context,
+    AppController controller,
+    DateTime nowUtc,
+    IssPass? inProgress,
+    IssPass? next,
+    bool compact,
+  ) {
+    final hour12 = controller.profile.hour12;
+    final theme = Theme.of(context);
+    final message = controller.issMessage;
+    final children = <Widget>[];
+    if (inProgress != null) {
+      final since = nowUtc.difference(inProgress.riseUtc);
+      children.add(
+        Text('ISS visible now', style: _labelStyle(context, size: 12)),
+      );
+      children.add(const SizedBox(height: 2));
+      children.add(
+        Text(
+          'Since ${clock(inProgress.riseUtc, hour12: hour12)}',
+          style: _labelStyle(context, size: 14).copyWith(
+            color: theme.colorScheme.onSurface,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+      children.add(const SizedBox(height: 2));
+      children.add(
+        Text(
+          issSinceLabel(since),
+          key: const ValueKey('iss-countdown'),
+          style: _valueStyle(context, 30, color: issGlobeVisibleTrackColour),
+        ),
+      );
+      children.add(const SizedBox(height: 2));
+      children.add(
+        Text(
+          'Max ${inProgress.maxElevationDeg.round()}°',
+          style: _valueStyle(context, 22),
+        ),
+      );
+      children.add(const SizedBox(height: 2));
+      children.add(
+        Text(
+          '${inProgress.appearsDirection} → '
+          '${inProgress.disappearsDirection} · '
+          '${issDurationLabel(inProgress.duration)} · '
+          '${compact ? 'sets' : 'peak'} '
+          '${clock(compact ? inProgress.setUtc : inProgress.peakUtc, hour12: hour12)}',
+          style: _labelStyle(context, size: 12),
+        ),
+      );
+    } else if (next != null) {
+      final remaining = next.riseUtc.difference(nowUtc);
+      final soon = remaining <= const Duration(minutes: 10);
+      children.add(
+        Text('Next visible ISS pass', style: _labelStyle(context, size: 12)),
+      );
+      children.add(const SizedBox(height: 2));
+      children.add(
+        Text(
+          issPassStartLabel(next.riseUtc, hour12),
+          style: _labelStyle(context, size: 14).copyWith(
+            color: theme.colorScheme.onSurface,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+      children.add(const SizedBox(height: 2));
+      children.add(
+        Text(
+          issCountdownLabel(remaining),
+          key: const ValueKey('iss-countdown'),
+          style: _valueStyle(
+            context,
+            30,
+            color: soon ? issGlobeVisibleTrackColour : null,
+          ),
+        ),
+      );
+      children.add(const SizedBox(height: 2));
+      children.add(
+        Text(
+          'Max ${next.maxElevationDeg.round()}°',
+          style: _valueStyle(context, 22),
+        ),
+      );
+      children.add(const SizedBox(height: 2));
+      children.add(
+        Text(
+          '${next.appearsDirection} → '
+          '${next.disappearsDirection} · '
+          '${issDurationLabel(next.duration)}'
+          '${compact ? '' : ' · peak ${clock(next.peakUtc, hour12: hour12)}'}',
+          style: _labelStyle(context, size: 12),
+        ),
+      );
+    } else {
+      children.add(
+        Text(
+          message ?? 'No visible ISS passes in the next days',
+          style: _labelStyle(context, size: 12),
+        ),
+      );
+    }
+    if (message != null && (inProgress != null || next != null)) {
+      children.add(const SizedBox(height: 2));
+      children.add(Text(message, style: _labelStyle(context, size: 11)));
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: children,
     );
   }
 }
