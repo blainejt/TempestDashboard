@@ -97,6 +97,17 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'Type decimal degrees: latitude from -90 to 90 and longitude from -180 '
         'to 180. South and west are negative. Leave both fields empty to clear '
         'the location.\n\n'
+        // FB Changed (20261222): added a paragraph on how to get the latitude
+        // and longitude from Google Maps or Bing Maps.
+        'To get the numbers, open Google Maps at maps.google.com or Bing '
+        'Maps at maps.bing.com. Both work the same way. Go to the place on '
+        'the map. Right-click the map at that place. At the top of the menu, '
+        'click the latitude and longitude numbers. They look like this: '
+        '35.472883, -97.516913. On Google Maps the numbers are the first '
+        'option. On Bing Maps the numbers are the second option. The numbers '
+        'are copied to your clipboard. Paste them into the Latitude and '
+        'Longitude fields: the first number is Latitude and the second '
+        'number is Longitude.\n\n'
         'When you add a Tempest station and these fields are empty, the station '
         'lookup fills them in. A location you typed stays. When the fields are '
         'empty, the app uses the station location instead.\n\n'

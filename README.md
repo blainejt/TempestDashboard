@@ -333,10 +333,24 @@ data source.
 
 You can use the location tiles with only a latitude and longitude.
 
+To get your latitude and longitude:
+
+1. Open [Google Maps](https://www.google.com/maps) or
+   [Bing Maps](https://www.bing.com/maps).
+2. Go to the place on the map.
+3. Right-click the map at that place.
+4. At the top of the menu, click the latitude and longitude numbers. On
+   Google Maps they are the first option. On Bing Maps they are the second
+   option. The numbers are copied to your clipboard. They look like
+   `35.472883, -97.516913`, with latitude first.
+
+Then save them in the app:
+
 1. Press the gear icon (**Settings**) at the top right of the app.
-2. In **Location**, type decimal degrees: **Latitude** from -90 to 90 and
-   **Longitude** from -180 to 180. South and west are negative, for example
-   `-33.8688` and `151.2093` for Sydney.
+2. In **Location**, paste the first number into **Latitude** and the second
+   number into **Longitude**. They are decimal degrees: **Latitude** from -90
+   to 90 and **Longitude** from -180 to 180. South and west are negative, for
+   example `-33.8688` and `151.2093` for Sydney.
 3. Press **Save and close**.
 
 The banner goes away. These tiles work at the saved point:
