@@ -6,7 +6,7 @@ satellite pictures, weather alerts, tropical storms and air quality on one
 screen. It runs on Windows, Linux, Raspberry Pi and Android and is built with
 Flutter.
 
-The current version is **0.6.0**. The top bar shows it as `v0.6.0 Beta`.
+The current version is **0.6.1**. The top bar shows it as `v0.6.1 Beta`.
 
 The user guide with screenshots is at [tempestdashboard.thenerdgroup.net](https://tempestdashboard.thenerdgroup.net/).
 
@@ -21,17 +21,17 @@ the file for your platform:
 
 | Platform | File | Runs on |
 | --- | --- | --- |
-| Windows | `tempest-dashboard-0.6.0-windows-x64.zip` | Windows 10 or 11, 64-bit |
-| Linux PC | `tempest-dashboard-0.6.0-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
-| Raspberry Pi | `tempest-dashboard-0.6.0-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
-| Android | `tempest-dashboard-0.6.0-android.apk` | Android 7.0 (API level 24) or newer |
+| Windows | `tempest-dashboard-0.6.1-windows-x64.zip` | Windows 10 or 11, 64-bit |
+| Linux PC | `tempest-dashboard-0.6.1-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
+| Raspberry Pi | `tempest-dashboard-0.6.1-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
+| Android | `tempest-dashboard-0.6.1-android.apk` | Android 7.0 (API level 24) or newer |
 
 The release file names hold the version number. A newer release has its own
 version in the file names.
 
 ### Windows
 
-1. Download `tempest-dashboard-0.6.0-windows-x64.zip`.
+1. Download `tempest-dashboard-0.6.1-windows-x64.zip`.
 2. Unpack the zip. Keep the whole folder together. It holds
    `tempest_dashboard.exe`, the `.dll` files and the `data` folder.
 3. Run `tempest_dashboard.exe`.
@@ -43,15 +43,15 @@ it also runs on a PC without the Visual C++ Redistributable.
 
 ### Linux PC
 
-1. Download `tempest-dashboard-0.6.0-linux-x64.tar.gz`.
+1. Download `tempest-dashboard-0.6.1-linux-x64.tar.gz`.
 2. Install the system libraries (Ubuntu and Debian):
    ```sh
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
    ```
 3. Unpack the file and start the app:
    ```sh
-   tar -xzf tempest-dashboard-0.6.0-linux-x64.tar.gz
-   cd tempest-dashboard-0.6.0-linux-x64
+   tar -xzf tempest-dashboard-0.6.1-linux-x64.tar.gz
+   cd tempest-dashboard-0.6.1-linux-x64
    ./tempest_dashboard
    ```
 4. Keep the whole folder together. The `lib` and `data` folders must stay next
@@ -81,18 +81,18 @@ ways. See [image/README.md](image/README.md) for the full steps.
   [Releases page](https://github.com/blainejt/TempestDashboard/releases). The
   Trixie and Bookworm versions are in the same pre-release.
 
-1. Download `tempest-dashboard-0.6.0-linux-arm64.tar.gz`.
+1. Download `tempest-dashboard-0.6.1-linux-arm64.tar.gz`.
 2. Install the system libraries and start the app the same way as on Linux:
    ```sh
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
-   tar -xzf tempest-dashboard-0.6.0-linux-arm64.tar.gz
-   cd tempest-dashboard-0.6.0-linux-arm64
+   tar -xzf tempest-dashboard-0.6.1-linux-arm64.tar.gz
+   cd tempest-dashboard-0.6.1-linux-arm64
    ./tempest_dashboard
    ```
 
 ### Android
 
-1. Download `tempest-dashboard-0.6.0-android.apk` on the phone, or copy the
+1. Download `tempest-dashboard-0.6.1-android.apk` on the phone, or copy the
    file to the phone.
 2. Open the file. If Android asks, allow this app or browser to install apps.
 3. Open **Tempest Dashboard**.
@@ -624,7 +624,7 @@ passes it with `--dart-define=APP_COMMIT=<commit id>`. A build made without
 this option shows `unknown`.
 
 The GitHub release title uses the same stage, for example
-**Tempest Dashboard 0.6.0 Beta**.
+**Tempest Dashboard 0.6.1 Beta**.
 
 ## How releases are made
 
@@ -641,12 +641,12 @@ To make a release:
 4. Make a tag that starts with `v` and push it:
 
    ```sh
-   git tag -a v0.6.0 -m "Tempest Dashboard 0.6.0 Beta"
-   git push origin v0.6.0
+   git tag -a v0.6.1 -m "Tempest Dashboard 0.6.1 Beta"
+   git push origin v0.6.1
    ```
 
 5. GitHub builds four files and creates the release with a title that shows
-   the version and stage, for example **Tempest Dashboard 0.6.0 Beta**.
+   the version and stage, for example **Tempest Dashboard 0.6.1 Beta**.
 6. After the release is published, point the Raspberry Pi installer and image
    files at the new `v<version>` arm64 file and its SHA-256 value from the
    release page: `image/install-pi-apps.sh`,
@@ -660,15 +660,15 @@ To make a release:
    tag only when no release was made for it:
 
    ```sh
-   git tag -f -a v0.6.0 -m "Tempest Dashboard 0.6.0 Beta"
-   git push --force origin v0.6.0
+   git tag -f -a v0.6.1 -m "Tempest Dashboard 0.6.1 Beta"
+   git push --force origin v0.6.1
    ```
 
 This repository uses immutable releases. After GitHub publishes a release,
 its tag and files cannot be changed. A tag name that had a release cannot be
 used again, even after the release is deleted. To fix a released version,
-make a new release with a new tag name, for example `v0.6.0-beta`. The title
-still shows the version and stage: **Tempest Dashboard 0.6.0 Beta**.
+make a new release with a new tag name, for example `v0.6.1-beta`. The title
+still shows the version and stage: **Tempest Dashboard 0.6.1 Beta**.
 
 The app's update check reads the latest published full release. Mark a
 release as a pre-release on GitHub if the app should not offer it. Keep the

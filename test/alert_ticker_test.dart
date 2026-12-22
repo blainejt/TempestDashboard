@@ -152,30 +152,40 @@ const UpdateInfo _demoUpdate = UpdateInfo(
   // tag: 'v0.5.1-beta',
   // FB Changed (20261222): the app version is 0.6.0 now, so the demo update is 0.6.1 to stay newer than the app. The old lines are kept, commented, for history.
   // tag: 'v0.5.2-beta',
-  tag: 'v0.6.1-beta',
+  // FB Changed (20261222): the app version is 0.6.1 now, so the demo update is 0.6.2 to stay newer than the app. The old line is kept, commented, for history.
+  // tag: 'v0.6.1-beta',
+  tag: 'v0.6.2-beta',
   // version: '0.5.1',
   // FB Changed (20261222): the version is 0.6.1 now. The old line is kept,
   // commented, for history.
   // version: '0.5.2',
-  version: '0.6.1',
+  // FB Changed (20261222): the app version is 0.6.1 now, so the demo update is 0.6.2 to stay newer than the app. The old line is kept, commented, for history.
+  // version: '0.6.1',
+  version: '0.6.2',
   notes: 'Test update',
   releasePageUrl:
       // FB Changed (20261222): the app version is 0.5.1 now, so the demo update is 0.5.2 to stay newer than the app. The old line is kept, commented, for history.
       // 'https://github.com/blainejt/TempestDashboard/releases/tag/v0.5.1-beta',
       // FB Changed (20261222): the app version is 0.6.0 now, so the demo update is 0.6.1 to stay newer than the app. The old line is kept, commented, for history.
       // 'https://github.com/blainejt/TempestDashboard/releases/tag/v0.5.2-beta',
-      'https://github.com/blainejt/TempestDashboard/releases/tag/v0.6.1-beta',
+      // FB Changed (20261222): the app version is 0.6.1 now, so the demo update is 0.6.2 to stay newer than the app. The old line is kept, commented, for history.
+      // 'https://github.com/blainejt/TempestDashboard/releases/tag/v0.6.1-beta',
+      'https://github.com/blainejt/TempestDashboard/releases/tag/v0.6.2-beta',
   asset: UpdateAsset(
     // FB Changed (20261222): the app version is 0.5.1 now, so the demo update is 0.5.2 to stay newer than the app. The old line is kept, commented, for history.
     // name: 'tempest-dashboard-0.5.1-windows-x64.zip',
     // FB Changed (20261222): the app version is 0.6.0 now, so the demo update is 0.6.1 to stay newer than the app. The old lines are kept, commented, for history.
     // name: 'tempest-dashboard-0.5.2-windows-x64.zip',
-    name: 'tempest-dashboard-0.6.1-windows-x64.zip',
+    // FB Changed (20261222): the app version is 0.6.1 now, so the demo update is 0.6.2 to stay newer than the app. The old line is kept, commented, for history.
+    // name: 'tempest-dashboard-0.6.1-windows-x64.zip',
+    name: 'tempest-dashboard-0.6.2-windows-x64.zip',
     // downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.5.1-beta/tempest-dashboard-0.5.1-windows-x64.zip',
     // FB Changed (20261222): the version is 0.6.1 now. The old line is kept,
     // commented, for history.
     // downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.5.2-beta/tempest-dashboard-0.5.2-windows-x64.zip',
-    downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.6.1-beta/tempest-dashboard-0.6.1-windows-x64.zip',
+    // FB Changed (20261222): the app version is 0.6.1 now, so the demo update is 0.6.2 to stay newer than the app. The old line is kept, commented, for history.
+    // downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.6.1-beta/tempest-dashboard-0.6.1-windows-x64.zip',
+    downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.6.2-beta/tempest-dashboard-0.6.2-windows-x64.zip',
     size: 10,
   ),
 );
