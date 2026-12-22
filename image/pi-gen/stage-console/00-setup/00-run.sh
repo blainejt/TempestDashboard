@@ -13,6 +13,8 @@ cp -a files/. "${SETUP_DIR}/"
 # its SHA-256 now. The old lines are kept, commented, for history.
 # FB Changed (20261222): the stage uses the published 0.5.1 arm64 file and
 # its SHA-256 now. The old lines are kept, commented, for history.
+# FB Changed (20261222): the stage uses the published 0.6.0 arm64 file and
+# its SHA-256 now. The old lines are kept, commented, for history.
 # Tempest Dashboard 0.0.4, arm64 Linux release file.
 # The release is immutable, so the URL and SHA-256 stay fixed.
 # TEMPEST_URL="https://github.com/blainejt/TempestDashboard/releases/download/v0.0.4/tempest-dashboard-0.0.4-linux-arm64.tar.gz"
@@ -21,8 +23,10 @@ cp -a files/. "${SETUP_DIR}/"
 # TEMPEST_SHA256="14cdab3a84c9b8fcfedcb03f7e2cf73eef6a2d3ec7ad6a324872d077e78488f5"
 # TEMPEST_URL="https://github.com/blainejt/TempestDashboard/releases/download/v0.5.0/tempest-dashboard-0.5.0-linux-arm64.tar.gz"
 # TEMPEST_SHA256="a53e22d03a23b37ed6a9afa43b0fd69f2cd7ec4519a58934ab1e4dcf6e6ba88b"
-TEMPEST_URL="https://github.com/blainejt/TempestDashboard/releases/download/v0.5.1/tempest-dashboard-0.5.1-linux-arm64.tar.gz"
-TEMPEST_SHA256="5110ce8315f1058703689b4741b869f71b2a09076165f915c39c69dfd4c3858b"
+# TEMPEST_URL="https://github.com/blainejt/TempestDashboard/releases/download/v0.5.1/tempest-dashboard-0.5.1-linux-arm64.tar.gz"
+# TEMPEST_SHA256="5110ce8315f1058703689b4741b869f71b2a09076165f915c39c69dfd4c3858b"
+TEMPEST_URL="https://github.com/blainejt/TempestDashboard/releases/download/v0.6.0/tempest-dashboard-0.6.0-linux-arm64.tar.gz"
+TEMPEST_SHA256="3cdc9598ae7b540e9db0842e81f019ef94e5435cf88de165e4cdf06c1a9ef2eb"
 
 curl -fsSL --retry 3 -o "${SETUP_DIR}/tempest-dashboard.tar.gz" "${TEMPEST_URL}"
 echo "${TEMPEST_SHA256}  ${SETUP_DIR}/tempest-dashboard.tar.gz" | sha256sum -c -

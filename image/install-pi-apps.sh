@@ -6,10 +6,13 @@
 # old line is kept, commented, for history.
 # FB Changed (20261222): the installer adds Tempest Dashboard 0.5.1 now. The
 # old line is kept, commented, for history.
+# FB Changed (20261222): the installer adds Tempest Dashboard 0.6.0 now. The
+# old line is kept, commented, for history.
 # 0.0.4 and WeatherFlow PiConsole to an existing 64-bit Raspberry Pi OS
 # 0.0.5 and WeatherFlow PiConsole to an existing 64-bit Raspberry Pi OS
 # 0.5.0 and WeatherFlow PiConsole to an existing 64-bit Raspberry Pi OS
 # 0.5.1 and WeatherFlow PiConsole to an existing 64-bit Raspberry Pi OS
+# 0.6.0 and WeatherFlow PiConsole to an existing 64-bit Raspberry Pi OS
 # (Bookworm or Trixie) Desktop system. It does not write to the boot medium,
 # so it works on a Pi that boots from eMMC, an SSD, a USB drive or an SD card.
 # It stops before any change on a 32-bit system, because Tempest Dashboard
@@ -28,6 +31,8 @@ set -euo pipefail
 # The old lines are kept, commented, for history.
 # FB Changed (20261222): use the published 0.5.1 arm64 file and its SHA-256.
 # The old lines are kept, commented, for history.
+# FB Changed (20261222): use the published 0.6.0 arm64 file and its SHA-256.
+# The old lines are kept, commented, for history.
 # TEMPEST_VERSION="0.0.4"
 # TEMPEST_URL="https://github.com/blainejt/TempestDashboard/releases/download/v0.0.4/tempest-dashboard-0.0.4-linux-arm64.tar.gz"
 # TEMPEST_SHA256="5b4156611318ac3f05a6a32e13d6144ece8a97fc88a15db0f659136fee9207cd"
@@ -37,9 +42,12 @@ set -euo pipefail
 # TEMPEST_VERSION="0.5.0"
 # TEMPEST_URL="https://github.com/blainejt/TempestDashboard/releases/download/v0.5.0/tempest-dashboard-0.5.0-linux-arm64.tar.gz"
 # TEMPEST_SHA256="a53e22d03a23b37ed6a9afa43b0fd69f2cd7ec4519a58934ab1e4dcf6e6ba88b"
-TEMPEST_VERSION="0.5.1"
-TEMPEST_URL="https://github.com/blainejt/TempestDashboard/releases/download/v0.5.1/tempest-dashboard-0.5.1-linux-arm64.tar.gz"
-TEMPEST_SHA256="5110ce8315f1058703689b4741b869f71b2a09076165f915c39c69dfd4c3858b"
+# TEMPEST_VERSION="0.5.1"
+# TEMPEST_URL="https://github.com/blainejt/TempestDashboard/releases/download/v0.5.1/tempest-dashboard-0.5.1-linux-arm64.tar.gz"
+# TEMPEST_SHA256="5110ce8315f1058703689b4741b869f71b2a09076165f915c39c69dfd4c3858b"
+TEMPEST_VERSION="0.6.0"
+TEMPEST_URL="https://github.com/blainejt/TempestDashboard/releases/download/v0.6.0/tempest-dashboard-0.6.0-linux-arm64.tar.gz"
+TEMPEST_SHA256="3cdc9598ae7b540e9db0842e81f019ef94e5435cf88de165e4cdf06c1a9ef2eb"
 PICONSOLE_INSTALLER_URL="https://raw.githubusercontent.com/peted-davis/WeatherFlow_PiConsole/v26.4.2/wfpiconsole.sh"
 PICONSOLE_INSTALLER_TAG="v26.4.2"
 
