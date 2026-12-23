@@ -244,3 +244,65 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --title "$TITLE" \
             --generate-notes
+
+  # FB Changed (20261223): added this job. After the release is published, it
+  # copies the help pages from docs/ on the release tag to the github_pages
+  # branch and writes the version, stage and latest Raspberry Pi image
+  # release into _data/release.yml, so the help, download names and Pi image
+  # link stay current on the GitHub Pages site.
+  update-github-pages:
+    needs: [release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the release files
+        uses: actions/checkout@v4
+      - name: Check out the GitHub Pages branch
+        uses: actions/checkout@v4
+        with:
+          ref: github_pages
+          path: pages
+      - name: Copy the help pages from docs
+        run: |
+          # FB Changed (20261223): sync docs/ to github_pages with rsync so
+          # removed help files are removed on the branch and _data/release.yml
+          # on the branch is kept as the release data. The old copy command is
+          # kept, commented, for history.
+          # cp -a docs/. pages/
+          set -euo pipefail
+          if [ ! -f pages/_data/release.yml ]; then
+            mkdir -p pages/_data
+            cp docs/_data/release.yml pages/_data/release.yml
+          fi
+          rsync -a --delete --exclude='.git' --exclude='_data/release.yml' docs/ pages/
+      - name: Find the latest Raspberry Pi image release
+        id: pi
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          PI_TAG=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '[.[] | select(.tag_name | startswith("pi-image-release-"))][0].tag_name // ""')
+          echo "tag=${PI_TAG}" >> "$GITHUB_OUTPUT"
+      - name: Update the GitHub Pages release values
+        env:
+          TAG: ${{ github.ref_name }}
+          PI_IMAGE_TAG: ${{ steps.pi.outputs.tag }}
+        run: python3 tool/update_github_pages.py --pages-dir pages --tag "$TAG" --pi-image-tag "$PI_IMAGE_TAG"
+      - name: Commit and push the GitHub Pages update
+        working-directory: pages
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "The GitHub Pages branch is already current."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          VERSION="${TAG#v}"
+          VERSION="${VERSION%%-*}"
+          git add -A
+          git commit -m "Update GitHub Pages for Tempest Dashboard ${VERSION}"
+          git push origin "HEAD:github_pages"

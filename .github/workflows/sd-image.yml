@@ -303,3 +303,49 @@ jobs:
             --title "${TITLE}" \
             --notes-file "$RUNNER_TEMP/notes.md" \
             --prerelease
+
+  # FB Changed (20261223): added this job. When a Raspberry Pi image release
+  # is published, it updates the Pi image release tag and date in the GitHub
+  # Pages release data so the Install page links to the current image release.
+  update-github-pages:
+    needs: [publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the release files
+        uses: actions/checkout@v4
+      - name: Check out the GitHub Pages branch
+        uses: actions/checkout@v4
+        with:
+          ref: github_pages
+          path: pages
+      - name: Update the GitHub Pages Pi image link
+        env:
+          PI_IMAGE_TAG: ${{ github.ref_name }}
+        run: |
+          # FB Changed (20261223): seed the release data from docs when the
+          # github_pages branch does not have it yet, then update the Pi link.
+          # The old command is kept, commented, for history.
+          # python3 tool/update_github_pages.py --pages-dir pages --pi-image-tag "$PI_IMAGE_TAG"
+          set -euo pipefail
+          if [ ! -f pages/_data/release.yml ]; then
+            mkdir -p pages/_data
+            cp docs/_data/release.yml pages/_data/release.yml
+          fi
+          python3 tool/update_github_pages.py --pages-dir pages --pi-image-tag "$PI_IMAGE_TAG"
+      - name: Commit and push the GitHub Pages update
+        working-directory: pages
+        env:
+          PI_IMAGE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "The GitHub Pages branch is already current."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Update GitHub Pages Pi image release to ${PI_IMAGE_TAG}"
+          git push origin "HEAD:github_pages"

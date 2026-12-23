@@ -1,0 +1,10 @@
+# FB Changed (20261223): added this seed release file for the GitHub Pages
+# help site. docs/index.md and docs/Install.md read these values through
+# Liquid. The release workflows keep the live copy of this file on the
+# github_pages branch and update it from the release tag and the latest
+# Raspberry Pi image release. This copy lets a local Jekyll build of docs/
+# show the current release values.
+version: "0.6.1"
+version_label: "v0.6.1 Beta"
+pi_image_tag: "pi-image-release-2026-12-20"
+pi_image_date: "2026-12-20"

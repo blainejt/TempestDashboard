@@ -581,6 +581,8 @@ not through Google Play.
 
 ## Project layout
 
+<!-- FB Changed (20261223): added the docs/ folder and the GitHub Pages update helper to the project layout. -->
+
 | Path | Contents |
 | --- | --- |
 | `.github/workflows/` | The release workflow that builds the apps on a version tag, and the workflow that builds the SD card images. |
@@ -597,6 +599,8 @@ not through Google Play.
 | `assets/` | App icon, Earth map and map outline files. |
 | `test/` | Unit and widget tests. |
 | `tool/smoke.dart` | Optional network smoke check. |
+| `docs/` | Source files for the GitHub Pages help site and its seed release data. The release workflow syncs this folder to the `github_pages` branch and updates `_data/release.yml` on that branch. |
+| `tool/update_github_pages.py` | Updates the release values in the GitHub Pages `_data/release.yml` file during a release. |
 | `LICENSE` | The full text of the GNU General Public License v3.0. |
 | `windows/`, `linux/`, `android/` | Runner folders for the Flutter build. |
 
@@ -636,6 +640,7 @@ To make a release:
 1. Set the same version in `pubspec.yaml`, `lib/core/app_info.dart` and
    `windows/runner/Runner.rc`. Set `appReleaseDate` in
    `lib/core/app_info.dart` to the release date.
+<!-- FB Changed (20261223): the help site source now lives in docs/ on main, and the release workflow updates the GitHub Pages branch after each release. The old steps are kept, commented, for history.
 2. Update the version and file names in this README.
 3. Commit and push the changes to `main`.
 4. Make a tag that starts with `v` and push it:
@@ -656,6 +661,51 @@ To make a release:
    `image/verify-rootfs.sh`, `image/README.md` and
    `.github/workflows/sd-image.yml`. Commit and push those changes to `main`.
 7. If a build fails, no release is made. Fix the problem and push the fix to
+   `main`. Then move the tag to the new commit and push the tag again. Move a
+   tag only when no release was made for it:
+
+   ```sh
+   git tag -f -a v0.6.1 -m "Tempest Dashboard 0.6.1 Beta"
+   git push --force origin v0.6.1
+   ```
+-->
+2. Update the version and file names in this README.
+3. Update the help pages in `docs/` when a user-facing behavior or help text
+   changes. The help site source lives in `docs/` on `main`; edit the page
+   there, not on the `github_pages` branch. The release workflow copies
+   `docs/` to `github_pages` and writes the version, stage and current Pi
+   image release into `_data/release.yml` on the `github_pages` branch; the
+   help pages build the download names from that version. The seed in
+   `docs/_data/release.yml` is for local previews and to seed a missing branch
+   file. Do not edit `_data/release.yml` on `github_pages` by hand.
+4. Commit and push the changes to `main`.
+5. Make a tag that starts with `v` and push it:
+
+   ```sh
+   git tag -a v0.6.1 -m "Tempest Dashboard 0.6.1 Beta"
+   git push origin v0.6.1
+   ```
+
+6. GitHub builds four files and creates the release with a title that shows
+   the version and stage, for example **Tempest Dashboard 0.6.1 Beta**.
+7. After the release job succeeds, the `update-github-pages` job copies `docs/`
+   to the `github_pages` branch and updates its release values. It sets the
+   current version and stage, the download file names on the site (from the
+   same version), and the latest `pi-image-release-` tag on the Install page.
+   The workflow pushes the result to `github_pages`; GitHub Pages then builds
+   the site from that branch. No manual edit of the `github_pages` branch is
+   needed.
+8. After the release is published, point the Raspberry Pi installer and image
+   files at the new `v<version>` arm64 file and its SHA-256 value from the
+   release page: `image/install-pi-apps.sh`,
+   `image/pi-gen/stage-console/00-setup/00-run.sh`,
+   `image/pi-gen/stage-console/00-setup/01-run-chroot.sh`,
+   `image/pi-gen/stage-console/00-setup/files/START-HERE.txt`,
+   `image/verify-rootfs.sh`, `image/README.md` and
+   `.github/workflows/sd-image.yml`. Commit and push those changes to `main`.
+   When a `pi-image-release-` tag is published, its workflow also updates the
+   Pi image link in `_data/release.yml` on `github_pages`.
+9. If a build fails, no release is made. Fix the problem and push the fix to
    `main`. Then move the tag to the new commit and push the tag again. Move a
    tag only when no release was made for it:
 
@@ -709,12 +759,23 @@ install the first fixed-key APK fresh. Later updates install over the app.
 
 The workflow jobs are:
 
+<!-- FB Changed (20261223): added the job that updates the GitHub Pages help site. -->
+
 | Job | Runs on | Release file |
 | --- | --- | --- |
 | `build-windows` | `windows-latest` | `tempest-dashboard-<version>-windows-x64.zip` |
 | `build-linux-x64` | `ubuntu-22.04` | `tempest-dashboard-<version>-linux-x64.tar.gz` |
 | `build-linux-arm64` | `ubuntu-22.04-arm` | `tempest-dashboard-<version>-linux-arm64.tar.gz` |
 | `build-android` | `ubuntu-latest` | `tempest-dashboard-<version>-android.apk` |
+| `update-github-pages` | `ubuntu-latest` | No release file. Syncs `docs/` to `github_pages` and updates `_data/release.yml` on that branch. |
+
+<!-- FB Changed (20261223): explain how the GitHub Pages update job runs. -->
+After the release job succeeds, `update-github-pages` checks out the
+`github_pages` branch, syncs the help source from `docs/` (removing help files
+no longer in `docs/`), writes the version, stage and latest
+`pi-image-release-` tag into `_data/release.yml`, and commits and pushes the
+branch. The SD image workflow also updates the Pi image tag in that file when a
+new image pre-release is published.
 
 Each build job passes the commit id to `flutter build` with
 `--dart-define=APP_COMMIT=<commit id>`, so the app shows the commit it was

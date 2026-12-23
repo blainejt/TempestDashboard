@@ -1,0 +1,5 @@
+# FB Changed (20261218): Jekyll settings for the GitHub Pages copy of the user guide.
+theme: jekyll-theme-minimal
+title: Tempest Dashboard
+description: User guide for Tempest Dashboard.
+show_downloads: false
