@@ -395,4 +395,118 @@ void main() {
     now = after;
     expect(controller.lightningToday, 5);
   });
+
+  // FB Changed (20261223): month and year totals follow the station local month
+  // and year and the controller clock, not the device month and year.
+  test('month and year totals follow the station local period', () {
+    final support = Directory.systemTemp.createTempSync('tempest_station_month');
+    addTearDown(() => support.deleteSync(recursive: true));
+    var now = DateTime.utc(2027, 1, 1, 0, 10);
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+      now: () => now,
+    );
+    addTearDown(controller.dispose);
+    controller.station = Station(
+      id: 1,
+      name: 'Test',
+      latitude: 40,
+      longitude: -89,
+      timezoneOffsetMinutes: -300,
+    );
+    controller.lightningStats = const LightningStats(
+      monthCount: 42,
+      yearCount: 130,
+      rainMonth: 30.48,
+      rainMonthFinal: 45.72,
+      rainYear: 60.96,
+      rainYearFinal: 91.44,
+    );
+    controller.lightningStatsTime = now;
+    // 00:10 UTC on Jan 1 is 19:10 on Dec 31 at the UTC-5 station.
+    expect(controller.lightningMonth, 42);
+    expect(controller.lightningYear, 130);
+    expect(controller.rainMonth, 30.48);
+    expect(controller.rainYear, 60.96);
+    controller.profile.showNearcastRain = true;
+    expect(controller.rainMonth, 45.72);
+    expect(controller.rainYear, 91.44);
+    // 05:10 UTC on Jan 1 is 00:10 on Jan 1 at the station, so the old month
+    // and year rows are hidden until the next stats load.
+    now = DateTime.utc(2027, 1, 1, 5, 10);
+    expect(controller.lightningMonth, isNull);
+    expect(controller.lightningYear, isNull);
+    expect(controller.rainMonth, isNull);
+    expect(controller.rainYear, isNull);
+  });
+
+  // FB Changed (20261223): the live strike floor is also a lower bound for the
+  // month and year totals, which include today.
+  test('month and year totals never fall below live counts inside today', () {
+    final support = Directory.systemTemp.createTempSync('tempest_month_floor');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final now = DateTime(2026, 12, 23, 18, 37);
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+      now: () => now,
+    );
+    addTearDown(controller.dispose);
+    controller.lightningStats = const LightningStats(
+      todayCount: 152,
+      monthCount: 42,
+      yearCount: 50,
+    );
+    controller.lightningStatsTime = now;
+    controller.applyObservationForTest(
+      _observation(
+        DateTime(2026, 12, 23, 18, 29).toUtc(),
+        last1h: 174,
+        last3h: 181,
+      ),
+    );
+    expect(controller.lightningToday, 181);
+    expect(controller.lightningMonth, 181);
+    expect(controller.lightningYear, 181);
+    controller.lightningStats = const LightningStats(
+      todayCount: 400,
+      monthCount: 450,
+      yearCount: 900,
+    );
+    expect(controller.lightningToday, 400);
+    expect(controller.lightningMonth, 450);
+    expect(controller.lightningYear, 900);
+  });
+
+  // FB Changed (20261223): each live count uses its own report time. A report
+  // with only the 1h count must not reuse an older 3h count from yesterday.
+  test('live floor ignores a count from an older report', () {
+    final support = Directory.systemTemp.createTempSync('tempest_floor_time');
+    addTearDown(() => support.deleteSync(recursive: true));
+    var now = DateTime(2026, 12, 23, 23, 50);
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+      now: () => now,
+    );
+    addTearDown(controller.dispose);
+    controller.lightningStats = const LightningStats(todayCount: 5);
+    controller.lightningStatsTime = now;
+    controller.applyObservationForTest(
+      _observation(now.toUtc(), last1h: 50, last3h: 181),
+    );
+    // The 23:50 report's 1h and 3h windows are wholly inside Dec 23.
+    expect(controller.lightningToday, 181);
+    now = DateTime(2026, 12, 24, 3, 5);
+    controller.applyObservationForTest(
+      _observation(
+        DateTime(2026, 12, 24, 3, 0).toUtc(),
+        last1h: 40,
+      ),
+    );
+    // Only the 1h count has a report from today, so the old 3h count and stats
+    // row must not push today back up to 181.
+    expect(controller.lightningToday, 40);
+  });
 }

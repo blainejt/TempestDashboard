@@ -3397,9 +3397,22 @@ class _RainTileState extends State<_RainTile>
                                         '${_rainUnit(units)} today',
                                         style: _labelStyle(context),
                                       ),
+                                      // FB Changed (20261223): when the Nearcast
+                                      // total falls back to the live measured
+                                      // total, the label says Measured to match
+                                      // the source. The old lines are kept,
+                                      // commented, for history.
+                                      // if (widget.showNearcast)
+                                      //   Text(
+                                      //     'Nearcast',
+                                      //     style: _labelStyle(context),
+                                      //   ),
                                       if (widget.showNearcast)
                                         Text(
-                                          'Nearcast',
+                                          widget.controller
+                                                  .nearcastRainUsesMeasuredFallback
+                                              ? 'Measured'
+                                              : 'Nearcast',
                                           style: _labelStyle(context),
                                         ),
                                     ],

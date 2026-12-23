@@ -6,6 +6,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+// FB Changed (20261223): the socket exposes a test-only raw frame entry point.
+import 'package:flutter/foundation.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../../core/backoff.dart';
@@ -216,6 +218,14 @@ class WeatherFlowSocket {
     } catch (error) {
       AppLog.instance.warn('WeatherFlow socket message skipped: $error');
     }
+  }
+
+  // FB Changed (20261223): let tests send a raw WebSocket frame through the
+  // real message handler without a network connection. Production still uses
+  // only the connected channel stream.
+  @visibleForTesting
+  void handleMessageForTest(dynamic raw) {
+    _onMessage(raw);
   }
 
   void _reject(String message) {

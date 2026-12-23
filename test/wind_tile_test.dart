@@ -257,6 +257,47 @@ void main() {
     expect(controller.liveWind, newer);
   });
 
+  // FB Changed (20261223): a rapid wind direction outside 0 to 360 is not
+  // valid, so the tile falls back to the station report.
+  test('rapid wind outside valid direction bounds is ignored', () {
+    final support = Directory.systemTemp.createTempSync('tempest_wind_bounds');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final now = DateTime.utc(2026, 12, 23, 18, 0, 3);
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+      now: () => now.toLocal(),
+    );
+    addTearDown(controller.dispose);
+    controller.rapidWind = RapidWind(time: now, speed: 5, direction: 361);
+    expect(controller.liveWind, isNull);
+    controller.rapidWind = RapidWind(time: now, speed: 5, direction: -1);
+    expect(controller.liveWind, isNull);
+    controller.rapidWind = RapidWind(time: now, speed: 5, direction: 360);
+    expect(controller.liveWind, isNotNull);
+  });
+
+  // FB Changed (20261223): a replacement token drops the old station's rapid
+  // wind, so it cannot show with stale station data.
+  test('replacing the token clears old rapid wind', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_wind_token');
+    addTearDown(() => support.deleteSync(recursive: true));
+    for (final name in <String>['secrets', 'layouts', 'themes', 'sources', 'logs']) {
+      Directory('${support.path}/$name').createSync(recursive: true);
+    }
+    final now = DateTime.utc(2026, 12, 23, 18, 0, 3);
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+      now: () => now,
+    );
+    addTearDown(controller.dispose);
+    controller.token = 'old-token';
+    controller.rapidWind = RapidWind(time: now, speed: 8, direction: 180);
+    await controller.setToken('new-token');
+    expect(controller.rapidWind, isNull);
+  });
+
   // FB Changed (20261215): the wind sock sits in the top row beside the value,
   // the dial is bigger than the old 64 px dial, and blank space keeps the dial
   // off the right edge.

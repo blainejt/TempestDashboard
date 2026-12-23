@@ -198,6 +198,9 @@ void main() {
       rainYearFinal: 91.44,
     );
     controller.lightningStatsTime = DateTime.now();
+    // FB Changed (20261223): a live forecast carries its load time, so the
+    // station day check can tell it from yesterday's forecast.
+    controller.forecastTime = DateTime.now();
     controller.forecast = Forecast(
       days: const [],
       hours: const [],
@@ -406,6 +409,8 @@ void main() {
         precipTodayIsRainCheck: false,
       ),
     );
+    // FB Changed (20261223): the fallback forecast is from today.
+    controller.forecastTime = DateTime.now();
     expect(controller.rainToday, 1.27);
   });
 
@@ -441,7 +446,278 @@ void main() {
         precipTodayIsRainCheck: false,
       ),
     );
+    // FB Changed (20261223): the fallback forecast was loaded today at 00:05.
+    controller.forecastTime = now;
     expect(controller.rainToday, 0.25);
+  });
+
+  // FB Changed (20261223): when the live Rain Check daily field is missing,
+  // the Nearcast total follows the live measured station total instead of
+  // waiting for the 15 minute forecast poll.
+  test('nearcast total uses live rain when its live field is missing', () {
+    final support = Directory.systemTemp.createTempSync('tempest_nc_missing');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final now = DateTime(2026, 12, 23, 18, 30);
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+      now: () => now,
+    );
+    addTearDown(controller.dispose);
+    controller.profile.showNearcastRain = true;
+    controller.forecast = Forecast(
+      days: const [],
+      hours: const [],
+      current: CurrentConditions(
+        icon: 'rainy',
+        conditions: 'Rain',
+        uv: 0,
+        solarRadiation: 0,
+        precipToday: 1.27,
+        precipTodayIsRainCheck: true,
+      ),
+    );
+    final first = Observation.fromStationObs(<String, dynamic>{
+      'timestamp': now.toUtc().millisecondsSinceEpoch ~/ 1000,
+      'precip_accum_local_day': 2.54,
+    });
+    expect(first, isNotNull);
+    expect(first!.dayRainFinal, isNull);
+    controller.observation = first;
+    expect(controller.rainToday, 2.54);
+    // FB Changed (20261223): the fallback source is reported as measured.
+    expect(controller.nearcastRainUsesMeasuredFallback, isTrue);
+    controller.observation = Observation.fromStationObs(<String, dynamic>{
+      'timestamp': now.toUtc().millisecondsSinceEpoch ~/ 1000,
+      'precip_accum_local_day': 3.81,
+    });
+    expect(controller.rainToday, 3.81);
+    expect(controller.nearcastRainUsesMeasuredFallback, isTrue);
+  });
+
+  // FB Changed (20261223): the tile itself must show the live Nearcast fallback
+  // total when the live Rain Check field is missing, without a forecast poll.
+  testWidgets('the tile updates live Nearcast total when its field is missing', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_nc_tile');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    controller.token = 'test-token';
+    controller.profile.stationId = '123';
+    controller.profile.showNearcastRain = true;
+    controller.forecast = Forecast(
+      days: const [],
+      hours: const [],
+      current: CurrentConditions(
+        icon: 'rainy',
+        conditions: 'Rain',
+        uv: 0,
+        solarRadiation: 0,
+        precipToday: 1.27,
+        precipTodayIsRainCheck: true,
+      ),
+    );
+    controller.observation = _rainObservation(2.54);
+    const tile = TileSpec(
+      id: 'rain',
+      type: 'rain',
+      title: 'Rain',
+      x: 0,
+      y: 0,
+      w: 2,
+      h: 2,
+    );
+    Future<void> show() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 220,
+                height: 170,
+                child: TileBuilder(tile: tile, controller: controller),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    await show();
+    expect(tester.takeException(), isNull);
+    // FB Changed (20261223): the label must say Measured when Nearcast falls
+    // back to the live measured total. The old Nearcast expectation is kept,
+    // commented, for history.
+    // expect(find.text('Nearcast'), findsOneWidget);
+    expect(find.text('Measured'), findsOneWidget);
+    expect(find.text('Nearcast'), findsNothing);
+    expect(find.text('0.10 in'), findsOneWidget);
+    controller.observation = _rainObservation(3.81);
+    await show();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Measured'), findsOneWidget);
+    expect(find.text('0.15 in'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // FB Changed (20261223): when no live total is usable for today, the
+  // Nearcast total still falls back to the forecast Rain Check value.
+  test('nearcast total falls back to forecast for stale or missing live rain', () {
+    final support = Directory.systemTemp.createTempSync('tempest_nc_fallback');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final now = DateTime(2026, 12, 23, 18, 30);
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+      now: () => now,
+    );
+    addTearDown(controller.dispose);
+    controller.profile.showNearcastRain = true;
+    controller.forecast = Forecast(
+      days: const [],
+      hours: const [],
+      current: CurrentConditions(
+        icon: 'rainy',
+        conditions: 'Rain',
+        uv: 0,
+        solarRadiation: 0,
+        precipToday: 1.27,
+        precipTodayIsRainCheck: true,
+      ),
+    );
+    // FB Changed (20261223): the fallback forecast is from the current day.
+    controller.forecastTime = now;
+    final yesterday = DateTime(2026, 12, 22, 23, 55);
+    final stale = Observation.fromStationObs(<String, dynamic>{
+      'timestamp': yesterday.toUtc().millisecondsSinceEpoch ~/ 1000,
+      'precip_accum_local_day': 3.81,
+      'precip_accum_local_day_final': 7.62,
+    });
+    expect(stale, isNotNull);
+    controller.observation = stale;
+    expect(controller.rainToday, 1.27);
+    // FB Changed (20261223): a forecast Rain Check value keeps the Nearcast
+    // source label, not the measured fallback label.
+    expect(controller.nearcastRainUsesMeasuredFallback, isFalse);
+    final missing = Observation.fromStationObs(<String, dynamic>{
+      'timestamp': now.toUtc().millisecondsSinceEpoch ~/ 1000,
+    });
+    expect(missing, isNotNull);
+    controller.observation = missing;
+    expect(controller.rainToday, 1.27);
+    expect(controller.nearcastRainUsesMeasuredFallback, isFalse);
+  });
+
+  // FB Changed (20261223): the wet-day flag follows the station day and the
+  // controller clock. A wet report from before station midnight must not show
+  // Trace after the station day rolls over.
+  test('stale forecast rain does not show on the new station day', () {
+    final support = Directory.systemTemp.createTempSync('tempest_rain_stale_fc');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final now = DateTime.utc(2026, 12, 24, 5, 5);
+    final staleAt = DateTime.utc(2026, 12, 24, 4, 55);
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+      now: () => now,
+    );
+    addTearDown(controller.dispose);
+    controller.station = Station(
+      id: 1,
+      name: 'Test',
+      latitude: 40,
+      longitude: -89,
+      timezoneOffsetMinutes: -300,
+    );
+    final live = Observation.fromStationObs(<String, dynamic>{
+      'timestamp': now.millisecondsSinceEpoch ~/ 1000,
+    });
+    expect(live, isNotNull);
+    controller.observation = live;
+    controller.forecast = Forecast(
+      days: const [],
+      hours: const [],
+      current: CurrentConditions(
+        icon: 'rainy',
+        conditions: 'Rain',
+        uv: 0,
+        solarRadiation: 0,
+        yesterdayRain: 2.54,
+        precipToday: 1.27,
+        precipTodayIsRainCheck: false,
+        precipMinutesToday: 2,
+      ),
+    );
+    // 04:55 UTC is 23:55 on Dec 23 at the UTC-5 station, while now is 00:05
+    // on Dec 24 at the station, so the forecast belongs to yesterday.
+    controller.forecastTime = staleAt;
+    expect(controller.rainToday, isNull);
+    expect(controller.rainYesterday, isNull);
+    expect(controller.sawRainToday, isFalse);
+    controller.forecastTime = now;
+    expect(controller.rainToday, 1.27);
+    expect(controller.rainYesterday, 2.54);
+    expect(controller.sawRainToday, isTrue);
+    // The Rain Check fallback follows the same station day rule.
+    controller.profile.showNearcastRain = true;
+    controller.forecast = Forecast(
+      days: const [],
+      hours: const [],
+      current: CurrentConditions(
+        icon: 'rainy',
+        conditions: 'Rain',
+        uv: 0,
+        solarRadiation: 0,
+        yesterdayRain: 0.88,
+        precipToday: 0.99,
+        precipTodayIsRainCheck: true,
+        precipYesterdayIsRainCheck: true,
+      ),
+    );
+    controller.forecastTime = staleAt;
+    expect(controller.rainToday, isNull);
+    expect(controller.rainYesterday, isNull);
+    controller.forecastTime = now;
+    expect(controller.rainToday, 0.99);
+    expect(controller.rainYesterday, 0.88);
+  });
+
+  test('wet report from yesterday station day does not mark today wet', () {
+    final support = Directory.systemTemp.createTempSync('tempest_rain_wetday');
+    addTearDown(() => support.deleteSync(recursive: true));
+    var now = DateTime.utc(2026, 12, 24, 4, 55);
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+      now: () => now,
+    );
+    addTearDown(controller.dispose);
+    controller.station = Station(
+      id: 1,
+      name: 'Test',
+      latitude: 40,
+      longitude: -89,
+      timezoneOffsetMinutes: -300,
+    );
+    final wet = Observation.fromStationObs(<String, dynamic>{
+      'timestamp':
+          DateTime.utc(2026, 12, 23, 23, 50).millisecondsSinceEpoch ~/ 1000,
+      'precip': 0.5,
+      'precip_accum_local_day': 0.5,
+    });
+    expect(wet, isNotNull);
+    controller.applyObservationForTest(wet!);
+    // 04:55 UTC is 23:55 at the UTC-5 station, still the same station day.
+    expect(controller.sawRainToday, isTrue);
+    // 05:10 UTC is 00:10 at the station, so the wet report is yesterday now.
+    now = DateTime.utc(2026, 12, 24, 5, 10);
+    expect(controller.sawRainToday, isFalse);
   });
 
   // FB Changed (20261223): a short socket report must not throw when the

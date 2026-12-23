@@ -199,7 +199,12 @@ class AppController extends ChangeNotifier {
   // FB Changed (20261223): the time of the REST report that gave the 1h and
   // 3h strike counts. The daily total check uses it to see if those windows
   // are inside today, so a missed midnight rollover cannot make today too low.
-  DateTime? _lastStrikesAt;
+  // FB Changed (20261223): each live count now keeps its own report time, so a
+  // report with only one count cannot pair the other with an older count or a
+  // forecast fallback. The old single time is kept, commented, for history.
+  // DateTime? _lastStrikesAt;
+  DateTime? _lastStrikes1hAt;
+  DateTime? _lastStrikes3hAt;
   DateTime? _lastStrikeAt;
   double? _lastStrikeKm;
   // FB Changed (20261215): the last sea level pressure from the station
@@ -213,14 +218,23 @@ class AppController extends ChangeNotifier {
     // FB Changed (20261214): the forecast current block gives the measured
     // rain minutes for today. It says a trace day was wet even when every
     // one-minute step was too small to mark in this run.
-    if ((forecast?.current?.precipMinutesToday ?? 0) > 0) {
+    // FB Changed (20261223): use the rain minutes only when the forecast is from
+    // the current station day, so yesterday's forecast does not mark today wet.
+    // The old line is kept, commented, for history.
+    // if ((forecast?.current?.precipMinutesToday ?? 0) > 0) {
+    if (_forecastIsCurrentStationDay() &&
+        (forecast?.current?.precipMinutesToday ?? 0) > 0) {
       return true;
     }
     final day = _sawRainDay;
     if (day == null || !_sawRainToday) {
       return false;
     }
-    return _isToday(day);
+    // FB Changed (20261223): compare the wet day in station local time with the
+    // controller clock, the same day rule as the live rain total. The old line
+    // is kept, commented, for history.
+    // return _isToday(day);
+    return _isSameStationDay(day, _now());
   }
 
   // FB Changed (20261214): the station API now sends Rain Check (nearcast)
@@ -264,7 +278,11 @@ class AppController extends ChangeNotifier {
         _isSameStationDay(live.time, _now())) {
       return live.dayRain;
     }
-    final current = forecast?.current;
+    // FB Changed (20261223): the forecast fallback must come from the current
+    // station day, so yesterday's forecast rain does not show after midnight.
+    // The old line is kept, commented, for history.
+    // final current = forecast?.current;
+    final current = _forecastIsCurrentStationDay() ? forecast?.current : null;
     final value = current?.precipToday;
     if (current == null || value == null) {
       return null;
@@ -276,16 +294,60 @@ class AppController extends ChangeNotifier {
   }
 
   double? get nearcastRainToday {
+    // FB Changed (20261223): the live Nearcast daily field is dayRainFinal. If
+    // it is missing, or the station report is not from today, use the live
+    // measured daily field on the same report, so the Nearcast total still
+    // updates every minute instead of waiting for the forecast poll. The
+    // forecast Rain Check value stays the fallback when no live total is
+    // usable. The old lines are kept, commented, for history.
+    // final obs = observation;
+    // final finalValue = obs?.dayRainFinal;
+    // if (finalValue != null) {
+    //   return finalValue;
+    // }
+    // final current = forecast?.current;
+    // if (current != null && current.precipTodayIsRainCheck) {
+    //   return current.precipToday;
+    // }
+    // return obs?.dayRain;
     final obs = observation;
-    final finalValue = obs?.dayRainFinal;
-    if (finalValue != null) {
-      return finalValue;
+    if (obs != null && _isSameStationDay(obs.time, _now())) {
+      final finalValue = obs.dayRainFinal;
+      if (finalValue != null && finalValue.isFinite && finalValue >= 0) {
+        return finalValue;
+      }
+      if (obs.hasDayRain && obs.dayRain.isFinite && obs.dayRain >= 0) {
+        return obs.dayRain;
+      }
     }
-    final current = forecast?.current;
+    // FB Changed (20261223): the forecast Rain Check value must come from the
+    // current station day, so yesterday's total does not show after midnight.
+    // The old line is kept, commented, for history.
+    // final current = forecast?.current;
+    final current = _forecastIsCurrentStationDay() ? forecast?.current : null;
     if (current != null && current.precipTodayIsRainCheck) {
       return current.precipToday;
     }
-    return obs?.dayRain;
+    return null;
+  }
+
+  // FB Changed (20261223): true when the Nearcast setting is on but the live
+  // Rain Check daily field is missing, so the shown total is the live measured
+  // station total. The rain tile uses this to show a label that matches the
+  // source instead of saying Nearcast.
+  bool get nearcastRainUsesMeasuredFallback {
+    if (!profile.showNearcastRain) {
+      return false;
+    }
+    final obs = observation;
+    if (obs == null || !_isSameStationDay(obs.time, _now())) {
+      return false;
+    }
+    final finalValue = obs.dayRainFinal;
+    if (finalValue != null && finalValue.isFinite && finalValue >= 0) {
+      return false;
+    }
+    return obs.hasDayRain && obs.dayRain.isFinite && obs.dayRain >= 0;
   }
 
   double? get rainToday =>
@@ -309,7 +371,11 @@ class AppController extends ChangeNotifier {
   //   return obs?.yesterdayRain;
   // }
   double? get measuredRainYesterday {
-    final current = forecast?.current;
+    // FB Changed (20261223): the forecast yesterday value must come from the
+    // current station day, so yesterday's forecast does not describe today's
+    // yesterday after midnight. The old line is kept, commented, for history.
+    // final current = forecast?.current;
+    final current = _forecastIsCurrentStationDay() ? forecast?.current : null;
     if (current == null || current.precipYesterdayIsRainCheck) {
       return null;
     }
@@ -317,7 +383,11 @@ class AppController extends ChangeNotifier {
   }
 
   double? get nearcastRainYesterday {
-    final current = forecast?.current;
+    // FB Changed (20261223): the forecast yesterday value must come from the
+    // current station day, so yesterday's forecast does not describe today's
+    // yesterday after midnight. The old line is kept, commented, for history.
+    // final current = forecast?.current;
+    final current = _forecastIsCurrentStationDay() ? forecast?.current : null;
     if (current != null && current.precipYesterdayIsRainCheck) {
       return current.yesterdayRain;
     }
@@ -348,8 +418,15 @@ class AppController extends ChangeNotifier {
     if (stats == null || at == null) {
       return null;
     }
-    final now = DateTime.now();
-    if (at.year != now.year || at.month != now.month) {
+    // FB Changed (20261223): use the controller clock and the station local
+    // month, the same period rule as the stats parser. The old device month
+    // check is kept, commented, for history.
+    // final now = DateTime.now();
+    // if (at.year != now.year || at.month != now.month) {
+    //   return null;
+    // }
+    final now = _now();
+    if (!_isSameStationMonth(at, now)) {
       return null;
     }
     return profile.showNearcastRain ? stats.rainMonthFinal : stats.rainMonth;
@@ -361,8 +438,15 @@ class AppController extends ChangeNotifier {
     if (stats == null || at == null) {
       return null;
     }
-    final now = DateTime.now();
-    if (at.year != now.year) {
+    // FB Changed (20261223): use the controller clock and the station local
+    // year, the same period rule as the stats parser. The old device year
+    // check is kept, commented, for history.
+    // final now = DateTime.now();
+    // if (at.year != now.year) {
+    //   return null;
+    // }
+    final now = _now();
+    if (!_isSameStationYear(at, now)) {
       return null;
     }
     return profile.showNearcastRain ? stats.rainYearFinal : stats.rainYear;
@@ -381,23 +465,23 @@ class AppController extends ChangeNotifier {
       observation?.strikesLast3h ??
       forecast?.current?.lightningLast3h;
 
-  // FB Changed (20261223): the time of the report that gave the live 1h and
-  // 3h strike counts. The REST station report sets the saved time; a directly
-  // set observation falls back to its own time. Null means no live counts.
-  DateTime? get _strikeCountsTime {
-    final saved = _lastStrikesAt;
-    if (saved != null) {
-      return saved;
-    }
-    final obs = observation;
-    if (obs == null) {
-      return null;
-    }
-    if (obs.strikesLast1h != null || obs.strikesLast3h != null) {
-      return obs.time;
-    }
-    return null;
-  }
+  // FB Changed (20261223): the single strike count time is retired. Each count
+  // now has its own report time and the window check below uses each one. The
+  // old getter is kept, commented, for history.
+  // DateTime? get _strikeCountsTime {
+  //   final saved = _lastStrikesAt;
+  //   if (saved != null) {
+  //     return saved;
+  //   }
+  //   final obs = observation;
+  //   if (obs == null) {
+  //     return null;
+  //   }
+  //   if (obs.strikesLast1h != null || obs.strikesLast3h != null) {
+  //     return obs.time;
+  //   }
+  //   return null;
+  // }
 
   // FB Changed (20261223): WeatherFlow stats rows use the station local date.
   // Shift an instant by the station UTC offset in minutes, so a Pi in UTC
@@ -421,39 +505,120 @@ class AppController extends ChangeNotifier {
         left.day == right.day;
   }
 
+  // FB Changed (20261223): true when two instants fall in the same station
+  // local month and year. Month stats use the same station period rule.
+  bool _isSameStationMonth(DateTime a, DateTime b) {
+    final left = _stationLocalTime(a);
+    final right = _stationLocalTime(b);
+    return left.year == right.year && left.month == right.month;
+  }
+
+  // FB Changed (20261223): true when two instants fall in the same station
+  // local year.
+  bool _isSameStationYear(DateTime a, DateTime b) {
+    final left = _stationLocalTime(a);
+    final right = _stationLocalTime(b);
+    return left.year == right.year;
+  }
+
+  // FB Changed (20261223): true when the loaded forecast belongs to the current
+  // station local day. Forecast rain fields describe today, so a forecast from
+  // yesterday must not feed today's rain values after midnight.
+  bool _forecastIsCurrentStationDay() {
+    final at = forecastTime;
+    return forecast != null && at != null && _isSameStationDay(at, _now());
+  }
+
+  // FB Changed (20261223): one live strike window count is a lower bound for
+  // the current station day only when its own report is from today and the
+  // whole window is inside today. Forecast fallback counts are not used here.
+  int? _liveStrikeWindowFloor({
+    required int? savedCount,
+    required DateTime? savedAt,
+    required int? observedCount,
+    required DateTime? observedAt,
+    required DateTime now,
+    required int minSeconds,
+  }) {
+    int? count;
+    DateTime? at;
+    if (savedCount != null && savedAt != null) {
+      count = savedCount;
+      at = savedAt;
+    } else if (observedCount != null && observedAt != null) {
+      count = observedCount;
+      at = observedAt;
+    }
+    if (count == null || count < 0 || at == null) {
+      return null;
+    }
+    if (!_isSameStationDay(at, now)) {
+      return null;
+    }
+    final live = _stationLocalTime(at);
+    final sinceMidnight = live.hour * 3600 + live.minute * 60 + live.second;
+    if (sinceMidnight < minSeconds) {
+      return null;
+    }
+    return count;
+  }
+
   // FB Changed (20261223): the live 1h and 3h counts are a lower bound for
   // today's total only when their whole window is inside today. The 1h count
   // needs at least one hour since local midnight and the 3h count needs three
   // hours. A report from before midnight, or a window that crosses midnight,
   // is ignored so the new day can start at zero.
   int? _liveStrikesTodayFloor(DateTime now) {
-    final measured = _strikeCountsTime;
-    if (measured == null) {
-      return null;
-    }
-    // FB Changed (20261223): use station local time so the window check matches
-    // the station day, not the device timezone. The old lines are kept,
-    // commented, for history.
-    // final live = measured.toLocal();
-    // final localNow = now.toLocal();
-    final live = _stationLocalTime(measured);
-    final localNow = _stationLocalTime(now);
-    if (live.year != localNow.year ||
-        live.month != localNow.month ||
-        live.day != localNow.day) {
-      return null;
-    }
-    final sinceMidnight = live.hour * 3600 + live.minute * 60 + live.second;
+    // FB Changed (20261223): use each count only with its own report time, and
+    // ignore forecast fallback counts. The old single report time block is
+    // kept, commented, for history.
+    // final measured = _strikeCountsTime;
+    // if (measured == null) {
+    //   return null;
+    // }
+    // final live = _stationLocalTime(measured);
+    // final localNow = _stationLocalTime(now);
+    // if (live.year != localNow.year ||
+    //     live.month != localNow.month ||
+    //     live.day != localNow.day) {
+    //   return null;
+    // }
+    // final sinceMidnight = live.hour * 3600 + live.minute * 60 + live.second;
+    // int? floor;
+    // final last1 = strikesLastHour;
+    // final last3 = strikesLastThreeHours;
+    // if (sinceMidnight >= 3600 && last1 != null && last1 >= 0) {
+    //   floor = last1;
+    // }
+    // if (sinceMidnight >= 10800 && last3 != null && last3 >= 0) {
+    //   if (floor == null || last3 > floor) {
+    //     floor = last3;
+    //   }
+    // }
+    // return floor;
+    final obs = observation;
     int? floor;
-    final last1 = strikesLastHour;
-    final last3 = strikesLastThreeHours;
-    if (sinceMidnight >= 3600 && last1 != null && last1 >= 0) {
+    final last1 = _liveStrikeWindowFloor(
+      savedCount: _lastStrikes1h,
+      savedAt: _lastStrikes1hAt,
+      observedCount: obs?.strikesLast1h,
+      observedAt: obs?.time,
+      now: now,
+      minSeconds: 3600,
+    );
+    if (last1 != null) {
       floor = last1;
     }
-    if (sinceMidnight >= 10800 && last3 != null && last3 >= 0) {
-      if (floor == null || last3 > floor) {
-        floor = last3;
-      }
+    final last3 = _liveStrikeWindowFloor(
+      savedCount: _lastStrikes3h,
+      savedAt: _lastStrikes3hAt,
+      observedCount: obs?.strikesLast3h,
+      observedAt: obs?.time,
+      now: now,
+      minSeconds: 10800,
+    );
+    if (last3 != null && (floor == null || last3 > floor)) {
+      floor = last3;
     }
     return floor;
   }
@@ -533,11 +698,31 @@ class AppController extends ChangeNotifier {
     if (stats == null || at == null) {
       return null;
     }
-    final now = DateTime.now();
-    if (at.year != now.year || at.month != now.month) {
-      return null;
+    // FB Changed (20261223): use the controller clock and the station local
+    // month, the same period rule as the stats parser. The old device month
+    // check is kept, commented, for history.
+    // final now = DateTime.now();
+    // if (at.year != now.year || at.month != now.month) {
+    //   return null;
+    // }
+    final now = _now();
+    if (!_isSameStationMonth(at, now)) {
+      // FB Changed (20261223): the live strike floor is also a lower bound for
+      // this month, which includes today. The old line returned null; it is
+      // kept, commented, for history.
+      // return null;
+      return _liveStrikesTodayFloor(now);
     }
-    return stats.monthCount;
+    // FB Changed (20261223): the live strike floor is also a lower bound for
+    // this month, which includes today. The old return line is kept, commented,
+    // for history.
+    // return stats.monthCount;
+    final liveFloor = _liveStrikesTodayFloor(now);
+    final official = stats.monthCount;
+    if (official == null) {
+      return liveFloor;
+    }
+    return liveFloor != null && liveFloor > official ? liveFloor : official;
   }
 
   int? get lightningYear {
@@ -546,11 +731,31 @@ class AppController extends ChangeNotifier {
     if (stats == null || at == null) {
       return null;
     }
-    final now = DateTime.now();
-    if (at.year != now.year) {
-      return null;
+    // FB Changed (20261223): use the controller clock and the station local
+    // year, the same period rule as the stats parser. The old device year
+    // check is kept, commented, for history.
+    // final now = DateTime.now();
+    // if (at.year != now.year) {
+    //   return null;
+    // }
+    final now = _now();
+    if (!_isSameStationYear(at, now)) {
+      // FB Changed (20261223): the live strike floor is also a lower bound for
+      // this year, which includes today. The old line returned null; it is
+      // kept, commented, for history.
+      // return null;
+      return _liveStrikesTodayFloor(now);
     }
-    return stats.yearCount;
+    // FB Changed (20261223): the live strike floor is also a lower bound for
+    // this year, which includes today. The old return line is kept, commented,
+    // for history.
+    // return stats.yearCount;
+    final liveFloor = _liveStrikesTodayFloor(now);
+    final official = stats.yearCount;
+    if (official == null) {
+      return liveFloor;
+    }
+    return liveFloor != null && liveFloor > official ? liveFloor : official;
   }
 
   /// FB Changed (20261214): the latest strike time from the live socket event
@@ -1098,7 +1303,38 @@ class AppController extends ChangeNotifier {
       return;
     }
     _socket?.stop();
-    _socket = WeatherFlowSocket(
+    // FB Changed (20261223): the socket construction moved to _makeSocket, so a
+    // focused test can use the real controller callbacks without a network
+    // connection. The old construction block is kept, commented, for history.
+    // _socket = WeatherFlowSocket(
+    //   token: token!,
+    //   deviceId: deviceId,
+    //   onObservation: (observation) {
+    //     _applyObservation(observation);
+    //   },
+    //   onRapidWind: (wind) {
+    //     rapidWind = wind;
+    //     notifyListeners();
+    //   },
+    //   onStrike: (strike) {
+    //     lastStrike = strike;
+    //     notifyListeners();
+    //   },
+    //   onState: (state, message) {
+    //     socketState = state;
+    //     socketMessage = message;
+    //     notifyListeners();
+    //   },
+    // );
+    _socket = _makeSocket(deviceId);
+    _socket!.start();
+  }
+
+  // FB Changed (20261223): build a socket wired to the same controller
+  // callbacks that production uses. The test hook below calls this without
+  // opening a network connection.
+  WeatherFlowSocket _makeSocket(int deviceId) {
+    return WeatherFlowSocket(
       token: token!,
       deviceId: deviceId,
       onObservation: (observation) {
@@ -1118,7 +1354,20 @@ class AppController extends ChangeNotifier {
         notifyListeners();
       },
     );
-    _socket!.start();
+  }
+
+  // FB Changed (20261223): test hook. When a station and token are ready, build
+  // the real socket object and keep it on the controller, but do not connect.
+  // The test sends raw frames through the socket's real message handler.
+  @visibleForTesting
+  WeatherFlowSocket? prepareSocketForTest(Station found) {
+    final deviceId = found.deviceId;
+    if (deviceId == null || token == null) {
+      return null;
+    }
+    _socket?.stop();
+    _socket = _makeSocket(deviceId);
+    return _socket;
   }
 
   void _applyObservation(Observation observation) {
@@ -1161,15 +1410,26 @@ class AppController extends ChangeNotifier {
     // if (observation.strikesLast3h != null) {
     //   _lastStrikes3h = observation.strikesLast3h;
     // }
+    // FB Changed (20261223): each count keeps its own report time, so a report
+    // with only one count cannot pair the other with an older value. The old
+    // lines are kept, commented, for history.
+    // if (observation.strikesLast1h != null) {
+    //   _lastStrikes1h = observation.strikesLast1h;
+    // }
+    // if (observation.strikesLast3h != null) {
+    //   _lastStrikes3h = observation.strikesLast3h;
+    // }
+    // if (observation.strikesLast1h != null ||
+    //     observation.strikesLast3h != null) {
+    //   _lastStrikesAt = observation.time;
+    // }
     if (observation.strikesLast1h != null) {
       _lastStrikes1h = observation.strikesLast1h;
+      _lastStrikes1hAt = observation.time;
     }
     if (observation.strikesLast3h != null) {
       _lastStrikes3h = observation.strikesLast3h;
-    }
-    if (observation.strikesLast1h != null ||
-        observation.strikesLast3h != null) {
-      _lastStrikesAt = observation.time;
+      _lastStrikes3hAt = observation.time;
     }
     if (observation.lastStrikeTime != null) {
       _lastStrikeAt = observation.lastStrikeTime;
@@ -1571,7 +1831,11 @@ class AppController extends ChangeNotifier {
         forecast = await _wf!.forecast(stationId);
         // FB Changed (20261214): keep the time of the last good forecast for
         // the tile frame.
-        forecastTime = DateTime.now();
+        // FB Changed (20261223): record the forecast time with the controller
+        // clock, so the station day check uses the same clock. The old line is
+        // kept, commented, for history.
+        // forecastTime = DateTime.now();
+        forecastTime = _now();
         notifyListeners();
       }
     } on RateLimited catch (error) {
@@ -2043,7 +2307,15 @@ class AppController extends ChangeNotifier {
     if (wind == null) {
       return null;
     }
-    if (!wind.speed.isFinite || wind.speed < 0 || !wind.direction.isFinite) {
+    // FB Changed (20261223): a wind direction outside 0 to 360 is not valid, so
+    // it falls back to the station report. The old guard is kept, commented,
+    // for history.
+    // if (!wind.speed.isFinite || wind.speed < 0 || !wind.direction.isFinite) {
+    if (!wind.speed.isFinite ||
+        wind.speed < 0 ||
+        !wind.direction.isFinite ||
+        wind.direction < 0 ||
+        wind.direction > 360) {
       return null;
     }
     final age = _now().toUtc().difference(wind.time.toUtc());
@@ -3912,7 +4184,11 @@ class AppController extends ChangeNotifier {
         _statsRetry = null;
         _statsRetryCount = 0;
         lightningStats = stats;
-        lightningStatsTime = DateTime.now();
+        // FB Changed (20261223): record the load time with the controller clock,
+        // so the day, month and year checks use the same clock. The old line is
+        // kept, commented, for history.
+        // lightningStatsTime = DateTime.now();
+        lightningStatsTime = _now();
         lightningStatsMessage = null;
         // FB Changed (20261214): the statistics refresh every 30 minutes, so
         // the 15 minute stale sweep called a healthy feed stale. The old line
@@ -4265,6 +4541,10 @@ class AppController extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    // FB Changed (20261223): a replacement token can point at another station,
+    // so drop the old station's rapid wind before the station lookup. The old
+    // code only cleared it when the token was removed.
+    rapidWind = null;
     await _startWeather();
   }
 
@@ -4303,7 +4583,11 @@ class AppController extends ChangeNotifier {
     _lastStrikeKm = null;
     // FB Changed (20261223): stop a pending stats retry and clear the count
     // time with the rest of the station data.
-    _lastStrikesAt = null;
+    // FB Changed (20261223): each live count time is cleared now. The old single
+    // time line is kept, commented, for history.
+    // _lastStrikesAt = null;
+    _lastStrikes1hAt = null;
+    _lastStrikes3hAt = null;
     _statsRetry?.cancel();
     _statsRetry = null;
     _statsRetryCount = 0;
@@ -4603,7 +4887,11 @@ class AppController extends ChangeNotifier {
       _lastStrikeKm = null;
       // FB Changed (20261223): clear the count time and stop a pending stats
       // retry, because both belong to the old station.
-      _lastStrikesAt = null;
+      // FB Changed (20261223): each live count time is cleared now. The old
+      // single time line is kept, commented, for history.
+      // _lastStrikesAt = null;
+      _lastStrikes1hAt = null;
+      _lastStrikes3hAt = null;
       _statsRetry?.cancel();
       _statsRetry = null;
       _statsRetryCount = 0;
