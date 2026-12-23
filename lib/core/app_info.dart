@@ -37,6 +37,9 @@
 // FB Changed (20261222): the version is 0.6.1 now. The release date stays
 // 2026-12-22; this version adds help on how to get the latitude and longitude
 // from Google Maps or Bing Maps.
+// FB Changed (20261223): the version is 0.6.2 now. The release date is
+// 2026-12-23; this version fixes live wind, rain and lightning tiles and adds
+// release automation for GitHub Pages.
 
 import 'dart:math' as math;
 
@@ -85,7 +88,9 @@ const String appName = 'Tempest Dashboard';
 // const String appVersion = '0.5.1';
 // FB Changed (20261222): the version is 0.6.1 with build 14 now. The old line is kept, commented, for history.
 // const String appVersion = '0.6.0';
-const String appVersion = '0.6.1';
+// FB Changed (20261223): the version is 0.6.2 with build 15 now. The old line is kept, commented, for history.
+// const String appVersion = '0.6.1';
+const String appVersion = '0.6.2';
 
 // FB Changed (20261221): the public release date of this version, as an ISO
 // date. The About dialog shows it. Update it with appVersion on every release.
@@ -98,7 +103,9 @@ const String appVersion = '0.6.1';
 // release date stays 2026-12-22.
 // FB Changed (20261222): 0.6.1 is released on the same day as 0.6.0, so the
 // release date stays 2026-12-22.
-const String appReleaseDate = '2026-12-22';
+// FB Changed (20261223): 0.6.2 is released on 2026-12-23 now. The old line is kept, commented, for history.
+// const String appReleaseDate = '2026-12-22';
+const String appReleaseDate = '2026-12-23';
 
 // FB Changed (20261217): the build number is 2 now. The old line is kept,
 // commented, for history.
@@ -137,7 +144,9 @@ const String appReleaseDate = '2026-12-22';
 // const String appBuild = '12';
 // FB Changed (20261222): the version is 0.6.1 with build 14 now. The old line is kept, commented, for history.
 // const String appBuild = '13';
-const String appBuild = '14';
+// FB Changed (20261223): the version is 0.6.2 with build 15 now. The old line is kept, commented, for history.
+// const String appBuild = '14';
+const String appBuild = '15';
 
 /// FB Changed (20261215): the version in short form, for example "v1.0.0".
 const String appVersionLabel = 'v$appVersion';

@@ -4,7 +4,11 @@
 # github_pages branch and update it from the release tag and the latest
 # Raspberry Pi image release. This copy lets a local Jekyll build of docs/
 # show the current release values.
-version: "0.6.1"
-version_label: "v0.6.1 Beta"
+# FB Changed (20261223): the seed release values are 0.6.2 now. The old lines
+# are kept, commented, for history.
+# version: "0.6.1"
+# version_label: "v0.6.1 Beta"
+version: "0.6.2"
+version_label: "v0.6.2 Beta"
 pi_image_tag: "pi-image-release-2026-12-20"
 pi_image_date: "2026-12-20"
