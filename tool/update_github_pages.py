@@ -23,7 +23,13 @@ RELEASE_KEYS = ("version", "version_label", "pi_image_tag", "pi_image_date")
 TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)(?:-[A-Za-z0-9._-]+)?$")
 
 # FB Changed (20261223): a Raspberry Pi image release tag.
-PI_TAG_RE = re.compile(r"^pi-image-release-([A-Za-z0-9][A-Za-z0-9._-]*)$")
+# PI_TAG_RE = re.compile(r"^pi-image-release-([A-Za-z0-9][A-Za-z0-9._-]*)$")
+# FB Changed (20261223): the tag may have a suffix after the date, so a second
+# image release on the same day gets a unique tag. The shown date is the date
+# part of the tag.
+PI_TAG_RE = re.compile(
+    r"^pi-image-release-(\d{4}-\d{2}-\d{2})(?:-[A-Za-z0-9][A-Za-z0-9._-]*)?$"
+)
 
 # FB Changed (20261223): an active release value line in release.yml.
 VALUE_RE = re.compile(r'^(version|version_label|pi_image_tag|pi_image_date):\s*"([^"]*)"\s*$')
@@ -64,9 +70,15 @@ def parse_pi_tag(tag: str) -> tuple[str, str]:
     """Return the Pi image tag and its display date from a release tag."""
     match = PI_TAG_RE.fullmatch(tag)
     if not match:
+        # FB Changed (20261223): the tag may carry a suffix after the date.
+        # The old lines are kept, commented, for history.
+        # raise UpdateError(
+        #     f"The Raspberry Pi image tag '{tag}' must look like "
+        #     "pi-image-release-<date>."
+        # )
         raise UpdateError(
             f"The Raspberry Pi image tag '{tag}' must look like "
-            "pi-image-release-<date>."
+            "pi-image-release-<date> or pi-image-release-<date>-<suffix>."
         )
     return tag, match.group(1)
 
@@ -192,9 +204,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--pi-image-tag",
         default="",
+        # FB Changed (20261223): show a tag with a suffix after the date too.
+        # The old lines are kept, commented, for history.
+        # help=(
+        #     "Raspberry Pi image release tag, for example "
+        #     "pi-image-release-2026-12-20. Omit to keep the current image link."
+        # ),
         help=(
             "Raspberry Pi image release tag, for example "
-            "pi-image-release-2026-12-20. Omit to keep the current image link."
+            "pi-image-release-2026-12-20 or pi-image-release-2026-12-20-2. "
+            "Omit to keep the current image link."
         ),
     )
     args = parser.parse_args(argv)

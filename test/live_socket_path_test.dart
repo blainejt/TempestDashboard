@@ -1,7 +1,11 @@
 // Tempest Console
 // FB Changed (20261223): this focused test sends raw WebSocket frames through
 // the real socket message handler and the real controller callbacks into the
-// live wind, rain, and lightning tiles.
+// live wind, rain rate, and lightning tiles. The Rain tile total must stay on
+// the REST forecast value, not the WebSocket daily rain field.
+// // FB Changed (20261223): this focused test sends raw WebSocket frames through
+// // the real socket message handler and the real controller callbacks into the
+// // live wind, rain, and lightning tiles.
 
 import 'dart:convert';
 import 'dart:io';
@@ -50,7 +54,9 @@ List<dynamic> _obsStRow({
 }
 
 void main() {
-  testWidgets('raw socket frames update the live wind, rain, and lightning tiles', (
+  // FB Changed (20261223): the old test name is kept, commented, for history.
+  // testWidgets('raw socket frames update the live wind, rain, and lightning tiles', (
+  testWidgets('raw socket frames update live wind, rate and lightning only', (
     WidgetTester tester,
   ) async {
     final support = Directory.systemTemp.createTempSync('tempest_socket_live');
@@ -75,6 +81,21 @@ void main() {
       deviceAgl: 2,
     );
     controller.station = station;
+    // FB Changed (20261223): set the REST forecast total the Rain tile must
+    // show. The WebSocket daily rain frames below must not change it.
+    controller.forecastTime = now;
+    controller.forecast = Forecast(
+      days: const [],
+      hours: const [],
+      current: CurrentConditions(
+        icon: 'rainy',
+        conditions: 'Rain',
+        uv: 0,
+        solarRadiation: 0,
+        precipToday: 7.65,
+        precipTodayIsRainCheck: false,
+      ),
+    );
     final socket = controller.prepareSocketForTest(station);
     expect(socket, isNotNull);
 
@@ -156,6 +177,8 @@ void main() {
     final units = controller.profile.units;
 
     // obs_st is the real WebSocket frame that carries the live rain fields.
+    // FB Changed (20261223): the daily rain field is parsed, but the Rain tile
+    // total must stay on the REST forecast 0.30 in value.
     socket!.handleMessageForTest(
       jsonEncode(<String, dynamic>{
         'type': 'obs_st',
@@ -168,7 +191,12 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(controller.observation, isNotNull);
     expect(controller.observation!.dayRain, closeTo(2.54, 0.001));
-    expect(find.text(units.rainLabel(2.54)), findsOneWidget);
+    // expect(find.text(units.rainLabel(2.54)), findsOneWidget);
+    // FB Changed (20261223): the REST forecast total is shown, not the
+    // WebSocket daily rain value.
+    expect(find.text(units.rainLabel(2.54)), findsNothing);
+    expect(find.text(units.rainLabel(7.65)), findsOneWidget);
+    expect(controller.rainToday, closeTo(7.65, 0.0001));
     expect(
       find.text('From ${Units.compass(90)} · 90°'),
       findsOneWidget,
@@ -216,8 +244,14 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
     expect(controller.observation!.dayRain, closeTo(3.81, 0.001));
+    // expect(find.text(units.rainLabel(2.54)), findsNothing);
+    // expect(find.text(units.rainLabel(3.81)), findsOneWidget);
+    // FB Changed (20261223): the higher WebSocket daily rain must not raise
+    // the REST forecast total on the tile.
     expect(find.text(units.rainLabel(2.54)), findsNothing);
-    expect(find.text(units.rainLabel(3.81)), findsOneWidget);
+    expect(find.text(units.rainLabel(3.81)), findsNothing);
+    expect(find.text(units.rainLabel(7.65)), findsOneWidget);
+    expect(controller.rainToday, closeTo(7.65, 0.0001));
     // 0.5 mm over 63 seconds is 28.57 mm/h, which the tile calls Heavy rain.
     expect(controller.rainRate, isNotNull);
     expect(controller.rainRate!, closeTo(28.5714, 0.01));

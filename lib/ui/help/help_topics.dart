@@ -145,8 +145,16 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
   ),
   'rain': HelpTopic(
     title: 'Rain',
-    body: '"Show nearcast rain" off: the Rain tile shows the rain measured by '
-        'your station.\n\n'
+    // FB Changed (20261223): the measured total now comes from the REST
+    // forecast, not the WebSocket daily rain field. The old body is kept,
+    // commented, for history.
+    // body: '"Show nearcast rain" off: the Rain tile shows the rain measured by '
+    //     'your station.\n\n'
+    //     'On: the Rain tile shows the WeatherFlow nearcast (Rain Check) '
+    //     'totals instead.',
+    body: '"Show nearcast rain" off: the Rain tile shows the measured REST '
+        'forecast rain total. It does not use the WebSocket daily rain value.'
+        '\n\n'
         'On: the Rain tile shows the WeatherFlow nearcast (Rain Check) '
         'totals instead.',
   ),
@@ -753,11 +761,19 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'Options: switch for Today total, and the tile\'s own rain unit. '
         'Settings, Rain picks measured station rain or nearcast rain.',
     */
+    // FB Changed (20261223): the measured total now comes from the REST
+    // forecast, not the WebSocket daily rain field. The old body is kept,
+    // commented, for history.
+    // body: 'The rain gauge and sky icon for your station, with the rain '
+    //     'total for today. The current state sits at the top of the centre '
+    //     'section and the sky icon fills the space below it.\n\n'
+    //     'Options: switch for Today total, and the tile\'s own rain unit. '
+    //     'Settings, Rain picks measured station rain or nearcast rain.',
     body: 'The rain gauge and sky icon for your station, with the rain '
         'total for today. The current state sits at the top of the centre '
         'section and the sky icon fills the space below it.\n\n'
         'Options: switch for Today total, and the tile\'s own rain unit. '
-        'Settings, Rain picks measured station rain or nearcast rain.',
+        'Settings, Rain picks REST forecast measured rain or nearcast rain.',
   ),
   'tile_lightning': HelpTopic(
     title: 'Lightning tile',

@@ -9,7 +9,10 @@ Flutter.
 <!-- FB Changed (20261223): the current version is 0.6.2 now. The old line is kept, commented, for history.
 The current version is **0.6.1**. The top bar shows it as `v0.6.1 Beta`.
 -->
+<!-- FB Changed (20261223): the current version is 0.6.3 now. The old line is kept, commented, for history.
 The current version is **0.6.2**. The top bar shows it as `v0.6.2 Beta`.
+-->
+The current version is **0.6.3**. The top bar shows it as `v0.6.3 Beta`.
 
 The user guide with screenshots is at [tempestdashboard.thenerdgroup.net](https://tempestdashboard.thenerdgroup.net/).
 
@@ -30,12 +33,20 @@ the file for your platform:
 | Raspberry Pi | `tempest-dashboard-0.6.1-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
 | Android | `tempest-dashboard-0.6.1-android.apk` | Android 7.0 (API level 24) or newer |
 -->
+<!-- FB Changed (20261223): the release file names are 0.6.3 now. The old table is kept, commented, for history.
 | Platform | File | Runs on |
 | --- | --- | --- |
 | Windows | `tempest-dashboard-0.6.2-windows-x64.zip` | Windows 10 or 11, 64-bit |
 | Linux PC | `tempest-dashboard-0.6.2-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
 | Raspberry Pi | `tempest-dashboard-0.6.2-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
 | Android | `tempest-dashboard-0.6.2-android.apk` | Android 7.0 (API level 24) or newer |
+-->
+| Platform | File | Runs on |
+| --- | --- | --- |
+| Windows | `tempest-dashboard-0.6.3-windows-x64.zip` | Windows 10 or 11, 64-bit |
+| Linux PC | `tempest-dashboard-0.6.3-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
+| Raspberry Pi | `tempest-dashboard-0.6.3-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
+| Android | `tempest-dashboard-0.6.3-android.apk` | Android 7.0 (API level 24) or newer |
 
 The release file names hold the version number. A newer release has its own
 version in the file names.
@@ -45,7 +56,10 @@ version in the file names.
 <!-- FB Changed (20261223): the Windows file name is 0.6.2 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.6.1-windows-x64.zip`.
 -->
+<!-- FB Changed (20261223): the Windows file name is 0.6.3 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.6.2-windows-x64.zip`.
+-->
+1. Download `tempest-dashboard-0.6.3-windows-x64.zip`.
 2. Unpack the zip. Keep the whole folder together. It holds
    `tempest_dashboard.exe`, the `.dll` files and the `data` folder.
 3. Run `tempest_dashboard.exe`.
@@ -60,7 +74,10 @@ it also runs on a PC without the Visual C++ Redistributable.
 <!-- FB Changed (20261223): the Linux PC file name is 0.6.2 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.6.1-linux-x64.tar.gz`.
 -->
+<!-- FB Changed (20261223): the Linux PC file name is 0.6.3 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.6.2-linux-x64.tar.gz`.
+-->
+1. Download `tempest-dashboard-0.6.3-linux-x64.tar.gz`.
 2. Install the system libraries (Ubuntu and Debian):
    ```sh
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
@@ -71,8 +88,12 @@ it also runs on a PC without the Visual C++ Redistributable.
    # commands are kept, commented, for history.
    # tar -xzf tempest-dashboard-0.6.1-linux-x64.tar.gz
    # cd tempest-dashboard-0.6.1-linux-x64
-   tar -xzf tempest-dashboard-0.6.2-linux-x64.tar.gz
-   cd tempest-dashboard-0.6.2-linux-x64
+   # FB Changed (20261223): the Linux PC file names are 0.6.3 now. The old
+   # commands are kept, commented, for history.
+   # tar -xzf tempest-dashboard-0.6.2-linux-x64.tar.gz
+   # cd tempest-dashboard-0.6.2-linux-x64
+   tar -xzf tempest-dashboard-0.6.3-linux-x64.tar.gz
+   cd tempest-dashboard-0.6.3-linux-x64
    ./tempest_dashboard
    ```
 4. Keep the whole folder together. The `lib` and `data` folders must stay next
@@ -105,7 +126,10 @@ ways. See [image/README.md](image/README.md) for the full steps.
 <!-- FB Changed (20261223): the Raspberry Pi file name is 0.6.2 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.6.1-linux-arm64.tar.gz`.
 -->
+<!-- FB Changed (20261223): the Raspberry Pi file name is 0.6.3 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.6.2-linux-arm64.tar.gz`.
+-->
+1. Download `tempest-dashboard-0.6.3-linux-arm64.tar.gz`.
 2. Install the system libraries and start the app the same way as on Linux:
    ```sh
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
@@ -113,8 +137,12 @@ ways. See [image/README.md](image/README.md) for the full steps.
    # commands are kept, commented, for history.
    # tar -xzf tempest-dashboard-0.6.1-linux-arm64.tar.gz
    # cd tempest-dashboard-0.6.1-linux-arm64
-   tar -xzf tempest-dashboard-0.6.2-linux-arm64.tar.gz
-   cd tempest-dashboard-0.6.2-linux-arm64
+   # FB Changed (20261223): the Raspberry Pi file names are 0.6.3 now. The old
+   # commands are kept, commented, for history.
+   # tar -xzf tempest-dashboard-0.6.2-linux-arm64.tar.gz
+   # cd tempest-dashboard-0.6.2-linux-arm64
+   tar -xzf tempest-dashboard-0.6.3-linux-arm64.tar.gz
+   cd tempest-dashboard-0.6.3-linux-arm64
    ./tempest_dashboard
    ```
 
@@ -123,7 +151,10 @@ ways. See [image/README.md](image/README.md) for the full steps.
 <!-- FB Changed (20261223): the Android file name is 0.6.2 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.6.1-android.apk` on the phone, or copy the
 -->
+<!-- FB Changed (20261223): the Android file name is 0.6.3 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.6.2-android.apk` on the phone, or copy the
+-->
+1. Download `tempest-dashboard-0.6.3-android.apk` on the phone, or copy the
    file to the phone.
 2. Open the file. If Android asks, allow this app or browser to install apps.
 3. Open **Tempest Dashboard**.
@@ -154,12 +185,15 @@ it, when a newer release exists, is **Click to update**.
 
 ### Tiles
 
+<!-- FB Changed (20261223): the Rain tile row now states that the measured total comes from the REST forecast, not the WebSocket daily rain value. The old row is kept, commented, for history.
+| Rain | A rain gauge and a sky icon, with today's rain total. The default is rain measured by your station. The WeatherFlow nearcast (Rain Check) totals are an option in Settings. |
+-->
 | Tile | What it shows |
 | --- | --- |
 | Temperature | Outside temperature, feels like, dew point, today's high and low, the 24 hour difference, and the 10 minute and 1 hour trends. An optional 3h rate is off by default. |
 | Wind | Wind speed, wind direction, the highest gust today, and a wind compass with one wind sock as its pointer. |
 | Pressure | Sea level pressure, the 1 hour and 3 hour trends, and today's high and low. The display is a line graph or a round gauge. Inches of mercury use three decimal places. |
-| Rain | A rain gauge and a sky icon, with today's rain total. The default is rain measured by your station. The WeatherFlow nearcast (Rain Check) totals are an option in Settings. |
+| Rain | A rain gauge and a sky icon, with today's rain total from the WeatherFlow REST forecast current data. The WebSocket daily rain value is not used. The WeatherFlow nearcast (Rain Check) totals are an option in Settings. |
 | Lightning | Lightning strikes near your station today, the distance and time of the last strike, and a count by distance. A bolt flashes when a new strike arrives. |
 | Sun | Sunrise, sunset, day length, the UV index and solar radiation, plus an Earth picture with the daylight side bright and the night side dark. |
 | Moon | The moon phase, moonrise, moonset and the next moon phases. |
@@ -205,7 +239,10 @@ first. The sections are:
   Tempest station. When you add a station and these fields are empty, the
   station lookup fills them in. See [Without a Tempest station](#without-a-tempest-station).
 - **Units**: default temperature, wind, rain and pressure units.
-- **Rain**: measured station rain or the WeatherFlow nearcast.
+  <!-- FB Changed (20261223): the Rain bullet now states that the measured total comes from the REST forecast, not the WebSocket daily rain value. The old bullet is kept, commented, for history.
+  - **Rain**: measured station rain or the WeatherFlow nearcast.
+  -->
+- **Rain**: REST forecast measured rain or the WeatherFlow nearcast.
 - **Time and date**: clock format, date style and title clock size.
 - **Look and layout**: theme, layout, the **Start full screen** switch, the
   **Always show scroll bar** switch and the **Open layout editor** button. The
@@ -283,6 +320,11 @@ of its own. It needs an internet connection.
 | Tropical storms | GDACS and NHC. |
 | ISS passes | CelesTrak orbit record (NORAD 25544), calculated on this device. |
 | Map outlines, roads and Earth picture | Natural Earth outlines, U.S. Census Bureau TIGERweb major road and county line overlays, NASA Blue Marble Earth picture. |
+
+<!-- FB Changed (20261223): recorded the rain total source rule in the notes: the measured Rain tile total comes from the REST forecast current conditions, not the WebSocket daily rain field. -->
+**Rain total source:** the measured rain total on the Rain tile comes from the
+WeatherFlow REST forecast current conditions. The WebSocket daily rain field
+can show nearcast data and is wrong for the measured total, so it is not used.
 
 Radar, satellite, alert, storm and air quality sources are data-only JSON
 files in the `sources` folder of the app data folder. Edit one and save it.
@@ -662,8 +704,12 @@ this option shows `unknown`.
 The GitHub release title uses the same stage, for example
 **Tempest Dashboard 0.6.1 Beta**.
 -->
+<!-- FB Changed (20261223): the release title example is 0.6.3 Beta now. The old lines are kept, commented, for history.
 The GitHub release title uses the same stage, for example
 **Tempest Dashboard 0.6.2 Beta**.
+-->
+The GitHub release title uses the same stage, for example
+**Tempest Dashboard 0.6.3 Beta**.
 
 ## How releases are made
 
@@ -721,8 +767,12 @@ To make a release:
    # are kept, commented, for history.
    # git tag -a v0.6.1 -m "Tempest Dashboard 0.6.1 Beta"
    # git push origin v0.6.1
-   git tag -a v0.6.2 -m "Tempest Dashboard 0.6.2 Beta"
-   git push origin v0.6.2
+   # FB Changed (20261223): the tag example is v0.6.3 now. The old commands
+   # are kept, commented, for history.
+   # git tag -a v0.6.2 -m "Tempest Dashboard 0.6.2 Beta"
+   # git push origin v0.6.2
+   git tag -a v0.6.3 -m "Tempest Dashboard 0.6.3 Beta"
+   git push origin v0.6.3
    ```
 
 6. GitHub builds four files and creates the release with a title that shows
@@ -730,7 +780,10 @@ To make a release:
    <!-- FB Changed (20261223): the old line is kept, commented, for history.
    **Tempest Dashboard 0.6.1 Beta**.
    -->
+   <!-- FB Changed (20261223): the release title example is 0.6.3 now. The old line is kept, commented, for history.
    **Tempest Dashboard 0.6.2 Beta**.
+   -->
+   **Tempest Dashboard 0.6.3 Beta**.
 7. After the release job succeeds, the `update-github-pages` job copies `docs/`
    to the `github_pages` branch and updates its release values. It sets the
    current version and stage, the download file names on the site (from the
@@ -757,8 +810,12 @@ To make a release:
    # are kept, commented, for history.
    # git tag -f -a v0.6.1 -m "Tempest Dashboard 0.6.1 Beta"
    # git push --force origin v0.6.1
-   git tag -f -a v0.6.2 -m "Tempest Dashboard 0.6.2 Beta"
-   git push --force origin v0.6.2
+   # FB Changed (20261223): the tag example is v0.6.3 now. The old commands
+   # are kept, commented, for history.
+   # git tag -f -a v0.6.2 -m "Tempest Dashboard 0.6.2 Beta"
+   # git push --force origin v0.6.2
+   git tag -f -a v0.6.3 -m "Tempest Dashboard 0.6.3 Beta"
+   git push --force origin v0.6.3
    ```
 
 <!-- FB Changed (20261223): the example tag and title are for 0.6.2 now. The old paragraph is kept, commented, for history.
@@ -768,11 +825,18 @@ used again, even after the release is deleted. To fix a released version,
 make a new release with a new tag name, for example `v0.6.1-beta`. The title
 still shows the version and stage: **Tempest Dashboard 0.6.1 Beta**.
 -->
+<!-- FB Changed (20261223): the example tag and title are for 0.6.3 now. The old paragraph is kept, commented, for history.
 This repository uses immutable releases. After GitHub publishes a release,
 its tag and files cannot be changed. A tag name that had a release cannot be
 used again, even after the release is deleted. To fix a released version,
 make a new release with a new tag name, for example `v0.6.2-beta`. The title
 still shows the version and stage: **Tempest Dashboard 0.6.2 Beta**.
+-->
+This repository uses immutable releases. After GitHub publishes a release,
+its tag and files cannot be changed. A tag name that had a release cannot be
+used again, even after the release is deleted. To fix a released version,
+make a new release with a new tag name, for example `v0.6.3-beta`. The title
+still shows the version and stage: **Tempest Dashboard 0.6.3 Beta**.
 
 The app's update check reads the latest published full release. Mark a
 release as a pre-release on GitHub if the app should not offer it. Keep the

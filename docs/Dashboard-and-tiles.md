@@ -43,12 +43,13 @@ The built-in layout **Console** has three pages: **Main**, **Storms** and **Sky*
 | Source status | The state of every data source. |
 | Spacer | Empty space, to end a row or leave a gap. |
 -->
+<!-- FB Changed (20261223): the active Rain tile row now states that the measured total comes from the REST forecast, not the WebSocket daily rain value. -->
 | Tile | What it shows |
 | --- | --- |
 | Temperature | Outside temperature, feels like, dew point, today's high and low, the 24 hour difference, and the 10 minute and 1 hour trends. An optional 3h rate is off by default. |
 | Wind | Wind speed, wind direction, the highest gust today, and a wind compass with one wind sock as its pointer. |
 | Pressure | Sea level pressure, the 1 hour and 3 hour trends, and today's high and low. The display is a line graph or a round gauge. Inches of mercury use three decimal places. |
-| Rain | A rain gauge and a sky icon, with today's rain total. The default is rain measured by your station. The WeatherFlow nearcast (Rain Check) totals are an option in Settings. |
+| Rain | A rain gauge and a sky icon, with today's rain total from the WeatherFlow REST forecast current data. The WebSocket daily rain value is not used. The WeatherFlow nearcast (Rain Check) totals are an option in Settings. |
 | Lightning | Lightning strikes near your station today, the distance and time of the last strike, and a count by distance. A bolt flashes when a new strike arrives. |
 | Sun | Sunrise, sunset, day length, the UV index and solar radiation, plus an Earth picture with the daylight side bright and the night side dark. |
 | Moon | The moon phase, moonrise, moonset and the next moon phases. |
@@ -105,5 +106,8 @@ The app reads public weather services. It has no user account or cloud service o
 | Tropical storms | GDACS and NHC. |
 | ISS passes | CelesTrak orbit record (NORAD 25544), calculated on this device. |
 | Map outlines, roads and Earth picture | Natural Earth outlines, U.S. Census Bureau TIGERweb major road and county line overlays, NASA Blue Marble Earth picture. |
+
+<!-- FB Changed (20261223): recorded the rain total source rule in the notes: the measured Rain tile total comes from the REST forecast current conditions, not the WebSocket daily rain field. -->
+**Rain total source:** the measured rain total on the Rain tile comes from the WeatherFlow REST forecast current conditions. The WebSocket daily rain field can show nearcast data and is wrong for the measured total, so it is not used.
 
 Radar, satellite, alert, storm and air quality sources are data-only JSON files in the `sources` folder of the app data folder. Edit one and save it. The app reads it again within five seconds.

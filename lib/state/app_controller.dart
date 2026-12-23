@@ -211,6 +211,15 @@ class AppController extends ChangeNotifier {
   // endpoint. A socket obs_st has only station pressure, so this value stays
   // in use until the next station report gives a new one.
   double? _lastSeaLevelPressure;
+  // FB Changed (20261223): the measured rain total now comes only from the
+  // REST forecast current block. The WebSocket daily rain baseline is gone.
+  // The old fields are kept, commented, for history.
+  // // FB Changed (20261223): the station measured day rain when the loaded
+  // // forecast arrived, plus the forecast time it belongs to. Live reports add
+  // // only rain above this baseline, so the measured total starts at the
+  // // forecast value that the Tempest apps show and still follows live rain.
+  // double? _forecastMeasuredRainBaseMm;
+  // DateTime? _forecastMeasuredRainBaseAt;
 
   /// FB Changed (20261213): true when the station saw rain or snow today,
   /// even if the day total is zero.
@@ -241,47 +250,143 @@ class AppController extends ChangeNotifier {
   // rain totals. The measured value is in the forecast current block, with a
   // flag that says if WeatherFlow replaced it with a nearcast value. The rain
   // tile asks for one of these two totals through the profile switch.
-  // FB Changed (20261223): the live station report also carries the measured
-  // local day rain total (obs_st index 18 / precip_accum_local_day). That live
-  // value now comes first, and the forecast block is the fallback. The old doc
-  // lines are kept, commented, for history.
-  // // FB Changed (20261214): the station API now sends Rain Check (nearcast)
-  // // rain totals. The measured value is in the forecast current block, with a
-  // // flag that says if WeatherFlow replaced it with a nearcast value. The rain
-  // // tile asks for one of these two totals through the profile switch.
-  double? get measuredRainToday {
-    // FB Changed (20261223): the live station report has the measured local day
-    // rain total (obs_st index 18 / precip_accum_local_day) and updates every
-    // minute. Use it first, so the daily total no longer waits for the 15
-    // minute forecast poll or looks wrong until the app restarts. The forecast
-    // measured value is still the fallback. The old forecast-first block is
-    // kept, commented, for history.
-    // final current = forecast?.current;
-    // final value = current?.precipToday;
-    // if (current == null || value == null) {
-    //   return null;
-    // }
-    // if (current.precipTodayIsRainCheck) {
-    //   return null;
-    // }
-    // return value;
-    final live = observation;
-    // FB Changed (20261223): use the live total only when the report carried
-    // the daily rain field and belongs to the current station local day. A
-    // missing field is not a dry day, and yesterday's report must not show
-    // after midnight. The old line is kept, commented, for history.
-    // if (live != null && live.dayRain.isFinite && live.dayRain >= 0) {
-    if (live != null &&
-        live.hasDayRain &&
-        live.dayRain.isFinite &&
-        live.dayRain >= 0 &&
-        _isSameStationDay(live.time, _now())) {
-      return live.dayRain;
+  // FB Changed (20261223): NOTE: the measured rain total must come only from
+  // the REST forecast current block. The WebSocket obs_st daily rain field
+  // (obs_st index 18) can show nearcast data and is wrong for the measured
+  // total, so do not use it here again. The old baseline-blend doc lines are
+  // kept, commented, for history.
+  // // FB Changed (20261223): the measured forecast current total is the total the
+  // // Tempest apps show, so it is the starting value when its Rain Check flag is
+  // // false. Live station rain above the forecast baseline is added on top, so
+  // // the tile still follows live rain. The old live-first doc lines are kept,
+  // // commented, for history.
+  // // // FB Changed (20261223): the live station report also carries the measured
+  // // // local day rain total (obs_st index 18 / precip_accum_local_day). That live
+  // // // value now comes first, and the forecast block is the fallback. The old doc
+  // // // lines are kept, commented, for history.
+  // // // // FB Changed (20261214): the station API now sends Rain Check (nearcast)
+  // // // // rain totals. The measured value is in the forecast current block, with a
+  // // // // flag that says if WeatherFlow replaced it with a nearcast value. The rain
+  // // // // tile asks for one of these two totals through the profile switch.
+  // FB Changed (20261223): the measured local day total from the loaded REST
+  // forecast, only when it belongs to the current station day and WeatherFlow
+  // does not mark it as Rain Check. Null when the REST value is not usable.
+  // The WebSocket daily rain value is never a fallback. The old line is kept,
+  // commented, for history.
+  // not usable, so the live station total is the fallback.
+  double? _forecastMeasuredRainToday() {
+    if (!_forecastIsCurrentStationDay()) {
+      return null;
     }
-    // FB Changed (20261223): the forecast fallback must come from the current
-    // station day, so yesterday's forecast rain does not show after midnight.
-    // The old line is kept, commented, for history.
-    // final current = forecast?.current;
+    final current = forecast?.current;
+    final value = current?.precipToday;
+    if (current == null ||
+        value == null ||
+        !value.isFinite ||
+        value < 0 ||
+        current.precipTodayIsRainCheck) {
+      return null;
+    }
+    return value;
+  }
+
+  // FB Changed (20261223): the WebSocket rain blending helpers and the live
+  // fallback are no longer used, because the WebSocket daily rain value is
+  // wrong for the measured total. They are kept, commented, for history.
+  /*
+  // FB Changed (20261223): the live measured day total when the report has the
+  // field, a finite non-negative value, and belongs to the current station day.
+  // Null means the live measured total is not usable.
+  double? _liveMeasuredRainToday(DateTime now) {
+    final live = observation;
+    if (live == null ||
+        !live.hasDayRain ||
+        !live.dayRain.isFinite ||
+        live.dayRain < 0 ||
+        !_isSameStationDay(live.time, now)) {
+      return null;
+    }
+    return live.dayRain;
+  }
+
+  // FB Changed (20261223): capture the station measured day total for the
+  // loaded forecast. One baseline exists per forecast time, so a new forecast
+  // starts a new baseline instead of counting old rain twice.
+  void _captureForecastMeasuredRainBaseline() {
+    final at = forecastTime;
+    if (at == null ||
+        _forecastMeasuredRainToday() == null ||
+        _forecastMeasuredRainBaseAt == at) {
+      return;
+    }
+    final liveValue = _liveMeasuredRainToday(_now());
+    if (liveValue == null) {
+      return;
+    }
+    _forecastMeasuredRainBaseMm = liveValue;
+    _forecastMeasuredRainBaseAt = at;
+  }
+
+  // FB Changed (20261223): add live station rain above the forecast baseline.
+  // At the forecast total the value matches the Tempest apps; a later live
+  // report that shows more rain raises the shown total at once.
+  double _forecastMeasuredRainWithLive(double forecastValue) {
+    _captureForecastMeasuredRainBaseline();
+    final at = forecastTime;
+    final liveValue = _liveMeasuredRainToday(_now());
+    if (at == null ||
+        _forecastMeasuredRainBaseAt != at ||
+        _forecastMeasuredRainBaseMm == null ||
+        liveValue == null) {
+      return forecastValue;
+    }
+    final rise = liveValue - _forecastMeasuredRainBaseMm!;
+    if (!rise.isFinite || rise <= 0) {
+      return forecastValue;
+    }
+    return forecastValue + rise;
+  }
+  */
+
+  double? get measuredRainToday {
+    // FB Changed (20261223): return only the REST forecast measured total.
+    // The WebSocket rain blend and live fallback are kept, commented, for
+    // history.
+    /*
+    // FB Changed (20261223): the forecast current block gives the measured
+    // total used by the Tempest apps when its Rain Check flag is false. Use it
+    // first and add only new live rain above the baseline captured when the
+    // forecast arrived.
+    // // FB Changed (20261223): the live station report has the measured local day
+    // // rain total (obs_st index 18 / precip_accum_local_day) and updates every
+    // // minute. Use it first, so the daily total no longer waits for the 15
+    // // minute forecast poll or looks wrong until the app restarts. The forecast
+    // // measured value is still the fallback.
+    // // final current = forecast?.current;
+    // // final value = current?.precipToday;
+    // // if (current == null || value == null) {
+    // //   return null;
+    // // }
+    // // if (current.precipTodayIsRainCheck) {
+    // //   return null;
+    // // }
+    // // return value;
+    final forecastValue = _forecastMeasuredRainToday();
+    if (forecastValue != null) {
+      return _forecastMeasuredRainWithLive(forecastValue);
+    }
+    // final live = observation;
+    // if (live != null &&
+    //     live.hasDayRain &&
+    //     live.dayRain.isFinite &&
+    //     live.dayRain >= 0 &&
+    //     _isSameStationDay(live.time, _now())) {
+    //   return live.dayRain;
+    // }
+    final liveValue = _liveMeasuredRainToday(_now());
+    if (liveValue != null) {
+      return liveValue;
+    }
     final current = _forecastIsCurrentStationDay() ? forecast?.current : null;
     final value = current?.precipToday;
     if (current == null || value == null) {
@@ -291,6 +396,8 @@ class AppController extends ChangeNotifier {
       return null;
     }
     return value;
+    */
+    return _forecastMeasuredRainToday();
   }
 
   double? get nearcastRainToday {
@@ -1439,6 +1546,10 @@ class AppController extends ChangeNotifier {
     // pressure. The old line is kept, commented, for history.
     // this.observation = observation;
     this.observation = shown;
+    // FB Changed (20261223): the REST forecast is now the only measured rain
+    // source, so no live rain baseline is captured from the socket report. The
+    // old call is kept, commented, for history.
+    // _captureForecastMeasuredRainBaseline();
     rainRate = _rain.add(observation.time, observation.rainAccumulated);
     // FB Changed (20261213): a measured rate or a precipitation type marks
     // the day as wet, so the tile can say Trace after the rain stops.
@@ -1819,6 +1930,43 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  // FB Changed (20261223): install a loaded REST forecast. The measured rain
+  // total reads only this forecast current block, so no live WebSocket rain
+  // baseline is captured. The old baseline block is kept, commented, for
+  // history.
+  void _applyForecast(Forecast? value, DateTime at) {
+    /*
+    final previousValue = _forecastMeasuredRainToday();
+    final previousAt = forecastTime;
+    final previousBaselineMm = _forecastMeasuredRainBaseMm;
+    final previousBaselineAt = _forecastMeasuredRainBaseAt;
+    forecast = value;
+    forecastTime = at;
+    _forecastMeasuredRainBaseMm = null;
+    _forecastMeasuredRainBaseAt = null;
+    _captureForecastMeasuredRainBaseline();
+    final newValue = _forecastMeasuredRainToday();
+    if (newValue != null &&
+        previousValue != null &&
+        newValue == previousValue &&
+        previousBaselineMm != null &&
+        previousBaselineAt == previousAt &&
+        _forecastMeasuredRainBaseMm != null) {
+      _forecastMeasuredRainBaseMm = previousBaselineMm;
+      _forecastMeasuredRainBaseAt = at;
+    }
+    */
+    forecast = value;
+    forecastTime = at;
+  }
+
+  // FB Changed (20261223): test hook for the forecast install path, so a
+  // forecast refresh can be checked without a network connection.
+  @visibleForTesting
+  void applyForecastForTest(Forecast? value, {DateTime? at}) {
+    _applyForecast(value, at ?? _now());
+  }
+
   Future<void> pollForecast() async {
     // FB Changed (20261212): skip while a 429 pause is active.
     if (_busyForecast || _wf == null || _isPaused('forecast')) {
@@ -1828,14 +1976,29 @@ class AppController extends ChangeNotifier {
     try {
       final stationId = int.tryParse(profile.stationId);
       if (stationId != null) {
-        forecast = await _wf!.forecast(stationId);
-        // FB Changed (20261214): keep the time of the last good forecast for
-        // the tile frame.
-        // FB Changed (20261223): record the forecast time with the controller
-        // clock, so the station day check uses the same clock. The old line is
-        // kept, commented, for history.
-        // forecastTime = DateTime.now();
-        forecastTime = _now();
+        // FB Changed (20261223): the shared forecast path sets the REST
+        // forecast and its time. It no longer sets a WebSocket rain baseline,
+        // because the measured rain total uses REST only. The old comment and
+        // assignment block are kept, commented, for history.
+        // // FB Changed (20261223): the shared forecast path now sets the forecast,
+        // // its time and the rain baseline. The old assignment block is kept,
+        // // commented, for history.
+        // forecast = await _wf!.forecast(stationId);
+        // // FB Changed (20261214): keep the time of the last good forecast for
+        // // the tile frame.
+        // // FB Changed (20261223): record the forecast time with the controller
+        // // clock, so the station day check uses the same clock. The old line is
+        // // kept, commented, for history.
+        // // forecastTime = DateTime.now();
+        // forecastTime = _now();
+        // // FB Changed (20261223): a new forecast starts a new live rain baseline,
+        // // so the forecast measured total is the starting point and the old
+        // // forecast's baseline is dropped.
+        // _forecastMeasuredRainBaseMm = null;
+        // _forecastMeasuredRainBaseAt = null;
+        // _captureForecastMeasuredRainBaseline();
+        final loaded = await _wf!.forecast(stationId);
+        _applyForecast(loaded, _now());
         notifyListeners();
       }
     } on RateLimited catch (error) {
@@ -4574,6 +4737,11 @@ class AppController extends ChangeNotifier {
     station = null;
     observation = null;
     forecast = null;
+    // FB Changed (20261223): the measured rain baseline is gone, so there is
+    // nothing to clear here now. The old lines are kept, commented, for
+    // history.
+    // _forecastMeasuredRainBaseMm = null;
+    // _forecastMeasuredRainBaseAt = null;
     rapidWind = null;
     lastStrike = null;
     // FB Changed (20261214): drop the saved station lightning values too.
@@ -4872,6 +5040,12 @@ class AppController extends ChangeNotifier {
       // The old code did not clear it here.
       rapidWind = null;
       forecast = null;
+      // FB Changed (20261223): the measured rain baseline is gone now. The old
+      // lines are kept, commented, for history.
+      // // FB Changed (20261223): drop the measured rain baseline with the old
+      // // station's forecast too.
+      // _forecastMeasuredRainBaseMm = null;
+      // _forecastMeasuredRainBaseAt = null;
       temperature24hAgo = null;
       todayHighMeasured = null;
       todayLowMeasured = null;

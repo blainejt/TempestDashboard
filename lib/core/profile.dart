@@ -77,9 +77,14 @@ class Profile {
   String radarSource;
   String satelliteSource;
 
-  /// FB Changed (20261214): true shows the WeatherFlow nearcast (Rain Check)
-  /// rain totals. False shows the measured station rain. The default is false,
-  /// because this console exists to show the actual rain.
+  /// FB Changed (20261223): true shows the WeatherFlow nearcast (Rain Check)
+  /// rain totals. False shows the measured REST forecast rain total, not the
+  /// WebSocket daily rain value. The default is false, because this console
+  /// exists to show the actual rain. The old lines are kept, commented, for
+  /// history.
+  // /// FB Changed (20261214): true shows the WeatherFlow nearcast (Rain Check)
+  // /// rain totals. False shows the measured station rain. The default is false,
+  // /// because this console exists to show the actual rain.
   bool showNearcastRain;
 
   /// FB Changed (20261220): true starts the desktop app full screen. False

@@ -28,8 +28,9 @@ Press the gear icon to open Settings. Most changes take effect after you press *
 - **Station and credentials**: station number, WeatherFlow token, optional OpenAQ key.
 - **Location**: latitude and longitude for alerts, radar, local radar, satellite, sun, moon, ISS, tropical storms and air quality. These tiles work without a Tempest station. When you add a station and these fields are empty, the station lookup fills them in. See [Without a Tempest station](First-time-setup.html#without-a-tempest-station).
 - **Units**: default temperature, wind, rain and pressure units.
-- **Rain**: measured station rain or the WeatherFlow nearcast.
+- **Rain**: REST forecast measured rain or the WeatherFlow nearcast.
 - **Time and date**: clock format, date style and title clock size (Tiny 8 px, Small 10 px, Compact 12 px, Medium 14 px, Normal 16 px, Large 20 px or Extra large 24 px; Normal is the default).
+<!-- FB Changed (20261223): the active Rain settings bullet now states that the measured total comes from the REST forecast, not the WebSocket daily rain value. -->
 - **Look and layout**: theme, layout, **Start full screen**, **Always show scroll bar**, **Show alert ticker** and **Open layout editor**. The full screen switch chooses whether the app opens full screen or in a normal window; the full screen button in the top bar switches the same choice. The scroll bar switch off uses the normal bar that fades in and out; on keeps a wide bar visible for touch screens beside the tiles, not over them. The scroll bar button at the bottom right of the dashboard switches the same choice. The app saves both choices. Show alert ticker shows active weather alerts in the footer on every page; see [Alert ticker and footer status](Dashboard-and-tiles.html#alert-ticker-and-footer-status).
 - **Loops and image sources**: loop speed, radar source and satellite source. **Automatic** picks the source nearest your station.
 - **Theme share**: copy or import a theme as a WX1 code or a JSON file (up to 64 KB). An imported theme is saved at once; pick it in the Theme list, then press **Save and close**.

@@ -56,7 +56,10 @@ publish_to: 'none'
 # FB Changed (20261223): the version is 0.6.2 with build 15 now. The old
 # line is kept, commented, for history.
 # version: 0.6.1+14
-version: 0.6.2+15
+# FB Changed (20261223): the version is 0.6.3 with build 16 now. The old
+# line is kept, commented, for history.
+# version: 0.6.2+15
+version: 0.6.3+16
 
 environment:
   sdk: '>=3.14.0 <4.0.0'

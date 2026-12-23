@@ -567,15 +567,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ],
               ),
               const SizedBox(height: 14),
-              // FB Changed (20261214): a clear switch for the rain source. It
-              // is off by default, so the tile shows the measured station rain.
+              // FB Changed (20261223): the default measured total comes from
+              // the REST forecast, not the WebSocket. The old comment is kept,
+              // commented, for history.
+              // // FB Changed (20261214): a clear switch for the rain source. It
+              // // is off by default, so the tile shows the measured station rain.
               const _Section('Rain', help: 'rain'),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Show nearcast rain'),
+                // FB Changed (20261223): the measured total now comes from the
+                // REST forecast, not the WebSocket. The old subtitle is kept,
+                // commented, for history.
+                // subtitle: const Text(
+                //   'Off shows the measured station rain. On shows the WeatherFlow '
+                //   'nearcast (Rain Check) totals.',
+                // ),
                 subtitle: const Text(
-                  'Off shows the measured station rain. On shows the WeatherFlow '
-                  'nearcast (Rain Check) totals.',
+                  'Off shows the REST forecast measured rain. On shows the '
+                  'WeatherFlow nearcast (Rain Check) totals.',
                 ),
                 value: _showNearcastRain,
                 onChanged: (value) => setState(() => _showNearcastRain = value),

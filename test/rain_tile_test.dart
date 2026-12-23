@@ -286,10 +286,15 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  // FB Changed (20261223): the measured daily total must follow each live
-  // station report, even while the forecast poll is old. A restart used to
-  // hide this because it fetched a new forecast.
-  testWidgets('the rain tile updates today from the live station report', (
+  // FB Changed (20261223): the measured daily total now comes only from the
+  // REST forecast. The WebSocket station daily rain field is wrong, so it must
+  // not change the tile. The old live-first comment is kept, commented, for
+  // history.
+  // // FB Changed (20261223): the measured daily total must follow each live
+  // // station report, even while the forecast poll is old. A restart used to
+  // // hide this because it fetched a new forecast.
+  // testWidgets('the rain tile updates today from the live station report', (
+  testWidgets('the rain tile uses only the REST forecast rain total', (
     WidgetTester tester,
   ) async {
     final support = Directory.systemTemp.createTempSync('tempest_rain_live');
@@ -323,6 +328,8 @@ void main() {
         precipTodayIsRainCheck: false,
       ),
     );
+    // FB Changed (20261223): the REST forecast must belong to today.
+    controller.forecastTime = DateTime.now();
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -340,8 +347,12 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('0.05 in'), findsOneWidget);
 
-    // The next live station report adds rain while the forecast stays at the
-    // old 1.27 mm value. The tile must show the live 2.54 mm total now.
+    // FB Changed (20261223): the next WebSocket station report says 2.54 mm,
+    // but the WebSocket daily rain value is wrong. The tile must keep the REST
+    // forecast 1.27 mm total. The old comment and expectation are kept,
+    // commented, for history.
+    // // The next live station report adds rain while the forecast stays at the
+    // // old 1.27 mm value. The tile must show the live 2.54 mm total now.
     controller.observation = _rainObservation(2.54);
     await tester.pumpWidget(
       MaterialApp(
@@ -358,9 +369,15 @@ void main() {
     );
     await tester.pump();
     expect(tester.takeException(), isNull);
-    expect(find.text('0.10 in'), findsOneWidget);
+    // expect(find.text('0.10 in'), findsOneWidget);
+    expect(find.text('0.05 in'), findsOneWidget);
+    expect(find.text('0.10 in'), findsNothing);
+    expect(controller.rainToday, closeTo(1.27, 0.0001));
 
-    // Without any forecast data, the live station total still shows.
+    // FB Changed (20261223): without a REST forecast, the tile shows a dash,
+    // not the WebSocket value. The old comment and expectation are kept,
+    // commented, for history.
+    // // Without any forecast data, the live station total still shows.
     controller.forecast = null;
     await tester.pumpWidget(
       MaterialApp(
@@ -377,13 +394,311 @@ void main() {
     );
     await tester.pump();
     expect(tester.takeException(), isNull);
-    expect(find.text('0.10 in'), findsOneWidget);
+    // expect(find.text('0.10 in'), findsOneWidget);
+    expect(find.text('0.10 in'), findsNothing);
+    expect(find.text('—'), findsOneWidget);
+    expect(controller.rainToday, isNull);
     await tester.pumpWidget(const SizedBox());
   });
 
+  // FB Changed (20261223): the REST forecast measured daily total is the value
+  // the Tempest apps show, even when the raw station daily field is lower. The
+  // WebSocket increase must not change the REST total. The old comment is
+  // kept, commented, for history.
+  // // FB Changed (20261223): the forecast measured daily total is the value the
+  // // Tempest apps show, even when the raw station daily field is lower. The
+  // // tile starts at 0.30 in and adds new live rain above the forecast baseline.
+  // testWidgets('the rain tile uses the forecast measured total and adds live rain', (
+  testWidgets('the rain tile keeps the REST total when WebSocket rain rises', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_rain_forecast');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final now = DateTime(2026, 12, 23, 18, 30);
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+      now: () => now,
+    );
+    addTearDown(controller.dispose);
+    controller.token = 'test-token';
+    controller.profile.stationId = '123';
+    controller.forecastTime = now;
+    controller.forecast = Forecast(
+      days: const [],
+      hours: const [],
+      current: CurrentConditions(
+        icon: 'rainy',
+        conditions: 'Rain',
+        uv: 0,
+        solarRadiation: 0,
+        precipToday: 7.65,
+        precipTodayIsRainCheck: false,
+      ),
+    );
+    controller.observation = Observation.fromStationObs(<String, dynamic>{
+      'timestamp': now.toUtc().millisecondsSinceEpoch ~/ 1000,
+      'precip_accum_local_day': 6.064714,
+    });
+    const tile = TileSpec(
+      id: 'rain',
+      type: 'rain',
+      title: 'Rain',
+      x: 0,
+      y: 0,
+      w: 2,
+      h: 2,
+    );
+    Future<void> show() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 220,
+                height: 170,
+                child: TileBuilder(tile: tile, controller: controller),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    await show();
+    expect(tester.takeException(), isNull);
+    // The raw station 6.064714 mm is 0.24 in; the forecast 7.65 mm is the
+    // 0.30 in total the Tempest apps show.
+    expect(controller.rainToday, closeTo(7.65, 0.0001));
+    expect(find.text('0.30 in'), findsOneWidget);
+    expect(find.text('0.24 in'), findsNothing);
+
+    // FB Changed (20261223): a later WebSocket report adds 0.508 mm, but the
+    // WebSocket daily rain value is wrong. The tile must stay at the REST
+    // forecast 0.30 in total. The old comment and expectations are kept,
+    // commented, for history.
+    // // A later live report adds 0.508 mm of new rain. The shown total follows
+    // // that live increase above the forecast baseline.
+    controller.observation = Observation.fromStationObs(<String, dynamic>{
+      'timestamp':
+          now.add(const Duration(minutes: 1)).toUtc().millisecondsSinceEpoch ~/
+          1000,
+      'precip_accum_local_day': 6.572714,
+    });
+    await show();
+    expect(tester.takeException(), isNull);
+    // expect(controller.rainToday, closeTo(8.158, 0.0001));
+    // expect(find.text('0.32 in'), findsOneWidget);
+    expect(controller.rainToday, closeTo(7.65, 0.0001));
+    expect(find.text('0.30 in'), findsOneWidget);
+    expect(find.text('0.32 in'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // FB Changed (20261223): the REST forecast total updates the tile, and live
+  // station rain does not change it. The old baseline comment and test name
+  // are kept, commented, for history.
+  // // FB Changed (20261223): a new forecast rebases the live rain baseline, so
+  // // the new forecast measured total becomes the shown total.
+  // test('a new forecast rebases the live rain baseline', () {
+  test('the REST forecast total updates and ignores station rain', () {
+    final support = Directory.systemTemp.createTempSync('tempest_rain_rebase');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final now = DateTime(2026, 12, 23, 18, 30);
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+      now: () => now,
+    );
+    addTearDown(controller.dispose);
+    controller.forecastTime = now;
+    controller.forecast = Forecast(
+      days: const [],
+      hours: const [],
+      current: CurrentConditions(
+        icon: 'rainy',
+        conditions: 'Rain',
+        uv: 0,
+        solarRadiation: 0,
+        precipToday: 7.65,
+        precipTodayIsRainCheck: false,
+      ),
+    );
+    controller.observation = Observation.fromStationObs(<String, dynamic>{
+      'timestamp': now.toUtc().millisecondsSinceEpoch ~/ 1000,
+      'precip_accum_local_day': 6.064714,
+    });
+    expect(controller.rainToday, closeTo(7.65, 0.0001));
+    controller.observation = Observation.fromStationObs(<String, dynamic>{
+      'timestamp':
+          now.add(const Duration(minutes: 1)).toUtc().millisecondsSinceEpoch ~/
+          1000,
+      'precip_accum_local_day': 6.572714,
+    });
+    // expect(controller.rainToday, closeTo(8.158, 0.0001));
+    // FB Changed (20261223): the live rise no longer adds to the REST total.
+    expect(controller.rainToday, closeTo(7.65, 0.0001));
+    // A lower live reading must not drop the total below the forecast value.
+    controller.observation = Observation.fromStationObs(<String, dynamic>{
+      'timestamp':
+          now.add(const Duration(minutes: 2)).toUtc().millisecondsSinceEpoch ~/
+          1000,
+      'precip_accum_local_day': 6.064714,
+    });
+    expect(controller.rainToday, closeTo(7.65, 0.0001));
+    // The next forecast poll starts a fresh baseline from the current report.
+    controller.forecastTime = now.add(const Duration(minutes: 15));
+    controller.forecast = Forecast(
+      days: const [],
+      hours: const [],
+      current: CurrentConditions(
+        icon: 'rainy',
+        conditions: 'Rain',
+        uv: 0,
+        solarRadiation: 0,
+        precipToday: 8.1,
+        precipTodayIsRainCheck: false,
+      ),
+    );
+    expect(controller.rainToday, closeTo(8.1, 0.0001));
+  });
+
+  // FB Changed (20261223): a REST forecast refresh replaces the measured total
+  // and WebSocket rain never changes it. The old baseline comment and test name
+  // are kept, commented, for history.
+  // // FB Changed (20261223): a forecast refresh with the same measured total must
+  // // keep live rain that arrived since the previous poll, while a changed
+  // // forecast total starts a new baseline.
+  // test('a repeated forecast total keeps live rain from the last poll', () {
+  test('a REST forecast refresh replaces the total and ignores WebSocket rain', () {
+    final support = Directory.systemTemp.createTempSync('tempest_rain_repeat');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final now = DateTime(2026, 12, 23, 18, 30);
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+      now: () => now,
+    );
+    addTearDown(controller.dispose);
+    controller.applyForecastForTest(
+      Forecast(
+        days: const [],
+        hours: const [],
+        current: CurrentConditions(
+          icon: 'rainy',
+          conditions: 'Rain',
+          uv: 0,
+          solarRadiation: 0,
+          precipToday: 7.65,
+          precipTodayIsRainCheck: false,
+        ),
+      ),
+      at: now,
+    );
+    controller.applyObservationForTest(
+      Observation.fromStationObs(<String, dynamic>{
+        'timestamp': now.toUtc().millisecondsSinceEpoch ~/ 1000,
+        'precip_accum_local_day': 6.064714,
+      })!,
+    );
+    expect(controller.rainToday, closeTo(7.65, 0.0001));
+    controller.applyObservationForTest(
+      Observation.fromStationObs(<String, dynamic>{
+        'timestamp':
+            now.add(const Duration(minutes: 1)).toUtc().millisecondsSinceEpoch ~/
+            1000,
+        'precip_accum_local_day': 6.572714,
+      })!,
+    );
+    // expect(controller.rainToday, closeTo(8.158, 0.0001));
+    // FB Changed (20261223): the WebSocket rise above the station value must
+    // not change the REST total.
+    expect(controller.rainToday, closeTo(7.65, 0.0001));
+    // The next poll still reports 7.65 mm. The WebSocket rise must not add to
+    // the REST total.
+    controller.applyForecastForTest(
+      Forecast(
+        days: const [],
+        hours: const [],
+        current: CurrentConditions(
+          icon: 'rainy',
+          conditions: 'Rain',
+          uv: 0,
+          solarRadiation: 0,
+          precipToday: 7.65,
+          precipTodayIsRainCheck: false,
+        ),
+      ),
+      at: now.add(const Duration(minutes: 15)),
+    );
+    // expect(controller.rainToday, closeTo(8.158, 0.0001));
+    // FB Changed (20261223): the repeated REST total stays at 7.65 mm.
+    expect(controller.rainToday, closeTo(7.65, 0.0001));
+    // A poll with a changed REST forecast total shows the new total.
+    controller.applyForecastForTest(
+      Forecast(
+        days: const [],
+        hours: const [],
+        current: CurrentConditions(
+          icon: 'rainy',
+          conditions: 'Rain',
+          uv: 0,
+          solarRadiation: 0,
+          precipToday: 8.1,
+          precipTodayIsRainCheck: false,
+        ),
+      ),
+      at: now.add(const Duration(minutes: 30)),
+    );
+    expect(controller.rainToday, closeTo(8.1, 0.0001));
+  });
+
+  // FB Changed (20261223): a forecast value marked as Rain Check is nearcast
+  // data, so the measured total is unknown. The WebSocket station value is not
+  // a fallback. The old comment is kept, commented, for history.
+  // // FB Changed (20261223): a forecast value marked as Rain Check is nearcast
+  // // data, so the measured total keeps using the live station measurement.
+  test('a Rain Check forecast does not pass as measured rain', () {
+    final support = Directory.systemTemp.createTempSync('tempest_rain_rc');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final now = DateTime(2026, 12, 23, 18, 30);
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+      now: () => now,
+    );
+    addTearDown(controller.dispose);
+    controller.forecastTime = now;
+    controller.forecast = Forecast(
+      days: const [],
+      hours: const [],
+      current: CurrentConditions(
+        icon: 'rainy',
+        conditions: 'Rain',
+        uv: 0,
+        solarRadiation: 0,
+        precipToday: 7.65,
+        precipTodayIsRainCheck: true,
+      ),
+    );
+    controller.observation = Observation.fromStationObs(<String, dynamic>{
+      'timestamp': now.toUtc().millisecondsSinceEpoch ~/ 1000,
+      'precip_accum_local_day': 6.064714,
+    });
+    // expect(controller.rainToday, closeTo(6.064714, 0.0001));
+    // FB Changed (20261223): the station has 6.064714 mm, but the REST
+    // forecast is marked Rain Check, so the measured total must be unknown.
+    expect(controller.rainToday, isNull);
+  });
+
   // FB Changed (20261223): a station report without the measured daily rain
-  // field must fall back to the forecast instead of showing a false zero.
-  test('missing station daily rain falls back to the forecast', () {
+  // field still shows the REST forecast total instead of a false zero. The old
+  // comment and test name are kept, commented, for history.
+  // // FB Changed (20261223): a station report without the measured daily rain
+  // // field must fall back to the forecast instead of showing a false zero.
+  // test('missing station daily rain falls back to the forecast', () {
+  test('missing station daily rain uses the REST forecast total', () {
     final support = Directory.systemTemp.createTempSync('tempest_rain_missing');
     addTearDown(() => support.deleteSync(recursive: true));
     final controller = AppController(
@@ -415,8 +730,10 @@ void main() {
   });
 
   // FB Changed (20261223): a live report from before local midnight must not
-  // show yesterday's full daily total as today's total.
-  test('yesterday live rain report does not show as today total', () {
+  // show yesterday's full daily total as today's total, and the REST forecast
+  // total for today is used. The old test name is kept, commented, for history.
+  // test('yesterday live rain report does not show as today total', (
+  test('yesterday live rain report is ignored for today REST total', () {
     final support = Directory.systemTemp.createTempSync('tempest_rain_day');
     addTearDown(() => support.deleteSync(recursive: true));
     final now = DateTime(2026, 12, 24, 0, 5);
