@@ -13,6 +13,9 @@ import 'package:flutter_test/flutter_test.dart';
 // package imports are kept, commented, for history.
 // import 'package:tempest_console/core/paths.dart';
 import 'package:tempest_dashboard/core/paths.dart';
+// FB Changed (20261223): the live wind test checks the compass label with the
+// same Units helper the tile uses.
+import 'package:tempest_dashboard/core/units.dart';
 // import 'package:tempest_console/data/weatherflow/models.dart';
 import 'package:tempest_dashboard/data/weatherflow/models.dart';
 // import 'package:tempest_console/state/app_controller.dart';
@@ -67,6 +70,10 @@ void main() {
     );
     // 4.78 m/s is the live daily row value from the station statistics.
     controller.lightningStats = const LightningStats(windGustToday: 4.78);
+    // FB Changed (20261223): the day-checked getter also needs the stats load
+    // time, so it can reject yesterday's gust after midnight. The old test did
+    // not set it.
+    controller.lightningStatsTime = DateTime.now();
 
     await tester.pumpWidget(
       MaterialApp(
@@ -108,6 +115,146 @@ void main() {
 
     // Stop the sock animation so the test leaves no ticker behind.
     await tester.pumpWidget(const SizedBox());
+  });
+
+  // FB Changed (20261223): the wind tile must follow the 3 second rapid wind
+  // stream, not wait for the next minute station report or an app restart.
+  testWidgets('the wind tile moves with live rapid wind updates', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_wind_live');
+    addTearDown(() => support.deleteSync(recursive: true));
+    var now = DateTime.utc(2026, 12, 23, 18, 0, 3);
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+      now: () => now.toLocal(),
+    );
+    addTearDown(controller.dispose);
+    controller.observation = Observation(
+      // FB Changed (20261223): the minute report is 3 seconds older than the
+      // first rapid wind report, like the live socket stream. The old time
+      // line is kept, commented, for history.
+      // time: now,
+      time: now.subtract(const Duration(seconds: 3)),
+      windLull: 1,
+      windAvg: 2,
+      windGust: 3,
+      windDirection: 90,
+      pressure: 1013,
+      temperature: 5,
+      humidity: 80,
+      illuminance: 0,
+      uv: 0,
+      solarRadiation: 0,
+      rainAccumulated: 0,
+      precipType: 0,
+      strikeDistance: 0,
+      strikeCount: 0,
+      battery: 2.6,
+      reportIntervalMinutes: 1,
+      dayRain: 0,
+      rainFinal: null,
+      dayRainFinal: 0,
+    );
+    controller.rapidWind = RapidWind(time: now, speed: 8, direction: 180);
+    const tile = TileSpec(
+      id: 'wind',
+      type: 'wind',
+      title: 'Wind',
+      x: 0,
+      y: 0,
+      w: 2,
+      h: 2,
+    );
+    Future<void> show() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 220,
+                height: 170,
+                child: TileBuilder(tile: tile, controller: controller),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    await show();
+    expect(tester.takeException(), isNull);
+    final units = controller.profile.units;
+    expect(find.text(units.windSpeed(8).toStringAsFixed(0)), findsOneWidget);
+    expect(
+      find.text('From ${Units.compass(180)} · 180°'),
+      findsOneWidget,
+    );
+    // Gust and lull still come from the station report.
+    expect(find.text('Gust ${units.windLabel(3)}'), findsOneWidget);
+    expect(controller.updatedForTile('wind'), now);
+
+    // The next rapid wind report changes speed and direction without a new
+    // minute report.
+    now = now.add(const Duration(seconds: 3));
+    controller.rapidWind = RapidWind(time: now, speed: 12, direction: 270);
+    await show();
+    expect(tester.takeException(), isNull);
+    expect(find.text(units.windSpeed(12).toStringAsFixed(0)), findsOneWidget);
+    expect(
+      find.text('From ${Units.compass(270)} · 270°'),
+      findsOneWidget,
+    );
+    expect(controller.updatedForTile('wind'), now);
+
+    // A stopped rapid stream falls back to the station observation.
+    now = now.add(const Duration(minutes: 3));
+    await show();
+    expect(tester.takeException(), isNull);
+    expect(find.text(units.windSpeed(2).toStringAsFixed(0)), findsOneWidget);
+    expect(
+      find.text('From ${Units.compass(90)} · 90°'),
+      findsOneWidget,
+    );
+    expect(controller.updatedForTile('wind'), controller.observation!.time);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // FB Changed (20261223): a rapid wind report older than the minute station
+  // observation must not override the newer station report.
+  test('old rapid wind does not override a newer observation', () {
+    final support = Directory.systemTemp.createTempSync('tempest_wind_order');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final now = DateTime.utc(2026, 12, 23, 18, 0, 30);
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+      now: () => now.toLocal(),
+    );
+    addTearDown(controller.dispose);
+    final obsTime = DateTime.utc(2026, 12, 23, 18, 0, 10);
+    final live = Observation.fromStationObs(<String, dynamic>{
+      'timestamp': obsTime.millisecondsSinceEpoch ~/ 1000,
+      'wind_avg': 2.0,
+      'wind_direction': 90,
+    });
+    expect(live, isNotNull);
+    controller.observation = live;
+    controller.rapidWind = RapidWind(
+      time: obsTime.subtract(const Duration(seconds: 3)),
+      speed: 9,
+      direction: 180,
+    );
+    expect(controller.liveWind, isNull);
+    final newer = RapidWind(
+      time: obsTime.add(const Duration(seconds: 3)),
+      speed: 9,
+      direction: 180,
+    );
+    controller.rapidWind = newer;
+    expect(controller.liveWind, newer);
   });
 
   // FB Changed (20261215): the wind sock sits in the top row beside the value,

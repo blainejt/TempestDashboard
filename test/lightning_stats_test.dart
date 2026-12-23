@@ -116,6 +116,25 @@ void main() {
     expect(LightningStats.fromJson(const <String, dynamic>{}), isNull);
   });
 
+  // FB Changed (20261223): the stats date is the station local date. At 00:10
+  // UTC on Dec 24 a station at UTC-5 is still on Dec 23, so the Dec 23 row is
+  // today's row, not a stale row.
+  test('the stats day uses the station UTC offset', () {
+    final stats = LightningStats.fromJson(
+      <String, dynamic>{
+        'stats_day': <dynamic>[_row('2026-12-23', 11)],
+        'stats_month': <dynamic>[_row('2026-12-01', 42)],
+        'stats_year': <dynamic>[_row('2026-01-01', 130)],
+      },
+      now: DateTime.utc(2026, 12, 24, 0, 10),
+      timezoneOffsetMinutes: -300,
+    );
+    expect(stats, isNotNull);
+    expect(stats!.todayCount, 11);
+    expect(stats.monthCount, 42);
+    expect(stats.yearCount, 130);
+  });
+
   test('the live station lightning fields are parsed', () {
     final obs = Observation.fromStationObs(<String, dynamic>{
       'timestamp': 1700000000,

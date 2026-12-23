@@ -14,6 +14,9 @@ class Station {
     required this.longitude,
     this.deviceId,
     this.timezone,
+    // FB Changed (20261223): the station UTC offset in minutes from the
+    // station list. Day checks use it to match the station local date.
+    this.timezoneOffsetMinutes,
     // FB Changed (20261215): station elevation and device height above ground
     // from the station list, in metres. They let a socket report derive sea
     // level pressure when the station endpoint has not answered yet.
@@ -27,6 +30,9 @@ class Station {
   final double longitude;
   final int? deviceId;
   final String? timezone;
+  // FB Changed (20261223): station UTC offset in minutes, e.g. -300 for a
+  // station in EST. Null when the station list does not send it.
+  final int? timezoneOffsetMinutes;
   // FB Changed (20261215): optional station elevation and device height, in
   // metres. Null when the station list does not send them.
   final double? elevation;
@@ -69,6 +75,14 @@ class Station {
         break;
       }
     }
+    // FB Changed (20261223): keep the station UTC offset in minutes from the
+    // station list. It lets day checks use the station local date on a Pi that
+    // runs in another timezone. The old code did not keep it.
+    final rawOffset = json['timezone_offset_minutes'];
+    final timezoneOffsetMinutes =
+        rawOffset is num && rawOffset.abs() <= 24 * 60
+        ? rawOffset.toInt()
+        : null;
     return Station(
       id: id.toInt(),
       name: json['name'] is String ? json['name'] as String : 'Station $id',
@@ -76,6 +90,8 @@ class Station {
       longitude: longitude.toDouble(),
       deviceId: deviceId,
       timezone: json['timezone'] is String ? json['timezone'] as String : null,
+      // FB Changed (20261223): pass the validated station UTC offset.
+      timezoneOffsetMinutes: timezoneOffsetMinutes,
       // FB Changed (20261215): pass the parsed elevation and device height.
       elevation: elevation,
       deviceAgl: deviceAgl,
@@ -103,6 +119,9 @@ class Observation {
     required this.battery,
     required this.reportIntervalMinutes,
     required this.dayRain,
+    // FB Changed (20261223): true when the payload carried the measured local
+    // day rain field. A missing value is not the same as a dry 0 mm day.
+    this.hasDayRain = true,
     required this.rainFinal,
     required this.dayRainFinal,
     // FB Changed (20261214): the station object also carries yesterday's rain
@@ -139,6 +158,8 @@ class Observation {
   final double battery;
   final int reportIntervalMinutes;
   final double dayRain;
+  // FB Changed (20261223): false when the report had no daily rain field.
+  final bool hasDayRain;
   final double? rainFinal;
   final double? dayRainFinal;
   // FB Changed (20261214): yesterday's measured and nearcast totals, plus the
@@ -179,6 +200,8 @@ class Observation {
       battery: battery,
       reportIntervalMinutes: reportIntervalMinutes,
       dayRain: dayRain,
+      // FB Changed (20261223): keep the rain field presence on the shown copy.
+      hasDayRain: hasDayRain,
       rainFinal: rainFinal,
       dayRainFinal: dayRainFinal,
       yesterdayRain: yesterdayRain,
@@ -188,6 +211,43 @@ class Observation {
       strikesLast3h: strikesLast3h,
       lastStrikeTime: lastStrikeTime,
       seaLevelPressure: seaLevelPressure ?? this.seaLevelPressure,
+    );
+  }
+
+  /// FB Changed (20261223): a copy with the displayed wind speed and direction
+  /// changed. The controller uses it when the live 3 second rapid wind stream
+  /// is fresh, so the wind tile updates without changing the station report's
+  /// gust, lull or other values.
+  Observation withWind(double windAvg, double windDirection) {
+    return Observation(
+      time: time,
+      windLull: windLull,
+      windAvg: windAvg,
+      windGust: windGust,
+      windDirection: windDirection,
+      pressure: pressure,
+      temperature: temperature,
+      humidity: humidity,
+      illuminance: illuminance,
+      uv: uv,
+      solarRadiation: solarRadiation,
+      rainAccumulated: rainAccumulated,
+      precipType: precipType,
+      strikeDistance: strikeDistance,
+      strikeCount: strikeCount,
+      battery: battery,
+      reportIntervalMinutes: reportIntervalMinutes,
+      dayRain: dayRain,
+      hasDayRain: hasDayRain,
+      rainFinal: rainFinal,
+      dayRainFinal: dayRainFinal,
+      yesterdayRain: yesterdayRain,
+      yesterdayRainFinal: yesterdayRainFinal,
+      precipAnalysisType: precipAnalysisType,
+      strikesLast1h: strikesLast1h,
+      strikesLast3h: strikesLast3h,
+      lastStrikeTime: lastStrikeTime,
+      seaLevelPressure: seaLevelPressure,
     );
   }
 
@@ -247,9 +307,23 @@ class Observation {
       strikeCount: atInt(15),
       battery: at(16),
       reportIntervalMinutes: atInt(17) == 0 ? 1 : atInt(17),
-      dayRain: at(18),
-      rainFinal: obs[19] is num ? (obs[19] as num).toDouble() : null,
-      dayRainFinal: obs[20] is num ? (obs[20] as num).toDouble() : null,
+      // FB Changed (20261223): guard the optional rain indices, so a shorter
+      // obs_st payload gives no rain total instead of throwing, and record
+      // whether the measured local day field was present. The old lines are
+      // kept, commented, for history.
+      // dayRain: at(18),
+      // rainFinal: obs[19] is num ? (obs[19] as num).toDouble() : null,
+      // dayRainFinal: obs[20] is num ? (obs[20] as num).toDouble() : null,
+      dayRain: obs.length > 18 && obs[18] is num
+          ? (obs[18] as num).toDouble()
+          : 0,
+      hasDayRain: obs.length > 18 && obs[18] is num,
+      rainFinal: obs.length > 19 && obs[19] is num
+          ? (obs[19] as num).toDouble()
+          : null,
+      dayRainFinal: obs.length > 20 && obs[20] is num
+          ? (obs[20] as num).toDouble()
+          : null,
       // FB Changed (20261214): index 21 is the precipitation analysis type.
       // The obs_st array has no yesterday field.
       yesterdayRain: null,
@@ -324,7 +398,12 @@ class Observation {
       strikeCount: atInt('lightning_strike_count'),
       battery: at('battery'),
       reportIntervalMinutes: interval <= 0 ? 1 : interval,
+      // FB Changed (20261223): record whether the station sent the measured
+      // local day rain field, so missing data is not shown as a false 0 mm.
+      // The old line is kept, commented, for history.
+      // dayRain: at('precip_accum_local_day'),
       dayRain: at('precip_accum_local_day'),
+      hasDayRain: obs['precip_accum_local_day'] is num,
       rainFinal: null,
       dayRainFinal: dayFinal is num ? dayFinal.toDouble() : null,
       // FB Changed (20261214): read yesterday's measured and nearcast totals,
@@ -620,12 +699,26 @@ class LightningStats {
   // daily row is missing or is not today's row.
   final double? windGustToday;
 
-  static LightningStats? fromJson(Map<String, dynamic> json, {DateTime? now}) {
+  // FB Changed (20261223): the optional station UTC offset lets the row date
+  // check use the station local day, not the device's day. The old signature
+  // is kept, commented, for history.
+  // static LightningStats? fromJson(Map<String, dynamic> json, {DateTime? now}) {
+  static LightningStats? fromJson(
+    Map<String, dynamic> json, {
+    DateTime? now,
+    int? timezoneOffsetMinutes,
+  }) {
     final clock = now ?? DateTime.now();
     final dayRow = _lastRow(json['stats_day']);
     final monthRow = _lastRow(json['stats_month']);
     final yearRow = _lastRow(json['stats_year']);
-    final todayKey = _dateKey(clock);
+    // FB Changed (20261223): check the row date in the station local day. The
+    // old line is kept, commented, for history.
+    // final todayKey = _dateKey(clock);
+    final todayKey = _dateKey(
+      clock,
+      timezoneOffsetMinutes: timezoneOffsetMinutes,
+    );
     final monthKey = todayKey.substring(0, 7);
     final yearKey = todayKey.substring(0, 4);
     final dayDate = _rowDate(dayRow);
@@ -735,8 +828,17 @@ class LightningStats {
     return value is num ? value.toDouble() : null;
   }
 
-  static String _dateKey(DateTime time) {
-    final local = time.toLocal();
+  // FB Changed (20261223): shift the instant by the station UTC offset when it
+  // is known. The old helper is kept, commented, for history.
+  // static String _dateKey(DateTime time) {
+  //   final local = time.toLocal();
+  static String _dateKey(DateTime time, {int? timezoneOffsetMinutes}) {
+    // FB Changed (20261223): use the station local wall time when the offset
+    // is known. The old line is kept, commented, for history.
+    // final local = time.toLocal();
+    final local = timezoneOffsetMinutes == null
+        ? time.toLocal()
+        : time.toUtc().add(Duration(minutes: timezoneOffsetMinutes));
     return '${local.year.toString().padLeft(4, '0')}-'
         '${local.month.toString().padLeft(2, '0')}-'
         '${local.day.toString().padLeft(2, '0')}';

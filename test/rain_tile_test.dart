@@ -27,6 +27,31 @@ import 'package:tempest_dashboard/ui/layout/layout_spec.dart';
 // import 'package:tempest_console/ui/tiles/tiles.dart';
 import 'package:tempest_dashboard/ui/tiles/tiles.dart';
 
+// FB Changed (20261223): a live station observation helper for the rain tests
+// below. The measured daily rain is the live local day field.
+Observation _rainObservation(double dayRain) => Observation(
+  time: DateTime.now().toUtc(),
+  windLull: 0,
+  windAvg: 0,
+  windGust: 0,
+  windDirection: 0,
+  pressure: 1013,
+  temperature: 5,
+  humidity: 90,
+  illuminance: 0,
+  uv: 0,
+  solarRadiation: 0,
+  rainAccumulated: 0,
+  precipType: 0,
+  strikeDistance: 0,
+  strikeCount: 0,
+  battery: 2.6,
+  reportIntervalMinutes: 1,
+  dayRain: dayRain,
+  rainFinal: null,
+  dayRainFinal: null,
+);
+
 void main() {
   testWidgets('the rain tile shows the total, the gauge and yesterday', (
     WidgetTester tester,
@@ -149,7 +174,13 @@ void main() {
       strikeCount: 0,
       battery: 2.6,
       reportIntervalMinutes: 1,
-      dayRain: 3.81,
+      // FB Changed (20261223): the official observation fields define
+      // local day rain as measured, and the local day Nearcast field as the
+      // Rain Check total. The test now gives the station the same 1.27 mm
+      // measured total as the forecast instead of 3.81 mm. The old line is
+      // kept, commented, for history.
+      // dayRain: 3.81,
+      dayRain: 1.27,
       rainFinal: null,
       dayRainFinal: 7.62,
       // FB Changed (20261214): the station also has yesterday's nearcast total.
@@ -200,6 +231,11 @@ void main() {
     expect(tester.takeException(), isNull);
     // FB Changed (20261214): with the switch off (the default), the big number
     // is the measured 1.27 mm, not the station's 3.81 mm nearcast value.
+    // FB Changed (20261223): the station measured value is now 1.27 mm and the
+    // nearcast value is 7.62 mm, matching the official observation fields. The
+    // old comment is kept, commented, for history.
+    // // FB Changed (20261214): with the switch off (the default), the big number
+    // // is the measured 1.27 mm, not the station's 3.81 mm nearcast value.
     expect(find.text('0.05 in'), findsOneWidget);
     expect(find.text('in today'), findsOneWidget);
     // FB Changed (20261214): 4 mm/h is moderate rain, and the number is 0.16
@@ -245,5 +281,177 @@ void main() {
 
     // Stop the drops animation so the test leaves no ticker behind.
     await tester.pumpWidget(const SizedBox());
+  });
+
+  // FB Changed (20261223): the measured daily total must follow each live
+  // station report, even while the forecast poll is old. A restart used to
+  // hide this because it fetched a new forecast.
+  testWidgets('the rain tile updates today from the live station report', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_rain_live');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    controller.token = 'test-token';
+    controller.profile.stationId = '123';
+    const tile = TileSpec(
+      id: 'rain',
+      type: 'rain',
+      title: 'Rain',
+      x: 0,
+      y: 0,
+      w: 2,
+      h: 2,
+    );
+    controller.observation = _rainObservation(1.27);
+    controller.forecast = Forecast(
+      days: const [],
+      hours: const [],
+      current: CurrentConditions(
+        icon: 'rainy',
+        conditions: 'Rain',
+        uv: 0,
+        solarRadiation: 0,
+        precipToday: 1.27,
+        precipTodayIsRainCheck: false,
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 220,
+              height: 170,
+              child: TileBuilder(tile: tile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('0.05 in'), findsOneWidget);
+
+    // The next live station report adds rain while the forecast stays at the
+    // old 1.27 mm value. The tile must show the live 2.54 mm total now.
+    controller.observation = _rainObservation(2.54);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 220,
+              height: 170,
+              child: TileBuilder(tile: tile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('0.10 in'), findsOneWidget);
+
+    // Without any forecast data, the live station total still shows.
+    controller.forecast = null;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 220,
+              height: 170,
+              child: TileBuilder(tile: tile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('0.10 in'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // FB Changed (20261223): a station report without the measured daily rain
+  // field must fall back to the forecast instead of showing a false zero.
+  test('missing station daily rain falls back to the forecast', () {
+    final support = Directory.systemTemp.createTempSync('tempest_rain_missing');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    final live = Observation.fromStationObs(<String, dynamic>{
+      'timestamp': DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000,
+    });
+    expect(live, isNotNull);
+    expect(live!.hasDayRain, isFalse);
+    controller.observation = live;
+    controller.forecast = Forecast(
+      days: const [],
+      hours: const [],
+      current: CurrentConditions(
+        icon: 'rainy',
+        conditions: 'Rain',
+        uv: 0,
+        solarRadiation: 0,
+        precipToday: 1.27,
+        precipTodayIsRainCheck: false,
+      ),
+    );
+    expect(controller.rainToday, 1.27);
+  });
+
+  // FB Changed (20261223): a live report from before local midnight must not
+  // show yesterday's full daily total as today's total.
+  test('yesterday live rain report does not show as today total', () {
+    final support = Directory.systemTemp.createTempSync('tempest_rain_day');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final now = DateTime(2026, 12, 24, 0, 5);
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+      now: () => now,
+    );
+    addTearDown(controller.dispose);
+    final yesterday = DateTime(2026, 12, 23, 23, 55);
+    final live = Observation.fromStationObs(<String, dynamic>{
+      'timestamp': yesterday.toUtc().millisecondsSinceEpoch ~/ 1000,
+      'precip_accum_local_day': 3.81,
+    });
+    expect(live, isNotNull);
+    expect(live!.hasDayRain, isTrue);
+    controller.observation = live;
+    controller.forecast = Forecast(
+      days: const [],
+      hours: const [],
+      current: CurrentConditions(
+        icon: 'rainy',
+        conditions: 'Rain',
+        uv: 0,
+        solarRadiation: 0,
+        precipToday: 0.25,
+        precipTodayIsRainCheck: false,
+      ),
+    );
+    expect(controller.rainToday, 0.25);
+  });
+
+  // FB Changed (20261223): a short socket report must not throw when the
+  // optional daily rain indices are missing.
+  test('an 18 value socket report has no measured day rain', () {
+    final row = List<dynamic>.filled(18, 0);
+    row[0] = DateTime.utc(2026, 12, 24, 0, 5).millisecondsSinceEpoch ~/ 1000;
+    final live = Observation.fromObsSt(row);
+    expect(live, isNotNull);
+    expect(live!.hasDayRain, isFalse);
+    expect(live.dayRain, 0);
   });
 }

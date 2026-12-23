@@ -923,7 +923,19 @@ class _WindTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final obs = controller.observation;
+    // FB Changed (20261223): the tile shows the live 3 second rapid wind stream
+    // when it is fresh, with the minute station observation as the fallback.
+    // The copy below changes only the shown wind speed and direction, so the
+    // value, compass, sock and arrow all use the same live wind. The old line
+    // is kept, commented, for history.
+    // final obs = controller.observation;
+    final stationObs = controller.observation;
+    final liveWind = controller.liveWind;
+    final obs = stationObs == null
+        ? null
+        : liveWind == null
+        ? stationObs
+        : stationObs.withWind(liveWind.speed, liveWind.direction);
     if (obs == null) {
       // FB Changed (20261222): with no Tempest station set the tile says it
       // needs one, instead of the waiting text. The old line is kept,
@@ -939,7 +951,11 @@ class _WindTile extends StatelessWidget {
     final units = this.units;
     // FB Changed (20261214): today's highest gust from the official station
     // statistics. Null means no usable daily row, and the tile shows a dash.
-    final gustToday = controller.lightningStats?.windGustToday;
+    // FB Changed (20261223): use the day-checked getter, so a stats object
+    // loaded before midnight cannot show yesterday's gust after midnight. The
+    // old line is kept, commented, for history.
+    // final gustToday = controller.lightningStats?.windGustToday;
+    final gustToday = controller.windGustToday;
     final direction = Units.compass(obs.windDirection);
     // FB Changed (20261213): the lull and gust cover the report interval, not
     // always one minute. A station that reports every five minutes says so.

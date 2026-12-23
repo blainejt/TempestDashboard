@@ -196,6 +196,10 @@ class AppController extends ChangeNotifier {
   // report cannot erase the last strike time, its distance or the 1h/3h counts.
   int? _lastStrikes1h;
   int? _lastStrikes3h;
+  // FB Changed (20261223): the time of the REST report that gave the 1h and
+  // 3h strike counts. The daily total check uses it to see if those windows
+  // are inside today, so a missed midnight rollover cannot make today too low.
+  DateTime? _lastStrikesAt;
   DateTime? _lastStrikeAt;
   double? _lastStrikeKm;
   // FB Changed (20261215): the last sea level pressure from the station
@@ -223,7 +227,43 @@ class AppController extends ChangeNotifier {
   // rain totals. The measured value is in the forecast current block, with a
   // flag that says if WeatherFlow replaced it with a nearcast value. The rain
   // tile asks for one of these two totals through the profile switch.
+  // FB Changed (20261223): the live station report also carries the measured
+  // local day rain total (obs_st index 18 / precip_accum_local_day). That live
+  // value now comes first, and the forecast block is the fallback. The old doc
+  // lines are kept, commented, for history.
+  // // FB Changed (20261214): the station API now sends Rain Check (nearcast)
+  // // rain totals. The measured value is in the forecast current block, with a
+  // // flag that says if WeatherFlow replaced it with a nearcast value. The rain
+  // // tile asks for one of these two totals through the profile switch.
   double? get measuredRainToday {
+    // FB Changed (20261223): the live station report has the measured local day
+    // rain total (obs_st index 18 / precip_accum_local_day) and updates every
+    // minute. Use it first, so the daily total no longer waits for the 15
+    // minute forecast poll or looks wrong until the app restarts. The forecast
+    // measured value is still the fallback. The old forecast-first block is
+    // kept, commented, for history.
+    // final current = forecast?.current;
+    // final value = current?.precipToday;
+    // if (current == null || value == null) {
+    //   return null;
+    // }
+    // if (current.precipTodayIsRainCheck) {
+    //   return null;
+    // }
+    // return value;
+    final live = observation;
+    // FB Changed (20261223): use the live total only when the report carried
+    // the daily rain field and belongs to the current station local day. A
+    // missing field is not a dry day, and yesterday's report must not show
+    // after midnight. The old line is kept, commented, for history.
+    // if (live != null && live.dayRain.isFinite && live.dayRain >= 0) {
+    if (live != null &&
+        live.hasDayRain &&
+        live.dayRain.isFinite &&
+        live.dayRain >= 0 &&
+        _isSameStationDay(live.time, _now())) {
+      return live.dayRain;
+    }
     final current = forecast?.current;
     final value = current?.precipToday;
     if (current == null || value == null) {
@@ -341,6 +381,83 @@ class AppController extends ChangeNotifier {
       observation?.strikesLast3h ??
       forecast?.current?.lightningLast3h;
 
+  // FB Changed (20261223): the time of the report that gave the live 1h and
+  // 3h strike counts. The REST station report sets the saved time; a directly
+  // set observation falls back to its own time. Null means no live counts.
+  DateTime? get _strikeCountsTime {
+    final saved = _lastStrikesAt;
+    if (saved != null) {
+      return saved;
+    }
+    final obs = observation;
+    if (obs == null) {
+      return null;
+    }
+    if (obs.strikesLast1h != null || obs.strikesLast3h != null) {
+      return obs.time;
+    }
+    return null;
+  }
+
+  // FB Changed (20261223): WeatherFlow stats rows use the station local date.
+  // Shift an instant by the station UTC offset in minutes, so a Pi in UTC
+  // still shows the right day for a station in another timezone. With no
+  // station offset, keep the device local time.
+  DateTime _stationLocalTime(DateTime time) {
+    final offset = station?.timezoneOffsetMinutes;
+    if (offset == null) {
+      return time.toLocal();
+    }
+    return time.toUtc().add(Duration(minutes: offset));
+  }
+
+  // FB Changed (20261223): true when two instants fall on the same local day
+  // at the station.
+  bool _isSameStationDay(DateTime a, DateTime b) {
+    final left = _stationLocalTime(a);
+    final right = _stationLocalTime(b);
+    return left.year == right.year &&
+        left.month == right.month &&
+        left.day == right.day;
+  }
+
+  // FB Changed (20261223): the live 1h and 3h counts are a lower bound for
+  // today's total only when their whole window is inside today. The 1h count
+  // needs at least one hour since local midnight and the 3h count needs three
+  // hours. A report from before midnight, or a window that crosses midnight,
+  // is ignored so the new day can start at zero.
+  int? _liveStrikesTodayFloor(DateTime now) {
+    final measured = _strikeCountsTime;
+    if (measured == null) {
+      return null;
+    }
+    // FB Changed (20261223): use station local time so the window check matches
+    // the station day, not the device timezone. The old lines are kept,
+    // commented, for history.
+    // final live = measured.toLocal();
+    // final localNow = now.toLocal();
+    final live = _stationLocalTime(measured);
+    final localNow = _stationLocalTime(now);
+    if (live.year != localNow.year ||
+        live.month != localNow.month ||
+        live.day != localNow.day) {
+      return null;
+    }
+    final sinceMidnight = live.hour * 3600 + live.minute * 60 + live.second;
+    int? floor;
+    final last1 = strikesLastHour;
+    final last3 = strikesLastThreeHours;
+    if (sinceMidnight >= 3600 && last1 != null && last1 >= 0) {
+      floor = last1;
+    }
+    if (sinceMidnight >= 10800 && last3 != null && last3 >= 0) {
+      if (floor == null || last3 > floor) {
+        floor = last3;
+      }
+    }
+    return floor;
+  }
+
   // FB Changed (20261214): the official statistics totals. A total is null
   // when the stats are missing or were read in an older day, month or year, so
   // a total from before midnight cannot pass as today's count. The next poll
@@ -349,13 +466,65 @@ class AppController extends ChangeNotifier {
     final stats = lightningStats;
     final at = lightningStatsTime;
     if (stats == null || at == null) {
+      // FB Changed (20261223): show the live lower bound if valid instead of
+      // blank when the official stats have not loaded yet. The old line is
+      // kept, commented, for history.
+      // return null;
+      return _liveStrikesTodayFloor(_now());
+    }
+    // FB Changed (20261223): use the controller clock, so a test can set the
+    // time around midnight.
+    // final now = DateTime.now();
+    final now = _now();
+    // FB Changed (20261223): compare in the station local day, so a Pi in UTC
+    // still matches a US station's stats row. The old device day check is kept,
+    // commented, for history.
+    // if (at.year != now.year || at.month != now.month || at.day != now.day) {
+    //   return null;
+    // }
+    if (!_isSameStationDay(at, now)) {
+      return _liveStrikesTodayFloor(now);
+    }
+    // FB Changed (20261223): the live station counts can be ahead of the
+    // daily stats row during a storm. When the 1h or 3h window is wholly
+    // inside today, the live count is a lower bound for today's total, so the
+    // tile never shows a daily total below it. The old return line is kept,
+    // commented, for history.
+    // return stats.todayCount;
+    final official = stats.todayCount;
+    // FB Changed (20261223): compute the live lower bound before the missing
+    // daily row check, so it can fill a blank total. The old null check and old
+    // liveFloor line are kept, commented, for history.
+    // if (official == null) {
+    //   return null;
+    // }
+    // final liveFloor = _liveStrikesTodayFloor(now);
+    final liveFloor = _liveStrikesTodayFloor(now);
+    if (official == null) {
+      return liveFloor;
+    }
+    return liveFloor != null && liveFloor > official ? liveFloor : official;
+  }
+
+  // FB Changed (20261223): today's highest gust gets the same day check as the
+  // strike counts, so a stats object loaded before midnight cannot show
+  // yesterday's gust after midnight.
+  double? get windGustToday {
+    final stats = lightningStats;
+    final at = lightningStatsTime;
+    if (stats == null || at == null) {
       return null;
     }
-    final now = DateTime.now();
-    if (at.year != now.year || at.month != now.month || at.day != now.day) {
+    final now = _now();
+    // FB Changed (20261223): compare in the station local day, the same day
+    // the stats row uses. The old line is kept, commented, for history.
+    // if (at.year != now.year || at.month != now.month || at.day != now.day) {
+    //   return null;
+    // }
+    if (!_isSameStationDay(at, now)) {
       return null;
     }
-    return stats.todayCount;
+    return stats.windGustToday;
   }
 
   int? get lightningMonth {
@@ -554,6 +723,12 @@ class AppController extends ChangeNotifier {
   // half hour refresh.
   Timer? _historyRetry;
   int _historyRetryCount = 0;
+  // FB Changed (20261223): a short retry for the station statistics. A failed
+  // first load at startup used to wait for the 30 minute timer, so the
+  // lightning tile stayed blank or at zero. This retry loads the stats again
+  // after 1, 2 and then 5 minutes between tries.
+  Timer? _statsRetry;
+  int _statsRetryCount = 0;
   // FB Changed (20261212): a source that answers 429 is not called again
   // before the time it gave in Retry-After.
   final Map<String, DateTime> _pauseUntil = <String, DateTime>{};
@@ -780,6 +955,11 @@ class AppController extends ChangeNotifier {
     if (statsWanted) {
       unawaited(_loadLightningStats());
     } else {
+      // FB Changed (20261223): a layout without stats tiles stops a pending
+      // stats retry too. The old lines below still mark the source disabled.
+      _statsRetry?.cancel();
+      _statsRetry = null;
+      _statsRetryCount = 0;
       health.ensure('lightning', 'Station statistics');
       health.markDisabled('lightning', 'No lightning or rain tile');
     }
@@ -972,11 +1152,24 @@ class AppController extends ChangeNotifier {
     }
     // FB Changed (20261214): keep the station lightning values when a socket
     // obs_st (which has no lightning fields) replaces the REST observation.
+    // FB Changed (20261223): remember which report gave the 1h and 3h counts,
+    // so the daily total check knows if those windows are inside today. The
+    // old lines are kept, commented, for history.
+    // if (observation.strikesLast1h != null) {
+    //   _lastStrikes1h = observation.strikesLast1h;
+    // }
+    // if (observation.strikesLast3h != null) {
+    //   _lastStrikes3h = observation.strikesLast3h;
+    // }
     if (observation.strikesLast1h != null) {
       _lastStrikes1h = observation.strikesLast1h;
     }
     if (observation.strikesLast3h != null) {
       _lastStrikes3h = observation.strikesLast3h;
+    }
+    if (observation.strikesLast1h != null ||
+        observation.strikesLast3h != null) {
+      _lastStrikesAt = observation.time;
     }
     if (observation.lastStrikeTime != null) {
       _lastStrikeAt = observation.lastStrikeTime;
@@ -1842,6 +2035,46 @@ class AppController extends ChangeNotifier {
   // bool get statsWanted => lightningWanted || rainWanted;
   bool get statsWanted => lightningWanted || rainWanted || windWanted;
 
+  // FB Changed (20261223): the fresh 3 second rapid wind reading for the wind
+  // tile. The socket sends rapid_wind every 3 seconds. Older or invalid values
+  // are ignored, so a stopped socket falls back to the minute observation.
+  RapidWind? get liveWind {
+    final wind = rapidWind;
+    if (wind == null) {
+      return null;
+    }
+    if (!wind.speed.isFinite || wind.speed < 0 || !wind.direction.isFinite) {
+      return null;
+    }
+    final age = _now().toUtc().difference(wind.time.toUtc());
+    if (age > const Duration(minutes: 2) ||
+        age < const Duration(minutes: -1)) {
+      return null;
+    }
+    // FB Changed (20261223): a minute observation newer than the rapid report
+    // wins, so an old rapid value cannot hide the fresh station report.
+    final current = observation;
+    if (current != null && !wind.time.isAfter(current.time)) {
+      return null;
+    }
+    return wind;
+  }
+
+  // FB Changed (20261223): returns the newest of several optional data times.
+  // The lightning tile uses it to show when its live data last changed.
+  DateTime? _newestTime(Iterable<DateTime?> times) {
+    DateTime? newest;
+    for (final time in times) {
+      if (time == null) {
+        continue;
+      }
+      if (newest == null || time.isAfter(newest)) {
+        newest = time;
+      }
+    }
+    return newest;
+  }
+
   /// FB Changed (20261214): the time of the data a tile holds. The tile frame
   /// prints it as "Updated HH:MM". The image tiles already print their own
   /// fetch time, and the clock has no data source, so those return null.
@@ -1869,10 +2102,31 @@ class AppController extends ChangeNotifier {
       // arrived, not the live wind time. The old fall through to the default
       // is kept for history.
       // (no case, fell through to the default)
+      // FB Changed (20261223): the frame time must show the live data time,
+      // not the 30 minute stats poll time. The wind tile reads live obs_st wind
+      // values, and the lightning tile has live strike and observation data
+      // too. The old cases are kept, commented, for history.
+      // case 'wind':
+      //   return lightningStatsTime ?? observation?.time;
+      // case 'lightning':
+      //   return lightningStatsTime ?? observation?.time;
+      // FB Changed (20261223): when the tile shows the live rapid wind stream,
+      // its frame time must follow that stream too. The old line is kept,
+      // commented, for history.
+      // case 'wind':
+      //   return observation?.time ?? lightningStatsTime;
       case 'wind':
-        return lightningStatsTime ?? observation?.time;
+        return _newestTime(<DateTime?>[
+              observation?.time,
+              liveWind?.time,
+            ]) ??
+            lightningStatsTime;
       case 'lightning':
-        return lightningStatsTime ?? observation?.time;
+        return _newestTime(<DateTime?>[
+              observation?.time,
+              lastStrike?.time,
+            ]) ??
+            lightningStatsTime;
       default:
         return observation?.time;
     }
@@ -3638,13 +3892,25 @@ class AppController extends ChangeNotifier {
     }
     _busyLightning = true;
     try {
-      final stats = await wf.stationStats(stationId);
+      // FB Changed (20261223): pass the station UTC offset, so the stats row's
+      // local date is checked against the station's day. The old line is kept,
+      // commented, for history.
+      // final stats = await wf.stationStats(stationId);
+      final stats = await wf.stationStats(
+        stationId,
+        timezoneOffsetMinutes: station?.timezoneOffsetMinutes,
+      );
       // FB Changed (20261214): a station change during the request must not
       // write the old station's totals over the new one.
       if (profile.stationId != '$stationId') {
         return;
       }
       if (stats != null) {
+        // FB Changed (20261223): a good load clears the short retry, so the
+        // next try is the normal 30 minute timer.
+        _statsRetry?.cancel();
+        _statsRetry = null;
+        _statsRetryCount = 0;
         lightningStats = stats;
         lightningStatsTime = DateTime.now();
         lightningStatsMessage = null;
@@ -3660,10 +3926,19 @@ class AppController extends ChangeNotifier {
       } else {
         lightningStatsMessage = 'Lightning statistics are not readable';
         health.markError('lightning', lightningStatsMessage!);
+        // FB Changed (20261223): a response with no usable rows retries soon
+        // too, instead of leaving the tile blank for half an hour.
+        _scheduleStatsRetry();
       }
       notifyListeners();
     } on RateLimited catch (error) {
       _pauseFor('lightning', error);
+      // FB Changed (20261223): after a 429 wait for Retry-After and try again
+      // without waiting for the 30 minute timer.
+      final wait = error.retryAt.difference(DateTime.now());
+      _scheduleStatsRetry(
+        after: wait > Duration.zero ? wait + const Duration(seconds: 5) : null,
+      );
     } catch (error) {
       // The error text may hold the request URL with the token, so log the
       // type only.
@@ -3673,8 +3948,42 @@ class AppController extends ChangeNotifier {
       lightningStatsMessage = 'Lightning statistics are not available';
       health.markError('lightning', lightningStatsMessage!);
       notifyListeners();
+      // FB Changed (20261223): retry a failed read after a short delay unless
+      // the token was rejected. A startup network error no longer leaves the
+      // lightning tile blank for half an hour.
+      final fatal = error is WeatherFlowException && error.fatal;
+      if (!fatal) {
+        _scheduleStatsRetry();
+      }
     } finally {
       _busyLightning = false;
+    }
+  }
+
+  // FB Changed (20261223): plan a short retry for the station statistics. The
+  // first failures retry after 1 and 2 minutes, then every 5 minutes. The
+  // retry stops when the app closes, the token is removed, the station changes
+  // or the layout no longer needs the stats.
+  void _scheduleStatsRetry({Duration? after}) {
+    _statsRetry?.cancel();
+    _statsRetry = null;
+    if (_disposed || !statsWanted || _wf == null) {
+      return;
+    }
+    _statsRetryCount++;
+    final backoff = _statsRetryCount <= 1
+        ? const Duration(minutes: 1)
+        : _statsRetryCount == 2
+        ? const Duration(minutes: 2)
+        : const Duration(minutes: 5);
+    final delay = after != null && after > backoff ? after : backoff;
+    try {
+      _statsRetry = Timer(delay, () {
+        _statsRetry = null;
+        unawaited(_loadLightningStats());
+      });
+    } catch (error) {
+      AppLog.instance.warn('Lightning stats retry could not start: $error');
     }
   }
 
@@ -3935,6 +4244,12 @@ class AppController extends ChangeNotifier {
   Future<void> setToken(String value) async {
     final trimmed = value.trim();
     token = trimmed.isEmpty ? null : trimmed;
+    // FB Changed (20261223): stop a pending stats retry, so an old request
+    // cannot fire after the token is cleared or replaced. The old code did not
+    // clear it here.
+    _statsRetry?.cancel();
+    _statsRetry = null;
+    _statsRetryCount = 0;
     if (token == null) {
       await _secrets.clear(paths.tokenFile);
     } else {
@@ -3942,6 +4257,10 @@ class AppController extends ChangeNotifier {
     }
     _socket?.stop();
     if (token == null) {
+      // FB Changed (20261223): drop the old station's rapid wind when the token
+      // is cleared, so the wind tile cannot show an old live value. The old
+      // code did not clear it here.
+      rapidWind = null;
       health.markDisabled('weatherflow', 'No token');
       notifyListeners();
       return;
@@ -3982,6 +4301,12 @@ class AppController extends ChangeNotifier {
     _lastStrikes3h = null;
     _lastStrikeAt = null;
     _lastStrikeKm = null;
+    // FB Changed (20261223): stop a pending stats retry and clear the count
+    // time with the rest of the station data.
+    _lastStrikesAt = null;
+    _statsRetry?.cancel();
+    _statsRetry = null;
+    _statsRetryCount = 0;
     // FB Changed (20261215): the kept sea level pressure goes with the token.
     _lastSeaLevelPressure = null;
     // FB Changed (20261215): a pending one minute retry goes too.
@@ -4185,6 +4510,10 @@ class AppController extends ChangeNotifier {
         radarSource != null && radarSource != profile.radarSource;
     final satelliteChanged =
         satelliteSource != null && satelliteSource != profile.satelliteSource;
+    // FB Changed (20261223): remember a layout change, so the station stats
+    // reload now when the new layout needs them. The old code did not reload
+    // them here.
+    final layoutChanged = layoutId != null && layoutId != profile.layoutId;
     if (stationId != null) {
       profile.stationId = stationId.trim();
     }
@@ -4238,8 +4567,26 @@ class AppController extends ChangeNotifier {
     }
     await _saveProfile();
     notifyListeners();
+    // FB Changed (20261223): a layout change can add or remove a lightning,
+    // rain or wind tile. Refresh the station statistics now when the new
+    // layout needs them, instead of waiting for the 30 minute timer. The old
+    // code only loaded them on the next timer or a config file change.
+    if (layoutChanged) {
+      _statsRetry?.cancel();
+      _statsRetry = null;
+      _statsRetryCount = 0;
+      if (statsWanted) {
+        unawaited(_loadLightningStats());
+      } else {
+        health.ensure('lightning', 'Station statistics');
+        health.markDisabled('lightning', 'No lightning or rain tile');
+      }
+    }
     if (stationChanged && token != null) {
       observation = null;
+      // FB Changed (20261223): the rapid wind belongs to the old station too.
+      // The old code did not clear it here.
+      rapidWind = null;
       forecast = null;
       temperature24hAgo = null;
       todayHighMeasured = null;
@@ -4254,6 +4601,12 @@ class AppController extends ChangeNotifier {
       _lastStrikes3h = null;
       _lastStrikeAt = null;
       _lastStrikeKm = null;
+      // FB Changed (20261223): clear the count time and stop a pending stats
+      // retry, because both belong to the old station.
+      _lastStrikesAt = null;
+      _statsRetry?.cancel();
+      _statsRetry = null;
+      _statsRetryCount = 0;
       // FB Changed (20261215): the kept sea level pressure belongs to the old
       // station too.
       _lastSeaLevelPressure = null;
@@ -4770,6 +5123,9 @@ class AppController extends ChangeNotifier {
     // FB Changed (20261215): the one minute history retry stops with the app.
     _historyRetry?.cancel();
     _historyRetry = null;
+    // FB Changed (20261223): the short station stats retry stops with the app.
+    _statsRetry?.cancel();
+    _statsRetry = null;
     // FB Changed (20261217): a check that ends after the app closes must not
     // notify listeners, and the update HTTP client is closed.
     // FB Changed (20261218): a running update download is cancelled too.

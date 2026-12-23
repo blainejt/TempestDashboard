@@ -312,12 +312,25 @@ class WeatherFlowClient {
   /// FB Changed (20261214): official station statistics. The response gives a
   /// daily, a monthly and a yearly row, so the lightning tile can show real
   /// month and year totals. The call uses the same token as every other call.
-  Future<LightningStats?> stationStats(int stationId) async {
+  // FB Changed (20261223): pass the station UTC offset to the stats parser, so
+  // its day check uses the station local date. The old signature is kept,
+  // commented, for history.
+  // Future<LightningStats?> stationStats(int stationId) async {
+  Future<LightningStats?> stationStats(
+    int stationId, {
+    int? timezoneOffsetMinutes,
+  }) async {
     final json = await _get(
       '/stats/station/$stationId',
       const <String, String>{},
     );
-    return LightningStats.fromJson(json);
+    // FB Changed (20261223): the stats parser now takes the station UTC offset.
+    // The old line is kept, commented, for history.
+    // return LightningStats.fromJson(json);
+    return LightningStats.fromJson(
+      json,
+      timezoneOffsetMinutes: timezoneOffsetMinutes,
+    );
   }
 
   void close() {
