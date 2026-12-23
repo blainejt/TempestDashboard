@@ -11,6 +11,7 @@ Press the gear icon to open Settings. Most changes take effect after you press *
 
 ## Sections
 
+<!-- FB Changed (20261223): the Settings section list now includes Report a problem or idea, Location, the new Time and date and Look and layout controls, and About. The old list is kept, commented, for history.
 - **Station and credentials**: station number, WeatherFlow token, optional OpenAQ key.
 - **Units**: default temperature, wind, rain and pressure units.
 - **Rain**: measured station rain or the WeatherFlow nearcast.
@@ -22,6 +23,23 @@ Press the gear icon to open Settings. Most changes take effect after you press *
 - **Config folder**: the full path of the app data folder.
 - **Updates**: the current version, the build commit id, **Check for updates**, **View update** and **Install update** when a newer release is ready. See [Updates](Updates.html).
 - **Licenses**: **View open-source licenses** opens the license page for Flutter and the Dart packages used by the app. It also shows the build commit id.
+-->
+- **Report a problem or idea**: at the top of Settings. Opens one report window for bug reports, change requests and new feature ideas. See [Report a problem or idea](Report-a-problem.html).
+- **Station and credentials**: station number, WeatherFlow token, optional OpenAQ key.
+- **Location**: latitude and longitude for alerts, radar, local radar, satellite, sun, moon, ISS, tropical storms and air quality. These tiles work without a Tempest station. When you add a station and these fields are empty, the station lookup fills them in. See [Without a Tempest station](First-time-setup.html#without-a-tempest-station).
+- **Units**: default temperature, wind, rain and pressure units.
+- **Rain**: measured station rain or the WeatherFlow nearcast.
+- **Time and date**: clock format, date style and title clock size (Tiny 8 px, Small 10 px, Compact 12 px, Medium 14 px, Normal 16 px, Large 20 px or Extra large 24 px; Normal is the default).
+- **Look and layout**: theme, layout, **Start full screen**, **Always show scroll bar**, **Show alert ticker** and **Open layout editor**. The full screen switch chooses whether the app opens full screen or in a normal window; the full screen button in the top bar switches the same choice. The scroll bar switch off uses the normal bar that fades in and out; on keeps a wide bar visible for touch screens beside the tiles, not over them. The scroll bar button at the bottom right of the dashboard switches the same choice. The app saves both choices. Show alert ticker shows active weather alerts in the footer on every page; see [Alert ticker and footer status](Dashboard-and-tiles.html#alert-ticker-and-footer-status).
+- **Loops and image sources**: loop speed, radar source and satellite source. **Automatic** picks the source nearest your station.
+- **Theme share**: copy or import a theme as a WX1 code or a JSON file (up to 64 KB). An imported theme is saved at once; pick it in the Theme list, then press **Save and close**.
+- **Source health**: the state of each data source after its last fetch.
+- **Config folder**: the full path of the app data folder (`userdata` next to the app file on Windows, Linux and Raspberry Pi; app storage on Android).
+<!-- FB Changed (20261223): corrected the Updates section details; the current app still has Install update in Settings. The old line is kept, commented, for history. -->
+<!-- - **Updates**: the current version, the build commit id, **Check for updates** and **View update** when a newer release is ready. See [Updates](Updates.html). -->
+- **Updates**: the current version, the build commit id, **Check for updates**, **View update** and **Install update** when a newer release is ready. See [Updates](Updates.html).
+- **About**: **About Tempest Dashboard** opens the About dialog with the app name, version, release date and the full list of data sources with their licences. Press a credit to open its official page. The dialog also has an **Open-source licenses** button.
+- **Licenses**: **View open-source licenses** opens the license page for Flutter and the Dart packages used by the app. It also shows the build commit id.
 
 Press the **i** button near any setting, or in the layout editor next to any tile, for built-in help on that part.
 
@@ -32,6 +50,15 @@ Press the **i** button near any setting, or in the layout editor next to any til
 ## Theme share
 
 The Theme share section copies a theme as a WX1 code or a JSON file. You can send the code or file to another Tempest Dashboard user. They paste the code or import the file in Settings. The imported theme is saved at once. Pick it in the Theme list, then press **Save and close**.
+
+<!-- FB Changed (20261223): added the Report a problem or idea and Location section help. -->
+## Report a problem or idea
+
+The first block in Settings is **Report a problem or idea**. Press it to open one window for a **Bug**, a **Change request** or a **New feature**. **What will be posted** shows the exact text that goes to GitHub. **Copy report** copies it. **Open GitHub issue** opens a new issue on GitHub in your browser; the app never posts by itself. A report includes your title, details and app facts, and masks tokens, keys, station number, location and home folder paths. Saved error reports are shown at the top of Settings with **Open report** and **Delete**. See [Report a problem or idea](Report-a-problem.html).
+
+## Location
+
+Latitude and Longitude place the tiles that do not need a Tempest station: alerts, radar, local radar, satellite, sun, moon, ISS, tropical storms and air quality. Type decimal degrees: latitude from -90 to 90 and longitude from -180 to 180. South and west are negative. Leave both fields empty to clear the location. To get the numbers from Google Maps or Bing Maps, see [Without a Tempest station](First-time-setup.html#without-a-tempest-station). When you add a station and these fields are empty, the station lookup fills them in; a location you typed stays. The station tiles say **Needs a Tempest station** when no station is set.
 
 ## Help window
 

@@ -13,6 +13,9 @@ The source code is at [github.com/blainejt/TempestDashboard](https://github.com/
 
 Open Settings and press **View open-source licenses**. The license page lists the licenses of Flutter and the Dart packages used by the app. It also shows the app version and the build commit id.
 
+<!-- FB Changed (20261223): added the About dialog credit and data-source list help. -->
+The **About** section in Settings has **About Tempest Dashboard**. The About dialog shows the app name, version, release date and the full list of data sources with their licences. Press a credit to open its official page. The dialog also has an **Open-source licenses** button.
+
 ![License page](images/licenses.png)
 
 ## Build commit id

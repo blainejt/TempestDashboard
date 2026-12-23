@@ -2,17 +2,24 @@
 - page: Install
   description: "Download the right file for your platform and start the app."
 - page: First-time-setup
-  description: "Add your station number and WeatherFlow token."
+# FB Changed (20261223): the setup also accepts a latitude and longitude without a Tempest station. The old description line is kept, commented, for history.
+#   description: "Add your station number and WeatherFlow token."
+  description: "Add your station number and token, or your location."
 - page: Dashboard-and-tiles
   description: "Learn what each tile shows."
 - page: Settings
-  description: "Units, rain source, time, theme, layout and data sources."
+# FB Changed (20261223): Settings now holds the report block, location, report window details and About dialog. The old description line is kept, commented, for history.
+#   description: "Units, rain source, time, theme, layout and data sources."
+  description: "Report a problem, station, location, units, time, themes, layout and data sources."
 - page: Layout-editor
   description: "Change pages, tiles, sizes and options."
 - page: Themes
   description: "Pick a built-in theme or share your own."
 - page: Updates
   description: "Check for updates and install them in the app."
+# FB Changed (20261223): added the Report a problem or idea page to the Start here menu.
+- page: Report-a-problem
+  description: "Report a bug, request a change or suggest a new feature."
 - page: Troubleshooting
   description: "Fix common problems."
 - page: License
