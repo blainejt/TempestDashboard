@@ -42,4 +42,6 @@ The app has no user account or cloud service of its own. It reads public weather
 
 <!-- FB Changed (20261223): the current version is 0.6.1 Beta now, and the update check schedule matches the app. The old line is kept, commented, for history. -->
 <!-- The current version is **0.0.4**. The top bar shows it as `v0.0.4 Alpha`. The app checks GitHub Releases for a newer version when it starts and when you press **Check for updates** in Settings. See [Updates](Updates.html). -->
-The current version is **0.6.1**. The top bar shows it as `v0.6.1 Beta`. The app checks GitHub Releases when it starts, every 12 hours while it stays open, and when you press **Check for updates** in Settings. See [Updates](Updates.html).
+<!-- FB Changed (20261223): the version and stage now come from _data/release.yml, which the release workflow updates on every release. The old line is kept, commented, for history. -->
+<!-- The current version is **0.6.1**. The top bar shows it as `v0.6.1 Beta`. The app checks GitHub Releases when it starts, every 12 hours while it stays open, and when you press **Check for updates** in Settings. See [Updates](Updates.html). -->
+The current version is **{{ site.data.release.version }}**. The top bar shows it as `{{ site.data.release.version_label }}`. The app checks GitHub Releases when it starts, every 12 hours while it stays open, and when you press **Check for updates** in Settings. See [Updates](Updates.html).

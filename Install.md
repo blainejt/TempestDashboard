@@ -17,7 +17,9 @@ The apps are on the [GitHub Releases page](https://github.com/blainejt/TempestDa
 The images hold Tempest Dashboard and WeatherFlow PiConsole for a 64-bit Raspberry Pi.
 Write an image to an SD card, USB drive, SSD or Compute Module eMMC with [Raspberry Pi Imager](https://www.raspberrypi.com/software/).
 Full steps, supported models and the installer script for an existing system: [Raspberry Pi image guide](https://github.com/blainejt/TempestDashboard/blob/main/image/README.md). -->
-**Raspberry Pi OS images with both apps preinstalled:** see the [Raspberry Pi OS 64-bit SD images](https://github.com/blainejt/TempestDashboard/releases?q=pi-image-release) on the Releases page (current release: [2026-12-20](https://github.com/blainejt/TempestDashboard/releases/tag/pi-image-release-2026-12-20)).
+<!-- FB Changed (20261223): the current Raspberry Pi image release now comes from _data/release.yml, which the release workflow and the image workflow update. The old line is kept, commented, for history. -->
+<!-- **Raspberry Pi OS images with both apps preinstalled:** see the [Raspberry Pi OS 64-bit SD images](https://github.com/blainejt/TempestDashboard/releases?q=pi-image-release) on the Releases page (current release: [2026-12-20](https://github.com/blainejt/TempestDashboard/releases/tag/pi-image-release-2026-12-20)). -->
+**Raspberry Pi OS images with both apps preinstalled:** see the [Raspberry Pi OS 64-bit SD images](https://github.com/blainejt/TempestDashboard/releases?q=pi-image-release) on the Releases page (current release: [{{ site.data.release.pi_image_date }}](https://github.com/blainejt/TempestDashboard/releases/tag/{{ site.data.release.pi_image_tag }})).
 The images hold Tempest Dashboard and WeatherFlow PiConsole for a 64-bit Raspberry Pi.
 Write an image to an SD card, USB drive, SSD or Compute Module eMMC with [Raspberry Pi Imager](https://www.raspberrypi.com/software/).
 Full steps, supported models and the installer script for an existing system: [Raspberry Pi image guide](https://github.com/blainejt/TempestDashboard/blob/main/image/README.md).
@@ -36,12 +38,20 @@ bash install-pi-apps.sh
 | Raspberry Pi | `tempest-dashboard-0.0.4-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
 | Android | `tempest-dashboard-0.0.4-android.apk` | Android 7.0 (API level 24) or newer |
 -->
+<!-- FB Changed (20261223): the download file names now use the release version from _data/release.yml, which the release workflow updates on every release. The old table is kept, commented, for history.
 | Platform | File | Runs on |
 | --- | --- | --- |
 | Windows | `tempest-dashboard-0.6.1-windows-x64.zip` | Windows 10 or 11, 64-bit |
 | Linux PC | `tempest-dashboard-0.6.1-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
 | Raspberry Pi | `tempest-dashboard-0.6.1-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
 | Android | `tempest-dashboard-0.6.1-android.apk` | Android 7.0 (API level 24) or newer |
+-->
+| Platform | File | Runs on |
+| --- | --- | --- |
+| Windows | `tempest-dashboard-{{ site.data.release.version }}-windows-x64.zip` | Windows 10 or 11, 64-bit |
+| Linux PC | `tempest-dashboard-{{ site.data.release.version }}-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
+| Raspberry Pi | `tempest-dashboard-{{ site.data.release.version }}-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
+| Android | `tempest-dashboard-{{ site.data.release.version }}-android.apk` | Android 7.0 (API level 24) or newer |
 
 The release file names hold the version number. A newer release has its own version in the file names.
 
@@ -49,7 +59,9 @@ The release file names hold the version number. A newer release has its own vers
 
 <!-- FB Changed (20261223): the Windows file name is 0.6.1 now. The old line is kept, commented, for history. -->
 <!-- 1. Download `tempest-dashboard-0.0.4-windows-x64.zip`. -->
-1. Download `tempest-dashboard-0.6.1-windows-x64.zip`.
+<!-- FB Changed (20261223): the Windows file name now comes from _data/release.yml. The old line is kept, commented, for history. -->
+<!-- 1. Download `tempest-dashboard-0.6.1-windows-x64.zip`. -->
+1. Download `tempest-dashboard-{{ site.data.release.version }}-windows-x64.zip`.
 2. Unpack the zip. Keep the whole folder together. It holds `tempest_dashboard.exe`, the `.dll` files and the `data` folder.
 3. Run `tempest_dashboard.exe`.
 4. Windows may show a "Windows protected your PC" warning because the app has no publisher signature. Press **More info**, then **Run anyway**.
@@ -60,7 +72,9 @@ The zip already holds the Microsoft Visual C++ runtime DLLs next to the app, so 
 
 <!-- FB Changed (20261223): the Linux PC file name is 0.6.1 now. The old line is kept, commented, for history. -->
 <!-- 1. Download `tempest-dashboard-0.0.4-linux-x64.tar.gz`. -->
-1. Download `tempest-dashboard-0.6.1-linux-x64.tar.gz`.
+<!-- FB Changed (20261223): the Linux PC file name now comes from _data/release.yml. The old line is kept, commented, for history. -->
+<!-- 1. Download `tempest-dashboard-0.6.1-linux-x64.tar.gz`. -->
+1. Download `tempest-dashboard-{{ site.data.release.version }}-linux-x64.tar.gz`.
 2. Install the system libraries (Ubuntu and Debian):
 
    ```sh
@@ -74,9 +88,14 @@ The zip already holds the Microsoft Visual C++ runtime DLLs next to the app, so 
    # cd tempest-dashboard-0.0.4-linux-x64
    -->
 
+   <!-- FB Changed (20261223): the Linux PC file names now come from _data/release.yml. The old commands are kept, commented, for history.
+   # tar -xzf tempest-dashboard-0.6.1-linux-x64.tar.gz
+   # cd tempest-dashboard-0.6.1-linux-x64
+   -->
+
    ```sh
-   tar -xzf tempest-dashboard-0.6.1-linux-x64.tar.gz
-   cd tempest-dashboard-0.6.1-linux-x64
+   tar -xzf tempest-dashboard-{{ site.data.release.version }}-linux-x64.tar.gz
+   cd tempest-dashboard-{{ site.data.release.version }}-linux-x64
    ./tempest_dashboard
    ```
 
@@ -94,7 +113,9 @@ On the Pi, run `uname -m`: `aarch64` means 64-bit; `armv7l` means 32-bit. If the
 
 <!-- FB Changed (20261223): the Raspberry Pi file name is 0.6.1 now. The old line is kept, commented, for history. -->
 <!-- 1. Download `tempest-dashboard-0.0.4-linux-arm64.tar.gz`. -->
-1. Download `tempest-dashboard-0.6.1-linux-arm64.tar.gz`.
+<!-- FB Changed (20261223): the Raspberry Pi file name now comes from _data/release.yml. The old line is kept, commented, for history. -->
+<!-- 1. Download `tempest-dashboard-0.6.1-linux-arm64.tar.gz`. -->
+1. Download `tempest-dashboard-{{ site.data.release.version }}-linux-arm64.tar.gz`.
 2. Install the system libraries and start the app the same way as on Linux:
 
    <!-- FB Changed (20261223): use the 0.6.1 file names. The old commands are kept, commented, for history.
@@ -102,10 +123,15 @@ On the Pi, run `uname -m`: `aarch64` means 64-bit; `armv7l` means 32-bit. If the
    # cd tempest-dashboard-0.0.4-linux-arm64
    -->
 
+   <!-- FB Changed (20261223): the Raspberry Pi file names now come from _data/release.yml. The old commands are kept, commented, for history.
+   # tar -xzf tempest-dashboard-0.6.1-linux-arm64.tar.gz
+   # cd tempest-dashboard-0.6.1-linux-arm64
+   -->
+
    ```sh
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
-   tar -xzf tempest-dashboard-0.6.1-linux-arm64.tar.gz
-   cd tempest-dashboard-0.6.1-linux-arm64
+   tar -xzf tempest-dashboard-{{ site.data.release.version }}-linux-arm64.tar.gz
+   cd tempest-dashboard-{{ site.data.release.version }}-linux-arm64
    ./tempest_dashboard
    ```
 
@@ -113,7 +139,9 @@ On the Pi, run `uname -m`: `aarch64` means 64-bit; `armv7l` means 32-bit. If the
 
 <!-- FB Changed (20261223): the Android file name is 0.6.1 now. The old line is kept, commented, for history. -->
 <!-- 1. Download `tempest-dashboard-0.0.4-android.apk` on the phone, or copy the file to the phone. -->
-1. Download `tempest-dashboard-0.6.1-android.apk` on the phone, or copy the file to the phone.
+<!-- FB Changed (20261223): the Android file name now comes from _data/release.yml. The old line is kept, commented, for history. -->
+<!-- 1. Download `tempest-dashboard-0.6.1-android.apk` on the phone, or copy the file to the phone. -->
+1. Download `tempest-dashboard-{{ site.data.release.version }}-android.apk` on the phone, or copy the file to the phone.
 2. Open the file. If Android asks, allow this app or browser to install apps.
 3. Open **Tempest Dashboard**.
 
