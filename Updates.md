@@ -51,7 +51,9 @@ Your settings, layouts and themes stay in the app data folder and are not change
 2. The app checks the SHA-256 value of the file.
 3. The app unpacks the update into a waiting folder inside `userdata`, starts the new version in updater mode, and closes.
 4. The new version shows a small **Tempest Dashboard Updater** window. It waits for the old app to close, backs up the old app files without `userdata`, copies the new files into the same folder, and starts the new version. No command window or helper script is used.
-5. If the copy or start fails, the updater puts the old files back, shows the reason in its window, and writes an error note. The next start shows that note in Settings.
+<!-- FB Changed (20261224): the updater now also puts the old files back when the new version starts but then stops or does not confirm its first screen. The old step is kept, commented, for history. -->
+<!-- 5. If the copy or start fails, the updater puts the old files back, shows the reason in its window, and writes an error note. The next start shows that note in Settings. -->
+5. If the copy or start fails, the updater puts the old files back, shows the reason in its window, and writes an error note. It also puts the old files back when the new version starts but stops before it shows its first screen or stops soon after. The next start shows that note in Settings.
 6. The new version removes the waiting and backup folders when it starts.
 
 Your `userdata` folder, with your settings, layouts, themes and keys, is not changed.
@@ -92,7 +94,9 @@ If the download or check fails, the dialog shows the reason with **Try again** a
 If the app folder cannot be changed, or the release has no SHA-256 value, the dialog asks you to use the release page. Follow the steps in [Install](Install.html).
 
 <!-- FB Changed (20261223): added the updater failure note. -->
-If the copy or start fails in the Tempest Dashboard Updater window, the updater puts the old files back and shows the reason. The next start shows the error note in Settings.
+<!-- FB Changed (20261224): the failure note now covers a new version that starts but then stops or does not confirm its first screen. The old line is kept, commented, for history. -->
+<!-- If the copy or start fails in the Tempest Dashboard Updater window, the updater puts the old files back and shows the reason. The next start shows the error note in Settings. -->
+If the copy or start fails in the Tempest Dashboard Updater window, the updater puts the old files back and shows the reason. It also puts the old files back when the new version starts but stops before it shows its first screen or stops soon after. The next start shows the error note in Settings.
 
 If a check fails (no internet, or GitHub cannot be reached), no banner shows. The **Updates** section in Settings shows the reason under the status line.
 
