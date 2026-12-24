@@ -20,6 +20,7 @@ title: Troubleshooting
 | Android says the app was not installed. | Remove the old app once and install the new APK fresh. Later updates install over the app. |
 | Another problem. | Open `logs/tempest_dashboard.log` in the config folder. Tokens are not written there. |
 -->
+<!-- FB Changed (20261224): added the footer config error row. -->
 | What you see | What to do |
 | --- | --- |
 | Banner: "Add your station number and WeatherFlow token, or your latitude and longitude, in Settings." | Add the station number and token in Settings, or add a Latitude and Longitude in **Location**, then press **Save and close**. |
@@ -31,6 +32,7 @@ title: Troubleshooting
 | The Air quality tile asks for a key. | Add a free OpenAQ key in Settings. |
 | A radar or satellite tile is empty. | The source may not cover your area. Check **Settings**, **Source health**, and pick another source under **Loops and image sources**. |
 | The Alerts tile or alert ticker is empty. | Alert data covers the US (NWS) and Canada (ECCC) only, and the ticker only shows while alerts are active. Check **Settings**, **Source health**. |
+| A red bar at the bottom says a config file is wrong. | Fix or remove the JSON file named in the bar in the config folder. The app reads the files again within five seconds and the bar goes away. Press the gear button on the bar to open Settings for **Source health** and **Config folder**. |
 | "The app folder is not writable. Move the app to a folder where you can save files." | Move the whole app folder to a folder where you can save files, such as your Documents folder. |
 | The update dialog says the app folder cannot be changed. | Move the app folder to a place your user can write to, or download the new version from the release page. |
 | The update dialog says the file did not pass the security check. | Press **Open release page** and download the file again. Do not install a file that fails the check. |

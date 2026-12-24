@@ -44,7 +44,12 @@
 # pi_image_tag: "pi-image-release-2026-12-23-0.6.3"
 # pi_image_date: "2026-12-23"
 # FB Changed (20261224): set the GitHub Pages release values for v0.6.6 Beta and pi-image-release-2026-12-24-0.6.6. Any old value lines are kept, commented, for history.
-version: "0.6.6"
-version_label: "v0.6.6 Beta"
+# version: "0.6.6"
+# version_label: "v0.6.6 Beta"
+# pi_image_tag: "pi-image-release-2026-12-24-0.6.6"
+# pi_image_date: "2026-12-24"
+# FB Changed (20261224): set the GitHub Pages release values for v0.6.7 Beta and pi-image-release-2026-12-24-0.6.6. Any old value lines are kept, commented, for history.
+version: "0.6.7"
+version_label: "v0.6.7 Beta"
 pi_image_tag: "pi-image-release-2026-12-24-0.6.6"
 pi_image_date: "2026-12-24"
