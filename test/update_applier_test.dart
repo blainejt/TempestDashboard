@@ -278,6 +278,9 @@ void main() {
       UpdateHelperApp(
         jobPath: 'job.json',
         finishDelay: Duration.zero,
+        // FB Changed (20261224): this test checks the steps and the close, not
+        // the visible time, so the shortest time is zero here.
+        minimumVisibleDuration: Duration.zero,
         closeApp: () => closed = true,
         runJob: (path, onStage) async {
           onStage(UpdateApplyStage.backingUp);
@@ -291,6 +294,29 @@ void main() {
     completer.complete();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 10));
+    expect(closed, isTrue);
+  });
+
+  // FB Changed (20261224): the updater window must stay visible for its
+  // shortest time before it closes, so a fast update on Windows is seen.
+  testWidgets('the updater window stays visible for the minimum time',
+      (WidgetTester tester) async {
+    var closed = false;
+    await tester.pumpWidget(
+      UpdateHelperApp(
+        jobPath: 'job.json',
+        finishDelay: Duration.zero,
+        closeApp: () => closed = true,
+        runJob: (path, onStage) async {
+          onStage(UpdateApplyStage.done);
+        },
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(closed, isFalse);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
     expect(closed, isTrue);
   });
 

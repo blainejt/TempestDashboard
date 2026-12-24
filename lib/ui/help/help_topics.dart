@@ -904,9 +904,15 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // and water still show. The old lines are kept, commented, for history.
         // 'It also shows an Earth picture with the daylight side bright and the '
         // 'night side dark for the current time. The day and night edge is '
+        // FB Changed (20261224): the lighter shade was too light to tell day
+        // from night. The night side is darker again. The old active lines are
+        // kept, commented, for history.
+        // 'It also shows an Earth picture with the daylight side bright and the '
+        // 'night side shaded so the land and water still show. The day and '
+        // 'night edge is '
         'It also shows an Earth picture with the daylight side bright and the '
-        'night side shaded so the land and water still show. The day and '
-        'night edge is '
+        'night side dark. The land and water still show a little at night. '
+        'The day and night edge is '
         'calculated on this device with the NOAA solar equations from a NASA '
         'Blue Marble map.',
   ),

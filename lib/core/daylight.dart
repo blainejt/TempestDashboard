@@ -26,10 +26,17 @@ const int daylightMaskHeight = 240;
 // const int daylightNightGreen = 7;
 // const int daylightNightBlue = 18;
 // const int daylightNightAlpha = 196;
-const int daylightNightRed = 16;
-const int daylightNightGreen = 32;
-const int daylightNightBlue = 64;
-const int daylightNightAlpha = 104;
+// FB Changed (20261224): the lighter shade was too light to tell day from
+// night. The night side is darker again, with the land and water still
+// visible a little. The old lines are kept, commented, for history.
+// const int daylightNightRed = 16;
+// const int daylightNightGreen = 32;
+// const int daylightNightBlue = 64;
+// const int daylightNightAlpha = 104;
+const int daylightNightRed = 6;
+const int daylightNightGreen = 12;
+const int daylightNightBlue = 28;
+const int daylightNightAlpha = 170;
 
 // FB Changed (20261215): the sun heights from 0 down to -12 degrees fade from
 // full day to full night, so the edge of the daylight is soft.
@@ -125,9 +132,19 @@ Uint8List daylightMaskPixels(
         alpha = (daylightNightAlpha * shade).round().clamp(0, 255);
       }
       final index = (y * w + x) * 4;
-      pixels[index] = daylightNightRed;
-      pixels[index + 1] = daylightNightGreen;
-      pixels[index + 2] = daylightNightBlue;
+      // FB Changed (20261224): Flutter reads rgba8888 pixels as premultiplied
+      // alpha, so the shade colour is scaled by alpha here. This makes the
+      // twilight edge smooth and renders the night shade as the chosen colour.
+      // The old straight colour lines are kept, commented, for history.
+      // pixels[index] = daylightNightRed;
+      // pixels[index + 1] = daylightNightGreen;
+      // pixels[index + 2] = daylightNightBlue;
+      final shadeScale = alpha / 255.0;
+      pixels[index] = (daylightNightRed * shadeScale).round().clamp(0, 255);
+      pixels[index + 1] =
+          (daylightNightGreen * shadeScale).round().clamp(0, 255);
+      pixels[index + 2] =
+          (daylightNightBlue * shadeScale).round().clamp(0, 255);
       pixels[index + 3] = alpha;
     }
   }

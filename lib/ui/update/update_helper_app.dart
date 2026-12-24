@@ -74,12 +74,19 @@ class UpdateHelperApp extends StatelessWidget {
     this.runJob,
     this.closeApp,
     this.finishDelay = const Duration(milliseconds: 250),
+    // FB Changed (20261224): the window now stays on screen for a short time
+    // before it closes, so a fast update on Windows cannot close it before the
+    // owner sees it.
+    this.minimumVisibleDuration = const Duration(seconds: 3),
   });
 
   final String jobPath;
   final UpdateJobRunner? runJob;
   final void Function()? closeApp;
   final Duration finishDelay;
+  // FB Changed (20261224): the shortest time the updater window stays on
+  // screen before it closes after a successful update.
+  final Duration minimumVisibleDuration;
 
   @override
   Widget build(BuildContext context) {
@@ -92,6 +99,8 @@ class UpdateHelperApp extends StatelessWidget {
         runJob: runJob,
         closeApp: closeApp,
         finishDelay: finishDelay,
+        // FB Changed (20261224): pass the shortest visible time to the screen.
+        minimumVisibleDuration: minimumVisibleDuration,
       ),
     );
   }
@@ -106,12 +115,17 @@ class UpdateHelperScreen extends StatefulWidget {
     this.runJob,
     this.closeApp,
     this.finishDelay = const Duration(milliseconds: 250),
+    // FB Changed (20261224): the screen gets the shortest visible time too.
+    this.minimumVisibleDuration = const Duration(seconds: 3),
   });
 
   final String jobPath;
   final UpdateJobRunner? runJob;
   final void Function()? closeApp;
   final Duration finishDelay;
+  // FB Changed (20261224): the shortest time the updater window stays on
+  // screen before it closes after a successful update.
+  final Duration minimumVisibleDuration;
 
   @override
   State<UpdateHelperScreen> createState() => _UpdateHelperScreenState();
@@ -121,13 +135,38 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
   UpdateApplyStage? _stage;
   String? _error;
   bool _running = false;
+  // FB Changed (20261224): completes after the shortest time the updater
+  // window must stay visible. The timer is cancelled if the window shows an
+  // error or closes, so no timer is left behind.
+  final Completer<void> _minimumVisible = Completer<void>();
+  Timer? _minimumTimer;
 
   @override
   void initState() {
     super.initState();
+    // FB Changed (20261224): start the minimum visible timer as soon as the
+    // screen is created, so this time covers the whole update.
+    _minimumTimer = Timer(widget.minimumVisibleDuration, _stopMinimumWait);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_run());
     });
+  }
+
+  @override
+  void dispose() {
+    // FB Changed (20261224): a closed window does not leave a timer behind.
+    _stopMinimumWait();
+    super.dispose();
+  }
+
+  // FB Changed (20261224): ends the minimum visible wait and cancels its
+  // timer. This runs on an error, on dispose and when the timer is done.
+  void _stopMinimumWait() {
+    _minimumTimer?.cancel();
+    _minimumTimer = null;
+    if (!_minimumVisible.isCompleted) {
+      _minimumVisible.complete();
+    }
   }
 
   Future<void> _run() async {
@@ -154,6 +193,12 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
         _running = false;
         _stage = UpdateApplyStage.done;
       });
+      // FB Changed (20261224): hold the window open for the minimum time, so a
+      // fast update on Windows still shows the updater window to the owner.
+      await _minimumVisible.future;
+      if (!mounted) {
+        return;
+      }
       await Future<void>.delayed(widget.finishDelay);
       if (!mounted) {
         return;
@@ -163,6 +208,9 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
       if (!mounted) {
         return;
       }
+      // FB Changed (20261224): the error window stays open, so the minimum
+      // visible wait is not needed and its timer is stopped.
+      _stopMinimumWait();
       setState(() {
         _running = false;
         _error = error.message;
@@ -171,6 +219,9 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
       if (!mounted) {
         return;
       }
+      // FB Changed (20261224): the error window stays open, so the minimum
+      // visible wait is not needed and its timer is stopped.
+      _stopMinimumWait();
       setState(() {
         _running = false;
         _error =

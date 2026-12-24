@@ -56,6 +56,9 @@ Your settings, layouts and themes stay in the app data folder and are not change
 
 Your `userdata` folder, with your settings, layouts, themes and keys, is not changed.
 
+<!-- FB Changed (20261224): the updater window now stays on screen for a few seconds, even when the copy is fast, so the window can be seen on Windows. -->
+The updater window stays on screen for a few seconds before it closes, even when the copy is fast, so you can see that the update finished.
+
 Versions 0.0.5 and 0.0.6 on Windows used an older helper that could stay at a command window. If you use one of those versions, install 0.0.10 by hand once from the release page. Updates from 0.0.7 onward use the updater window.
 
 <!-- FB Changed (20261223): the Android update steps now match the current app: press Try again when Android asks for install permission, then Install. The old steps are kept, commented, for history.

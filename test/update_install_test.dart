@@ -426,7 +426,9 @@ void main() {
       // jsonEncode(<String, dynamic>{'version': '0.6.3'}),
       // FB Changed (20261224): the app version is 0.6.4 now, so the pending version is 0.6.5 to model an update that did not finish. The old line is kept, commented, for history.
       // jsonEncode(<String, dynamic>{'version': '0.6.4'}),
-      jsonEncode(<String, dynamic>{'version': '0.6.5'}),
+      // FB Changed (20261224): the app version is 0.6.5 now, so the pending version is 0.6.6 to model an update that did not finish. The old line is kept, commented, for history.
+      // jsonEncode(<String, dynamic>{'version': '0.6.5'}),
+      jsonEncode(<String, dynamic>{'version': '0.6.6'}),
     );
     File('${updates.path}/update_error.txt').writeAsStringSync(
       'The update could not be copied. The old version was kept.',

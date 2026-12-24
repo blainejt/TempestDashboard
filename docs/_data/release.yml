@@ -16,8 +16,12 @@
 # are kept, commented, for history.
 # version: "0.6.3"
 # version_label: "v0.6.3 Beta"
-version: "0.6.4"
-version_label: "v0.6.4 Beta"
+# FB Changed (20261224): the seed release values are 0.6.5 now. The old lines
+# are kept, commented, for history.
+# version: "0.6.4"
+# version_label: "v0.6.4 Beta"
+version: "0.6.5"
+version_label: "v0.6.5 Beta"
 # FB Changed (20261223): the seed Pi image values point at the current image release, pi-image-release-2026-12-23. The old lines are kept, commented, for history.
 # pi_image_tag: "pi-image-release-2026-12-20"
 # pi_image_date: "2026-12-20"
