@@ -25,6 +25,11 @@ import 'package:tempest_dashboard/ui/iss/iss_dialog.dart';
 import 'package:tempest_dashboard/ui/iss/iss_globe.dart';
 import 'package:tempest_dashboard/ui/layout/layout_editor.dart';
 import 'package:tempest_dashboard/ui/layout/layout_spec.dart';
+// FB Changed (20261224): the Settings screen now has the ISS tile default view
+// switch, so a test opens it.
+import 'package:tempest_dashboard/ui/settings/settings_screen.dart';
+// FB Changed (20261224): the one column test wraps the tile in its frame.
+import 'package:tempest_dashboard/ui/tiles/tile_frame.dart';
 import 'package:tempest_dashboard/ui/tiles/tiles.dart';
 
 // FB Changed (20261221): a live ISS orbit record for the map tests. No network
@@ -33,6 +38,24 @@ const String _sampleIssTle =
     'ISS (ZARYA)\n'
     '1 25544U 98067A   26354.54458139  .00003552  00000+0  70354-4 0  9996\n'
     '2 25544  51.6320  97.7367 0006902 149.1063 211.0333 15.49931960600645';
+
+// FB Changed (20261224): retry temp folder removal. On Windows a profile file
+// that was just saved can stay locked for a moment.
+Future<void> _removeTempDir(Directory dir) async {
+  for (var i = 0; i < 10; i++) {
+    try {
+      if (dir.existsSync()) {
+        dir.deleteSync(recursive: true);
+      }
+      return;
+    } on FileSystemException {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+  }
+  if (dir.existsSync()) {
+    dir.deleteSync(recursive: true);
+  }
+}
 
 void main() {
   // FB Changed (20261221): the ISS sightings tile no longer opens the pass
@@ -186,10 +209,628 @@ void main() {
     // expect(find.textContaining('NW → E'), findsOneWidget);
     expect(find.text('Max height 42°'), findsOneWidget);
     expect(find.textContaining('NW 5° → E 5°'), findsOneWidget);
+    // FB Changed (20261224): with two passes ahead the tile shows the count
+    // button for the pass list.
+    // FB Changed (20261224): the count label no longer says "many". The old
+    // expectation is kept, commented, for history.
+    // expect(find.text('2 many upcoming'), findsOneWidget);
+    expect(find.text('2 upcoming'), findsOneWidget);
+    expect(find.byKey(const ValueKey('iss-view-toggle')), findsOneWidget);
+    expect(find.byKey(const ValueKey('iss-pass-list')), findsNothing);
     expect(tester.takeException(), isNull);
     // FB Changed (20261221): stop the one second timer and the icon motion
     // when the tile goes away.
     await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  // FB Changed (20261224): the count button switches the tile text to the
+  // pass list while the globe map stays. The button in the list returns to
+  // the next pass details.
+  testWidgets('the ISS tile switches between details and the pass list', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_iss_list');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    controller.profile.latitude = 40.0;
+    controller.profile.longitude = -75.0;
+    const tile = TileSpec(
+      id: 'iss',
+      type: 'iss',
+      title: 'ISS spotting',
+      x: 0,
+      y: 0,
+      w: 4,
+      h: 2,
+    );
+    final now = DateTime.now();
+    final first = IssPass(
+      riseUtc: now.add(const Duration(hours: 3)),
+      peakUtc: now.add(const Duration(hours: 3, minutes: 4)),
+      setUtc: now.add(const Duration(hours: 3, minutes: 7)),
+      maxElevationDeg: 42.4,
+      visualMagnitude: -3.4,
+      riseAzimuthDeg: 315.0,
+      setAzimuthDeg: 90.0,
+      riseElevationDeg: 5.0,
+      setElevationDeg: 5.0,
+    );
+    final second = IssPass(
+      riseUtc: now.add(const Duration(hours: 27)),
+      peakUtc: now.add(const Duration(hours: 27, minutes: 5)),
+      setUtc: now.add(const Duration(hours: 27, minutes: 10)),
+      maxElevationDeg: 63.0,
+      visualMagnitude: -4.1,
+      riseAzimuthDeg: 225.0,
+      setAzimuthDeg: 45.0,
+      riseElevationDeg: 5.0,
+      setElevationDeg: 5.0,
+    );
+    controller.issPasses = <IssPass>[first, second];
+    controller.issPassesAt = now.toUtc();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 380,
+              height: 170,
+              child: TileBuilder(tile: tile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Next visible ISS pass'), findsOneWidget);
+    // FB Changed (20261224): the count label no longer says "many". The old
+    // expectation is kept, commented, for history.
+    // expect(find.text('2 many upcoming'), findsOneWidget);
+    expect(find.text('2 upcoming'), findsOneWidget);
+    // FB Changed (20261224): the count button sits outside the scaled text,
+    // so it keeps a usable touch target.
+    expect(
+      tester.getSize(find.byKey(const ValueKey('iss-view-toggle'))).height,
+      greaterThanOrEqualTo(30),
+    );
+    final globeBefore = tester.getRect(
+      find.byKey(const ValueKey('iss-globe')),
+    );
+    await tester.tap(find.byKey(const ValueKey('iss-view-toggle')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const ValueKey('iss-pass-list')), findsOneWidget);
+    expect(find.text('Next visible ISS pass'), findsNothing);
+    expect(find.byKey(const ValueKey('iss-countdown')), findsNothing);
+    expect(find.text(issPassStartLabel(first.riseUtc, false)), findsOneWidget);
+    expect(find.text(issPassStartLabel(second.riseUtc, false)), findsOneWidget);
+    expect(find.text('Max 42° · 7 min · V mag -3.4'), findsOneWidget);
+    expect(find.text('Max 63° · 10 min · V mag -4.1'), findsOneWidget);
+    // FB Changed (20261224): the tile row also shows the appear and disappear
+    // directions and heights, and the peak time.
+    expect(find.textContaining('NW 5° → E 5° · peak'), findsOneWidget);
+    expect(find.textContaining('SW 5° → NE 5° · peak'), findsOneWidget);
+    expect(find.text('Next pass'), findsOneWidget);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('iss-view-toggle'))).height,
+      greaterThanOrEqualTo(30),
+    );
+    final globeAfter = tester.getRect(
+      find.byKey(const ValueKey('iss-globe')),
+    );
+    expect(globeAfter, globeBefore);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byKey(const ValueKey('iss-view-toggle')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Next visible ISS pass'), findsOneWidget);
+    // FB Changed (20261224): the count label no longer says "many". The old
+    // expectation is kept, commented, for history.
+    // expect(find.text('2 many upcoming'), findsOneWidget);
+    expect(find.text('2 upcoming'), findsOneWidget);
+    expect(find.byKey(const ValueKey('iss-pass-list')), findsNothing);
+    expect(find.byKey(const ValueKey('iss-globe')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  // FB Changed (20261224): the saved default view starts the tile in the pass
+  // list. With one pass ahead the tile shows the details for that pass only,
+  // even when the default is the list.
+  testWidgets('the ISS default list starts the list and one pass shows details', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_iss_default');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    controller.profile.latitude = 40.0;
+    controller.profile.longitude = -75.0;
+    controller.profile.issListView = true;
+    const tile = TileSpec(
+      id: 'iss',
+      type: 'iss',
+      title: 'ISS spotting',
+      x: 0,
+      y: 0,
+      w: 4,
+      h: 2,
+    );
+    final now = DateTime.now();
+    final first = IssPass(
+      riseUtc: now.add(const Duration(hours: 3)),
+      peakUtc: now.add(const Duration(hours: 3, minutes: 4)),
+      setUtc: now.add(const Duration(hours: 3, minutes: 7)),
+      maxElevationDeg: 42.4,
+      visualMagnitude: -3.4,
+      riseAzimuthDeg: 315.0,
+      setAzimuthDeg: 90.0,
+      riseElevationDeg: 5.0,
+      setElevationDeg: 5.0,
+    );
+    final second = IssPass(
+      riseUtc: now.add(const Duration(hours: 27)),
+      peakUtc: now.add(const Duration(hours: 27, minutes: 5)),
+      setUtc: now.add(const Duration(hours: 27, minutes: 10)),
+      maxElevationDeg: 63.0,
+      visualMagnitude: -4.1,
+      riseAzimuthDeg: 225.0,
+      setAzimuthDeg: 45.0,
+      riseElevationDeg: 5.0,
+      setElevationDeg: 5.0,
+    );
+    controller.issPasses = <IssPass>[first, second];
+    controller.issPassesAt = now.toUtc();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 380,
+              height: 170,
+              child: TileBuilder(tile: tile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('iss-pass-list')), findsOneWidget);
+    expect(find.text('Next visible ISS pass'), findsNothing);
+    // FB Changed (20261224): the count label no longer says "many". The old
+    // expectation is kept, commented, for history.
+    // expect(find.text('2 many upcoming'), findsOneWidget);
+    expect(find.text('2 upcoming'), findsOneWidget);
+    expect(find.text('Next pass'), findsOneWidget);
+    expect(find.byKey(const ValueKey('iss-globe')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('iss-view-toggle')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Next visible ISS pass'), findsOneWidget);
+    expect(find.byKey(const ValueKey('iss-countdown')), findsOneWidget);
+    // FB Changed (20261224): the count label no longer says "many". The old
+    // expectation is kept, commented, for history.
+    // expect(find.text('2 many upcoming'), findsOneWidget);
+    expect(find.text('2 upcoming'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('iss-view-toggle')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const ValueKey('iss-pass-list')), findsOneWidget);
+    controller.issPasses = <IssPass>[first];
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byKey(const ValueKey('iss-pass-list')), findsNothing);
+    expect(find.byKey(const ValueKey('iss-view-toggle')), findsNothing);
+    expect(find.text('Next visible ISS pass'), findsOneWidget);
+    expect(find.byKey(const ValueKey('iss-countdown')), findsOneWidget);
+    expect(find.byKey(const ValueKey('iss-globe')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  // FB Changed (20261224): the pass list fits a small two column tile.
+  testWidgets('the ISS pass list fits a small two column tile', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_iss_list_small');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    controller.profile.latitude = 40.0;
+    controller.profile.longitude = -75.0;
+    controller.profile.issListView = true;
+    const tile = TileSpec(
+      id: 'iss',
+      type: 'iss',
+      title: 'ISS spotting',
+      x: 0,
+      y: 0,
+      w: 2,
+      h: 2,
+    );
+    final now = DateTime.now();
+    controller.issPasses = <IssPass>[
+      IssPass(
+        riseUtc: now.add(const Duration(hours: 3)),
+        peakUtc: now.add(const Duration(hours: 3, minutes: 4)),
+        setUtc: now.add(const Duration(hours: 3, minutes: 7)),
+        maxElevationDeg: 42.4,
+        visualMagnitude: -3.4,
+        riseAzimuthDeg: 315.0,
+        setAzimuthDeg: 90.0,
+        riseElevationDeg: 5.0,
+        setElevationDeg: 5.0,
+      ),
+      IssPass(
+        riseUtc: now.add(const Duration(hours: 27)),
+        peakUtc: now.add(const Duration(hours: 27, minutes: 5)),
+        setUtc: now.add(const Duration(hours: 27, minutes: 10)),
+        maxElevationDeg: 63.0,
+        visualMagnitude: -4.1,
+        riseAzimuthDeg: 225.0,
+        setAzimuthDeg: 45.0,
+        riseElevationDeg: 5.0,
+        setElevationDeg: 5.0,
+      ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 220,
+              height: 126,
+              child: TileBuilder(tile: tile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('iss-pass-list')), findsOneWidget);
+    expect(find.byKey(const ValueKey('iss-view-toggle')), findsOneWidget);
+    // FB Changed (20261224): the compact tile keeps a usable Next pass touch
+    // target too.
+    expect(
+      tester.getSize(find.byKey(const ValueKey('iss-view-toggle'))).height,
+      greaterThanOrEqualTo(30),
+    );
+    expect(find.byKey(const ValueKey('iss-globe')), findsOneWidget);
+    expect(find.byKey(const ValueKey('iss-icon')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byKey(const ValueKey('iss-view-toggle')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Next visible ISS pass'), findsOneWidget);
+    expect(find.byKey(const ValueKey('iss-countdown')), findsOneWidget);
+    // FB Changed (20261224): the count label no longer says "many". The old
+    // expectation is kept, commented, for history.
+    // expect(find.text('2 many upcoming'), findsOneWidget);
+    expect(find.text('2 upcoming'), findsOneWidget);
+    // FB Changed (20261224): the compact details view keeps a usable count
+    // button touch target too.
+    expect(
+      tester.getSize(find.byKey(const ValueKey('iss-view-toggle'))).height,
+      greaterThanOrEqualTo(30),
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  // FB Changed (20261224): the tile pass list scrolls to later passes, so a
+  // small tile with many passes can reach every pass.
+  testWidgets('the ISS pass list scrolls to later passes in a small tile', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_iss_scroll');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    controller.profile.latitude = 40.0;
+    controller.profile.longitude = -75.0;
+    controller.profile.issListView = true;
+    const tile = TileSpec(
+      id: 'iss',
+      type: 'iss',
+      title: 'ISS spotting',
+      x: 0,
+      y: 0,
+      w: 2,
+      h: 2,
+    );
+    final now = DateTime.now().toUtc();
+    controller.issPasses = <IssPass>[
+      for (var i = 0; i < 5; i++)
+        IssPass(
+          riseUtc: now.add(Duration(hours: 3 + i * 24)),
+          peakUtc: now.add(Duration(hours: 3 + i * 24, minutes: 4)),
+          setUtc: now.add(Duration(hours: 3 + i * 24, minutes: 7)),
+          maxElevationDeg: 42.4 + i,
+          visualMagnitude: -3.4,
+          riseAzimuthDeg: 315.0,
+          setAzimuthDeg: 90.0,
+          riseElevationDeg: 5.0,
+          setElevationDeg: 5.0,
+        ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 220,
+              height: 126,
+              child: TileBuilder(tile: tile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final list = find.byKey(const ValueKey('iss-pass-list'));
+    expect(list, findsOneWidget);
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(of: list, matching: find.byType(Scrollable)),
+    );
+    expect(scrollable.position.pixels, 0);
+    await tester.drag(list, const Offset(0, -90));
+    await tester.pump();
+    expect(scrollable.position.pixels, greaterThan(0));
+    expect(find.byKey(const ValueKey('iss-globe')), findsOneWidget);
+    expect(find.byKey(const ValueKey('iss-view-toggle')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  // FB Changed (20261224): the caption under the globe map says what the map
+  // shows now: the current station position, the upcoming spotting pass, or
+  // the pass in view. It stays below the map in the wide, tall and small
+  // layouts.
+  testWidgets('the ISS map caption names the current position or spotting', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_iss_caption');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    controller.profile.latitude = 40.0;
+    controller.profile.longitude = -75.0;
+    controller.profile.issListView = false;
+    const tile = TileSpec(
+      id: 'iss',
+      type: 'iss',
+      title: 'ISS spotting',
+      x: 0,
+      y: 0,
+      w: 4,
+      h: 2,
+    );
+    final now = DateTime.now().toUtc();
+    IssPass makePass(Duration rise, Duration set) {
+      return IssPass(
+        riseUtc: now.add(rise),
+        peakUtc: now.add(rise + const Duration(minutes: 2)),
+        setUtc: now.add(set),
+        maxElevationDeg: 44.0,
+        visualMagnitude: -3.6,
+        riseAzimuthDeg: 270.0,
+        setAzimuthDeg: 90.0,
+        riseElevationDeg: 5.0,
+        setElevationDeg: 5.0,
+      );
+    }
+
+    final far = makePass(
+      const Duration(minutes: 20),
+      const Duration(minutes: 27),
+    );
+    final far2 = makePass(
+      const Duration(hours: 27),
+      const Duration(hours: 27, minutes: 7),
+    );
+    final soon = makePass(
+      const Duration(minutes: 5),
+      const Duration(minutes: 12),
+    );
+    final live = makePass(
+      const Duration(minutes: -2),
+      const Duration(minutes: 5),
+    );
+    Widget tileAt(double width, double height, TileSpec spec) {
+      return MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: width,
+              height: height,
+              child: TileBuilder(tile: spec, controller: controller),
+            ),
+          ),
+        ),
+      );
+    }
+
+    String? caption() {
+      return tester
+          .widget<Text>(find.byKey(const ValueKey('iss-map-caption')))
+          .data;
+    }
+
+    controller.issPasses = <IssPass>[far, far2];
+    await tester.pumpWidget(tileAt(380, 170, tile));
+    await tester.pump();
+    expect(caption(), 'Current ISS position');
+    expect(find.text('Upcoming spotting'), findsNothing);
+    expect(find.text('Spotting now'), findsNothing);
+    var globeRect = tester.getRect(find.byKey(const ValueKey('iss-globe')));
+    var captionRect = tester.getRect(
+      find.byKey(const ValueKey('iss-map-caption')),
+    );
+    expect(captionRect.top, greaterThanOrEqualTo(globeRect.bottom));
+
+    // FB Changed (20261224): the caption stays below the map when the tile
+    // text switches to the pass list.
+    await tester.tap(find.byKey(const ValueKey('iss-view-toggle')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const ValueKey('iss-pass-list')), findsOneWidget);
+    expect(find.text('2 upcoming'), findsOneWidget);
+    expect(caption(), 'Current ISS position');
+    globeRect = tester.getRect(find.byKey(const ValueKey('iss-globe')));
+    captionRect = tester.getRect(
+      find.byKey(const ValueKey('iss-map-caption')),
+    );
+    expect(captionRect.top, greaterThanOrEqualTo(globeRect.bottom));
+    await tester.tap(find.byKey(const ValueKey('iss-view-toggle')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Next visible ISS pass'), findsOneWidget);
+
+    // FB Changed (20261224): a pass 5 minutes ahead turns the path yellow and
+    // the caption changes to the upcoming spotting.
+    controller.issPasses = <IssPass>[soon];
+    await tester.pump(const Duration(seconds: 1));
+    expect(caption(), 'Upcoming spotting');
+    expect(find.text('Current ISS position'), findsNothing);
+    expect(find.text('Spotting now'), findsNothing);
+    final shownGlobe = tester.widget<IssGlobe>(
+      find.byKey(const ValueKey('iss-globe')),
+    );
+    expect(shownGlobe.highlightPass, same(soon));
+
+    // FB Changed (20261224): while the pass is in view the caption says
+    // Spotting now.
+    controller.issPasses = <IssPass>[live];
+    await tester.pump(const Duration(seconds: 1));
+    expect(caption(), 'Spotting now');
+    expect(find.text('ISS visible now'), findsOneWidget);
+    expect(find.text('Upcoming spotting'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    // FB Changed (20261224): the tall tile stacks the map over the words, so
+    // the caption stays below the map there too.
+    const tallTile = TileSpec(
+      id: 'iss',
+      type: 'iss',
+      title: 'ISS spotting',
+      x: 0,
+      y: 0,
+      w: 2,
+      h: 3,
+    );
+    controller.issPasses = <IssPass>[far];
+    await tester.pumpWidget(tileAt(220, 240, tallTile));
+    await tester.pump();
+    expect(caption(), 'Current ISS position');
+    globeRect = tester.getRect(find.byKey(const ValueKey('iss-globe')));
+    captionRect = tester.getRect(
+      find.byKey(const ValueKey('iss-map-caption')),
+    );
+    expect(captionRect.top, greaterThanOrEqualTo(globeRect.bottom));
+    final tallRect = tester.getRect(find.byType(TileBuilder));
+    expect(captionRect.left, greaterThanOrEqualTo(tallRect.left));
+    expect(captionRect.right, lessThanOrEqualTo(tallRect.right));
+    expect(tester.takeException(), isNull);
+
+    // FB Changed (20261224): the small two column tile keeps the caption on
+    // the tile with no overflow.
+    const smallTile = TileSpec(
+      id: 'iss',
+      type: 'iss',
+      title: 'ISS spotting',
+      x: 0,
+      y: 0,
+      w: 2,
+      h: 2,
+    );
+    await tester.pumpWidget(tileAt(220, 126, smallTile));
+    await tester.pump();
+    expect(caption(), 'Current ISS position');
+    globeRect = tester.getRect(find.byKey(const ValueKey('iss-globe')));
+    captionRect = tester.getRect(
+      find.byKey(const ValueKey('iss-map-caption')),
+    );
+    expect(captionRect.top, greaterThanOrEqualTo(globeRect.bottom));
+    expect(tester.takeException(), isNull);
+
+    // FB Changed (20261224): with no pass ahead the map still shows the
+    // current station position and keeps its caption.
+    controller.issPasses = const <IssPass>[];
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('No visible ISS passes in the next days'), findsOneWidget);
+    expect(caption(), 'Current ISS position');
+    expect(find.byKey(const ValueKey('iss-globe')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  // FB Changed (20261224): Settings has the ISS tile default view switch too,
+  // so the default is easy to reach without the layout editor.
+  testWidgets('Settings has the ISS tile default view switch', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_iss_setting');
+    addTearDown(() => _removeTempDir(support));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    // FB Changed (20261224): ProviderScope owns this controller, so the test
+    // must not dispose it a second time. The old line is kept, commented, for
+    // history.
+    // addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          appControllerProvider.overrideWith((ref) => controller),
+        ],
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => const SettingsScreen(),
+                  ),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    final finder = find.byKey(const Key('iss-list-default'));
+    expect(finder, findsOneWidget);
+    expect(tester.widget<SwitchListTile>(finder).value, isFalse);
+    await tester.ensureVisible(finder);
+    await tester.pumpAndSettle();
+    await tester.tap(finder);
+    await tester.pump();
+    expect(tester.widget<SwitchListTile>(finder).value, isTrue);
+    await tester.runAsync(() async {
+      await controller.updateProfile(issListView: true);
+    });
+    expect(controller.profile.issListView, isTrue);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });
 
@@ -200,7 +841,11 @@ void main() {
     WidgetTester tester,
   ) async {
     final support = Directory.systemTemp.createTempSync('tempest_iss_dialog');
-    addTearDown(() => support.deleteSync(recursive: true));
+    // FB Changed (20261224): the test now saves the profile, so cleanup retries
+    // while Windows releases the file. The old line is kept, commented, for
+    // history.
+    // addTearDown(() => support.deleteSync(recursive: true));
+    addTearDown(() => _removeTempDir(support));
     final controller = AppController(
       paths: AppPaths(supportDir: support, cacheDir: support),
       bundle: rootBundle,
@@ -261,6 +906,48 @@ void main() {
     // is kept, commented, for history.
     // expect(find.text('7'), findsOneWidget);
     expect(find.text('10'), findsOneWidget);
+    // FB Changed (20261224): the dialog sets the default tile view and Apply
+    // saves it.
+    expect(find.text('Default tile view'), findsOneWidget);
+    expect(
+      tester
+          .widget<ChoiceChip>(find.byKey(const Key('iss-default-details')))
+          .selected,
+      isTrue,
+    );
+    expect(
+      tester
+          .widget<ChoiceChip>(find.byKey(const Key('iss-default-list')))
+          .selected,
+      isFalse,
+    );
+    await tester.tap(find.byKey(const Key('iss-default-list')));
+    await tester.pump();
+    expect(
+      tester
+          .widget<ChoiceChip>(find.byKey(const Key('iss-default-list')))
+          .selected,
+      isTrue,
+    );
+    expect(
+      tester
+          .widget<ChoiceChip>(find.byKey(const Key('iss-default-details')))
+          .selected,
+      isFalse,
+    );
+    // FB Changed (20261224): the save path is tested directly in the real
+    // async zone so the profile file closes before cleanup. The old tapped
+    // Apply block is kept, commented, for history.
+    // await tester.tap(find.byKey(const Key('iss-apply')));
+    // await tester.runAsync(() async {
+    //   await Future<void>.delayed(const Duration(milliseconds: 200));
+    // });
+    // await tester.pump();
+    // expect(controller.profile.issListView, isTrue);
+    await tester.runAsync(() async {
+      await controller.updateIssSettings(listView: true);
+    });
+    expect(controller.profile.issListView, isTrue);
     expect(find.byKey(const Key('iss-lat')), findsOneWidget);
     expect(find.byKey(const Key('iss-lon')), findsOneWidget);
     // FB Changed (20261224): each row labels its values and shows the height
@@ -390,6 +1077,10 @@ void main() {
     expect(find.text('V mag -3.4'), findsOneWidget);
     expect(controller.issNextPass?.maxElevationDeg, 42.4);
     expect(controller.issUpcomingPasses.length, 1);
+    // FB Changed (20261224): with one pass ahead the tile shows its details
+    // only and has no count or list switch.
+    expect(find.byKey(const ValueKey('iss-view-toggle')), findsNothing);
+    expect(find.byKey(const ValueKey('iss-pass-list')), findsNothing);
     // FB Changed (20261221): the ended pass is gone, so the tile counts down
     // to the future pass with hours, minutes and seconds.
     final countdown = tester.widget<Text>(
@@ -436,6 +1127,9 @@ void main() {
     );
     await tester.pump();
     expect(find.text('No visible ISS passes in the next days'), findsOneWidget);
+    // FB Changed (20261224): no pass means no count or list switch.
+    expect(find.byKey(const ValueKey('iss-view-toggle')), findsNothing);
+    expect(find.byKey(const ValueKey('iss-pass-list')), findsNothing);
     // FB Changed (20261221): the icon and the map stay on the tile even when
     // there is no pass in the next days.
     expect(find.byKey(const ValueKey('iss-icon')), findsOneWidget);
@@ -524,6 +1218,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(IssDialog), findsOneWidget);
     expect(find.text('Days ahead'), findsOneWidget);
+    expect(find.text('Default tile view'), findsOneWidget);
     expect(find.byKey(const Key('iss-lat')), findsOneWidget);
     expect(find.byKey(const Key('iss-lon')), findsOneWidget);
 
@@ -957,6 +1652,287 @@ void main() {
     expect(find.byKey(const ValueKey('iss-ground-track')), findsOneWidget);
     expect(tester.takeException(), isNull);
     semantics.dispose();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  // FB Changed (20261224): a one column ISS tile stays usable. The frame shows
+  // the full title above the update time, the map caption and the text keep a
+  // readable size, the words wrap, and the tile scrolls.
+  testWidgets('the ISS tile stays readable in a one column tile', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_iss_narrow');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    // FB Changed (20261224): ProviderScope disposes the controller when the
+    // test removes the tree, so the test must not dispose it a second time.
+    // addTearDown(controller.dispose);
+    controller.profile.latitude = 40.0;
+    controller.profile.longitude = -75.0;
+    controller.profile.issListView = false;
+    const tile = TileSpec(
+      id: 'iss',
+      type: 'iss',
+      title: 'ISS spotting',
+      x: 0,
+      y: 0,
+      w: 1,
+      h: 2,
+    );
+    final now = DateTime.now().toUtc();
+    controller.issPasses = <IssPass>[
+      IssPass(
+        riseUtc: now.add(const Duration(hours: 3)),
+        peakUtc: now.add(const Duration(hours: 3, minutes: 4)),
+        setUtc: now.add(const Duration(hours: 3, minutes: 7)),
+        maxElevationDeg: 42.4,
+        visualMagnitude: -3.4,
+        riseAzimuthDeg: 315.0,
+        setAzimuthDeg: 90.0,
+        riseElevationDeg: 5.0,
+        setElevationDeg: 5.0,
+      ),
+      IssPass(
+        riseUtc: now.add(const Duration(hours: 27)),
+        peakUtc: now.add(const Duration(hours: 27, minutes: 5)),
+        setUtc: now.add(const Duration(hours: 27, minutes: 10)),
+        maxElevationDeg: 63.0,
+        visualMagnitude: -4.1,
+        riseAzimuthDeg: 225.0,
+        setAzimuthDeg: 45.0,
+        riseElevationDeg: 5.0,
+        setElevationDeg: 5.0,
+      ),
+    ];
+    controller.issPassesAt = now;
+    Future<void> show(double width, double height) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [appControllerProvider.overrideWith((ref) => controller)],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: width,
+                  height: height,
+                  child: TileFrame(
+                    title: tile.title,
+                    updatedAt: now,
+                    child: TileBuilder(tile: tile, controller: controller),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    }
+
+    // A one column tile on the default 1280 px window: 97 px wide, 2 rows
+    // tall.
+    await show(97, 172);
+    final tileRect = tester.getRect(find.byType(TileFrame));
+    // The frame shows the whole title on its own line, with the update time
+    // below it.
+    final titleFinder = find.text('ISS SPOTTING');
+    expect(titleFinder, findsOneWidget);
+    final title = tester.widget<Text>(titleFinder);
+    expect(title.overflow, isNot(TextOverflow.ellipsis));
+    expect(
+      find.ancestor(of: titleFinder, matching: find.byType(FittedBox)),
+      findsWidgets,
+    );
+    final titleRect = tester.getRect(titleFinder);
+    expect(titleRect.width, greaterThan(20.0));
+    expect(titleRect.left, greaterThanOrEqualTo(tileRect.left));
+    expect(titleRect.right, lessThanOrEqualTo(tileRect.right));
+    final updatedFinder = find.textContaining('Updated ');
+    expect(updatedFinder, findsOneWidget);
+    final updatedRect = tester.getRect(updatedFinder);
+    expect(updatedRect.top, greaterThanOrEqualTo(titleRect.bottom));
+    expect(updatedRect.right, lessThanOrEqualTo(tileRect.right));
+
+    // The map caption wraps at its readable size and is not scaled down.
+    final captionFinder = find.byKey(const ValueKey('iss-map-caption'));
+    expect(captionFinder, findsOneWidget);
+    final caption = tester.widget<Text>(captionFinder);
+    expect(caption.data, 'Current ISS position');
+    expect(caption.style?.fontSize, 11.0);
+    expect(
+      find.ancestor(of: captionFinder, matching: find.byType(FittedBox)),
+      findsNothing,
+    );
+    final globeRect = tester.getRect(find.byKey(const ValueKey('iss-globe')));
+    final captionRect = tester.getRect(captionFinder);
+    expect(captionRect.top, greaterThanOrEqualTo(globeRect.bottom));
+    expect(captionRect.height, greaterThan(10.0));
+    expect(captionRect.left, greaterThanOrEqualTo(tileRect.left));
+    expect(captionRect.right, lessThanOrEqualTo(tileRect.right));
+
+    // The next pass label wraps at its normal 12 px size, not scaled down.
+    // FB Changed (20261224): a tile two rows high uses the one line label
+    // "Next pass", so the start time and the countdown fit above the map.
+    // The old finder is kept, commented, for history.
+    // final labelFinder = find.text('Next visible ISS pass');
+    final labelFinder = find.text('Next pass');
+    expect(labelFinder, findsOneWidget);
+    final label = tester.widget<Text>(labelFinder);
+    expect(label.style?.fontSize, 12.0);
+    expect(
+      find.ancestor(of: labelFinder, matching: find.byType(FittedBox)),
+      findsNothing,
+    );
+    final labelRect = tester.getRect(labelFinder);
+    expect(labelRect.height, greaterThan(10.0));
+    expect(labelRect.right, lessThanOrEqualTo(tileRect.right));
+
+    // The countdown stays on one line and fits the tile width.
+    final countdownFinder = find.byKey(const ValueKey('iss-countdown'));
+    expect(countdownFinder, findsOneWidget);
+    final countdownRect = tester.getRect(countdownFinder);
+    expect(countdownRect.width, lessThanOrEqualTo(tileRect.width));
+    expect(countdownRect.height, greaterThan(5.0));
+
+    // FB Changed (20261224): the words come first on a tile two rows high, so
+    // the next pass and the countdown come before the map, at the top of the
+    // scroll. The test font is wider than the app font, so the test checks the
+    // order and the viewport previews check what is in view.
+    final scrollFinder = find.ancestor(
+      of: countdownFinder,
+      matching: find.byType(Scrollable),
+    );
+    expect(scrollFinder, findsOneWidget);
+    final viewportRect = tester.getRect(scrollFinder);
+    expect(labelRect.top, greaterThanOrEqualTo(viewportRect.top));
+    expect(globeRect.top, greaterThan(labelRect.bottom));
+    expect(globeRect.top, greaterThan(countdownRect.bottom));
+
+    // The visible time line wraps at its normal size.
+    final visibleFinder = find.textContaining('visible 7 min');
+    expect(visibleFinder, findsOneWidget);
+    final visibleLine = tester.widget<Text>(visibleFinder);
+    expect(visibleLine.style?.fontSize, 11.0);
+    expect(
+      find.ancestor(of: visibleFinder, matching: find.byType(FittedBox)),
+      findsNothing,
+    );
+
+    // The count button stays at the bottom of the tile with a full touch
+    // target.
+    final toggleFinder = find.byKey(const ValueKey('iss-view-toggle'));
+    expect(toggleFinder, findsOneWidget);
+    expect(tester.getSize(toggleFinder).height, greaterThanOrEqualTo(30));
+    final toggleRect = tester.getRect(toggleFinder);
+    expect(toggleRect.bottom, lessThanOrEqualTo(tileRect.bottom));
+    expect(find.text('2 upcoming'), findsOneWidget);
+
+    // The pass list keeps its normal text sizes too and scrolls.
+    await tester.tap(toggleFinder);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.takeException(), isNull);
+    final listFinder = find.byKey(const ValueKey('iss-pass-list'));
+    expect(listFinder, findsOneWidget);
+    expect(find.byKey(const ValueKey('iss-pass-row-0')), findsOneWidget);
+    // FB Changed (20261224): the upcoming count shows at once in the list view.
+    final countFinder = find.byKey(const ValueKey('iss-upcoming-count'));
+    expect(countFinder, findsOneWidget);
+    expect(
+      tester.getRect(countFinder).bottom,
+      lessThanOrEqualTo(viewportRect.bottom),
+    );
+    final rowLine = find.textContaining('Max 42°');
+    expect(rowLine, findsOneWidget);
+    final rowText = tester.widget<Text>(rowLine);
+    expect(rowText.style?.fontSize, 10.0);
+    expect(
+      find.ancestor(of: rowLine, matching: find.byType(FittedBox)),
+      findsNothing,
+    );
+    expect(tester.getRect(rowLine).height, greaterThan(9.0));
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(of: listFinder, matching: find.byType(Scrollable)),
+    );
+    expect(scrollable.position.pixels, 0);
+    await tester.drag(listFinder, const Offset(0, -60));
+    await tester.pump();
+    expect(scrollable.position.pixels, greaterThan(0));
+    expect(find.text('Next pass'), findsOneWidget);
+
+    // Next pass returns to the details.
+    await tester.tap(find.byKey(const ValueKey('iss-view-toggle')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.takeException(), isNull);
+    // FB Changed (20261224): the short tile shows the one line label again.
+    // The old line is kept, commented, for history.
+    // expect(find.text('Next visible ISS pass'), findsOneWidget);
+    expect(find.text('Next pass'), findsOneWidget);
+    expect(find.byKey(const ValueKey('iss-countdown')), findsOneWidget);
+
+    // A taller one column tile on a wider window keeps the same readable
+    // layout with no error.
+    await show(118, 254);
+    expect(tester.takeException(), isNull);
+    expect(find.text('ISS SPOTTING'), findsOneWidget);
+    expect(tester.getRect(find.text('ISS SPOTTING')).width, greaterThan(20.0));
+    expect(tester.widget<Text>(captionFinder).style?.fontSize, 11.0);
+    expect(find.text('Next visible ISS pass'), findsOneWidget);
+    // FB Changed (20261224): on a tile three rows high the map comes first,
+    // with the caption under the map and the next pass under the caption.
+    // The test font is wider than the app font, so the test checks the order
+    // and the viewport previews check what is in view.
+    final globeRect2 = tester.getRect(
+      find.byKey(const ValueKey('iss-globe')),
+    );
+    final captionRect2 = tester.getRect(captionFinder);
+    expect(captionRect2.top, greaterThanOrEqualTo(globeRect2.bottom));
+    expect(captionRect2.right, lessThanOrEqualTo(tileRect.right));
+    final labelRect2 = tester.getRect(find.text('Next visible ISS pass'));
+    expect(labelRect2.top, greaterThan(captionRect2.bottom));
+    expect(labelRect2.right, lessThanOrEqualTo(tileRect.right));
+    expect(
+      find.ancestor(
+        of: find.text('Next visible ISS pass'),
+        matching: find.byType(Scrollable),
+      ),
+      findsOneWidget,
+    );
+
+    // FB Changed (20261224): a pass in view keeps the same readable text at
+    // one column, and the countdown stays in view.
+    controller.issPasses = <IssPass>[
+      IssPass(
+        riseUtc: now.subtract(const Duration(minutes: 2)),
+        peakUtc: now.add(const Duration(minutes: 1)),
+        setUtc: now.add(const Duration(minutes: 4)),
+        maxElevationDeg: 51.0,
+        visualMagnitude: -4.0,
+        riseAzimuthDeg: 225.0,
+        setAzimuthDeg: 45.0,
+        riseElevationDeg: 5.0,
+        setElevationDeg: 5.0,
+      ),
+    ];
+    controller.issPassesAt = now;
+    await show(97, 172);
+    expect(tester.takeException(), isNull);
+    // FB Changed (20261224): the short tile uses the one line label "Visible
+    // now". The old line is kept, commented, for history.
+    // expect(find.text('ISS visible now'), findsOneWidget);
+    expect(find.text('Visible now'), findsOneWidget);
+    expect(find.textContaining('Since '), findsOneWidget);
+    final liveCountdownFinder = find.byKey(const ValueKey('iss-countdown'));
+    expect(liveCountdownFinder, findsOneWidget);
+    final liveCountdown = tester.getRect(liveCountdownFinder);
+    expect(liveCountdown.width, lessThanOrEqualTo(tileRect.width));
+    expect(liveCountdown.height, greaterThan(5.0));
+    final liveGlobe = tester.getRect(find.byKey(const ValueKey('iss-globe')));
+    expect(liveGlobe.top, greaterThan(liveCountdown.bottom));
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
   });

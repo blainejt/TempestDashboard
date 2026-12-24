@@ -21,7 +21,10 @@ The current version is **0.6.4**. The top bar shows it as `v0.6.4 Beta`.
 <!-- FB Changed (20261224): the current version is 0.6.6 now. The old line is kept, commented, for history.
 The current version is **0.6.5**. The top bar shows it as `v0.6.5 Beta`.
 -->
+<!-- FB Changed (20261224): the current version is 0.6.7 now. The old line is kept, commented, for history.
 The current version is **0.6.6**. The top bar shows it as `v0.6.6 Beta`.
+-->
+The current version is **0.6.7**. The top bar shows it as `v0.6.7 Beta`.
 
 The user guide with screenshots is at [tempestdashboard.thenerdgroup.net](https://tempestdashboard.thenerdgroup.net/).
 
@@ -66,20 +69,20 @@ the file for your platform:
 | Raspberry Pi | `tempest-dashboard-0.6.4-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
 | Android | `tempest-dashboard-0.6.4-android.apk` | Android 7.0 (API level 24) or newer |
 -->
-<!-- FB Changed (20261224): the release file names are 0.6.6 now. The old table is kept, commented, for history.
-| Platform | File | Runs on |
-| --- | --- | --- |
-| Windows | `tempest-dashboard-0.6.5-windows-x64.zip` | Windows 10 or 11, 64-bit |
-| Linux PC | `tempest-dashboard-0.6.5-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
-| Raspberry Pi | `tempest-dashboard-0.6.5-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
-| Android | `tempest-dashboard-0.6.5-android.apk` | Android 7.0 (API level 24) or newer |
--->
+<!-- FB Changed (20261224): the release file names are 0.6.7 now. The old table is kept, commented, for history.
 | Platform | File | Runs on |
 | --- | --- | --- |
 | Windows | `tempest-dashboard-0.6.6-windows-x64.zip` | Windows 10 or 11, 64-bit |
 | Linux PC | `tempest-dashboard-0.6.6-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
 | Raspberry Pi | `tempest-dashboard-0.6.6-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
 | Android | `tempest-dashboard-0.6.6-android.apk` | Android 7.0 (API level 24) or newer |
+-->
+| Platform | File | Runs on |
+| --- | --- | --- |
+| Windows | `tempest-dashboard-0.6.7-windows-x64.zip` | Windows 10 or 11, 64-bit |
+| Linux PC | `tempest-dashboard-0.6.7-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
+| Raspberry Pi | `tempest-dashboard-0.6.7-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
+| Android | `tempest-dashboard-0.6.7-android.apk` | Android 7.0 (API level 24) or newer |
 
 The release file names hold the version number. A newer release has its own
 version in the file names.
@@ -98,10 +101,10 @@ version in the file names.
 <!-- FB Changed (20261224): the Windows file name is 0.6.5 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.6.4-windows-x64.zip`.
 -->
-<!-- FB Changed (20261224): the Windows file name is 0.6.6 now. The old line is kept, commented, for history.
-1. Download `tempest-dashboard-0.6.5-windows-x64.zip`.
--->
+<!-- FB Changed (20261224): the Windows file name is 0.6.7 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.6.6-windows-x64.zip`.
+-->
+1. Download `tempest-dashboard-0.6.7-windows-x64.zip`.
 2. Unpack the zip. Keep the whole folder together. It holds
    `tempest_dashboard.exe`, the `.dll` files and the `data` folder.
 3. Run `tempest_dashboard.exe`.
@@ -125,10 +128,10 @@ it also runs on a PC without the Visual C++ Redistributable.
 <!-- FB Changed (20261224): the Linux PC file name is 0.6.5 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.6.4-linux-x64.tar.gz`.
 -->
-<!-- FB Changed (20261224): the Linux PC file name is 0.6.6 now. The old line is kept, commented, for history.
-1. Download `tempest-dashboard-0.6.5-linux-x64.tar.gz`.
--->
+<!-- FB Changed (20261224): the Linux PC file name is 0.6.7 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.6.6-linux-x64.tar.gz`.
+-->
+1. Download `tempest-dashboard-0.6.7-linux-x64.tar.gz`.
 2. Install the system libraries (Ubuntu and Debian):
    ```sh
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
@@ -151,12 +154,12 @@ it also runs on a PC without the Visual C++ Redistributable.
    # commands are kept, commented, for history.
    # tar -xzf tempest-dashboard-0.6.4-linux-x64.tar.gz
    # cd tempest-dashboard-0.6.4-linux-x64
-   # FB Changed (20261224): the Linux PC file names are 0.6.6 now. The old
+   # FB Changed (20261224): the Linux PC file names are 0.6.7 now. The old
    # commands are kept, commented, for history.
-   # tar -xzf tempest-dashboard-0.6.5-linux-x64.tar.gz
-   # cd tempest-dashboard-0.6.5-linux-x64
-   tar -xzf tempest-dashboard-0.6.6-linux-x64.tar.gz
-   cd tempest-dashboard-0.6.6-linux-x64
+   # tar -xzf tempest-dashboard-0.6.6-linux-x64.tar.gz
+   # cd tempest-dashboard-0.6.6-linux-x64
+   tar -xzf tempest-dashboard-0.6.7-linux-x64.tar.gz
+   cd tempest-dashboard-0.6.7-linux-x64
    ./tempest_dashboard
    ```
 4. Keep the whole folder together. The `lib` and `data` folders must stay next
@@ -198,10 +201,10 @@ ways. See [image/README.md](image/README.md) for the full steps.
 <!-- FB Changed (20261224): the Raspberry Pi file name is 0.6.5 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.6.4-linux-arm64.tar.gz`.
 -->
-<!-- FB Changed (20261224): the Raspberry Pi file name is 0.6.6 now. The old line is kept, commented, for history.
-1. Download `tempest-dashboard-0.6.5-linux-arm64.tar.gz`.
--->
+<!-- FB Changed (20261224): the Raspberry Pi file name is 0.6.7 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.6.6-linux-arm64.tar.gz`.
+-->
+1. Download `tempest-dashboard-0.6.7-linux-arm64.tar.gz`.
 2. Install the system libraries and start the app the same way as on Linux:
    ```sh
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
@@ -221,12 +224,12 @@ ways. See [image/README.md](image/README.md) for the full steps.
    # commands are kept, commented, for history.
    # tar -xzf tempest-dashboard-0.6.4-linux-arm64.tar.gz
    # cd tempest-dashboard-0.6.4-linux-arm64
-   # FB Changed (20261224): the Raspberry Pi file names are 0.6.6 now. The old
+   # FB Changed (20261224): the Raspberry Pi file names are 0.6.7 now. The old
    # commands are kept, commented, for history.
-   # tar -xzf tempest-dashboard-0.6.5-linux-arm64.tar.gz
-   # cd tempest-dashboard-0.6.5-linux-arm64
-   tar -xzf tempest-dashboard-0.6.6-linux-arm64.tar.gz
-   cd tempest-dashboard-0.6.6-linux-arm64
+   # tar -xzf tempest-dashboard-0.6.6-linux-arm64.tar.gz
+   # cd tempest-dashboard-0.6.6-linux-arm64
+   tar -xzf tempest-dashboard-0.6.7-linux-arm64.tar.gz
+   cd tempest-dashboard-0.6.7-linux-arm64
    ./tempest_dashboard
    ```
 
@@ -244,10 +247,10 @@ ways. See [image/README.md](image/README.md) for the full steps.
 <!-- FB Changed (20261224): the Android file name is 0.6.5 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.6.4-android.apk` on the phone, or copy the
 -->
-<!-- FB Changed (20261224): the Android file name is 0.6.6 now. The old line is kept, commented, for history.
-1. Download `tempest-dashboard-0.6.5-android.apk` on the phone, or copy the
--->
+<!-- FB Changed (20261224): the Android file name is 0.6.7 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.6.6-android.apk` on the phone, or copy the
+-->
+1. Download `tempest-dashboard-0.6.7-android.apk` on the phone, or copy the
    file to the phone.
 2. Open the file. If Android asks, allow this app or browser to install apps.
 3. Open **Tempest Dashboard**.
@@ -290,7 +293,13 @@ it, when a newer release exists, is **Click to update**.
 | Tile | What it shows |
 | --- | --- |
 | Temperature | Outside temperature, feels like, dew point, today's high and low, the 24 hour difference, and the 10 minute and 1 hour trends. An optional 3h rate is off by default. |
+<!-- FB Changed (20261224): the Wind row now says the compass fills the tile height. The old Wind row is kept, commented, for history.
 | Wind | Wind speed, wind direction, the highest gust today, and a wind compass with one wind sock as its pointer. |
+-->
+<!-- FB Changed (20261224): "grows with the tile" says it more truly, since a narrow tile caps the compass width. The old line is kept, commented, for history.
+| Wind | Wind speed, wind direction, the highest gust today, and a wind compass with one wind sock as its pointer. The compass fills the height of the tile. |
+-->
+| Wind | Wind speed, wind direction, the highest gust today, and a wind compass with one wind sock as its pointer. The compass grows with the tile. |
 | Pressure | Sea level pressure, the 1 hour and 3 hour trends, and today's high and low. The display is a line graph or a round gauge. Inches of mercury use three decimal places. |
 | Rain | A rain gauge and a sky icon, with today's rain total from the WeatherFlow REST forecast current data. The WebSocket daily rain value is not used. The WeatherFlow nearcast (Rain Check) totals are an option in Settings. |
 | Lightning | Lightning strikes near your station today, the distance and time of the last strike, and a count by distance. A bolt flashes when a new strike arrives. |
@@ -299,7 +308,15 @@ it, when a newer release exists, is **Click to update**.
 -->
 | Sun | Sunrise, sunset, day length, the UV index and solar radiation, plus an Earth picture with the daylight side bright and the night side dark. The land and water still show a little at night. |
 | Moon | The moon phase, moonrise, moonset and the next moon phases. |
+<!-- FB Changed (20261224): the ISS row now explains the pass list on the tile, the count button, the view switch and the default view setting. The old ISS row is kept, commented, for history.
 | ISS spotting | The next visible pass of the International Space Station, with a countdown to the start. Over 24 hours the countdown shows days, hours and minutes; under 24 hours it shows hours, minutes and seconds. While a pass is in view the tile counts up from its start time. A small station icon crosses the top right corner. A world map shows where the station is now, its ground track, your point, and the day and night sides. About 10 minutes before a pass, the visible part of the path is yellow. Passes follow the NASA Spot the Station rule: the visible part is in sunlight and more than 5° above the horizon. Each pass shows the height and direction where it appears and disappears, the visible time, the highest point and the estimated brightness (V mag). |
+-->
+<!-- FB Changed (20261224): the ISS row now explains the caption under the map and the shorter count label. The old ISS row is kept, commented, for history.
+| ISS spotting | The next visible pass of the International Space Station, with a countdown to the start. Over 24 hours the countdown shows days, hours and minutes; under 24 hours it shows hours, minutes and seconds. While a pass is in view the tile counts up from its start time. A small station icon crosses the top right corner. A world map shows where the station is now, its ground track, your point, and the day and night sides. About 10 minutes before a pass, the visible part of the path is yellow. Passes follow the NASA Spot the Station rule: the visible part is in sunlight and more than 5° above the horizon. When more than one pass is ahead, the tile has a button that shows the number of upcoming passes, for example **3 many upcoming**. Press it to switch the tile text to the pass list, with each pass start time, maximum height, visible time and V mag; the world map stays on the tile. Press **Next pass** to return to the next pass details. With one pass the tile shows its details only. The default view, **Next pass** or **Pass list**, is set in the ISS location and days dialog. |
+<!-- FB Changed (20261224): the ISS row now explains the one column tile layout. The old ISS row is kept, commented, for history.
+| ISS spotting | The next visible pass of the International Space Station, with a countdown to the start. Over 24 hours the countdown shows days, hours and minutes; under 24 hours it shows hours, minutes and seconds. While a pass is in view the tile counts up from its start time. A small station icon crosses the top right corner. A world map shows where the station is now, its ground track, your point, and the day and night sides. Under the map, a caption says **Current ISS position**. About 10 minutes before a pass, the visible part of the path is yellow, and the caption says **Upcoming spotting**; while the pass is in view it says **Spotting now**. Passes follow the NASA Spot the Station rule: the visible part is in sunlight and more than 5° above the horizon. When more than one pass is ahead, the tile has a button that shows the number of upcoming passes, for example **3 upcoming**. Press it to switch the tile text to the pass list, with each pass start time, maximum height, visible time and V mag; the world map stays on the tile. Press **Next pass** to return to the next pass details. With one pass the tile shows its details only. The default view, **Next pass** or **Pass list**, is set in the ISS location and days dialog. |
+-->
+| ISS spotting | The next visible pass of the International Space Station, with a countdown to the start. Over 24 hours the countdown shows days, hours and minutes; under 24 hours it shows hours, minutes and seconds. While a pass is in view the tile counts up from its start time. A small station icon crosses the top right corner. A world map shows where the station is now, its ground track, your point, and the day and night sides. Under the map, a caption says **Current ISS position**. About 10 minutes before a pass, the visible part of the path is yellow, and the caption says **Upcoming spotting**; while the pass is in view it says **Spotting now**. Passes follow the NASA Spot the Station rule: the visible part is in sunlight and more than 5° above the horizon. When more than one pass is ahead, the tile has a button that shows the number of upcoming passes, for example **3 upcoming**. Press it to switch the tile text to the pass list, with each pass start time, maximum height, visible time and V mag; the world map stays on the tile. Press **Next pass** to return to the next pass details. With one pass the tile shows its details only. The default view, **Next pass** or **Pass list**, is set in the ISS location and days dialog. In a one column tile the tile title sits above the update time. The map sits above the text. The caption and the text keep a readable size and wrap onto more lines. The tile scrolls when the text is taller than the tile. |
 | Forecast | The WeatherFlow forecast for the next 1 to 7 days. |
 | Alerts | Active weather alerts for your area. Press an alert to open its official page in your browser. |
 | Radar | A radar loop for a national or regional view. Press the tile for a large view. |
@@ -836,12 +853,12 @@ The GitHub release title uses the same stage, for example
 The GitHub release title uses the same stage, for example
 **Tempest Dashboard 0.6.4 Beta**.
 -->
-<!-- FB Changed (20261224): the release title example is 0.6.6 Beta now. The old lines are kept, commented, for history.
-The GitHub release title uses the same stage, for example
-**Tempest Dashboard 0.6.5 Beta**.
--->
+<!-- FB Changed (20261224): the release title example is 0.6.7 Beta now. The old lines are kept, commented, for history.
 The GitHub release title uses the same stage, for example
 **Tempest Dashboard 0.6.6 Beta**.
+-->
+The GitHub release title uses the same stage, for example
+**Tempest Dashboard 0.6.7 Beta**.
 
 ## How releases are made
 
@@ -911,12 +928,12 @@ To make a release:
    # are kept, commented, for history.
    # git tag -a v0.6.4 -m "Tempest Dashboard 0.6.4 Beta"
    # git push origin v0.6.4
-   # FB Changed (20261224): the tag example is v0.6.6 now. The old commands
+   # FB Changed (20261224): the tag example is v0.6.7 now. The old commands
    # are kept, commented, for history.
-   # git tag -a v0.6.5 -m "Tempest Dashboard 0.6.5 Beta"
-   # git push origin v0.6.5
-   git tag -a v0.6.6 -m "Tempest Dashboard 0.6.6 Beta"
-   git push origin v0.6.6
+   # git tag -a v0.6.6 -m "Tempest Dashboard 0.6.6 Beta"
+   # git push origin v0.6.6
+   git tag -a v0.6.7 -m "Tempest Dashboard 0.6.7 Beta"
+   git push origin v0.6.7
    ```
 
 6. GitHub builds four files and creates the release with a title that shows
@@ -933,10 +950,10 @@ To make a release:
    <!-- FB Changed (20261224): the release title example is 0.6.5 now. The old line is kept, commented, for history.
    **Tempest Dashboard 0.6.4 Beta**.
    -->
-   <!-- FB Changed (20261224): the release title example is 0.6.6 now. The old line is kept, commented, for history.
-   **Tempest Dashboard 0.6.5 Beta**.
-   -->
+   <!-- FB Changed (20261224): the release title example is 0.6.7 now. The old line is kept, commented, for history.
    **Tempest Dashboard 0.6.6 Beta**.
+   -->
+   **Tempest Dashboard 0.6.7 Beta**.
 7. After the release job succeeds, the `update-github-pages` job copies `docs/`
    to the `github_pages` branch and updates its release values. It sets the
    current version and stage, the download file names on the site (from the
@@ -975,12 +992,12 @@ To make a release:
    # are kept, commented, for history.
    # git tag -f -a v0.6.4 -m "Tempest Dashboard 0.6.4 Beta"
    # git push --force origin v0.6.4
-   # FB Changed (20261224): the tag example is v0.6.6 now. The old commands
+   # FB Changed (20261224): the tag example is v0.6.7 now. The old commands
    # are kept, commented, for history.
-   # git tag -f -a v0.6.5 -m "Tempest Dashboard 0.6.5 Beta"
-   # git push --force origin v0.6.5
-   git tag -f -a v0.6.6 -m "Tempest Dashboard 0.6.6 Beta"
-   git push --force origin v0.6.6
+   # git tag -f -a v0.6.6 -m "Tempest Dashboard 0.6.6 Beta"
+   # git push --force origin v0.6.6
+   git tag -f -a v0.6.7 -m "Tempest Dashboard 0.6.7 Beta"
+   git push --force origin v0.6.7
    ```
 
 <!-- FB Changed (20261223): the example tag and title are for 0.6.2 now. The old paragraph is kept, commented, for history.
@@ -1011,18 +1028,18 @@ used again, even after the release is deleted. To fix a released version,
 make a new release with a new tag name, for example `v0.6.4-beta`. The title
 still shows the version and stage: **Tempest Dashboard 0.6.4 Beta**.
 -->
-<!-- FB Changed (20261224): the example tag and title are for 0.6.6 now. The old paragraph is kept, commented, for history.
-This repository uses immutable releases. After GitHub publishes a release,
-its tag and files cannot be changed. A tag name that had a release cannot be
-used again, even after the release is deleted. To fix a released version,
-make a new release with a new tag name, for example `v0.6.5-beta`. The title
-still shows the version and stage: **Tempest Dashboard 0.6.5 Beta**.
--->
+<!-- FB Changed (20261224): the example tag and title are for 0.6.7 now. The old paragraph is kept, commented, for history.
 This repository uses immutable releases. After GitHub publishes a release,
 its tag and files cannot be changed. A tag name that had a release cannot be
 used again, even after the release is deleted. To fix a released version,
 make a new release with a new tag name, for example `v0.6.6-beta`. The title
 still shows the version and stage: **Tempest Dashboard 0.6.6 Beta**.
+-->
+This repository uses immutable releases. After GitHub publishes a release,
+its tag and files cannot be changed. A tag name that had a release cannot be
+used again, even after the release is deleted. To fix a released version,
+make a new release with a new tag name, for example `v0.6.7-beta`. The title
+still shows the version and stage: **Tempest Dashboard 0.6.7 Beta**.
 
 The app's update check reads the latest published full release. Mark a
 release as a pre-release on GitHub if the app should not offer it. Keep the

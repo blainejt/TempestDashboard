@@ -301,7 +301,11 @@ void main() {
   // FB Changed (20261215): the wind sock sits in the top row beside the value,
   // the dial is bigger than the old 64 px dial, and blank space keeps the dial
   // off the right edge.
-  testWidgets('the sock sits by the value and the dial is bigger and inset', (
+  // FB Changed (20261224): the compass now fills the tile height and reaches
+  // the right content edge, so the title no longer says inset. The old title
+  // is kept, commented, for history.
+  // testWidgets('the sock sits by the value and the dial is bigger and inset', (
+  testWidgets('the compass sits by the value and fills the tile height', (
     WidgetTester tester,
   ) async {
     final support = Directory.systemTemp.createTempSync('tempest_wind_layout');
@@ -408,8 +412,16 @@ void main() {
     expect(tester.getSize(dial).width, greaterThan(100.0));
     // FB Changed (20261215): blank space sits between the dial and the right
     // tile edge.
+    // FB Changed (20261224): the compass now reaches the right content edge
+    // and fills the tile height. The old expectation is kept, commented, for
+    // history.
     final tileRight = tester.getTopRight(find.byType(TileBuilder)).dx;
-    expect(tester.getTopRight(dial).dx, lessThanOrEqualTo(tileRight - 15.0));
+    // expect(tester.getTopRight(dial).dx, lessThanOrEqualTo(tileRight - 15.0));
+    expect(tester.getTopRight(dial).dx, closeTo(tileRight, 0.5));
+    expect(
+      tester.getSize(dial).height,
+      closeTo(tester.getSize(find.byType(TileBuilder)).height, 0.5),
+    );
     // FB Changed (20261215): the sock sits at the dial height, not at the
     // top. The old expectation is kept, commented, for history.
     // expect(tester.getBottomLeft(sock).dy, lessThan(tester.getCenter(dial).dy));
@@ -441,7 +453,11 @@ void main() {
     // square and stays clear of the right tile edge. The old line is kept,
     // commented, for history.
     // expect(sockRect.right, lessThan(dialRect.left));
-    expect(sockRect.right, lessThanOrEqualTo(tileRect.right - 15.0));
+    // FB Changed (20261224): the compass now reaches the right content edge,
+    // so it fills the tile with no blank strip. The old expectation is kept,
+    // commented, for history.
+    // expect(sockRect.right, lessThanOrEqualTo(tileRect.right - 15.0));
+    expect(sockRect.right, closeTo(tileRect.right, 0.5));
     expect(
       (sockRect.width - sockRect.height).abs(),
       lessThan(0.5),
@@ -564,11 +580,153 @@ void main() {
     // expect(sockRect.right, lessThan(dialRect.left));
     expect(sockRect.width, greaterThan(100.0));
     expect((sockRect.width - sockRect.height).abs(), lessThan(0.5));
-    expect(sockRect.right, lessThanOrEqualTo(tileRect.right - 15.0));
+    // FB Changed (20261224): the compass now fills the content height and
+    // reaches the right content edge. The old expectation is kept, commented,
+    // for history.
+    // expect(sockRect.right, lessThanOrEqualTo(tileRect.right - 15.0));
+    expect(sockRect.right, closeTo(tileRect.right, 0.5));
+    expect(sockRect.height, closeTo(tileRect.height, 0.5));
     expect(
       (sockRect.center.dy - dialRect.center.dy).abs(),
       lessThan(1.0),
     );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // FB Changed (20261224): the wind compass grows with the tile, so a taller
+  // tile gets a compass that fills the height with no 132 px cap and no blank
+  // strip at the right edge. A narrow tile keeps a readable data column.
+  testWidgets('the wind compass fills a larger tile', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_wind_fill');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    controller.observation = Observation(
+      time: DateTime.now().toUtc(),
+      windLull: 2.1,
+      windAvg: 5.4,
+      windGust: 8.1,
+      windDirection: 315,
+      pressure: 1013,
+      temperature: 18,
+      humidity: 62,
+      illuminance: 0,
+      uv: 0,
+      solarRadiation: 0,
+      rainAccumulated: 0,
+      precipType: 0,
+      strikeDistance: 0,
+      strikeCount: 0,
+      battery: 2.6,
+      reportIntervalMinutes: 1,
+      dayRain: 0,
+      rainFinal: null,
+      dayRainFinal: 0,
+    );
+    const tile = TileSpec(
+      id: 'wind',
+      type: 'wind',
+      title: 'Wind',
+      x: 0,
+      y: 0,
+      w: 4,
+      h: 3,
+    );
+    Future<void> show(double width, double height) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: width,
+                height: height,
+                child: TileBuilder(tile: tile, controller: controller),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    }
+
+    final units = controller.profile.units;
+    final valueText = units.windSpeed(5.4).toStringAsFixed(0);
+    final compass = find.byKey(const ValueKey('wind-compass'));
+    // A 4x3 tile content box: the compass fills the 223 px height (the old
+    // cap was 132 px) and the data column keeps the left side.
+    await show(430, 223);
+    expect(compass, findsOneWidget);
+    var compassRect = tester.getRect(compass);
+    var tileRect = tester.getRect(find.byType(TileBuilder));
+    expect(compassRect.height, closeTo(223.0, 1.0));
+    expect(compassRect.height, greaterThan(132.0));
+    expect(compassRect.width, closeTo(compassRect.height, 0.5));
+    expect(compassRect.right, closeTo(tileRect.right, 0.5));
+    expect(compassRect.top, closeTo(tileRect.top, 0.5));
+    expect(find.text(valueText), findsOneWidget);
+    expect(
+      tester.getRect(find.text(valueText)).right,
+      lessThanOrEqualTo(compassRect.left),
+    );
+
+    // A narrow 2x2 tile content box: the compass grows past the old 38% cap
+    // and the data column still keeps about half the width.
+    await show(198, 133);
+    compassRect = tester.getRect(compass);
+    tileRect = tester.getRect(find.byType(TileBuilder));
+    expect(compassRect.width, inInclusiveRange(85.0, 100.0));
+    expect(compassRect.height, closeTo(compassRect.width, 0.5));
+    expect(compassRect.right, closeTo(tileRect.right, 0.5));
+    expect(compassRect.left - tileRect.left, greaterThanOrEqualTo(90.0));
+    expect(find.text(valueText), findsOneWidget);
+    expect(
+      tester.getRect(find.text(valueText)).right,
+      lessThanOrEqualTo(compassRect.left),
+    );
+
+    // FB Changed (20261224): a tall 2x3 tile content box stacks the compass
+    // above the data. The compass fills most of the height (side by side held
+    // it to about 91 px in this box).
+    await show(198, 223);
+    compassRect = tester.getRect(compass);
+    tileRect = tester.getRect(find.byType(TileBuilder));
+    expect(compassRect.width, inInclusiveRange(115.0, 130.0));
+    expect(compassRect.height, closeTo(compassRect.width, 0.5));
+    expect(compassRect.top, closeTo(tileRect.top, 0.5));
+    expect(compassRect.center.dx, closeTo(tileRect.center.dx, 1.0));
+    expect(find.text(valueText), findsOneWidget);
+    var valueRect = tester.getRect(find.text(valueText));
+    expect(valueRect.top, greaterThanOrEqualTo(compassRect.bottom));
+    expect(valueRect.left, closeTo(tileRect.left, 1.5));
+
+    // FB Changed (20261224): a tall 2x4 tile content box gives the compass
+    // the tile width and most of the height, with the data below it.
+    await show(198, 313);
+    compassRect = tester.getRect(compass);
+    tileRect = tester.getRect(find.byType(TileBuilder));
+    expect(compassRect.width, inInclusiveRange(165.0, 190.0));
+    expect(compassRect.height, closeTo(compassRect.width, 0.5));
+    expect(compassRect.center.dx, closeTo(tileRect.center.dx, 1.0));
+    expect(find.text(valueText), findsOneWidget);
+    valueRect = tester.getRect(find.text(valueText));
+    expect(valueRect.top, greaterThanOrEqualTo(compassRect.bottom));
+
+    // FB Changed (20261224): a one column 1x3 tile content box stacks a
+    // compass as wide as the tile above the data.
+    await show(85, 223);
+    compassRect = tester.getRect(compass);
+    tileRect = tester.getRect(find.byType(TileBuilder));
+    expect(compassRect.width, closeTo(tileRect.width, 1.0));
+    expect(compassRect.height, closeTo(compassRect.width, 0.5));
+    expect(find.text(valueText), findsOneWidget);
+    valueRect = tester.getRect(find.text(valueText));
+    expect(valueRect.top, greaterThanOrEqualTo(compassRect.bottom));
     await tester.pumpWidget(const SizedBox());
   });
 

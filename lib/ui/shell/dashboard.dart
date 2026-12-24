@@ -386,6 +386,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
               showAlertTicker: controller.profile.showAlertTicker &&
                   !_tickerClosedInFooter,
               onOpenAlerts: _openAlertsDialog,
+              // FB Changed (20261224): the footer config error bar has a gear
+              // button that opens Settings. This callback is new.
+              onOpenSettings: _openSettings,
               // FB Changed (20261222): X closes the ticker for this session.
               // The footer alert button exists only while the Settings switch
               // is on, so Off leaves the normal footer without that button.
@@ -1103,6 +1106,9 @@ class _StatusStrip extends StatelessWidget {
     // button and show it again from the footer alert button.
     this.onHideTicker,
     this.onShowTicker,
+    // FB Changed (20261224): the config error bar can open Settings from its
+    // gear button. This parameter is new.
+    this.onOpenSettings,
   });
 
   final HealthRegistry health;
@@ -1123,13 +1129,36 @@ class _StatusStrip extends StatelessWidget {
   // FB Changed (20261222): the footer ticker close and show callbacks.
   final VoidCallback? onHideTicker;
   final VoidCallback? onShowTicker;
+  // FB Changed (20261224): opens Settings from the config error bar. This field
+  // is new.
+  final VoidCallback? onOpenSettings;
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: health,
       builder: (context, _) {
-        final items = health.items;
+        // FB Changed (20261224): a bad local config file takes over the whole
+        // footer with a red error bar, so the error is noticed on every page.
+        // The old footer showed Config files only as a small health item.
+        final configError = health.configError;
+        if (configError != null) {
+          // FB Changed (20261224): the error bar has a Settings button, so the
+          // owner can see the full Source health message and config folder.
+          // The old line is kept, commented, for history.
+          // return _ConfigErrorBar(message: configError.message ?? '');
+          return _ConfigErrorBar(
+            message: configError.message ?? '',
+            onOpenSettings: onOpenSettings,
+          );
+        }
+        // FB Changed (20261224): the healthy Config files entry stays out of
+        // the footer, so only real data sources show there. The old line is
+        // kept, commented, for history.
+        // final items = health.items;
+        final items = health.items
+            .where((item) => item.id != 'config')
+            .toList(growable: false);
         // FB Changed (20261222): the footer keeps the data health visible
         // while the ticker is on, and shows a stale or error icon in the
         // normal footer when the internet data or the Tempest station has a
@@ -1541,6 +1570,86 @@ class _StatusStrip extends StatelessWidget {
       case HealthState.unknown:
         return 'waiting';
     }
+  }
+}
+
+// FB Changed (20261224): created this widget. It takes the whole footer while
+// a local config file is bad, so the error is hard to miss. The red bar shows
+// the file name and reason; the next good config reload removes it.
+class _ConfigErrorBar extends StatelessWidget {
+  // FB Changed (20261224): the bar can open Settings from its gear button. The
+  // old constructor is kept, commented, for history.
+  // const _ConfigErrorBar({required this.message});
+  const _ConfigErrorBar({required this.message, this.onOpenSettings});
+
+  final String message;
+  // FB Changed (20261224): opens Settings from the config error bar. This field
+  // is new.
+  final VoidCallback? onOpenSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = message.trim().isEmpty ? 'A config file is wrong.' : message;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: 'Config file error. $text',
+      excludeSemantics: true,
+      child: Container(
+        key: const Key('footer-config-error'),
+        width: double.infinity,
+        // FB Changed (20261224): the error bar keeps the normal footer height,
+        // so it replaces the footer without moving the dashboard tiles. The old
+        // minimum height line is kept, commented, for history.
+        // constraints: const BoxConstraints(minHeight: footerHeight),
+        height: footerHeight,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        decoration: const BoxDecoration(
+          color: Color(0xFF8C1D18),
+          border: Border(
+            top: BorderSide(color: Color(0xFFFF5A5A), width: 1.5),
+          ),
+        ),
+        child: Row(
+          children: <Widget>[
+            const Icon(
+              Icons.error_outline,
+              size: 20,
+              color: Colors.white,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Tooltip(
+                message: text,
+                child: Text(
+                  text,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+            // FB Changed (20261224): the gear button opens Settings, where the
+            // full Source health message and Config folder path show. This
+            // button is new.
+            if (onOpenSettings != null)
+              IconButton(
+                key: const Key('footer-config-error-open'),
+                onPressed: onOpenSettings,
+                tooltip: 'Open Settings',
+                iconSize: 20,
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                padding: EdgeInsets.zero,
+                icon: const Icon(Icons.settings, color: Colors.white),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

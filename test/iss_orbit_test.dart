@@ -292,34 +292,46 @@ void main() {
     expect(profile.issDays, 10);
     expect(profile.issLatitude, isNull);
     expect(profile.issLongitude, isNull);
+    // FB Changed (20261224): the default tile view is the next pass details.
+    expect(profile.issListView, isFalse);
     final json = profile.toJson();
     // FB Changed (20261224): the default is now 10 days. The old expectation
     // is kept, commented, for history.
     // expect(json['issDays'], 7);
     expect(json['issDays'], 10);
+    expect(json['issListView'], isFalse);
     final restored = Profile.fromJson(<String, dynamic>{
       ...json,
       'issDays': 30,
       'issLatitude': 40.5,
       'issLongitude': -97.25,
+      'issListView': true,
     });
     expect(restored.issDays, 14);
     expect(restored.issLatitude, 40.5);
     expect(restored.issLongitude, -97.25);
+    // FB Changed (20261224): the saved list view choice comes back.
+    expect(restored.issListView, isTrue);
     final bad = Profile.fromJson(<String, dynamic>{
       ...json,
       'issDays': 3,
       'issLatitude': 91,
       'issLongitude': 'west',
+      'issListView': 'list',
     });
     expect(bad.issDays, 3);
     expect(bad.issLatitude, isNull);
     expect(bad.issLongitude, isNull);
+    // FB Changed (20261224): a bad or missing view choice uses the next pass.
+    expect(bad.issListView, isFalse);
     // FB Changed (20261224): an old profile with no days choice uses the new
     // 10 day default.
-    final oldJson = <String, dynamic>{...json}..remove('issDays');
+    final oldJson = <String, dynamic>{...json}
+      ..remove('issDays')
+      ..remove('issListView');
     final old = Profile.fromJson(oldJson);
     expect(old.issDays, 10);
+    expect(old.issListView, isFalse);
   });
 
   // FB Changed (20261221): the ground point below the station matches the

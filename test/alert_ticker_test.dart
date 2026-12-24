@@ -19,6 +19,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tempest_dashboard/core/paths.dart';
+// FB Changed (20261224): the config footer test uses the health registry type
+// and states directly.
+import 'package:tempest_dashboard/core/health.dart';
 import 'package:tempest_dashboard/core/profile.dart';
 import 'package:tempest_dashboard/data/sources/alerts.dart';
 // FB Changed (20261222): the memory update cache type lives in update_cache.
@@ -164,7 +167,9 @@ const UpdateInfo _demoUpdate = UpdateInfo(
   // tag: 'v0.6.5-beta',
   // FB Changed (20261224): the app version is 0.6.6 now, so the demo update is 0.6.7 to stay newer than the app. The old line is kept, commented, for history.
   // tag: 'v0.6.6-beta',
-  tag: 'v0.6.7-beta',
+  // FB Changed (20261224): the app version is 0.6.7 now, so the demo update is 0.6.8 to stay newer than the app. The old line is kept, commented, for history.
+  // tag: 'v0.6.7-beta',
+  tag: 'v0.6.8-beta',
   // version: '0.5.1',
   // FB Changed (20261222): the version is 0.6.1 now. The old line is kept,
   // commented, for history.
@@ -181,7 +186,9 @@ const UpdateInfo _demoUpdate = UpdateInfo(
   // version: '0.6.5',
   // FB Changed (20261224): the app version is 0.6.6 now, so the demo update is 0.6.7 to stay newer than the app. The old line is kept, commented, for history.
   // version: '0.6.6',
-  version: '0.6.7',
+  // FB Changed (20261224): the app version is 0.6.7 now, so the demo update is 0.6.8 to stay newer than the app. The old line is kept, commented, for history.
+  // version: '0.6.7',
+  version: '0.6.8',
   notes: 'Test update',
   releasePageUrl:
       // FB Changed (20261222): the app version is 0.5.1 now, so the demo update is 0.5.2 to stay newer than the app. The old line is kept, commented, for history.
@@ -200,7 +207,9 @@ const UpdateInfo _demoUpdate = UpdateInfo(
       // 'https://github.com/blainejt/TempestDashboard/releases/tag/v0.6.5-beta',
       // FB Changed (20261224): the app version is 0.6.6 now, so the demo update is 0.6.7 to stay newer than the app. The old line is kept, commented, for history.
       // 'https://github.com/blainejt/TempestDashboard/releases/tag/v0.6.6-beta',
-      'https://github.com/blainejt/TempestDashboard/releases/tag/v0.6.7-beta',
+      // FB Changed (20261224): the app version is 0.6.7 now, so the demo update is 0.6.8 to stay newer than the app. The old line is kept, commented, for history.
+      // 'https://github.com/blainejt/TempestDashboard/releases/tag/v0.6.7-beta',
+      'https://github.com/blainejt/TempestDashboard/releases/tag/v0.6.8-beta',
   asset: UpdateAsset(
     // FB Changed (20261222): the app version is 0.5.1 now, so the demo update is 0.5.2 to stay newer than the app. The old line is kept, commented, for history.
     // name: 'tempest-dashboard-0.5.1-windows-x64.zip',
@@ -218,7 +227,9 @@ const UpdateInfo _demoUpdate = UpdateInfo(
     // name: 'tempest-dashboard-0.6.5-windows-x64.zip',
     // FB Changed (20261224): the app version is 0.6.6 now, so the demo update is 0.6.7 to stay newer than the app. The old line is kept, commented, for history.
     // name: 'tempest-dashboard-0.6.6-windows-x64.zip',
-    name: 'tempest-dashboard-0.6.7-windows-x64.zip',
+    // FB Changed (20261224): the app version is 0.6.7 now, so the demo update is 0.6.8 to stay newer than the app. The old line is kept, commented, for history.
+    // name: 'tempest-dashboard-0.6.7-windows-x64.zip',
+    name: 'tempest-dashboard-0.6.8-windows-x64.zip',
     // downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.5.1-beta/tempest-dashboard-0.5.1-windows-x64.zip',
     // FB Changed (20261222): the version is 0.6.1 now. The old line is kept,
     // commented, for history.
@@ -235,7 +246,9 @@ const UpdateInfo _demoUpdate = UpdateInfo(
     // downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.6.5-beta/tempest-dashboard-0.6.5-windows-x64.zip',
     // FB Changed (20261224): the app version is 0.6.6 now, so the demo update is 0.6.7 to stay newer than the app. The old line is kept, commented, for history.
     // downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.6.6-beta/tempest-dashboard-0.6.6-windows-x64.zip',
-    downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.6.7-beta/tempest-dashboard-0.6.7-windows-x64.zip',
+    // FB Changed (20261224): the app version is 0.6.7 now, so the demo update is 0.6.8 to stay newer than the app. The old line is kept, commented, for history.
+    // downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.6.7-beta/tempest-dashboard-0.6.7-windows-x64.zip',
+    downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.6.8-beta/tempest-dashboard-0.6.8-windows-x64.zip',
     size: 10,
   ),
 );
@@ -611,6 +624,147 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+  });
+
+  // FB Changed (20261224): the footer hides the local Config files entry while
+  // it is healthy. A bad config file takes over the whole footer with a red
+  // error bar, even over the alert ticker, and the bar goes away when the
+  // config loads again. The old footer showed Config files as a small item.
+  testWidgets('a bad config file shows a full footer error bar', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(760, 500);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support = Directory.systemTemp.createTempSync('tempest_config_footer');
+    _cleanUpTemp(support);
+    final controller = _controller(support)
+      ..alerts = _alerts()
+      ..availableUpdate = _demoUpdate;
+    controller.health.ensure('weatherflow', 'WeatherFlow');
+    controller.health.markOk('weatherflow', message: 'Live');
+    controller.health.ensure('config', 'Config files', monitorStale: false);
+    controller.health.markOk(
+      'config',
+      message: '1 layouts, 1 themes, 1 source files',
+    );
+    await _pumpDashboard(tester, controller);
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('alert-ticker')), findsOneWidget);
+    expect(find.textContaining('Config files'), findsNothing);
+    expect(find.byKey(const Key('footer-config-error')), findsNothing);
+    expect(find.byKey(const Key('footer-scrollbar-toggle')), findsOneWidget);
+
+    const message =
+        'Config file layouts/bad.json is wrong: FormatException: Unexpected character';
+    controller.health.markError('config', message);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    final bar = find.byKey(const Key('footer-config-error'));
+    expect(bar, findsOneWidget);
+    expect(
+      find.descendant(of: bar, matching: find.byIcon(Icons.error_outline)),
+      findsOneWidget,
+    );
+    expect(find.descendant(of: bar, matching: find.text(message)), findsOneWidget);
+    // FB Changed (20261224): the error bar has a gear button that opens
+    // Settings for the full Source health message and the Config folder path.
+    expect(
+      find.byKey(const Key('footer-config-error-open')),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Open Settings'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('footer-config-error-open')));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    // The error bar takes the whole footer: no ticker, age, health text, update
+    // link or scroll bar button remains under it.
+    expect(find.byKey(const Key('alert-ticker')), findsNothing);
+    expect(find.byKey(const Key('footer-data-status')), findsNothing);
+    expect(find.byKey(const Key('footer-update-link')), findsNothing);
+    expect(find.byKey(const Key('footer-scrollbar-toggle')), findsNothing);
+    expect(find.textContaining('age '), findsNothing);
+    expect(find.textContaining('WeatherFlow'), findsNothing);
+    final rect = tester.getRect(bar);
+    expect(rect.left, 0);
+    expect(rect.right, 760);
+    expect(rect.height, closeTo(footerHeight, 0.5));
+
+    controller.health.markOk(
+      'config',
+      message: '1 layouts, 1 themes, 1 source files',
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('footer-config-error')), findsNothing);
+    expect(find.byKey(const Key('alert-ticker')), findsOneWidget);
+    expect(find.textContaining('Config files'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261224): local Config files health never turns stale on the
+  // 15 minute sweep, while network sources still do. A config error is exposed
+  // through configError for the footer bar.
+  test('the Config files health entry does not go stale', () {
+    final health = HealthRegistry();
+    addTearDown(health.dispose);
+    final config = health.ensure('config', 'Config files', monitorStale: false);
+    health.markOk('config', message: '1 layouts');
+    config.lastSuccess = DateTime.now()
+        .toUtc()
+        .subtract(const Duration(hours: 2));
+    health.sweep(const Duration(minutes: 15));
+    expect(config.state, HealthState.ok);
+    expect(health.configError, isNull);
+    final radar = health.ensure('radar', 'Radar');
+    health.markOk('radar');
+    radar.lastSuccess = DateTime.now()
+        .toUtc()
+        .subtract(const Duration(hours: 2));
+    health.sweep(const Duration(minutes: 15));
+    expect(radar.state, HealthState.stale);
+    health.markError('config', 'Config file layouts/bad.json is wrong');
+    expect(health.configError, isNotNull);
+    expect(health.configError!.message, contains('layouts/bad.json'));
+  });
+
+  // FB Changed (20261224): a malformed config file makes the real config load
+  // report an error with the file name, and the next good load clears it.
+  test('a bad config file error names the file and clears after a fix', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_config_real');
+    addTearDown(() async {
+      await pumpEventQueue(times: 10);
+      if (support.existsSync()) {
+        support.deleteSync(recursive: true);
+      }
+    });
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.health.ensure('config', 'Config files', monitorStale: false);
+    // FB Changed (20261224): the test themes folder is empty, so pass the
+    // built-in minimal theme to saveTheme, which runs the real config load.
+    final theme = ThemeSpec.fromJson(
+      jsonDecode(File('config/themes/minimal.json').readAsStringSync())
+          as Map<String, dynamic>,
+    );
+    final bad = File('${support.path}/layouts/bad.json');
+    await bad.writeAsString('{ not valid json');
+    await controller.saveTheme(theme);
+    expect(controller.health.configError, isNotNull);
+    expect(
+      controller.health.configError!.message,
+      contains('layouts/bad.json'),
+    );
+    await bad.delete();
+    await controller.saveTheme(theme);
+    expect(controller.health.configError, isNull);
+    final config = controller.health.items.firstWhere(
+      (item) => item.id == 'config',
+    );
+    expect(config.state, HealthState.ok);
   });
 
   // FB Changed (20261222): after X closes the ticker on a narrow Pi sized

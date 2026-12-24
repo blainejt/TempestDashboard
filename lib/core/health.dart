@@ -14,6 +14,9 @@ class SourceHealth {
     this.message,
     this.lastSuccess,
     this.staleAfter = const Duration(minutes: 15),
+    // FB Changed (20261224): local file checks, such as Config files, can turn
+    // the stale timer off. The old default behavior stays true for data feeds.
+    this.monitorStale = true,
   });
 
   final String id;
@@ -25,6 +28,11 @@ class SourceHealth {
   // statistics, says when it counts as stale. The old sweep used 15 minutes
   // for every source.
   Duration staleAfter;
+
+  // FB Changed (20261224): true means a long gap without a new success marks
+  // the source stale. Config files set this to false because they reload when
+  // their files change. This field is new.
+  final bool monitorStale;
 
   Duration get age => lastSuccess == null
       ? const Duration(days: 3650)
@@ -42,6 +50,17 @@ class HealthRegistry extends ChangeNotifier {
   // order they were added. The footer uses this for its data status icon.
   List<SourceHealth> get badItems =>
       _items.values.where((item) => item.isBad).toList(growable: false);
+
+  // FB Changed (20261224): the config health entry when a config file failed to
+  // load. The footer uses this for the full-width error bar. This getter is new.
+  SourceHealth? get configError {
+    for (final item in _items.values) {
+      if (item.id == 'config' && item.state == HealthState.error) {
+        return item;
+      }
+    }
+    return null;
+  }
 
   // FB Changed (20261222): the worst state across all sources. An error beats
   // a stale source. Disabled, waiting and healthy sources do not count as a
@@ -75,8 +94,20 @@ class HealthRegistry extends ChangeNotifier {
     return 'Data status: ${parts.join(', ')}$extra';
   }
 
-  SourceHealth ensure(String id, String label) {
-    return _items.putIfAbsent(id, () => SourceHealth(id: id, label: label));
+  // FB Changed (20261224): a caller can turn the stale timer off for local file
+  // checks. The old method is kept, commented, for history.
+  // SourceHealth ensure(String id, String label) {
+  //   return _items.putIfAbsent(id, () => SourceHealth(id: id, label: label));
+  // }
+  SourceHealth ensure(String id, String label, {bool monitorStale = true}) {
+    return _items.putIfAbsent(
+      id,
+      () => SourceHealth(
+        id: id,
+        label: label,
+        monitorStale: monitorStale,
+      ),
+    );
   }
 
   /// FB Changed (20261214): the last good read of one source. The tile frame
@@ -140,6 +171,12 @@ class HealthRegistry extends ChangeNotifier {
   void sweep(Duration limit) {
     var changed = false;
     for (final item in _items.values) {
+      // FB Changed (20261224): local checks with the stale timer off keep their
+      // state, so Config files never reports stale just because it was not read
+      // again. The old sweep had no such skip.
+      if (!item.monitorStale) {
+        continue;
+      }
       // FB Changed (20261214): a slow source uses its own limit. The old line
       // applied the short limit to every source.
       // if (item.state == HealthState.ok && item.age > limit) {

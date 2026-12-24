@@ -64,7 +64,13 @@ class TileFrame extends ConsumerWidget {
           // ),
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 8, 10, 2),
-            child: Row(
+            // FB Changed (20261224): a narrow title row shows the full title
+            // on its own line and the update time below it, so a one column
+            // tile no longer cuts off its title. The old Row line is kept,
+            // commented, for history.
+            // child: Row(
+            /*
+            Row(
               crossAxisAlignment: CrossAxisAlignment.baseline,
               textBaseline: TextBaseline.alphabetic,
               children: [
@@ -95,6 +101,78 @@ class TileFrame extends ConsumerWidget {
                   ),
                 ],
               ],
+            ),
+            */
+            child: LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints box) {
+                final TextStyle titleStyle = TextStyle(
+                  fontSize: theme?.titleSize ?? 13,
+                  letterSpacing: (theme?.letterSpacing ?? 1) * 0.8,
+                  color: theme?.textDim ?? const Color(0xFF8AA4BD),
+                  fontWeight: FontWeight.w600,
+                );
+                final TextStyle updatedStyle = TextStyle(
+                  fontSize: 9.5,
+                  color: (theme?.textDim ?? const Color(0xFF8AA4BD)).withValues(
+                    alpha: 0.85,
+                  ),
+                  fontWeight: FontWeight.w500,
+                );
+                final String updatedText = updatedAt == null
+                    ? ''
+                    : _updatedLabel(updatedAt!, controller.profile.hour12);
+                if (box.maxWidth < 160.0) {
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          title.toUpperCase(),
+                          maxLines: 1,
+                          style: titleStyle,
+                        ),
+                      ),
+                      if (updatedAt != null) ...<Widget>[
+                        const SizedBox(height: 1),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            updatedText,
+                            maxLines: 1,
+                            style: updatedStyle,
+                          ),
+                        ),
+                      ],
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title.toUpperCase(),
+                        overflow: TextOverflow.ellipsis,
+                        style: titleStyle,
+                      ),
+                    ),
+                    if (updatedAt != null) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        updatedText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: updatedStyle,
+                      ),
+                    ],
+                  ],
+                );
+              },
             ),
           ),
           Expanded(

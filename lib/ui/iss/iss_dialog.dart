@@ -34,6 +34,8 @@ class IssDialog extends StatefulWidget {
 
 class _IssDialogState extends State<IssDialog> {
   late int _days;
+  // FB Changed (20261224): the default tile view choice, next pass or list.
+  late bool _listView;
   late final TextEditingController _lat;
   late final TextEditingController _lon;
   String? _error;
@@ -43,6 +45,8 @@ class _IssDialogState extends State<IssDialog> {
   void initState() {
     super.initState();
     _days = widget.controller.profile.issDays.clamp(1, 14).toInt();
+    // FB Changed (20261224): start with the saved default tile view.
+    _listView = widget.controller.profile.issListView;
     final lat = widget.controller.profile.issLatitude;
     final lon = widget.controller.profile.issLongitude;
     _lat = TextEditingController(
@@ -104,11 +108,20 @@ class _IssDialogState extends State<IssDialog> {
       _error = null;
     });
     try {
+      // FB Changed (20261224): apply also saves the default tile view. The
+      // old call is kept, commented, for history.
+      // await widget.controller.updateIssSettings(
+      //   days: _days,
+      //   latitude: latitude,
+      //   longitude: longitude,
+      //   useStationLocation: station,
+      // );
       await widget.controller.updateIssSettings(
         days: _days,
         latitude: latitude,
         longitude: longitude,
         useStationLocation: station,
+        listView: _listView,
       );
       if (!mounted) {
         return;
@@ -224,6 +237,37 @@ class _IssDialogState extends State<IssDialog> {
                       ),
                     ],
                   ),
+                  // FB Changed (20261224): the dialog sets the default tile
+                  // view. The tile itself also has a button to switch views.
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      Text(
+                        'Default tile view',
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                      ChoiceChip(
+                        key: const Key('iss-default-details'),
+                        label: const Text('Next pass'),
+                        selected: !_listView,
+                        onSelected: busy
+                            ? null
+                            : (_) => setState(() => _listView = false),
+                      ),
+                      ChoiceChip(
+                        key: const Key('iss-default-list'),
+                        label: const Text('Pass list'),
+                        selected: _listView,
+                        onSelected: busy
+                            ? null
+                            : (_) => setState(() => _listView = true),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
                   Row(
                     children: <Widget>[
                       Expanded(

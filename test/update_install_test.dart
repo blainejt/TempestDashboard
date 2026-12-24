@@ -463,8 +463,9 @@ void main() {
       // FB Changed (20261224): the app version is 0.6.5 now, so the pending version is 0.6.6 to model an update that did not finish. The old line is kept, commented, for history.
       // jsonEncode(<String, dynamic>{'version': '0.6.5'}),
       // FB Changed (20261224): the app version is 0.6.6 now, so the pending version is 0.6.7 to model an update that did not finish. The old line is kept, commented, for history.
-      // jsonEncode(<String, dynamic>{'version': '0.6.6'}),
-      jsonEncode(<String, dynamic>{'version': '0.6.7'}),
+      // FB Changed (20261224): the app version is 0.6.7 now, so the pending version is 0.6.8 to model an update that did not finish. The old line is kept, commented, for history.
+      // jsonEncode(<String, dynamic>{'version': '0.6.7'}),
+      jsonEncode(<String, dynamic>{'version': '0.6.8'}),
     );
     File('${updates.path}/update_error.txt').writeAsStringSync(
       'The update could not be copied. The old version was kept.',
@@ -472,8 +473,10 @@ void main() {
     Directory('${updates.path}/waiting').createSync();
     // FB Changed (20261224): add a started marker, so this failed update test
     // checks that cleanup removes it too.
+    // FB Changed (20261224): the started marker holds the pending version 0.6.8 now. The old line is kept, commented, for history.
+    // ..writeAsStringSync('0.6.7');
     final startedMarker = File('${updates.path}/$updateStartedMarkerName')
-      ..writeAsStringSync('0.6.7');
+      ..writeAsStringSync('0.6.8');
     final service = UpdateInstallService(platformKey: 'windows-x64');
     final note = await service.finishPendingUpdate(
       supportDir: support,

@@ -88,6 +88,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   // FB Changed (20261222): true shows the scrolling alert ticker in the footer
   // while alerts are active.
   bool _showAlertTicker = true;
+  // FB Changed (20261224): true starts the ISS tile in the pass list when more
+  // than one pass is ahead.
+  bool _issListView = false;
   // FB Changed (20261221): saved local error reports shown at the top of
   // Settings, newest first.
   List<SavedErrorReport> _savedReports = const <SavedErrorReport>[];
@@ -129,6 +132,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _alwaysShowScrollbar = controller.profile.alwaysShowScrollbar;
     // FB Changed (20261222): show the saved alert ticker choice.
     _showAlertTicker = controller.profile.showAlertTicker;
+    // FB Changed (20261224): show the saved ISS tile default view.
+    _issListView = controller.profile.issListView;
     // FB Changed (20261221): load the saved local error reports for the notice
     // at the top of Settings.
     _savedReports = _readSavedReports(controller);
@@ -774,6 +779,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 value: _showAlertTicker,
                 onChanged: (value) =>
                     setState(() => _showAlertTicker = value),
+              ),
+              // FB Changed (20261224): the ISS tile default view switch. Off
+              // starts with the next pass details; on starts with the pass
+              // list when more than one pass is ahead.
+              SwitchListTile(
+                key: const Key('iss-list-default'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Start ISS tile with pass list'),
+                subtitle: const Text(
+                  'Off starts with the next pass details. On starts with the '
+                  'pass list when more than one pass is ahead. With one pass '
+                  'the tile shows its details.',
+                ),
+                value: _issListView,
+                onChanged: (value) => setState(() => _issListView = value),
               ),
               const SizedBox(height: 14),
               const _Section('Loops and image sources', help: 'loops'),
@@ -1656,6 +1676,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         alwaysShowScrollbar: _alwaysShowScrollbar,
         // FB Changed (20261222): save the alert ticker choice.
         showAlertTicker: _showAlertTicker,
+        // FB Changed (20261224): save the ISS tile default view choice.
+        issListView: _issListView,
       );
       // FB Changed (20261220): apply the chosen window mode at once on a
       // desktop. A failed change is logged and shown; the settings stay saved.
@@ -1712,6 +1734,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     // FB Changed (20261222): a changed alert ticker switch counts as an
     // unsaved change too.
     if (_showAlertTicker != profile.showAlertTicker) {
+      return true;
+    }
+    // FB Changed (20261224): a changed ISS tile default view counts as an
+    // unsaved change too.
+    if (_issListView != profile.issListView) {
       return true;
     }
     // FB Changed (20261221): a changed title clock size counts as an unsaved

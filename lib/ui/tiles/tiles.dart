@@ -286,7 +286,11 @@ class TileBuilder extends StatelessWidget {
       // list on a tap. It only shows the next visible pass. The old comment
       // stays above, for history.
       case 'iss':
-        return _IssTile(controller: controller);
+        // FB Changed (20261224): the tile knows its column span, so a one
+        // column tile can use the narrow layout that keeps its words
+        // readable. The old line is kept, commented, for history.
+        // return _IssTile(controller: controller);
+        return _IssTile(controller: controller, columns: tile.w);
       default:
         return const Center(child: Text('Unknown tile type'));
     }
@@ -1148,12 +1152,33 @@ class _WindTile extends StatelessWidget {
         // FB Changed (20261215): the gap before the dial and the blank space
         // after it are shared by the layout and the sock size cap.
         const double dialGap = 8.0;
-        const double dialEdge = 22.0;
+        // FB Changed (20261224): the compass now fills the space. The 22 px
+        // blank space at the right edge is gone, so the compass reaches the
+        // content edge. The tile frame already keeps 10 px of padding. The old
+        // line is kept, commented, for history.
+        // const double dialEdge = 22.0;
+        const double dialEdge = 0.0;
         // FB Changed (20261215): the dial used to be 64 px. It now grows with
         // the tile height and leaves 22 px of blank space at the right edge.
-        final dial = (math.min(math.min(132.0, maxHeight - 6), maxWidth * 0.38))
-            .clamp(0.0, 132.0)
-            .toDouble();
+        // FB Changed (20261224): the compass now grows with the tile height
+        // with no 132 px cap and fills the width that the data column does
+        // not need, so a larger tile gets a larger compass. On a narrow tile
+        // the data column keeps at least half the width (up to 130 px), so
+        // the wind value and labels stay readable. The old fixed cap lines
+        // are kept, commented, for history.
+        // final dial = (math.min(math.min(132.0, maxHeight - 6), maxWidth * 0.38))
+        //     .clamp(0.0, 132.0)
+        //     .toDouble();
+        final double compassHeightFit = math.max(0.0, maxHeight);
+        final double dataMinWidth = math.min(
+          130.0,
+          math.max(0.0, maxWidth * 0.5),
+        );
+        final double compassWidthFit = math.max(
+          0.0,
+          maxWidth - dialGap - dialEdge - dataMinWidth,
+        );
+        final double dial = math.min(compassHeightFit, compassWidthFit);
         // FB Changed (20261215): the sock is 64 px at the normal tile height.
         // It shrinks in a short or narrow tile, so the moved sock never
         // overflows, and it keeps at least 36 px so a one column tile still
@@ -1239,6 +1264,186 @@ class _WindTile extends StatelessWidget {
                 math.min(maxHeight * 0.44, 64.0),
                 math.max(36.0, dataWidth - 36.0),
               );
+        // FB Changed (20261224): the data column is now a local builder, so
+        // the side-by-side layout and the new stacked layout share one copy.
+        // It holds the same content that used to sit inline in the Row below.
+        Widget dataColumn(double width) {
+          return SizedBox(
+            width: width,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  flex: 4,
+                  child: width < 72.0
+                      ? FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Text(
+                                units.windSpeed(obs.windAvg)
+                                    .toStringAsFixed(0),
+                                style: _valueStyle(context, 46),
+                              ),
+                              if (showSock) ...[
+                                const SizedBox(width: 8),
+                                _WindSock(
+                                  key: const ValueKey('wind-sock'),
+                                  speedMps: obs.windAvg,
+                                  speedLabel: units.windLabel(obs.windAvg),
+                                  colour: Theme.of(
+                                    context,
+                                  ).colorScheme.primary,
+                                  direction: obs.windDirection,
+                                  size: sockSize,
+                                ),
+                              ],
+                            ],
+                          ),
+                        )
+                      : Row(
+                          children: [
+                            Expanded(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  units.windSpeed(obs.windAvg)
+                                      .toStringAsFixed(0),
+                                  style: _valueStyle(context, 46),
+                                ),
+                              ),
+                            ),
+                            if (showSock && !tallSock) ...[
+                              const SizedBox(width: 8),
+                              _WindSock(
+                                key: const ValueKey('wind-sock'),
+                                speedMps: obs.windAvg,
+                                speedLabel: units.windLabel(obs.windAvg),
+                                colour: Theme.of(context).colorScheme.primary,
+                                direction: obs.windDirection,
+                                size: sockSize,
+                              ),
+                            ],
+                          ],
+                        ),
+                ),
+                Flexible(
+                  flex: 7,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          units.windLabel(obs.windAvg).split(' ').last,
+                          style: _labelStyle(context),
+                        ),
+                        const SizedBox(height: 2),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Transform.rotate(
+                              angle: obs.windDirection * math.pi / 180,
+                              child: const Icon(
+                                Icons.navigation,
+                                size: 12,
+                                color: Colors.white70,
+                              ),
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              'From $direction · '
+                              '${obs.windDirection.toStringAsFixed(0)}°',
+                              style: _labelStyle(context).copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Tooltip(
+                          message:
+                              'Gust is the highest 3-second wind sample in '
+                              '$window',
+                          child: Text(
+                            'Gust ${units.windLabel(obs.windGust)}',
+                            style: _labelStyle(context),
+                          ),
+                        ),
+                        Tooltip(
+                          message:
+                              'Lull is the lowest 3-second wind sample in '
+                              '$window',
+                          child: Text(
+                            'Lull ${units.windLabel(obs.windLull)}',
+                            style: _labelStyle(context),
+                          ),
+                        ),
+                        Tooltip(
+                          message:
+                              'Highest gust today from the station '
+                              'statistics',
+                          child: Text(
+                            'Max gust '
+                            '${gustToday == null ? '—' : units.windLabel(gustToday)}',
+                            style: _labelStyle(context).copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+        // FB Changed (20261224): a tile that is taller than it is wide stacks
+        // the compass above the data, so the compass uses the tile width and
+        // fills most of the height. Side by side would hold the compass to the
+        // narrow width left by the data column.
+        if (showRose && maxHeight > maxWidth) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                flex: 58,
+                child: LayoutBuilder(
+                  builder: (BuildContext context, BoxConstraints box) {
+                    final double side = math.max(
+                      0.0,
+                      math.min(box.maxWidth, box.maxHeight),
+                    );
+                    return Center(
+                      child: SizedBox(
+                        key: const ValueKey('wind-compass'),
+                        width: side,
+                        height: side,
+                        child: _WindCompass(
+                          speedMps: obs.windAvg,
+                          direction: obs.windDirection,
+                          colour: Theme.of(context).colorScheme.primary,
+                          speedLabel: units.windLabel(obs.windAvg),
+                          labelScale: _TileTextScale.of(context),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: dialGap),
+              Expanded(flex: 42, child: dataColumn(maxWidth)),
+            ],
+          );
+        }
         return Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -1270,6 +1475,11 @@ class _WindTile extends StatelessWidget {
             // commented, for history.
             // Expanded(
             //   child: Column(
+            // FB Changed (20261224): the data column now lives in the local
+            // dataColumn builder above, so the side-by-side and the stacked
+            // layouts share one copy. The old inline block is kept, commented,
+            // for history.
+            /*
             SizedBox(
               width: dataWidth,
               child: Column(
@@ -1508,6 +1718,8 @@ class _WindTile extends StatelessWidget {
                 ],
               ),
             ),
+            */
+            dataColumn(dataWidth),
             // FB Changed (20261215): the tall sock now sits to the right of
             // the data and left of the dial, with a gap on each side. The old
             // left-edge sock block at the top of the Row is kept, commented,
@@ -8943,9 +9155,15 @@ class _SpacerTile extends StatelessWidget {
 // countdown, the time since a pass started, and the station marker stay
 // current. It reads the pass list and the orbit record from the controller.
 class _IssTile extends StatefulWidget {
-  const _IssTile({required this.controller});
+  // FB Changed (20261224): the tile takes its width in grid columns, so it
+  // knows when it is one column wide. The old line is kept, commented, for
+  // history.
+  // const _IssTile({required this.controller});
+  const _IssTile({required this.controller, required this.columns});
 
   final AppController controller;
+  // FB Changed (20261224): the tile width in grid columns.
+  final double columns;
 
   @override
   State<_IssTile> createState() => _IssTileState();
@@ -8953,6 +9171,26 @@ class _IssTile extends StatefulWidget {
 
 class _IssTileState extends State<_IssTile> {
   Timer? _tick;
+  // FB Changed (20261224): the tile view switch. Null follows the default view
+  // from the ISS settings; true shows the pass list and false shows the next
+  // pass details. The globe map stays on the tile in both views.
+  bool? _listOverride;
+
+  // FB Changed (20261224): switches the tile text to the pass list.
+  void _showPassList() {
+    if (_listOverride == true) {
+      return;
+    }
+    setState(() => _listOverride = true);
+  }
+
+  // FB Changed (20261224): switches the tile text back to the next pass.
+  void _showNextPass() {
+    if (_listOverride == false) {
+      return;
+    }
+    setState(() => _listOverride = false);
+  }
 
   @override
   void initState() {
@@ -9015,6 +9253,27 @@ class _IssTileState extends State<_IssTile> {
         final inProgress = spotting.inProgress;
         final next = spotting.next;
         final highlightPass = spotting.highlight;
+        // FB Changed (20261224): the caption under the globe map says what the
+        // map shows now: the current station position, or the spotting pass
+        // when it is near or in view.
+        final String mapCaption;
+        if (inProgress != null) {
+          mapCaption = 'Spotting now';
+        } else if (highlightPass != null) {
+          mapCaption = 'Upcoming spotting';
+        } else {
+          mapCaption = 'Current ISS position';
+        }
+        // FB Changed (20261224): the upcoming passes in time order feed the
+        // tile list and the "x many upcoming" count. More than one pass lets
+        // the tile switch between the next pass and the list.
+        final upcoming = controller.issUpcomingPasses.toList()
+          ..sort((a, b) => a.riseUtc.compareTo(b.riseUtc));
+        // FB Changed (20261224): the count label now reads "x upcoming", with
+        // no "many".
+        final hasList = upcoming.length > 1;
+        final showList =
+            hasList && (_listOverride ?? controller.profile.issListView);
         return LayoutBuilder(
           builder: (context, box) {
             final widthOk = box.maxWidth.isFinite;
@@ -9022,14 +9281,71 @@ class _IssTileState extends State<_IssTile> {
             final maxWidth = widthOk ? box.maxWidth : 320.0;
             final maxHeight = heightOk ? box.maxHeight : 140.0;
             final compact = maxWidth < 300;
-            final info = _issInfo(
-              context,
-              controller,
-              nowUtc,
-              inProgress,
-              next,
-              compact,
-            );
+            // FB Changed (20261224): a one column tile, or a very narrow
+            // tile, uses the narrow layout. It keeps the map caption and the
+            // text at a readable size, wraps the text, and scrolls when the
+            // text is taller than the tile.
+            final narrow =
+                maxWidth < 300 && (widget.columns < 1.5 || maxWidth < 146.0);
+            // FB Changed (20261224): the tile text now shows the pass list
+            // when the list view is selected, or the next pass details with a
+            // count button when more than one pass is ahead. The old call is
+            // kept, commented, for history.
+            // final info = _issInfo(
+            //   context,
+            //   controller,
+            //   nowUtc,
+            //   inProgress,
+            //   next,
+            //   compact,
+            // );
+            // FB Changed (20261224): the count button now sits in a fixed
+            // control row outside the scaled text, so _issInfo no longer takes
+            // the count or callback. The old call is kept, commented, for
+            // history.
+            // final info = showList
+            //     ? _issPassList(context, controller, upcoming)
+            //     : _issInfo(
+            //         context,
+            //         controller,
+            //         nowUtc,
+            //         inProgress,
+            //         next,
+            //         compact,
+            //         upcomingCount: upcoming.length,
+            //         onShowList: _showPassList,
+            //       );
+            // FB Changed (20261224): the narrow layout uses the wrapped text
+            // builders. The old lines are kept, commented, for history.
+            // final info = showList
+            //     ? _issPassList(context, controller, upcoming)
+            //     : _issInfo(
+            //         context,
+            //         controller,
+            //         nowUtc,
+            //         inProgress,
+            //         next,
+            //         compact,
+            //       );
+            final info = showList
+                ? (narrow
+                      ? _issPassListNarrow(context, controller, upcoming)
+                      : _issPassList(context, controller, upcoming))
+                : _issInfo(
+                    context,
+                    controller,
+                    nowUtc,
+                    inProgress,
+                    next,
+                    compact,
+                    narrow: narrow,
+                    // FB Changed (20261224): a short narrow tile uses the
+                    // short labels, so the start time and the countdown fit
+                    // above the map on a two row tile. The old closing line
+                    // is kept, commented, for history.
+                    // );
+                    short: narrow && (maxHeight - 8.0) < 140.0,
+                  );
             final map = IssGlobe(
               key: const ValueKey('iss-globe'),
               nowUtc: nowUtc,
@@ -9037,41 +9353,112 @@ class _IssTileState extends State<_IssTile> {
               observer: controller.issLocationPoint,
               highlightPass: highlightPass,
             );
-            final iconWidth = compact ? 54.0 : 66.0;
-            final icon = Positioned(
-              top: 0,
-              right: 0,
-              child: IgnorePointer(
-                child: IssPassingIcon(
-                  key: const ValueKey('iss-icon'),
-                  width: iconWidth,
-                  height: iconWidth * 0.46,
-                ),
+            // FB Changed (20261224): the station icon is smaller on a narrow
+            // tile, so it does not cover most of the map. The old line is
+            // kept, commented, for history.
+            // final iconWidth = compact ? 54.0 : 66.0;
+            final iconWidth = narrow ? 36.0 : (compact ? 54.0 : 66.0);
+            // FB Changed (20261224): the icon is no longer placed over the
+            // whole tile here. On a narrow tile the map block puts it at the
+            // top right corner of the map, so it never covers the words when
+            // the words come first. The old block is kept, commented, for
+            // history.
+            // final icon = Positioned(
+            //   top: 0,
+            //   right: 0,
+            //   child: IgnorePointer(
+            //     child: IssPassingIcon(
+            //       key: const ValueKey('iss-icon'),
+            //       width: iconWidth,
+            //       height: iconWidth * 0.46,
+            //     ),
+            //   ),
+            // );
+            final icon = IgnorePointer(
+              child: IssPassingIcon(
+                key: const ValueKey('iss-icon'),
+                width: iconWidth,
+                height: iconWidth * 0.46,
               ),
             );
             // Wide tiles put the words on the left and the map on the right,
             // like the Sun tile. Tall tiles stack the map above the words.
             Widget content;
-            if (maxHeight > maxWidth * 1.05) {
+            // FB Changed (20261224): a narrow tile stacks the map above the
+            // wrapped words and scrolls when needed. The old if line is kept,
+            // commented, for history.
+            // if (maxHeight > maxWidth * 1.05) {
+            if (narrow) {
+              content = _issNarrowArea(
+                context,
+                // FB Changed (20261224): the narrow map block now holds the
+                // station icon. The old line is kept, commented, for history.
+                // mapBlock: _issMapBlockNarrow(context, map, mapCaption),
+                mapBlock: _issMapBlockNarrow(
+                  context,
+                  map,
+                  mapCaption,
+                  icon,
+                ),
+                info: info,
+                showList: showList,
+                upcomingCount: upcoming.length,
+                innerHeight: maxHeight - 8.0,
+              );
+            } else if (maxHeight > maxWidth * 1.05) {
               content = Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // FB Changed (20261224): the map now sits above its caption.
+                  // The old map block is kept, commented, for history.
+                  // Expanded(
+                  //   flex: 4,
+                  //   child: Center(
+                  //     child: AspectRatio(aspectRatio: 2, child: map),
+                  //   ),
+                  // ),
                   Expanded(
                     flex: 4,
-                    child: Center(
-                      child: AspectRatio(aspectRatio: 2, child: map),
-                    ),
+                    child: _issMapBlock(context, map, mapCaption),
                   ),
                   const SizedBox(height: 4),
+                  // FB Changed (20261224): the pass list fills the space so
+                  // it can scroll; details stay in the fitted box. The old
+                  // block is kept, commented, for history.
+                  // Expanded(
+                  //   flex: 5,
+                  //   child: Align(
+                  //     alignment: Alignment.centerLeft,
+                  //     child: FittedBox(
+                  //       fit: BoxFit.scaleDown,
+                  //       alignment: Alignment.centerLeft,
+                  //       child: info,
+                  //     ),
+                  //   ),
+                  // ),
+                  // FB Changed (20261224): the info area helper keeps the
+                  // count button outside the scaled details. The old block is
+                  // kept, commented, for history.
+                  // Expanded(
+                  //   flex: 5,
+                  //   child: showList
+                  //       ? info
+                  //       : Align(
+                  //           alignment: Alignment.centerLeft,
+                  //           child: FittedBox(
+                  //             fit: BoxFit.scaleDown,
+                  //             alignment: Alignment.centerLeft,
+                  //             child: info,
+                  //           ),
+                  //         ),
+                  // ),
                   Expanded(
                     flex: 5,
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: info,
-                      ),
+                    child: _issInfoArea(
+                      context,
+                      info: info,
+                      showList: showList,
+                      upcomingCount: upcoming.length,
                     ),
                   ),
                 ],
@@ -9079,32 +9466,92 @@ class _IssTileState extends State<_IssTile> {
             } else {
               content = Row(
                 children: [
+                  // FB Changed (20261224): the pass list fills the space so
+                  // it can scroll; details stay in the fitted box. The old
+                  // block is kept, commented, for history.
+                  // Expanded(
+                  //   flex: compact ? 6 : 5,
+                  //   child: Align(
+                  //     alignment: Alignment.centerLeft,
+                  //     child: FittedBox(
+                  //       fit: BoxFit.scaleDown,
+                  //       alignment: Alignment.centerLeft,
+                  //       child: info,
+                  //     ),
+                  //   ),
+                  // ),
+                  // FB Changed (20261224): the info area helper keeps the
+                  // count button outside the scaled details. The old block is
+                  // kept, commented, for history.
+                  // Expanded(
+                  //   flex: compact ? 6 : 5,
+                  //   child: showList
+                  //       ? info
+                  //       : Align(
+                  //           alignment: Alignment.centerLeft,
+                  //           child: FittedBox(
+                  //             fit: BoxFit.scaleDown,
+                  //             alignment: Alignment.centerLeft,
+                  //             child: info,
+                  //           ),
+                  //         ),
+                  // ),
+                  // FB Changed (20261224): the compact info column now gets a
+                  // little more width, so the pass list rows and the details
+                  // need less scaling on a small tile. The old block is kept,
+                  // commented, for history.
+                  // Expanded(
+                  //   flex: compact ? 6 : 5,
+                  //   child: _issInfoArea(
+                  //     context,
+                  //     info: info,
+                  //     showList: showList,
+                  //     upcomingCount: upcoming.length,
+                  //   ),
+                  // ),
                   Expanded(
-                    flex: compact ? 6 : 5,
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: info,
-                      ),
+                    flex: compact ? 7 : 5,
+                    child: _issInfoArea(
+                      context,
+                      info: info,
+                      showList: showList,
+                      upcomingCount: upcoming.length,
                     ),
                   ),
                   const SizedBox(width: 8),
+                  // FB Changed (20261224): the map now sits above its caption.
+                  // The old map block is kept, commented, for history.
+                  // Expanded(
+                  //   flex: 5,
+                  //   child: Center(
+                  //     child: AspectRatio(aspectRatio: 2, child: map),
+                  //   ),
+                  // ),
                   Expanded(
                     flex: 5,
-                    child: Center(
-                      child: AspectRatio(aspectRatio: 2, child: map),
-                    ),
+                    child: _issMapBlock(context, map, mapCaption),
                   ),
                 ],
               );
             }
             return Padding(
-              padding: const EdgeInsets.all(8),
+              // FB Changed (20261224): a narrow tile keeps 4 px of inner
+              // padding, so the map and the words get more of the tile
+              // width. The old line is kept, commented, for history.
+              // padding: const EdgeInsets.all(8),
+              padding: EdgeInsets.all(narrow ? 4 : 8),
+              // FB Changed (20261224): a narrow tile puts the icon in its map
+              // block. The old child list is kept, commented, for history.
+              // child: Stack(
+              //   fit: StackFit.expand,
+              //   children: [content, icon],
+              // ),
               child: Stack(
                 fit: StackFit.expand,
-                children: [content, icon],
+                children: [
+                  content,
+                  if (!narrow) Positioned(top: 0, right: 0, child: icon),
+                ],
               ),
             );
           },
@@ -9113,42 +9560,132 @@ class _IssTileState extends State<_IssTile> {
     );
   }
 
+  // FB Changed (20261224): the globe map block with a caption under the map.
+  // The caption says what the map shows: the current station position, or the
+  // spotting pass that is near or in view. The map is flexible, so it shrinks
+  // a little to keep the caption on the tile.
+  Widget _issMapBlock(BuildContext context, Widget map, String caption) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Flexible(
+            child: AspectRatio(aspectRatio: 2, child: map),
+          ),
+          const SizedBox(height: 3),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              caption,
+              key: const ValueKey('iss-map-caption'),
+              maxLines: 1,
+              style: _labelStyle(context, size: 10),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// FB Changed (20261221): the words of the tile. The next pass shows a
   /// countdown. A pass in view counts up from its start time. The map always
   /// shows the station and the day and night sides, even with no pass.
+  // FB Changed (20261224): the count button moved to _issInfoArea outside the
+  // scaled text, so the method has its original signature again. The earlier
+  // optional parameter version is kept, commented, for history.
+  // Widget _issInfo(
+  //   BuildContext context,
+  //   AppController controller,
+  //   DateTime nowUtc,
+  //   IssPass? inProgress,
+  //   IssPass? next,
+  //   bool compact, {
+  //   int upcomingCount = 0,
+  //   VoidCallback? onShowList,
+  // }) {
+  // FB Changed (20261224): the narrow layout calls _issInfo with narrow true,
+  // so its text wraps at a readable size. The old signature is kept,
+  // commented, for history.
+  // Widget _issInfo(
+  //   BuildContext context,
+  //   AppController controller,
+  //   DateTime nowUtc,
+  //   IssPass? inProgress,
+  //   IssPass? next,
+  //   bool compact,
+  // ) {
   Widget _issInfo(
     BuildContext context,
     AppController controller,
     DateTime nowUtc,
     IssPass? inProgress,
     IssPass? next,
-    bool compact,
-  ) {
+    bool compact, {
+    bool narrow = false,
+    // FB Changed (20261224): the short flag gives a short narrow tile its
+    // short labels. The old signature is kept, commented, for history.
+    // }) {
+    bool short = false,
+  }) {
     final hour12 = controller.profile.hour12;
-    final theme = Theme.of(context);
+    // FB Changed (20261224): the start line helper now reads the theme, so
+    // this line is no longer used here. The old line is kept, commented, for
+    // history.
+    // final theme = Theme.of(context);
     final message = controller.issMessage;
     final children = <Widget>[];
     if (inProgress != null) {
       final since = nowUtc.difference(inProgress.riseUtc);
-      children.add(
-        Text('ISS visible now', style: _labelStyle(context, size: 12)),
-      );
-      children.add(const SizedBox(height: 2));
+      // FB Changed (20261224): a short narrow tile uses a one line label, so
+      // the countdown fits above the map on a two row tile. The old line is
+      // kept, commented, for history.
+      // children.add(
+      //   Text('ISS visible now', style: _labelStyle(context, size: 12)),
+      // );
       children.add(
         Text(
-          'Since ${clock(inProgress.riseUtc, hour12: hour12)}',
-          style: _labelStyle(context, size: 14).copyWith(
-            color: theme.colorScheme.onSurface,
-            fontWeight: FontWeight.w600,
-          ),
+          narrow && short ? 'Visible now' : 'ISS visible now',
+          style: _labelStyle(context, size: 12),
         ),
       );
       children.add(const SizedBox(height: 2));
+      // FB Changed (20261224): the narrow layout uses the split start line
+      // helper. The old block is kept, commented, for history.
+      // children.add(
+      //   Text(
+      //     'Since ${clock(inProgress.riseUtc, hour12: hour12)}',
+      //     style: _labelStyle(context, size: 14).copyWith(
+      //       color: theme.colorScheme.onSurface,
+      //       fontWeight: FontWeight.w600,
+      //     ),
+      //   ),
+      // );
       children.add(
-        Text(
-          issSinceLabel(since),
-          key: const ValueKey('iss-countdown'),
-          style: _valueStyle(context, 30, color: issGlobeVisibleTrackColour),
+        _issStartLine(
+          context,
+          'Since ${clock(inProgress.riseUtc, hour12: hour12)}',
+          narrow,
+        ),
+      );
+      children.add(const SizedBox(height: 2));
+      // FB Changed (20261224): on a narrow tile the countdown stays on one
+      // line and scales to the tile width. The old block is kept, commented,
+      // for history.
+      // children.add(
+      //   Text(
+      //     issSinceLabel(since),
+      //     key: const ValueKey('iss-countdown'),
+      //     style: _valueStyle(context, 30, color: issGlobeVisibleTrackColour),
+      //   ),
+      // );
+      children.add(
+        _issFitLine(
+          narrow,
+          Text(
+            issSinceLabel(since),
+            key: const ValueKey('iss-countdown'),
+            style: _valueStyle(context, 30, color: issGlobeVisibleTrackColour),
+          ),
         ),
       );
       children.add(const SizedBox(height: 2));
@@ -9160,10 +9697,22 @@ class _IssTileState extends State<_IssTile> {
       //     style: _valueStyle(context, 22),
       //   ),
       // );
+      // FB Changed (20261224): on a narrow tile the max height stays on one
+      // line and scales to the tile width. The old block is kept, commented,
+      // for history.
+      // children.add(
+      //   Text(
+      //     'Max height ${inProgress.maxElevationDeg.round()}°',
+      //     style: _valueStyle(context, 22),
+      //   ),
+      // );
       children.add(
-        Text(
-          'Max height ${inProgress.maxElevationDeg.round()}°',
-          style: _valueStyle(context, 22),
+        _issFitLine(
+          narrow,
+          Text(
+            'Max height ${inProgress.maxElevationDeg.round()}°',
+            style: _valueStyle(context, 22),
+          ),
         ),
       );
       children.add(const SizedBox(height: 2));
@@ -9180,16 +9729,35 @@ class _IssTileState extends State<_IssTile> {
       //     style: _labelStyle(context, size: 12),
       //   ),
       // );
-      children.add(
-        Text(
+      // FB Changed (20261224): on a narrow tile the visible part starts on a
+      // new line, so the text breaks at a word and not in the middle of a
+      // height. The old block is kept, commented, for history.
+      // children.add(
+      //   Text(
+      //     '${inProgress.appearsDirection} '
+      //     '${inProgress.riseElevationDeg.round()}° → '
+      //     '${inProgress.disappearsDirection} '
+      //     '${inProgress.setElevationDeg.round()}° · '
+      //     'visible ${issDurationLabel(inProgress.duration)} · '
+      //     '${compact ? 'sets' : 'peak'} '
+      //     '${clock(compact ? inProgress.setUtc : inProgress.peakUtc, hour12: hour12)}',
+      //     style: _labelStyle(context, size: 12),
+      //   ),
+      // );
+      final String inProgressLine =
           '${inProgress.appearsDirection} '
           '${inProgress.riseElevationDeg.round()}° → '
           '${inProgress.disappearsDirection} '
           '${inProgress.setElevationDeg.round()}° · '
           'visible ${issDurationLabel(inProgress.duration)} · '
           '${compact ? 'sets' : 'peak'} '
-          '${clock(compact ? inProgress.setUtc : inProgress.peakUtc, hour12: hour12)}',
-          style: _labelStyle(context, size: 12),
+          '${clock(compact ? inProgress.setUtc : inProgress.peakUtc, hour12: hour12)}';
+      children.add(
+        Text(
+          narrow ? inProgressLine.replaceFirst(' · ', '\n') : inProgressLine,
+          // FB Changed (20261224): the narrow tile uses an 11 px line, so the
+          // direction and the visible time each stay on their own line.
+          style: _labelStyle(context, size: narrow ? 11 : 12),
         ),
       );
       // FB Changed (20261224): show the calculated visual magnitude at the
@@ -9204,28 +9772,59 @@ class _IssTileState extends State<_IssTile> {
     } else if (next != null) {
       final remaining = next.riseUtc.difference(nowUtc);
       final soon = remaining <= const Duration(minutes: 10);
-      children.add(
-        Text('Next visible ISS pass', style: _labelStyle(context, size: 12)),
-      );
-      children.add(const SizedBox(height: 2));
+      // FB Changed (20261224): a short narrow tile uses a one line label, so
+      // the start time and the countdown fit above the map on a two row tile.
+      // The old line is kept, commented, for history.
+      // children.add(
+      //   Text('Next visible ISS pass', style: _labelStyle(context, size: 12)),
+      // );
       children.add(
         Text(
-          issPassStartLabel(next.riseUtc, hour12),
-          style: _labelStyle(context, size: 14).copyWith(
-            color: theme.colorScheme.onSurface,
-            fontWeight: FontWeight.w600,
-          ),
+          narrow && short ? 'Next pass' : 'Next visible ISS pass',
+          style: _labelStyle(context, size: 12),
         ),
       );
       children.add(const SizedBox(height: 2));
+      // FB Changed (20261224): the narrow layout uses the split start line
+      // helper. The old block is kept, commented, for history.
+      // children.add(
+      //   Text(
+      //     issPassStartLabel(next.riseUtc, hour12),
+      //     style: _labelStyle(context, size: 14).copyWith(
+      //       color: theme.colorScheme.onSurface,
+      //       fontWeight: FontWeight.w600,
+      //     ),
+      //   ),
+      // );
       children.add(
-        Text(
-          issCountdownLabel(remaining),
-          key: const ValueKey('iss-countdown'),
-          style: _valueStyle(
-            context,
-            30,
-            color: soon ? issGlobeVisibleTrackColour : null,
+        _issStartLine(context, issPassStartLabel(next.riseUtc, hour12), narrow),
+      );
+      children.add(const SizedBox(height: 2));
+      // FB Changed (20261224): on a narrow tile the countdown stays on one
+      // line and scales to the tile width. The old block is kept, commented,
+      // for history.
+      // children.add(
+      //   Text(
+      //     issCountdownLabel(remaining),
+      //     key: const ValueKey('iss-countdown'),
+      //     style: _valueStyle(
+      //       context,
+      //       30,
+      //       color: soon ? issGlobeVisibleTrackColour : null,
+      //     ),
+      //   ),
+      // );
+      children.add(
+        _issFitLine(
+          narrow,
+          Text(
+            issCountdownLabel(remaining),
+            key: const ValueKey('iss-countdown'),
+            style: _valueStyle(
+              context,
+              30,
+              color: soon ? issGlobeVisibleTrackColour : null,
+            ),
           ),
         ),
       );
@@ -9238,10 +9837,22 @@ class _IssTileState extends State<_IssTile> {
       //     style: _valueStyle(context, 22),
       //   ),
       // );
+      // FB Changed (20261224): on a narrow tile the max height stays on one
+      // line and scales to the tile width. The old block is kept, commented,
+      // for history.
+      // children.add(
+      //   Text(
+      //     'Max height ${next.maxElevationDeg.round()}°',
+      //     style: _valueStyle(context, 22),
+      //   ),
+      // );
       children.add(
-        Text(
-          'Max height ${next.maxElevationDeg.round()}°',
-          style: _valueStyle(context, 22),
+        _issFitLine(
+          narrow,
+          Text(
+            'Max height ${next.maxElevationDeg.round()}°',
+            style: _valueStyle(context, 22),
+          ),
         ),
       );
       children.add(const SizedBox(height: 2));
@@ -9257,15 +9868,33 @@ class _IssTileState extends State<_IssTile> {
       //     style: _labelStyle(context, size: 12),
       //   ),
       // );
-      children.add(
-        Text(
+      // FB Changed (20261224): on a narrow tile the visible part starts on a
+      // new line, so the text breaks at a word and not in the middle of a
+      // height. The old block is kept, commented, for history.
+      // children.add(
+      //   Text(
+      //     '${next.appearsDirection} '
+      //     '${next.riseElevationDeg.round()}° → '
+      //     '${next.disappearsDirection} '
+      //     '${next.setElevationDeg.round()}° · '
+      //     'visible ${issDurationLabel(next.duration)}'
+      //     '${compact ? '' : ' · peak ${clock(next.peakUtc, hour12: hour12)}'}',
+      //     style: _labelStyle(context, size: 12),
+      //   ),
+      // );
+      final String nextLine =
           '${next.appearsDirection} '
           '${next.riseElevationDeg.round()}° → '
           '${next.disappearsDirection} '
           '${next.setElevationDeg.round()}° · '
           'visible ${issDurationLabel(next.duration)}'
-          '${compact ? '' : ' · peak ${clock(next.peakUtc, hour12: hour12)}'}',
-          style: _labelStyle(context, size: 12),
+          '${compact ? '' : ' · peak ${clock(next.peakUtc, hour12: hour12)}'}';
+      children.add(
+        Text(
+          narrow ? nextLine.replaceFirst(' · ', '\n') : nextLine,
+          // FB Changed (20261224): the narrow tile uses an 11 px line, so the
+          // direction and the visible time each stay on their own line.
+          style: _labelStyle(context, size: narrow ? 11 : 12),
         ),
       );
       // FB Changed (20261224): show the calculated visual magnitude at the
@@ -9289,10 +9918,657 @@ class _IssTileState extends State<_IssTile> {
       children.add(const SizedBox(height: 2));
       children.add(Text(message, style: _labelStyle(context, size: 11)));
     }
+    // FB Changed (20261224): the count button moved to _issInfoArea so it
+    // stays outside the scaled details and keeps a full touch target. The old
+    // block is kept, commented, for history.
+    /*
+    // FB Changed (20261224): when more than one pass is ahead, show the count
+    // button. A tap switches the tile text to the pass list; the globe map
+    // stays in place. With one pass the tile shows its details only.
+    if (upcomingCount > 1 && onShowList != null) {
+      children.add(const SizedBox(height: 4));
+      children.add(
+        TextButton(
+          key: const ValueKey('iss-view-toggle'),
+          onPressed: onShowList,
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            minimumSize: const Size(0, 26),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            visualDensity: VisualDensity.compact,
+          ),
+          child: Text('$upcomingCount many upcoming'),
+        ),
+      );
+    }
+    */
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: children,
+    );
+  }
+
+  // FB Changed (20261224): the pass start line. On a narrow tile it is 12 px
+  // bold and puts the day and the time on two lines, so it stays readable in
+  // a one column tile. The other tiles keep the 14 px single line.
+  Widget _issStartLine(BuildContext context, String label, bool narrow) {
+    final theme = Theme.of(context);
+    if (narrow) {
+      return Text(
+        label.replaceAll(' · ', '\n'),
+        style: _labelStyle(context, size: 12).copyWith(
+          color: theme.colorScheme.onSurface,
+          fontWeight: FontWeight.w600,
+        ),
+      );
+    }
+    return Text(
+      label,
+      style: _labelStyle(context, size: 14).copyWith(
+        color: theme.colorScheme.onSurface,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+  }
+
+  // FB Changed (20261224): on a narrow tile a big value line stays on one
+  // line and scales down to the tile width. On the other tiles the line is
+  // returned as it is, because the whole text block scales there.
+  Widget _issFitLine(bool narrow, Widget line) {
+    if (!narrow) {
+      return line;
+    }
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: line,
+    );
+  }
+
+  // FB Changed (20261224): the narrow map block. The map spans the tile width
+  // and the caption wraps under it at 11 px, so the caption stays readable at
+  // one column. The old fixed block stays for the other tiles.
+  // FB Changed (20261224): the station icon now sits at the top right corner
+  // of the narrow map, so it stays with the map and never covers the words
+  // when the words come first. The old signature is kept, commented, for
+  // history.
+  // Widget _issMapBlockNarrow(
+  //   BuildContext context,
+  //   Widget map,
+  //   String caption,
+  // ) {
+  Widget _issMapBlockNarrow(
+    BuildContext context,
+    Widget map,
+    String caption,
+    Widget icon,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        // FB Changed (20261224): the map and the icon share one stack. The old
+        // line is kept, commented, for history.
+        // AspectRatio(aspectRatio: 2, child: map),
+        Stack(
+          children: <Widget>[
+            AspectRatio(aspectRatio: 2, child: map),
+            Positioned(top: 0, right: 0, child: icon),
+          ],
+        ),
+        const SizedBox(height: 3),
+        Text(
+          caption,
+          key: const ValueKey('iss-map-caption'),
+          textAlign: TextAlign.center,
+          style: _labelStyle(context, size: 11),
+        ),
+      ],
+    );
+  }
+
+  // FB Changed (20261224): the narrow layout for a one column tile. The map
+  // and its caption sit above the words. The words keep a readable size and
+  // wrap, and the area scrolls when it is taller than the tile. The view
+  // button stays at the bottom of the tile when there is room, so it keeps a
+  // full touch target.
+  Widget _issNarrowArea(
+    BuildContext context, {
+    required Widget mapBlock,
+    required Widget info,
+    required bool showList,
+    required int upcomingCount,
+    required double innerHeight,
+  }) {
+    final bool hasButton = showList || upcomingCount > 1;
+    final bool fixedButton = innerHeight >= 74.0;
+    final Widget button = SizedBox(
+      height: 32,
+      width: double.infinity,
+      child: TextButton(
+        key: const ValueKey('iss-view-toggle'),
+        onPressed: showList ? _showNextPass : _showPassList,
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          minimumSize: const Size(0, 32),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          visualDensity: VisualDensity.compact,
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(showList ? 'Next pass' : '$upcomingCount upcoming'),
+        ),
+      ),
+    );
+    // FB Changed (20261224): a short narrow tile (two rows high, the default
+    // ISS size) puts the words first, so the next pass and its countdown show
+    // at once. The map and the rest of the words follow in the scroll. The
+    // old order is kept, commented, for history.
+    // final Widget body = Column(
+    //   crossAxisAlignment: CrossAxisAlignment.stretch,
+    //   children: <Widget>[
+    //     mapBlock,
+    //     const SizedBox(height: 6),
+    //     info,
+    //     const SizedBox(height: 24),
+    //     if (hasButton && !fixedButton) ...<Widget>[
+    //       const SizedBox(height: 6),
+    //       button,
+    //     ],
+    //   ],
+    // );
+    final bool short = innerHeight < 140.0;
+    final Widget body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (short) ...<Widget>[
+          info,
+          const SizedBox(height: 6),
+          mapBlock,
+        ] else ...<Widget>[
+          mapBlock,
+          const SizedBox(height: 6),
+          info,
+        ],
+        // FB Changed (20261224): a small bottom padding lets the last line
+        // scroll clear of the bottom fade.
+        const SizedBox(height: 24),
+        if (hasButton && !fixedButton) ...<Widget>[
+          const SizedBox(height: 6),
+          button,
+        ],
+      ],
+    );
+    final Widget scrollView = showList
+        ? SingleChildScrollView(
+            key: const ValueKey('iss-pass-list'),
+            child: body,
+          )
+        : SingleChildScrollView(child: body);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Expanded(
+          // FB Changed (20261224): the bottom edge of the scroll area fades
+          // out, so a partly visible line looks like a scroll hint and not a
+          // cut line.
+          child: ShaderMask(
+            // FB Changed (20261224): the fade is a short fixed strip at the
+            // bottom edge, so it marks the cut line and never dims a full
+            // line above it. The old percentage gradient is kept, commented,
+            // for history.
+            // shaderCallback: (Rect rect) {
+            //   return const LinearGradient(
+            //     begin: Alignment.topCenter,
+            //     end: Alignment.bottomCenter,
+            //     colors: <Color>[
+            //       Colors.white,
+            //       Colors.white,
+            //       Colors.transparent,
+            //     ],
+            //     stops: <double>[0, 0.90, 1],
+            //   ).createShader(rect);
+            // },
+            shaderCallback: (Rect rect) {
+              // FB Changed (20261224): the fade is 4 px high, so it softens a
+              // cut line and leaves the full line above it crisp. The old
+              // 8 px value is kept, commented, for history.
+              // final double fade = rect.height <= 16.0
+              //     ? 0.4
+              //     : 8.0 / rect.height;
+              final double fade = rect.height <= 12.0
+                  ? 0.4
+                  : 4.0 / rect.height;
+              return LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: const <Color>[
+                  Colors.white,
+                  Colors.white,
+                  Colors.transparent,
+                ],
+                stops: <double>[0, 1.0 - fade, 1],
+              ).createShader(rect);
+            },
+            blendMode: BlendMode.dstIn,
+            child: scrollView,
+          ),
+        ),
+        if (hasButton && fixedButton) ...<Widget>[
+          const SizedBox(height: 2),
+          button,
+        ],
+      ],
+    );
+  }
+
+  // FB Changed (20261224): the pass list on a narrow tile. The count label
+  // and the rows keep their normal text size and wrap, so the list stays
+  // readable at one column. The caller puts this list in the tile scroll.
+  Widget _issPassListNarrow(
+    BuildContext context,
+    AppController controller,
+    List<IssPass> passes,
+  ) {
+    final hour12 = controller.profile.hour12;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          '${passes.length} upcoming',
+          key: const ValueKey('iss-upcoming-count'),
+          style: _labelStyle(context, size: 11),
+        ),
+        const SizedBox(height: 2),
+        for (var i = 0; i < passes.length; i++)
+          KeyedSubtree(
+            key: ValueKey('iss-pass-row-$i'),
+            child: _issPassRowNarrow(context, passes[i], hour12),
+          ),
+      ],
+    );
+  }
+
+  // FB Changed (20261224): one pass row for a narrow tile. Each line wraps at
+  // its normal size instead of scaling down to fit.
+  Widget _issPassRowNarrow(
+    BuildContext context,
+    IssPass pass,
+    bool hour12,
+  ) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Text(
+            issPassStartLabel(pass.riseUtc, hour12),
+            style: _labelStyle(context, size: 11).copyWith(
+              color: theme.colorScheme.onSurface,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          Text(
+            'Max ${pass.maxElevationDeg.round()}° · '
+            '${issDurationLabel(pass.duration)} · '
+            '${issMagnitudeLabel(pass.visualMagnitude)}',
+            style: _labelStyle(context, size: 10),
+          ),
+          Text(
+            '${pass.appearsDirection} ${pass.riseElevationDeg.round()}° → '
+            '${pass.disappearsDirection} ${pass.setElevationDeg.round()}° · '
+            'peak ${clock(pass.peakUtc, hour12: hour12)}',
+            style: _labelStyle(context, size: 10),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// FB Changed (20261224): the tile info area. The pass list fills the space
+  /// and scrolls. Details scale to fit, and the count button sits in a fixed
+  /// control row outside the scale, so it keeps a usable touch target.
+  Widget _issInfoArea(
+    BuildContext context, {
+    required Widget info,
+    required bool showList,
+    required int upcomingCount,
+  }) {
+    if (showList) {
+      return info;
+    }
+    if (upcomingCount <= 1) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: info,
+        ),
+      );
+    }
+    // FB Changed (20261224): the button fills the column width and its label
+    // scales down, so a compact tile keeps a 32 px touch target without an
+    // overflow. The old column is kept, commented, for history.
+    // return Column(
+    //   crossAxisAlignment: CrossAxisAlignment.start,
+    //   children: <Widget>[
+    //     Expanded(
+    //       child: Align(
+    //         alignment: Alignment.centerLeft,
+    //         child: FittedBox(
+    //           fit: BoxFit.scaleDown,
+    //           alignment: Alignment.centerLeft,
+    //           child: info,
+    //         ),
+    //       ),
+    //     ),
+    //     const SizedBox(height: 2),
+    //     SizedBox(
+    //       height: 32,
+    //       child: TextButton(
+    //         key: const ValueKey('iss-view-toggle'),
+    //         onPressed: _showPassList,
+    //         style: TextButton.styleFrom(
+    //           padding: const EdgeInsets.symmetric(horizontal: 6),
+    //           minimumSize: const Size(0, 32),
+    //           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    //           visualDensity: VisualDensity.compact,
+    //         ),
+    //         child: Text('$upcomingCount many upcoming'),
+    //       ),
+    //     ),
+    //   ],
+    // );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: info,
+            ),
+          ),
+        ),
+        const SizedBox(height: 2),
+        SizedBox(
+          height: 32,
+          width: double.infinity,
+          child: TextButton(
+            key: const ValueKey('iss-view-toggle'),
+            onPressed: _showPassList,
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              minimumSize: const Size(0, 32),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.compact,
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                // FB Changed (20261224): the count no longer says "many". The
+                // old line is kept, commented, for history.
+                // '$upcomingCount many upcoming',
+                '$upcomingCount upcoming',
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// FB Changed (20261224): the pass list on the tile. Each row gives the
+  /// start time, the maximum height, the visible time and the magnitude. The
+  /// list scrolls inside the text area, and the globe map stays beside it.
+  Widget _issPassList(
+    BuildContext context,
+    AppController controller,
+    List<IssPass> passes,
+  ) {
+    final hour12 = controller.profile.hour12;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        // FB Changed (20261224): the Next pass button stays outside the scale
+        // so it keeps a full touch target; only the count text scales down on
+        // narrow tiles. The old scaled row is kept, commented, for history.
+        // SizedBox(
+        //   height: 28,
+        //   child: FittedBox(
+        //     fit: BoxFit.scaleDown,
+        //     alignment: Alignment.centerLeft,
+        //     child: Row(
+        //       mainAxisSize: MainAxisSize.min,
+        //       children: <Widget>[
+        //         Text(
+        //           '${passes.length} many upcoming',
+        //           key: const ValueKey('iss-upcoming-count'),
+        //           style: _labelStyle(context, size: 11),
+        //         ),
+        //         const SizedBox(width: 6),
+        //         TextButton(
+        //           key: const ValueKey('iss-view-toggle'),
+        //           onPressed: _showNextPass,
+        //           style: TextButton.styleFrom(
+        //             padding: const EdgeInsets.symmetric(
+        //               horizontal: 4,
+        //               vertical: 2,
+        //             ),
+        //             minimumSize: const Size(0, 26),
+        //             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        //             visualDensity: VisualDensity.compact,
+        //           ),
+        //           child: const Text('Next pass'),
+        //         ),
+        //       ],
+        //     ),
+        //   ),
+        // ),
+        // FB Changed (20261224): the count text, the list and the Next pass
+        // button are stacked. Both buttons fill the width, so a compact tile
+        // keeps a 32 px touch target without an overflow. The old header row
+        // is kept, commented, for history.
+        /*
+        SizedBox(
+          height: 32,
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '${passes.length} many upcoming',
+                    key: const ValueKey('iss-upcoming-count'),
+                    style: _labelStyle(context, size: 11),
+                  ),
+                ),
+              ),
+              SizedBox(
+                height: 32,
+                child: TextButton(
+                  key: const ValueKey('iss-view-toggle'),
+                  onPressed: _showNextPass,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  child: const Text('Next pass'),
+                ),
+              ),
+            ],
+          ),
+        ),
+        */
+        SizedBox(
+          height: 20,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              // FB Changed (20261224): the count no longer says "many". The old
+              // line is kept, commented, for history.
+              // '${passes.length} many upcoming',
+              '${passes.length} upcoming',
+              key: const ValueKey('iss-upcoming-count'),
+              style: _labelStyle(context, size: 11),
+            ),
+          ),
+        ),
+        const SizedBox(height: 2),
+        // FB Changed (20261224): the bottom edge of the pass list now fades
+        // out, so a partly visible next pass looks like a scroll hint and not
+        // a cut line. The list also gets a small bottom padding, so the last
+        // pass can scroll clear of the fade. The old ListView is kept,
+        // commented, for history.
+        // Expanded(
+        //   child: ListView.builder(
+        //     key: const ValueKey('iss-pass-list'),
+        //     padding: EdgeInsets.zero,
+        //     itemCount: passes.length,
+        //     itemBuilder: (context, index) {
+        //       return KeyedSubtree(
+        //         key: ValueKey('iss-pass-row-$index'),
+        //         child: _issPassRow(context, passes[index], hour12),
+        //       );
+        //     },
+        //   ),
+        // ),
+        Expanded(
+          child: ShaderMask(
+            shaderCallback: (rect) {
+              return const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: <Color>[
+                  Colors.white,
+                  Colors.white,
+                  Colors.transparent,
+                ],
+                stops: <double>[0, 0.78, 1],
+              ).createShader(rect);
+            },
+            blendMode: BlendMode.dstIn,
+            child: ListView.builder(
+              key: const ValueKey('iss-pass-list'),
+              padding: const EdgeInsets.only(bottom: 16),
+              itemCount: passes.length,
+              itemBuilder: (context, index) {
+                return KeyedSubtree(
+                  key: ValueKey('iss-pass-row-$index'),
+                  child: _issPassRow(context, passes[index], hour12),
+                );
+              },
+            ),
+          ),
+        ),
+        const SizedBox(height: 2),
+        SizedBox(
+          height: 32,
+          width: double.infinity,
+          child: TextButton(
+            key: const ValueKey('iss-view-toggle'),
+            onPressed: _showNextPass,
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              minimumSize: const Size(0, 32),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.compact,
+            ),
+            child: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('Next pass'),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // FB Changed (20261224): one compact pass row for the tile list.
+  Widget _issPassRow(BuildContext context, IssPass pass, bool hour12) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          // FB Changed (20261224): each row line now scales down to fit the
+          // tile width, so a small or wide tile shows the complete start
+          // time, height, brightness and peak time with no ellipsis. The old
+          // Text widgets are kept, commented, for history.
+          // Text(
+          //   issPassStartLabel(pass.riseUtc, hour12),
+          //   maxLines: 1,
+          //   overflow: TextOverflow.ellipsis,
+          //   style: _labelStyle(context, size: 11).copyWith(
+          //     color: theme.colorScheme.onSurface,
+          //     fontWeight: FontWeight.w600,
+          //   ),
+          // ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              issPassStartLabel(pass.riseUtc, hour12),
+              maxLines: 1,
+              style: _labelStyle(context, size: 11).copyWith(
+                color: theme.colorScheme.onSurface,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          // Text(
+          //   'Max ${pass.maxElevationDeg.round()}° · '
+          //   '${issDurationLabel(pass.duration)} · '
+          //   '${issMagnitudeLabel(pass.visualMagnitude)}',
+          //   maxLines: 1,
+          //   overflow: TextOverflow.ellipsis,
+          //   style: _labelStyle(context, size: 10),
+          // ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Max ${pass.maxElevationDeg.round()}° · '
+              '${issDurationLabel(pass.duration)} · '
+              '${issMagnitudeLabel(pass.visualMagnitude)}',
+              maxLines: 1,
+              style: _labelStyle(context, size: 10),
+            ),
+          ),
+          // FB Changed (20261224): the tile row also gives where the pass
+          // appears and disappears and the peak time, like the full list.
+          // Text(
+          //   '${pass.appearsDirection} ${pass.riseElevationDeg.round()}° → '
+          //   '${pass.disappearsDirection} ${pass.setElevationDeg.round()}° · '
+          //   'peak ${clock(pass.peakUtc, hour12: hour12)}',
+          //   maxLines: 1,
+          //   overflow: TextOverflow.ellipsis,
+          //   style: _labelStyle(context, size: 10),
+          // ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              '${pass.appearsDirection} ${pass.riseElevationDeg.round()}° → '
+              '${pass.disappearsDirection} ${pass.setElevationDeg.round()}° · '
+              'peak ${clock(pass.peakUtc, hour12: hour12)}',
+              maxLines: 1,
+              style: _labelStyle(context, size: 10),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

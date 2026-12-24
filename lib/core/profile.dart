@@ -52,6 +52,10 @@ class Profile {
     this.issDays = 10,
     this.issLatitude,
     this.issLongitude,
+    // FB Changed (20261224): the default ISS tile view. False starts with the
+    // next pass details; true starts with the pass list when more than one
+    // pass is ahead. With one pass the tile always shows its details.
+    this.issListView = false,
   });
 
   String stationId;
@@ -113,6 +117,10 @@ class Profile {
   double? issLatitude;
   double? issLongitude;
 
+  /// FB Changed (20261224): true starts the ISS tile in the pass list when
+  /// more than one pass is ahead. False starts with the next pass details.
+  bool issListView;
+
   Map<String, dynamic> toJson() => <String, dynamic>{
     'schema': 'tempest.profile/1',
     'stationId': stationId,
@@ -149,6 +157,8 @@ class Profile {
     'issDays': issDays,
     'issLatitude': issLatitude,
     'issLongitude': issLongitude,
+    // FB Changed (20261224): save the default ISS tile view.
+    'issListView': issListView,
   };
 
   static Profile fromJson(Map<String, dynamic> json) {
@@ -251,6 +261,11 @@ class Profile {
           : 10,
       issLatitude: _issCoordinate(json['issLatitude'], 90),
       issLongitude: _issCoordinate(json['issLongitude'], 180),
+      // FB Changed (20261224): an old profile has no ISS view choice, so the
+      // tile starts with the next pass details.
+      issListView: json['issListView'] is bool
+          ? json['issListView'] as bool
+          : false,
     );
   }
 

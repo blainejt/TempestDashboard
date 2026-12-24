@@ -1045,6 +1045,10 @@ class AppController extends ChangeNotifier {
   // before the time it gave in Retry-After.
   final Map<String, DateTime> _pauseUntil = <String, DateTime>{};
   DateTime? _configStamp;
+  // FB Changed (20261224): guard so the 5 second config check cannot start a
+  // second config load while the first one is still reading files. This field
+  // is new.
+  bool _busyConfig = false;
   bool _busyWeather = false;
   bool _busyForecast = false;
   bool _busyAlerts = false;
@@ -1180,7 +1184,11 @@ class AppController extends ChangeNotifier {
     health.ensure('satellite', 'Satellite');
     health.ensure('cyclone', 'Tropical storms');
     health.ensure('air', 'Air quality');
-    health.ensure('config', 'Config files');
+    // FB Changed (20261224): the local Config files check does not go stale with
+    // time; it reloads when a file changes. The old line is kept, commented,
+    // for history.
+    // health.ensure('config', 'Config files');
+    health.ensure('config', 'Config files', monitorStale: false);
     // FB Changed (20261220): old line kept for history. Like the local radar
     // entry, the ISS health entry is added only when the tile asks for it, so
     // the status strip stays clean for owners without the tile.
@@ -1195,23 +1203,42 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> _loadConfig() async {
+    // FB Changed (20261224): skip a new config load while one is still running,
+    // so the 5 second check cannot overlap slow file reads. This check is new.
+    if (_busyConfig) {
+      return;
+    }
+    _busyConfig = true;
     final newLayouts = <LayoutSpec>[];
     final newThemes = <ThemeSpec>[];
     final newRegistries = <String, SourceRegistry>{};
+    // FB Changed (20261224): the catch now names the bad config file, so the
+    // footer error says which file to fix. This local is new; the loops below
+    // set it before each file is read.
+    String? loadingFile;
     try {
       for (final file in _jsonFiles(paths.layoutsDir)) {
+        // FB Changed (20261224): remember the relative config path for a clear
+        // error message. This line is new.
+        loadingFile = _configFileLabel(file);
         final decoded = jsonDecode(await file.readAsString());
         if (decoded is Map<String, dynamic>) {
           newLayouts.add(LayoutSpec.fromJson(decoded));
         }
       }
       for (final file in _jsonFiles(paths.themesDir)) {
+        // FB Changed (20261224): remember the file that is being read. This
+        // line is new.
+        loadingFile = _configFileLabel(file);
         final decoded = jsonDecode(await file.readAsString());
         if (decoded is Map<String, dynamic>) {
           newThemes.add(ThemeSpec.fromJson(decoded));
         }
       }
       for (final file in _jsonFiles(paths.sourcesDir)) {
+        // FB Changed (20261224): remember the file that is being read. This
+        // line is new.
+        loadingFile = _configFileLabel(file);
         final decoded = jsonDecode(await file.readAsString());
         if (decoded is Map<String, dynamic>) {
           final registry = SourceRegistry.fromJson(decoded);
@@ -1226,7 +1253,17 @@ class AppController extends ChangeNotifier {
       );
     } catch (error) {
       AppLog.instance.error('Config load failed', error);
-      health.markError('config', 'A config file is wrong: $error');
+      // FB Changed (20261224): name the bad config file in the error message,
+      // so the footer bar and Settings point to the file to fix. The old line
+      // is kept, commented, for history.
+      // health.markError('config', 'A config file is wrong: $error');
+      final where = loadingFile == null
+          ? 'A config file is wrong'
+          : 'Config file $loadingFile is wrong';
+      health.markError('config', '$where: $error');
+      // FB Changed (20261224): release the config load guard after a failed
+      // load. This line is new.
+      _busyConfig = false;
       return;
     }
     if (newLayouts.isNotEmpty) {
@@ -1252,6 +1289,9 @@ class AppController extends ChangeNotifier {
       // FB Changed (20261220): a new layout may add or remove the ISS tile.
       unawaited(pollIss());
     }
+    // FB Changed (20261224): release the config load guard after a good load.
+    // This line is new.
+    _busyConfig = false;
     notifyListeners();
     // FB Changed (20261214): a new layout may add or remove the lightning
     // tile, so start or stop the statistics worker now.
@@ -1293,6 +1333,20 @@ class AppController extends ChangeNotifier {
       }
     }
     return list.first;
+  }
+
+  // FB Changed (20261224): a short config path for error messages, such as
+  // layouts/main.json, instead of the full computer path. This helper is new.
+  String _configFileLabel(File file) {
+    final root = paths.supportDir.path.replaceAll('\\', '/');
+    final prefix = root.endsWith('/') ? root : '$root/';
+    final path = file.path.replaceAll('\\', '/');
+    if (path.startsWith(prefix) && path.length > prefix.length) {
+      return path.substring(prefix.length);
+    }
+    return file.uri.pathSegments.isEmpty
+        ? file.path
+        : file.uri.pathSegments.last;
   }
 
   List<File> _jsonFiles(Directory dir) {
@@ -3404,14 +3458,27 @@ class AppController extends ChangeNotifier {
   /// FB Changed (20261220): saves the ISS spotting choices and calculates the
   /// pass list again now. A bad latitude or longitude is rejected with a
   /// FormatException that the dialog shows.
+  // FB Changed (20261224): listView sets the default ISS tile view. The old
+  // signature is kept, commented, for history.
+  // Future<void> updateIssSettings({
+  //   int? days,
+  //   double? latitude,
+  //   double? longitude,
+  //   bool useStationLocation = false,
+  // }) async {
   Future<void> updateIssSettings({
     int? days,
     double? latitude,
     double? longitude,
     bool useStationLocation = false,
+    bool? listView,
   }) async {
     if (days != null) {
       profile.issDays = days.clamp(1, 14);
+    }
+    // FB Changed (20261224): save the default ISS tile view choice.
+    if (listView != null) {
+      profile.issListView = listView;
     }
     if (useStationLocation) {
       profile.issLatitude = null;
@@ -4670,11 +4737,27 @@ class AppController extends ChangeNotifier {
   }
 
   void _checkConfig() {
+    // FB Changed (20261224): while a config error is showing, check the config
+    // files again even when no file is newer, and even when no JSON file
+    // remains. This clears the footer error when the bad file is fixed or
+    // removed. The old lines are kept, commented, for history.
+    // final stamp = _newestStamp();
+    // if (stamp == null) {
+    //   return;
+    // }
+    // FB Changed (20261224): while a config error is showing, check the config
+    // files again even when no file is newer. This clears the footer error when
+    // the bad file is fixed or removed. The old condition is kept, commented,
+    // for history.
+    // if (_configStamp == null || stamp.isAfter(_configStamp!)) {
     final stamp = _newestStamp();
-    if (stamp == null) {
+    final hasConfigError = health.configError != null;
+    if (stamp == null && !hasConfigError) {
       return;
     }
-    if (_configStamp == null || stamp.isAfter(_configStamp!)) {
+    if (hasConfigError ||
+        (stamp != null &&
+            (_configStamp == null || stamp.isAfter(_configStamp!)))) {
       _configStamp = stamp;
       unawaited(_loadConfig());
     }
@@ -4955,6 +5038,8 @@ class AppController extends ChangeNotifier {
     bool? alwaysShowScrollbar,
     // FB Changed (20261222): save the alert ticker choice with the profile.
     bool? showAlertTicker,
+    // FB Changed (20261224): save the ISS tile default view with the profile.
+    bool? issListView,
   }) async {
     final stationChanged =
         stationId != null && stationId.trim() != profile.stationId;
@@ -5016,6 +5101,10 @@ class AppController extends ChangeNotifier {
     // FB Changed (20261222): save the alert ticker choice.
     if (showAlertTicker != null) {
       profile.showAlertTicker = showAlertTicker;
+    }
+    // FB Changed (20261224): save the ISS tile default view choice.
+    if (issListView != null) {
+      profile.issListView = issListView;
     }
     await _saveProfile();
     notifyListeners();

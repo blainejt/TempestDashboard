@@ -363,7 +363,15 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'the bottom of the dashboard says off.\n'
         'unknown: no fetch has finished yet. The status strip says '
         'waiting.\n\n'
-        'The status strip shows the same states in short form.',
+        // FB Changed (20261224): the old last line is kept, commented, for
+        // history. The new lines join the same body string and explain the
+        // local Config files check and its footer error bar.
+        // 'The status strip shows the same states in short form.',
+        'The status strip shows the same states in short form.\n\n'
+        'The Config files entry checks the local layout, theme and source '
+        'JSON files. It shows in Source health. The footer hides the entry '
+        'when the files load and shows a red error bar across the footer when '
+        'a file is wrong.',
   ),
   'configfolder': HelpTopic(
     title: 'Config folder',
@@ -748,6 +756,13 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // 'calm wind below 3 knots hangs all five bands down at the hub.\n\n'
         'limp tail. So a sock that is not fully extended shows its tail, and a '
         'calm wind below 3 knots droops all five bands down from the hub.\n\n'
+        // FB Changed (20261224): the compass now grows with the tile and
+        // stacks above the readings in a tall tile, so the help says so. The
+        // old lines are kept, commented, for history.
+        // 'The compass fills the height of the tile and reaches the right edge, '
+        // 'so a larger tile shows a larger compass.\n\n'
+        'The compass grows with the tile. In a tall tile it sits above the '
+        'wind readings.\n\n'
         'The rose has ticks, the compass letters and an orange marker on the '
         'rim at the point the wind comes from. The compass letter for that '
         'point also turns orange.\n\n'
@@ -1106,10 +1121,32 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'list, with the start time, the highest point, where it appears and '
         'disappears, the peak time and how long it is visible.\n\n'
         */
-        'The tile shows the next visible pass. The full list, with the start '
-        'time, the highest point, where it appears and disappears, the peak '
-        'time and how long it is visible, opens from the ISS location and days '
-        'button in the layout editor.\n\n'
+        // FB Changed (20261224): the tile now shows the pass list and the count
+        // button. The old lines are kept, commented, for history.
+        // 'The tile shows the next visible pass. The full list, with the start '
+        // 'time, the highest point, where it appears and disappears, the peak '
+        // 'time and how long it is visible, opens from the ISS location and days '
+        // 'button in the layout editor.\n\n'
+        // FB Changed (20261224): the count button no longer says "many". The
+        // old lines are kept, commented, for history.
+        // 'The tile shows the next visible pass. When more than one pass is '
+        // 'ahead, the tile shows a button with the number of upcoming passes, '
+        // 'like "3 many upcoming". Press it to switch the tile text to the pass '
+        // 'list. The globe map stays on the tile. Press Next pass on the tile to '
+        // 'return to the next pass details. With one pass the tile shows its '
+        // 'details only.\n\n'
+        'The tile shows the next visible pass. When more than one pass is '
+        'ahead, the tile shows a button with the number of upcoming passes, '
+        'like "3 upcoming". Press it to switch the tile text to the pass '
+        'list. The globe map stays on the tile. Press Next pass on the tile to '
+        'return to the next pass details. With one pass the tile shows its '
+        'details only.\n\n'
+        'The full list is also in the ISS location and days dialog, opened '
+        'from the layout editor. That dialog sets Days ahead, the optional '
+        'location and the default tile view: Next pass or Pass list.\n\n'
+        // FB Changed (20261224): the default view is also in Settings.
+        'The default tile view is also in Settings, Look and layout, as '
+        'Start ISS tile with pass list.\n\n'
         // FB Changed (20261221): the tile now has a countdown, a passing
         // station icon and a ground track map with day and night.
         'The tile has a countdown to the next visible pass. More than 24 '
@@ -1124,8 +1161,21 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // no pass is overhead. The old lines are kept, commented, for history.
         // 'before a pass, the visible part of the path is yellow. The map is '
         // 'shown when no pass is overhead.\n\n'
+        // FB Changed (20261224): the map caption tells the map view apart. The
+        // old line is kept, commented, for history.
+        // 'before a pass, the visible part of the path is yellow. The map stays '
+        // 'on the tile at all times.\n\n'
         'before a pass, the visible part of the path is yellow. The map stays '
-        'on the tile at all times.\n\n'
+        'on the tile at all times. The caption below the map says Current ISS '
+        'position. About 10 minutes before a pass, when the visible path is '
+        'yellow, the caption says Upcoming spotting. While the pass is in view '
+        'it says Spotting now.\n\n'
+        // FB Changed (20261224): the one column tile keeps the caption and
+        // the text readable, wraps the words and scrolls.
+        'In a one column tile the map sits above the text. The caption and '
+        'the text keep a readable size and wrap onto more lines. When the '
+        'text is taller than the tile, scroll inside the tile to see the '
+        'rest.\n\n'
         // FB Changed (20261224): the default days value changed from 7 to 10
         // to match NASA Spot the Station. The old lines are kept, commented,
         // for history.
