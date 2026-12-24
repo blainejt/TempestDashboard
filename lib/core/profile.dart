@@ -46,7 +46,10 @@ class Profile {
     // FB Changed (20261220): ISS spotting choices. issDays is the length of
     // the pass list (1 to 14, default 7). The optional issLatitude and
     // issLongitude replace the weather station location when both are set.
-    this.issDays = 7,
+    // FB Changed (20261224): the default is now 10 days, because NASA Spot
+    // the Station lists about 10 days of passes and 10 passes can span 9 days.
+    // this.issDays = 7,
+    this.issDays = 10,
     this.issLatitude,
     this.issLongitude,
   });
@@ -239,9 +242,13 @@ class Profile {
           : true,
       // FB Changed (20261220): an old profile has no ISS choices, so it uses
       // the station location for 7 days.
+      // FB Changed (20261224): an old profile with no days choice now uses the
+      // 10 day default, the same as a new profile. The old fallback line is
+      // kept, commented, for history.
       issDays: json['issDays'] is num
           ? (json['issDays'] as num).toInt().clamp(1, 14)
-          : 7,
+          // : 7,
+          : 10,
       issLatitude: _issCoordinate(json['issLatitude'], 90),
       issLongitude: _issCoordinate(json['issLongitude'], 180),
     );

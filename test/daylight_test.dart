@@ -84,4 +84,45 @@ void main() {
     );
     expect(pixels.length, 2 * 2 * 4);
   });
+
+  // FB Changed (20261224): the night shade is much lighter now, so the land
+  // masses stay visible under it. This checks that more than half of a bright
+  // land colour still shows through the shade at full night.
+  test('the night shade lets the land show through', () {
+    expect(daylightNightAlpha, lessThanOrEqualTo(128));
+    double blend(int land, int shade) =>
+        (land * (255 - daylightNightAlpha) +
+            shade * daylightNightAlpha) /
+        255.0;
+    expect(blend(180, daylightNightRed), greaterThan(90.0));
+    expect(blend(160, daylightNightGreen), greaterThan(80.0));
+    expect(blend(120, daylightNightBlue), greaterThan(60.0));
+    // FB Changed (20261224): check the mask pixels at full night and make sure
+    // dark green land and the dark ocean still show under the shade.
+    final time = DateTime.utc(2026, 4, 15, 12);
+    final sun = Solar.subsolarPoint(time);
+    final opposite = sun.longitude > 0
+        ? sun.longitude - 180
+        : sun.longitude + 180;
+    final pixels = daylightMaskPixels(time, width: 360, height: 180);
+    final x = ((opposite + 180.0) / 360.0 * 360.0).floor().clamp(0, 359);
+    final y = ((90.0 - (-sun.latitude)) / 180.0 * 180.0).floor().clamp(0, 179);
+    final i = (y * 360 + x) * 4;
+    expect(pixels[i], daylightNightRed);
+    expect(pixels[i + 1], daylightNightGreen);
+    expect(pixels[i + 2], daylightNightBlue);
+    final nightAlpha = pixels[i + 3];
+    expect(nightAlpha, daylightNightAlpha);
+    expect(nightAlpha, lessThanOrEqualTo(128));
+    double maskBlend(int land, int shade) =>
+        (land * (255 - nightAlpha) + shade * nightAlpha) / 255.0;
+    expect(maskBlend(55, pixels[i]), greaterThan(55 / 2));
+    expect(maskBlend(75, pixels[i + 1]), greaterThan(75 / 2));
+    expect(maskBlend(40, pixels[i + 2]), greaterThan(40 / 2));
+    // Land stays brighter than the ocean under the same night shade.
+    expect(
+      maskBlend(75, pixels[i + 1]),
+      greaterThan(maskBlend(20, pixels[i + 1]) + 20.0),
+    );
+  });
 }

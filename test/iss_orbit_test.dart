@@ -140,10 +140,20 @@ void main() {
     expect(passes, isNotEmpty);
     for (var i = 0; i < passes.length; i++) {
       final pass = passes[i];
-      expect(pass.maxElevationDeg, greaterThanOrEqualTo(10.0));
+      // FB Changed (20261224): the rule now uses NASA's 5 degree visible part,
+      // not a 10 degree peak. The old expectation is kept, commented, for
+      // history.
+      // expect(pass.maxElevationDeg, greaterThanOrEqualTo(10.0));
+      expect(pass.maxElevationDeg, greaterThan(5.0));
+      // FB Changed (20261224): every pass carries a finite magnitude.
+      expect(pass.visualMagnitude.isFinite, isTrue);
+      expect(pass.visualMagnitude, inInclusiveRange(-7.0, 4.0));
       expect(pass.riseUtc.isBefore(pass.peakUtc), isTrue);
       expect(pass.peakUtc.isBefore(pass.setUtc), isTrue);
       expect(pass.duration.inSeconds, greaterThanOrEqualTo(5));
+      // FB Changed (20261224): NASA lists only visible parts that round to at
+      // least one minute, so the shortest part is 30 seconds.
+      expect(pass.duration.inSeconds, greaterThanOrEqualTo(30));
       expect(pass.duration.inSeconds, lessThanOrEqualTo(12 * 60));
       final peakState = sat.stateAtUtc(pass.peakUtc);
       expect(observer.isSatelliteSunlit(peakState, pass.peakUtc), isTrue);
@@ -158,6 +168,10 @@ void main() {
       );
       expect(riseLook.elevationDeg, greaterThanOrEqualTo(-0.5));
       expect(setLook.elevationDeg, greaterThanOrEqualTo(-0.5));
+      // FB Changed (20261224): the stored appear and disappear heights match
+      // the look angles at the visible boundaries.
+      expect(pass.riseElevationDeg, closeTo(riseLook.elevationDeg, 1e-9));
+      expect(pass.setElevationDeg, closeTo(setLook.elevationDeg, 1e-9));
       expect(pass.appearsDirection, isNot('—'));
       expect(pass.disappearsDirection, isNot('—'));
       if (i > 0) {
@@ -207,7 +221,10 @@ void main() {
     );
     for (final pass in later) {
       expect(pass.riseUtc.isBefore(midPass), isFalse);
-      expect(pass.maxElevationDeg, greaterThanOrEqualTo(10.0));
+      // FB Changed (20261224): the rule now uses NASA's 5 degree visible part.
+      // The old expectation is kept, commented, for history.
+      // expect(pass.maxElevationDeg, greaterThanOrEqualTo(10.0));
+      expect(pass.maxElevationDeg, greaterThan(5.0));
       final peakLook = observer.lookAnglesAt(
         sat.stateAtUtc(pass.peakUtc),
         pass.peakUtc,
@@ -269,11 +286,17 @@ void main() {
 
   test('the profile saves and reads the ISS choices', () {
     final profile = Profile();
-    expect(profile.issDays, 7);
+    // FB Changed (20261224): the default is now 10 days. The old expectation
+    // is kept, commented, for history.
+    // expect(profile.issDays, 7);
+    expect(profile.issDays, 10);
     expect(profile.issLatitude, isNull);
     expect(profile.issLongitude, isNull);
     final json = profile.toJson();
-    expect(json['issDays'], 7);
+    // FB Changed (20261224): the default is now 10 days. The old expectation
+    // is kept, commented, for history.
+    // expect(json['issDays'], 7);
+    expect(json['issDays'], 10);
     final restored = Profile.fromJson(<String, dynamic>{
       ...json,
       'issDays': 30,
@@ -292,6 +315,11 @@ void main() {
     expect(bad.issDays, 3);
     expect(bad.issLatitude, isNull);
     expect(bad.issLongitude, isNull);
+    // FB Changed (20261224): an old profile with no days choice uses the new
+    // 10 day default.
+    final oldJson = <String, dynamic>{...json}..remove('issDays');
+    final old = Profile.fromJson(oldJson);
+    expect(old.issDays, 10);
   });
 
   // FB Changed (20261221): the ground point below the station matches the
@@ -424,8 +452,13 @@ void main() {
         ),
         setUtc: start.add(set),
         maxElevationDeg: 40.0,
+        // FB Changed (20261224): sample visual magnitude.
+        visualMagnitude: -3.0,
         riseAzimuthDeg: 0.0,
         setAzimuthDeg: 180.0,
+        // FB Changed (20261224): height above the horizon at appear/disappear.
+        riseElevationDeg: 5.0,
+        setElevationDeg: 5.0,
       );
     }
 
@@ -500,5 +533,181 @@ void main() {
       nowUtc: start,
     );
     expect(mixed.next, same(first));
+  });
+
+  // FB Changed (20261224): the visual magnitude follows the diffuse Lambert
+  // sphere model in the Heavens-Above standard magnitude convention, and the
+  // label shows one decimal with a readable zero.
+  test('the visual magnitude follows the standard sphere model', () {
+    const quarter = math.pi / 2.0;
+    expect(
+      issVisualMagnitude(
+        rangeKm: 1000.0,
+        sunDistanceAu: 1.0,
+        phaseAngleRad: quarter,
+      ),
+      closeTo(-1.8, 1e-9),
+    );
+    expect(
+      issVisualMagnitude(
+        rangeKm: 500.0,
+        sunDistanceAu: 1.0,
+        phaseAngleRad: quarter,
+      ),
+      closeTo(-1.8 + 5.0 * math.log(0.5) / math.ln10, 1e-9),
+    );
+    final full = issVisualMagnitude(
+      rangeKm: 1000.0,
+      sunDistanceAu: 1.0,
+      phaseAngleRad: 0.0,
+    );
+    final half = issVisualMagnitude(
+      rangeKm: 1000.0,
+      sunDistanceAu: 1.0,
+      phaseAngleRad: quarter,
+    );
+    final newPhase = issVisualMagnitude(
+      rangeKm: 1000.0,
+      sunDistanceAu: 1.0,
+      phaseAngleRad: math.pi,
+    );
+    expect(full, closeTo(-1.8 - 2.5 * math.log(math.pi) / math.ln10, 1e-9));
+    expect(full, lessThan(half));
+    expect(newPhase, greaterThan(half));
+    expect(newPhase.isFinite, isTrue);
+    expect(
+      issVisualMagnitude(
+        rangeKm: 1000.0,
+        sunDistanceAu: 2.0,
+        phaseAngleRad: quarter,
+      ),
+      closeTo(-1.8 + 5.0 * math.log(2.0) / math.ln10, 1e-9),
+    );
+    expect(
+      issVisualMagnitude(
+        rangeKm: 0.0,
+        sunDistanceAu: 1.0,
+        phaseAngleRad: quarter,
+      ).isNaN,
+      isTrue,
+    );
+    expect(issMagnitudeLabel(-3.4), 'V mag -3.4');
+    expect(issMagnitudeLabel(-0.02), 'V mag 0.0');
+    expect(issMagnitudeLabel(double.nan), 'V mag —');
+  });
+
+  // FB Changed (20261224): the search follows NASA Spot the Station: each
+  // sunlit visible part above 5 degrees is its own pass, with its own height
+  // and peak time, and the Sun is checked at that peak.
+  test('the pass search follows the NASA visible part rule', () {
+    final tle = IssTle.parse(_issTle);
+    final sat = IssSatellite(tle);
+    final observer = IssObserver(
+      latitudeDeg: 35.66586,
+      longitudeDeg: -97.50613,
+    );
+    final start = DateTime.utc(2026, 12, 20);
+    final passes = findIssPasses(
+      satellite: sat,
+      observer: observer,
+      startUtc: start,
+      window: const Duration(days: 8),
+    );
+    expect(passes, isNotEmpty);
+    for (final pass in passes) {
+      final peakTime = pass.peakUtc;
+      final peakState = sat.stateAtUtc(peakTime);
+      final peakLook = observer.lookAnglesAt(peakState, peakTime);
+      expect(pass.peakUtc.isAfter(pass.riseUtc), isTrue);
+      expect(pass.peakUtc.isBefore(pass.setUtc), isTrue);
+      expect(observer.isSatelliteSunlit(peakState, peakTime), isTrue);
+      expect(observer.sunElevationDegAt(peakTime), lessThanOrEqualTo(-6.0));
+      expect(pass.maxElevationDeg, closeTo(peakLook.elevationDeg, 0.5));
+      expect(pass.maxElevationDeg, greaterThan(5.0));
+    }
+    // The old 10 degree peak rule dropped passes from 5 to 10 degrees; the
+    // NASA rule keeps them.
+    final minElevation = passes
+        .map((pass) => pass.maxElevationDeg)
+        .reduce(math.min);
+    expect(minElevation, lessThan(10.0));
+  });
+
+  // FB Changed (20261224): NASA lists the sunlit part of a pass even when the
+  // geometric peak happens in the Earth's shadow. This live record has such a
+  // pass on 1 January 2027: the station is already about 71 degrees high and
+  // in shadow when the visible part starts, then stays sunlit down to 5
+  // degrees.
+  test('a pass that leaves the Earth shadow near its peak is listed', () {
+    const liveTle =
+        'ISS (ZARYA)\n'
+        '1 25544U 98067A   26357.63940718  .00004349  00000+0  84233-4 0  9994\n'
+        '2 25544  51.6328  82.4039 0006743 159.3593 200.7669 15.49966089601125';
+    final sat = IssSatellite(IssTle.parse(liveTle));
+    final observer = IssObserver(
+      latitudeDeg: 35.66586,
+      longitudeDeg: -97.50613,
+    );
+    final passes = findIssPasses(
+      satellite: sat,
+      observer: observer,
+      startUtc: DateTime.utc(2026, 12, 24, 0, 42),
+      window: const Duration(days: 10),
+    );
+    final clipped = passes.where(
+      (pass) =>
+          pass.peakUtc.year == 2027 &&
+          pass.peakUtc.month == 1 &&
+          pass.peakUtc.day == 1,
+    );
+    expect(clipped.length, 1);
+    final pass = clipped.single;
+    expect(pass.maxElevationDeg, greaterThan(70.0));
+    expect(pass.duration.inSeconds, lessThan(5 * 60));
+    // Just before the visible part starts, the station is above 60 degrees
+    // but in the Earth's shadow. Just after it starts, the station is sunlit.
+    final beforeTime = pass.riseUtc.subtract(const Duration(seconds: 1));
+    final afterTime = pass.riseUtc.add(const Duration(seconds: 1));
+    final before = sat.stateAtUtc(beforeTime);
+    final after = sat.stateAtUtc(afterTime);
+    expect(
+      observer.lookAnglesAt(before, beforeTime).elevationDeg,
+      greaterThan(60.0),
+    );
+    expect(observer.isSatelliteSunlit(before, beforeTime), isFalse);
+    expect(observer.isSatelliteSunlit(after, afterTime), isTrue);
+    expect(pass.visualMagnitude.isFinite, isTrue);
+    // FB Changed (20261224): the visible part starts high out of the shadow
+    // and ends at the 5 degree visible limit.
+    expect(pass.riseElevationDeg, greaterThan(60.0));
+    expect(pass.setElevationDeg, closeTo(5.0, 0.5));
+    // FB Changed (20261224): the Dec 27 pass lasts about 6 minutes above 5
+    // degrees, matching NASA's 6 minutes. The old rule counted down to the
+    // horizon at 0 degrees and showed about 8 minutes.
+    final dec27 = passes.where(
+      (item) =>
+          item.peakUtc.year == 2026 &&
+          item.peakUtc.month == 12 &&
+          item.peakUtc.day == 27 &&
+          item.maxElevationDeg > 15.0,
+    );
+    expect(dec27.length, 1);
+    expect(dec27.single.duration.inSeconds, inInclusiveRange(360, 390));
+    // FB Changed (20261224): on Dec 27 the station leaves Earth's shadow at
+    // about 8 degrees high, so Appears is above 5 degrees. The old line is
+    // kept, commented, for history.
+    // expect(dec27.single.riseElevationDeg, closeTo(5.0, 0.5));
+    final dec27RiseState = sat.stateAtUtc(dec27.single.riseUtc);
+    expect(
+      dec27.single.riseElevationDeg,
+      closeTo(
+        observer
+            .lookAnglesAt(dec27RiseState, dec27.single.riseUtc)
+            .elevationDeg,
+        0.5,
+      ),
+    );
+    expect(dec27.single.riseElevationDeg, inInclusiveRange(5.0, 12.0));
+    expect(dec27.single.setElevationDeg, closeTo(5.0, 0.5));
   });
 }

@@ -329,13 +329,46 @@ class _IssDialogState extends State<IssDialog> {
                                   for (final pass in passes)
                                     _PassRow(pass: pass, hour12: hour12),
                                 const SizedBox(height: 10),
+                                // FB Changed (20261224): the filter now follows
+                                // NASA Spot the Station and the footer names the
+                                // magnitude. The old text is kept, commented,
+                                // for history.
+                                // Text(
+                                //   'Calculated on this device from CelesTrak '
+                                //   'orbit data for the ISS (NORAD 25544). A '
+                                //   'pass is listed only when the station is '
+                                //   'sunlit, the sky is at least civil twilight '
+                                //   'dark, and the highest point is 10° or more '
+                                //   'above the horizon.',
+                                //   style: theme.textTheme.bodySmall,
+                                // ),
+                                // FB Changed (20261224): the footer now defines
+                                // the visible time, the appear and disappear
+                                // heights, and the magnitude. The old text is
+                                // kept, commented, for history.
+                                // Text(
+                                //   'Calculated on this device from CelesTrak '
+                                //   'orbit data for the ISS (NORAD 25544). A '
+                                //   'pass is listed for each sunlit part above '
+                                //   '5° where the Sun is at least 6° below the '
+                                //   'horizon at the highest point of that part, '
+                                //   'as on NASA Spot the Station. V mag is an '
+                                //   'estimate at the highest visible point.',
+                                //   style: theme.textTheme.bodySmall,
+                                // ),
                                 Text(
                                   'Calculated on this device from CelesTrak '
                                   'orbit data for the ISS (NORAD 25544). A '
-                                  'pass is listed only when the station is '
-                                  'sunlit, the sky is at least civil twilight '
-                                  'dark, and the highest point is 10° or more '
-                                  'above the horizon.',
+                                  'pass is listed for each sunlit part above '
+                                  '${issVisibleElevationDeg.round()}° where the '
+                                  'Sun is at least 6° below the horizon at the '
+                                  'highest point of that part, as on NASA Spot '
+                                  'the Station. Visible time counts only that '
+                                  'part above ${issVisibleElevationDeg.round()}°. '
+                                  'Appears and Disappears give the compass '
+                                  'direction and the height above the horizon. '
+                                  'V mag is an estimate at the highest visible '
+                                  'point.',
                                   style: theme.textTheme.bodySmall,
                                 ),
                               ],
@@ -376,20 +409,60 @@ class _PassRow extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 2),
+                // FB Changed (20261224): labels each value and shows the height
+                // above the horizon where the station appears and disappears.
+                // The old line is kept, commented, for history.
+                // Text(
+                //   'Appears ${pass.appearsDirection} · Disappears '
+                //   '${pass.disappearsDirection} · peak '
+                //   '${clock(pass.peakUtc, hour12: hour12)} · '
+                //   '${issDurationLabel(pass.duration)}',
+                //   style: theme.textTheme.bodySmall,
+                // ),
                 Text(
-                  'Appears ${pass.appearsDirection} · Disappears '
-                  '${pass.disappearsDirection} · peak '
-                  '${clock(pass.peakUtc, hour12: hour12)} · '
-                  '${issDurationLabel(pass.duration)}',
+                  'Appears ${pass.riseElevationDeg.round()}° above '
+                  '${pass.appearsDirection} · Disappears '
+                  '${pass.setElevationDeg.round()}° above '
+                  '${pass.disappearsDirection}',
+                  style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Visible ${issDurationLabel(pass.duration)} above '
+                  '${issVisibleElevationDeg.round()}° · highest point '
+                  '${clock(pass.peakUtc, hour12: hour12)}',
                   style: theme.textTheme.bodySmall,
                 ),
               ],
             ),
           ),
           const SizedBox(width: 10),
-          Text(
-            'Max ${pass.maxElevationDeg.round()}°',
-            style: theme.textTheme.titleMedium,
+          // FB Changed (20261224): the row shows the calculated visual
+          // magnitude under the maximum height. The old single Text is kept,
+          // commented, for history.
+          // Text(
+          //   'Max ${pass.maxElevationDeg.round()}°',
+          //   style: theme.textTheme.titleMedium,
+          // ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              // FB Changed (20261224): label the maximum height. The old line
+              // is kept, commented, for history.
+              // Text(
+              //   'Max ${pass.maxElevationDeg.round()}°',
+              //   style: theme.textTheme.titleMedium,
+              // ),
+              Text(
+                'Max height ${pass.maxElevationDeg.round()}°',
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: 2),
+              Text(
+                issMagnitudeLabel(pass.visualMagnitude),
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
           ),
         ],
       ),

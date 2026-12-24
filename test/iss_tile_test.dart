@@ -63,16 +63,26 @@ void main() {
       peakUtc: now.add(const Duration(hours: 3, minutes: 4)),
       setUtc: now.add(const Duration(hours: 3, minutes: 7)),
       maxElevationDeg: 42.4,
+      // FB Changed (20261224): sample visual magnitude for the tile and dialog.
+      visualMagnitude: -3.4,
       riseAzimuthDeg: 315.0,
       setAzimuthDeg: 90.0,
+      // FB Changed (20261224): height above the horizon at appear/disappear.
+      riseElevationDeg: 5.0,
+      setElevationDeg: 5.0,
     );
     final second = IssPass(
       riseUtc: now.add(const Duration(hours: 27)),
       peakUtc: now.add(const Duration(hours: 27, minutes: 5)),
       setUtc: now.add(const Duration(hours: 27, minutes: 10)),
       maxElevationDeg: 63.0,
+      // FB Changed (20261224): sample visual magnitude for the second pass.
+      visualMagnitude: -4.1,
       riseAzimuthDeg: 225.0,
       setAzimuthDeg: 45.0,
+      // FB Changed (20261224): height above the horizon at appear/disappear.
+      riseElevationDeg: 5.0,
+      setElevationDeg: 5.0,
     );
     controller.issPasses = <IssPass>[first, second];
     controller.issPassesAt = DateTime.now().toUtc();
@@ -92,8 +102,15 @@ void main() {
     );
     await tester.pump();
     expect(find.text('Next visible ISS pass'), findsOneWidget);
-    expect(find.text('Max 42°'), findsOneWidget);
-    expect(find.textContaining('NW → E'), findsOneWidget);
+    // FB Changed (20261224): labels and appear/disappear heights. The old
+    // expectations are kept, commented, for history.
+    // expect(find.text('Max 42°'), findsOneWidget);
+    // expect(find.textContaining('NW → E'), findsOneWidget);
+    expect(find.text('Max height 42°'), findsOneWidget);
+    expect(find.textContaining('NW 5° → E 5°'), findsOneWidget);
+    expect(find.textContaining('visible 7 min'), findsOneWidget);
+    // FB Changed (20261224): the tile shows the calculated visual magnitude.
+    expect(find.text('V mag -3.4'), findsOneWidget);
     // FB Changed (20261221): the tile has the station icon in the top right
     // corner, a live countdown and the ground track map with the day and
     // night sides. The old checks above stay, for history.
@@ -151,7 +168,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('ISS spotting'), findsNothing);
     */
-    await tester.tap(find.text('Max 42°'));
+    // FB Changed (20261224): the maximum height label now includes the word
+    // height. The old tap line is kept, commented, for history.
+    // await tester.tap(find.text('Max 42°'));
+    await tester.tap(find.text('Max height 42°'));
     // FB Changed (20261221): the tile now has a moving station icon, so a
     // fixed short pump replaces pumpAndSettle. The old line is kept,
     // commented, for history.
@@ -160,8 +180,12 @@ void main() {
     expect(find.byType(IssDialog), findsNothing);
     expect(find.text('Days ahead'), findsNothing);
     expect(find.text('Next visible ISS pass'), findsOneWidget);
-    expect(find.text('Max 42°'), findsOneWidget);
-    expect(find.textContaining('NW → E'), findsOneWidget);
+    // FB Changed (20261224): labels and appear/disappear heights. The old
+    // expectations are kept, commented, for history.
+    // expect(find.text('Max 42°'), findsOneWidget);
+    // expect(find.textContaining('NW → E'), findsOneWidget);
+    expect(find.text('Max height 42°'), findsOneWidget);
+    expect(find.textContaining('NW 5° → E 5°'), findsOneWidget);
     expect(tester.takeException(), isNull);
     // FB Changed (20261221): stop the one second timer and the icon motion
     // when the tile goes away.
@@ -188,16 +212,26 @@ void main() {
       peakUtc: now.add(const Duration(hours: 3, minutes: 4)),
       setUtc: now.add(const Duration(hours: 3, minutes: 7)),
       maxElevationDeg: 42.4,
+      // FB Changed (20261224): sample visual magnitude for the tile and dialog.
+      visualMagnitude: -3.4,
       riseAzimuthDeg: 315.0,
       setAzimuthDeg: 90.0,
+      // FB Changed (20261224): height above the horizon at appear/disappear.
+      riseElevationDeg: 5.0,
+      setElevationDeg: 5.0,
     );
     final second = IssPass(
       riseUtc: now.add(const Duration(hours: 27)),
       peakUtc: now.add(const Duration(hours: 27, minutes: 5)),
       setUtc: now.add(const Duration(hours: 27, minutes: 10)),
       maxElevationDeg: 63.0,
+      // FB Changed (20261224): sample visual magnitude for the second pass.
+      visualMagnitude: -4.1,
       riseAzimuthDeg: 225.0,
       setAzimuthDeg: 45.0,
+      // FB Changed (20261224): height above the horizon at appear/disappear.
+      riseElevationDeg: 5.0,
+      setElevationDeg: 5.0,
     );
     controller.issPasses = <IssPass>[first, second];
     controller.issPassesAt = DateTime.now().toUtc();
@@ -223,12 +257,34 @@ void main() {
     expect(find.byType(IssDialog), findsOneWidget);
     expect(find.text('ISS spotting'), findsOneWidget);
     expect(find.text('Days ahead'), findsOneWidget);
-    expect(find.text('7'), findsOneWidget);
+    // FB Changed (20261224): the default is now 10 days. The old expectation
+    // is kept, commented, for history.
+    // expect(find.text('7'), findsOneWidget);
+    expect(find.text('10'), findsOneWidget);
     expect(find.byKey(const Key('iss-lat')), findsOneWidget);
     expect(find.byKey(const Key('iss-lon')), findsOneWidget);
-    expect(find.textContaining('Appears NW · Disappears E'), findsOneWidget);
-    expect(find.textContaining('Max 42°'), findsOneWidget);
-    expect(find.textContaining('Max 63°'), findsOneWidget);
+    // FB Changed (20261224): each row labels its values and shows the height
+    // where the pass appears and disappears. The old expectations are kept,
+    // commented, for history.
+    // expect(find.textContaining('Appears NW · Disappears E'), findsOneWidget);
+    // expect(find.textContaining('Max 42°'), findsOneWidget);
+    // expect(find.textContaining('Max 63°'), findsOneWidget);
+    expect(
+      find.textContaining('Appears 5° above NW · Disappears 5° above E'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Appears 5° above SW · Disappears 5° above NE'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Visible 7 min above 5°'), findsOneWidget);
+    expect(find.textContaining('Visible 10 min above 5°'), findsOneWidget);
+    expect(find.textContaining('highest point'), findsWidgets);
+    expect(find.text('Max height 42°'), findsOneWidget);
+    expect(find.text('Max height 63°'), findsOneWidget);
+    // FB Changed (20261224): both rows show their calculated V magnitude.
+    expect(find.text('V mag -3.4'), findsOneWidget);
+    expect(find.text('V mag -4.1'), findsOneWidget);
     expect(
       find.textContaining('Calculated on this device from CelesTrak'),
       findsOneWidget,
@@ -237,7 +293,10 @@ void main() {
     // The day stepper changes the day count, 1 to 14.
     await tester.tap(find.byTooltip('More days'));
     await tester.pump();
-    expect(find.text('8'), findsOneWidget);
+    // FB Changed (20261224): the stepper starts at 10 now. The old expectation
+    // is kept, commented, for history.
+    // expect(find.text('8'), findsOneWidget);
+    expect(find.text('11'), findsOneWidget);
 
     // A latitude outside the valid range is rejected before it is saved.
     await tester.runAsync(() async {
@@ -282,16 +341,26 @@ void main() {
           .add(const Duration(minutes: 3)),
       setUtc: now.subtract(const Duration(hours: 1)),
       maxElevationDeg: 10.0,
+      // FB Changed (20261224): sample visual magnitude for the ended pass.
+      visualMagnitude: -1.2,
       riseAzimuthDeg: 0.0,
       setAzimuthDeg: 180.0,
+      // FB Changed (20261224): height above the horizon at appear/disappear.
+      riseElevationDeg: 5.0,
+      setElevationDeg: 5.0,
     );
     final future = IssPass(
       riseUtc: now.add(const Duration(hours: 3)),
       peakUtc: now.add(const Duration(hours: 3, minutes: 4)),
       setUtc: now.add(const Duration(hours: 3, minutes: 7)),
       maxElevationDeg: 42.4,
+      // FB Changed (20261224): sample visual magnitude for the tile and dialog.
+      visualMagnitude: -3.4,
       riseAzimuthDeg: 315.0,
       setAzimuthDeg: 90.0,
+      // FB Changed (20261224): height above the horizon at appear/disappear.
+      riseElevationDeg: 5.0,
+      setElevationDeg: 5.0,
     );
     controller.issPasses = <IssPass>[ended, future];
     await tester.pumpWidget(
@@ -309,8 +378,16 @@ void main() {
     );
     await tester.pump();
     expect(find.text('Next visible ISS pass'), findsOneWidget);
-    expect(find.text('Max 42°'), findsOneWidget);
-    expect(find.text('Max 10°'), findsNothing);
+    // FB Changed (20261224): labels and appear/disappear heights. The old
+    // expectations are kept, commented, for history.
+    // expect(find.text('Max 42°'), findsOneWidget);
+    // expect(find.text('Max 10°'), findsNothing);
+    expect(find.text('Max height 42°'), findsOneWidget);
+    expect(find.text('Max height 10°'), findsNothing);
+    // FB Changed (20261224): the ended pass magnitude is hidden and the next
+    // pass magnitude shows.
+    expect(find.text('V mag -1.2'), findsNothing);
+    expect(find.text('V mag -3.4'), findsOneWidget);
     expect(controller.issNextPass?.maxElevationDeg, 42.4);
     expect(controller.issUpcomingPasses.length, 1);
     // FB Changed (20261221): the ended pass is gone, so the tile counts down
@@ -526,8 +603,13 @@ void main() {
       peakUtc: now.add(const Duration(days: 2, hours: 3, minutes: 9)),
       setUtc: now.add(const Duration(days: 2, hours: 3, minutes: 12)),
       maxElevationDeg: 35.0,
+      // FB Changed (20261224): sample visual magnitude for the far pass.
+      visualMagnitude: -2.8,
       riseAzimuthDeg: 90.0,
       setAzimuthDeg: 270.0,
+      // FB Changed (20261224): height above the horizon at appear/disappear.
+      riseElevationDeg: 5.0,
+      setElevationDeg: 5.0,
     );
     controller.issPasses = <IssPass>[far];
     await tester.pumpWidget(
@@ -584,16 +666,26 @@ void main() {
       peakUtc: now.add(const Duration(seconds: 30)),
       setUtc: now.add(const Duration(minutes: 3)),
       maxElevationDeg: 51.0,
+      // FB Changed (20261224): sample visual magnitude for the live pass.
+      visualMagnitude: -4.0,
       riseAzimuthDeg: 225.0,
       setAzimuthDeg: 45.0,
+      // FB Changed (20261224): height above the horizon at appear/disappear.
+      riseElevationDeg: 5.0,
+      setElevationDeg: 5.0,
     );
     final later = IssPass(
       riseUtc: now.add(const Duration(hours: 5)),
       peakUtc: now.add(const Duration(hours: 5, minutes: 4)),
       setUtc: now.add(const Duration(hours: 5, minutes: 7)),
       maxElevationDeg: 63.0,
+      // FB Changed (20261224): sample visual magnitude for the later pass.
+      visualMagnitude: -4.1,
       riseAzimuthDeg: 315.0,
       setAzimuthDeg: 90.0,
+      // FB Changed (20261224): height above the horizon at appear/disappear.
+      riseElevationDeg: 5.0,
+      setElevationDeg: 5.0,
     );
     controller.issPasses = <IssPass>[live, later];
     await tester.pumpWidget(
@@ -616,8 +708,13 @@ void main() {
       find.byKey(const ValueKey('iss-countdown')),
     );
     expect(countdown.data, matches(RegExp(r'^2m \d+s$')));
-    expect(find.text('Max 51°'), findsOneWidget);
-    expect(find.textContaining('SW → NE'), findsOneWidget);
+    // FB Changed (20261224): labels and appear/disappear heights. The old
+    // expectations are kept, commented, for history.
+    // expect(find.text('Max 51°'), findsOneWidget);
+    // expect(find.textContaining('SW → NE'), findsOneWidget);
+    expect(find.text('Max height 51°'), findsOneWidget);
+    expect(find.textContaining('SW 5° → NE 5°'), findsOneWidget);
+    expect(find.textContaining('visible 5 min'), findsOneWidget);
     expect(find.byKey(const ValueKey('iss-icon')), findsOneWidget);
     expect(find.byKey(const ValueKey('iss-globe')), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -655,8 +752,13 @@ void main() {
         peakUtc: now.add(const Duration(hours: 3, minutes: 4)),
         setUtc: now.add(const Duration(hours: 3, minutes: 7)),
         maxElevationDeg: 42.4,
+        // FB Changed (20261224): sample visual magnitude for the small tile.
+        visualMagnitude: -3.4,
         riseAzimuthDeg: 315.0,
         setAzimuthDeg: 90.0,
+        // FB Changed (20261224): height above the horizon at appear/disappear.
+        riseElevationDeg: 5.0,
+        setElevationDeg: 5.0,
       ),
     ];
     await tester.pumpWidget(
@@ -711,16 +813,26 @@ void main() {
       peakUtc: now.add(const Duration(minutes: 8)),
       setUtc: now.add(const Duration(minutes: 11)),
       maxElevationDeg: 44.0,
+      // FB Changed (20261224): sample visual magnitude for the path passes.
+      visualMagnitude: -3.6,
       riseAzimuthDeg: 270.0,
       setAzimuthDeg: 90.0,
+      // FB Changed (20261224): height above the horizon at appear/disappear.
+      riseElevationDeg: 5.0,
+      setElevationDeg: 5.0,
     );
     final far = IssPass(
       riseUtc: now.add(const Duration(minutes: 20)),
       peakUtc: now.add(const Duration(minutes: 23)),
       setUtc: now.add(const Duration(minutes: 26)),
       maxElevationDeg: 44.0,
+      // FB Changed (20261224): sample visual magnitude for the path passes.
+      visualMagnitude: -3.6,
       riseAzimuthDeg: 270.0,
       setAzimuthDeg: 90.0,
+      // FB Changed (20261224): height above the horizon at appear/disappear.
+      riseElevationDeg: 5.0,
+      setElevationDeg: 5.0,
     );
     controller.issPasses = <IssPass>[soon];
     await tester.pumpWidget(
@@ -775,8 +887,13 @@ void main() {
       peakUtc: now.add(const Duration(minutes: 1)),
       setUtc: now.add(const Duration(minutes: 4)),
       maxElevationDeg: 60.0,
+      // FB Changed (20261224): sample visual magnitude for the globe pass.
+      visualMagnitude: -4.2,
       riseAzimuthDeg: 270.0,
       setAzimuthDeg: 90.0,
+      // FB Changed (20261224): height above the horizon at appear/disappear.
+      riseElevationDeg: 5.0,
+      setElevationDeg: 5.0,
     );
     await tester.pumpWidget(
       MaterialApp(

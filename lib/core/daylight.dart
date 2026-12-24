@@ -19,10 +19,17 @@ const int daylightMaskHeight = 240;
 
 // FB Changed (20261215): the night side is a dark navy shade. The alpha is the
 // darkest value; the twilight band fades to clear at the day side.
-const int daylightNightRed = 3;
-const int daylightNightGreen = 7;
-const int daylightNightBlue = 18;
-const int daylightNightAlpha = 196;
+// FB Changed (20261224): the night shade is much lighter now, so the land
+// masses stay visible under it on the Earth maps. The old values are kept,
+// commented, for history.
+// const int daylightNightRed = 3;
+// const int daylightNightGreen = 7;
+// const int daylightNightBlue = 18;
+// const int daylightNightAlpha = 196;
+const int daylightNightRed = 16;
+const int daylightNightGreen = 32;
+const int daylightNightBlue = 64;
+const int daylightNightAlpha = 104;
 
 // FB Changed (20261215): the sun heights from 0 down to -12 degrees fade from
 // full day to full night, so the edge of the daylight is soft.

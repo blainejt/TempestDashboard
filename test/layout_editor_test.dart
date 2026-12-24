@@ -368,4 +368,342 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  // FB Changed (20261223): the W and H steppers move in half steps now. A
+  // whole size shows as a whole number and a half size shows as 4.5.
+  testWidgets('the W and H steppers use half steps', (
+    WidgetTester tester,
+  ) async {
+    await _openEditorWithTile(tester, w: 4, h: 2);
+    expect(tester.takeException(), isNull);
+    expect(
+      find.descendant(of: _stepperRow('W'), matching: find.text('4')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: _stepperRow('H'), matching: find.text('2')),
+      findsOneWidget,
+    );
+    final wPlus = _stepperButton('W', Icons.add);
+    await tester.ensureVisible(wPlus);
+    await tester.pump();
+    await tester.tap(wPlus);
+    await tester.pump();
+    expect(
+      find.descendant(of: _stepperRow('W'), matching: find.text('4.5')),
+      findsOneWidget,
+    );
+    final hPlus = _stepperButton('H', Icons.add);
+    await tester.tap(hPlus);
+    await tester.pump();
+    expect(
+      find.descendant(of: _stepperRow('H'), matching: find.text('2.5')),
+      findsOneWidget,
+    );
+    final wMinus = _stepperButton('W', Icons.remove);
+    await tester.tap(wMinus);
+    await tester.pump();
+    expect(
+      find.descendant(of: _stepperRow('W'), matching: find.text('4')),
+      findsOneWidget,
+    );
+    final hMinus = _stepperButton('H', Icons.remove);
+    await tester.tap(hMinus);
+    await tester.pump();
+    expect(
+      find.descendant(of: _stepperRow('H'), matching: find.text('2')),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // FB Changed (20261223): the H plus button turns off at 8 rows and the W
+  // plus button turns off at 12 columns. The minus buttons turn off at one
+  // cell. The old comment is kept, commented, for history.
+  // // FB Changed (20261223): the H plus button turns off at 8 rows and the W
+  // // plus button turns off at 12 columns. The minus buttons turn off at 0.5.
+  testWidgets('the W and H steppers stop at their limits', (
+    WidgetTester tester,
+  ) async {
+    await _openEditorWithTile(tester, w: 11.5, h: 7.5);
+    expect(tester.takeException(), isNull);
+    final wPlus = _stepperButton('W', Icons.add);
+    final hPlus = _stepperButton('H', Icons.add);
+    await tester.ensureVisible(wPlus);
+    await tester.pump();
+    expect(tester.widget<IconButton>(wPlus).onPressed, isNotNull);
+    expect(tester.widget<IconButton>(hPlus).onPressed, isNotNull);
+    await tester.tap(wPlus);
+    await tester.pump();
+    await tester.tap(hPlus);
+    await tester.pump();
+    expect(
+      find.descendant(of: _stepperRow('W'), matching: find.text('12')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: _stepperRow('H'), matching: find.text('8')),
+      findsOneWidget,
+    );
+    expect(tester.widget<IconButton>(wPlus).onPressed, isNull);
+    expect(tester.widget<IconButton>(hPlus).onPressed, isNull);
+    final wMinus = _stepperButton('W', Icons.remove);
+    final hMinus = _stepperButton('H', Icons.remove);
+    // FB Changed (20261223): the smallest tile is one cell, so the minus
+    // buttons stop at 1. The old 0.5 loop counts and checks are kept,
+    // commented, for history.
+    // for (var i = 0; i < 23; i++) {
+    //   await tester.tap(wMinus);
+    //   await tester.pump();
+    // }
+    // for (var i = 0; i < 15; i++) {
+    //   await tester.tap(hMinus);
+    //   await tester.pump();
+    // }
+    // expect(
+    //   find.descendant(of: _stepperRow('W'), matching: find.text('0.5')),
+    //   findsOneWidget,
+    // );
+    // expect(
+    //   find.descendant(of: _stepperRow('H'), matching: find.text('0.5')),
+    //   findsOneWidget,
+    // );
+    for (var i = 0; i < 22; i++) {
+      await tester.tap(wMinus);
+      await tester.pump();
+    }
+    for (var i = 0; i < 14; i++) {
+      await tester.tap(hMinus);
+      await tester.pump();
+    }
+    expect(
+      find.descendant(of: _stepperRow('W'), matching: find.text('1')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: _stepperRow('H'), matching: find.text('1')),
+      findsOneWidget,
+    );
+    expect(tester.widget<IconButton>(wMinus).onPressed, isNull);
+    expect(tester.widget<IconButton>(hMinus).onPressed, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // FB Changed (20261223): half steps pack tiles at half positions too. An 8
+  // wide tile with height 2.5 and a 1.5 wide tile move the rest of the row and
+  // the next row. Save writes the half positions to the layout file.
+  testWidgets('half-step tiles pack at half positions and save', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support = Directory.systemTemp.createTempSync('tempest_editor_half');
+    addTearDown(() => support.deleteSync(recursive: true));
+    for (final name in <String>[
+      'layouts',
+      'themes',
+      'sources',
+      'secrets',
+      'logs',
+    ]) {
+      Directory('${support.path}/$name').createSync(recursive: true);
+    }
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    controller.layout = const LayoutSpec(
+      id: 'test',
+      name: 'Test layout',
+      grid: GridSpec(columns: 12, rowHeight: 82, gap: 8, padding: 12),
+      pages: <PageSpec>[
+        PageSpec(
+          id: 'main',
+          name: 'Main',
+          tiles: <TileSpec>[
+            TileSpec(
+              id: 'temp_a',
+              type: 'temperature',
+              title: 'A',
+              x: 0,
+              y: 0,
+              w: 8,
+              h: 2,
+            ),
+            TileSpec(
+              id: 'wind_b',
+              type: 'wind',
+              title: 'B',
+              x: 8,
+              y: 0,
+              w: 2,
+              h: 2,
+            ),
+            TileSpec(
+              id: 'sun_c',
+              type: 'sun',
+              title: 'C',
+              x: 10,
+              y: 0,
+              w: 2,
+              h: 2,
+            ),
+            TileSpec(
+              id: 'rain_d',
+              type: 'rain',
+              title: 'D',
+              x: 0,
+              y: 2,
+              w: 4,
+              h: 2,
+            ),
+          ],
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          appControllerProvider.overrideWith((ref) => controller),
+        ],
+        child: const MaterialApp(home: LayoutEditorScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final tempHPlus = _stepperButtonIn('temp_a', 'H', Icons.add);
+    await tester.ensureVisible(tempHPlus);
+    await tester.pump();
+    await tester.tap(tempHPlus);
+    await tester.pump();
+    final windWMinus = _stepperButtonIn('wind_b', 'W', Icons.remove);
+    await tester.ensureVisible(windWMinus);
+    await tester.pump();
+    await tester.tap(windWMinus);
+    await tester.pump();
+    expect(_stepperValueIn('temp_a', 'H', '2.5'), findsOneWidget);
+    expect(_stepperValueIn('wind_b', 'W', '1.5'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Save layout'));
+    await tester.pump();
+    for (var i = 0; i < 80; i++) {
+      final current = controller.layout;
+      if (current != null && current.id == 'custom') {
+        break;
+      }
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    final saved = controller.layout;
+    expect(saved, isNotNull);
+    final tiles = saved!.pages.first.tiles;
+    TileSpec byId(String id) => tiles.firstWhere((tile) => tile.id == id);
+    expect(tiles.length, 4);
+    expect(byId('temp_a').x, 0);
+    expect(byId('temp_a').y, 0);
+    expect(byId('temp_a').w, 8);
+    expect(byId('temp_a').h, 2.5);
+    expect(byId('wind_b').x, 8);
+    expect(byId('wind_b').y, 0);
+    expect(byId('wind_b').w, 1.5);
+    expect(byId('wind_b').h, 2);
+    expect(byId('sun_c').x, 9.5);
+    expect(byId('sun_c').y, 0);
+    expect(byId('sun_c').w, 2);
+    expect(byId('rain_d').x, 8);
+    expect(byId('rain_d').y, 2);
+    expect(byId('rain_d').w, 4);
+    expect(byId('rain_d').h, 2);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}
+
+// FB Changed (20261223): open the layout editor with one temperature tile of
+// the given size, so a test can tap the W and H buttons.
+Future<void> _openEditorWithTile(
+  WidgetTester tester, {
+  required double w,
+  required double h,
+}) async {
+  final support = Directory.systemTemp.createTempSync('tempest_editor_size');
+  addTearDown(() => support.deleteSync(recursive: true));
+  final controller = AppController(
+    paths: AppPaths(supportDir: support, cacheDir: support),
+    bundle: rootBundle,
+  );
+  controller.layout = LayoutSpec(
+    id: 'test',
+    name: 'Test layout',
+    grid: const GridSpec(columns: 12, rowHeight: 82, gap: 8, padding: 12),
+    pages: <PageSpec>[
+      PageSpec(
+        id: 'main',
+        name: 'Main',
+        tiles: <TileSpec>[
+          TileSpec(
+            id: 'temperature',
+            type: 'temperature',
+            title: 'Temperature',
+            x: 0,
+            y: 0,
+            w: w,
+            h: h,
+          ),
+        ],
+      ),
+    ],
+  );
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: <Override>[
+        appControllerProvider.overrideWith((ref) => controller),
+      ],
+      child: const MaterialApp(home: LayoutEditorScreen()),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+// FB Changed (20261223): the row of one stepper label, so a test taps the W or
+// H button and not another stepper with the same icon.
+Finder _stepperRow(String label) {
+  return find
+      .ancestor(of: find.text(label), matching: find.byType(Row))
+      .first;
+}
+
+Finder _stepperButton(String label, IconData icon) {
+  return find.descendant(
+    of: _stepperRow(label),
+    matching: find.widgetWithIcon(IconButton, icon),
+  );
+}
+
+// FB Changed (20261223): find a stepper inside one tile row by tile id, for a
+// layout with more than one tile.
+Finder _stepperRowIn(String id, String label) {
+  final labelFinder = find.descendant(
+    of: find.byKey(ValueKey<String>(id)),
+    matching: find.text(label),
+  );
+  return find.ancestor(of: labelFinder, matching: find.byType(Row)).first;
+}
+
+Finder _stepperButtonIn(String id, String label, IconData icon) {
+  return find.descendant(
+    of: _stepperRowIn(id, label),
+    matching: find.widgetWithIcon(IconButton, icon),
+  );
+}
+
+Finder _stepperValueIn(String id, String label, String value) {
+  return find.descendant(
+    of: _stepperRowIn(id, label),
+    matching: find.text(value),
+  );
 }

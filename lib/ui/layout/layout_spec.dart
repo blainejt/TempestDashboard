@@ -52,6 +52,13 @@ class GridSpec {
       };
 }
 
+// FB Changed (20261223): writes a whole tile grid value as an integer, so a
+// layout with no half steps keeps the old file form. A half step is written as
+// a decimal.
+Object gridNumber(double value) {
+  return value == value.roundToDouble() ? value.toInt() : value;
+}
+
 class TileSpec {
   const TileSpec({
     required this.id,
@@ -67,10 +74,17 @@ class TileSpec {
   final String id;
   final String type;
   final String title;
-  final int x;
-  final int y;
-  final int w;
-  final int h;
+  // FB Changed (20261223): tile positions and sizes can use half steps now, so
+  // they are decimals. Whole values from an old layout load unchanged. The old
+  // whole-number fields are kept, commented, for history.
+  // final int x;
+  // final int y;
+  // final int w;
+  // final int h;
+  final double x;
+  final double y;
+  final double w;
+  final double h;
   final Map<String, dynamic> options;
 
   String optionString(String key, String fallback) {
@@ -97,10 +111,16 @@ class TileSpec {
     String? id,
     String? type,
     String? title,
-    int? x,
-    int? y,
-    int? w,
-    int? h,
+    // FB Changed (20261223): copy half-step positions and sizes. The old
+    // whole-number parameters are kept, commented, for history.
+    // int? x,
+    // int? y,
+    // int? w,
+    // int? h,
+    double? x,
+    double? y,
+    double? w,
+    double? h,
     Map<String, dynamic>? options,
   }) {
     return TileSpec(
@@ -119,10 +139,17 @@ class TileSpec {
         'id': id,
         'type': type,
         'title': title,
-        'x': x,
-        'y': y,
-        'w': w,
-        'h': h,
+        // FB Changed (20261223): grid values may be half steps now. Whole
+        // values still write as integers. The old lines are kept, commented,
+        // for history.
+        // 'x': x,
+        // 'y': y,
+        // 'w': w,
+        // 'h': h,
+        'x': gridNumber(x),
+        'y': gridNumber(y),
+        'w': gridNumber(w),
+        'h': gridNumber(h),
         'options': options,
       };
 }
@@ -152,8 +179,15 @@ class PageSpec {
 /// Height in pixels for a page. An empty page has zero height, so a saved empty
 /// page cannot make a negative SizedBox.
 double pagePixelHeight(PageSpec page, GridSpec grid) {
-  final maxY = page.tiles.fold<int>(
-    0,
+  // FB Changed (20261223): tile heights can be half steps now, so the page
+  // height is summed as a decimal. The old whole-number fold is kept,
+  // commented, for history.
+  // final maxY = page.tiles.fold<int>(
+  //   0,
+  //   (value, tile) => tile.y + tile.h > value ? tile.y + tile.h : value,
+  // );
+  final maxY = page.tiles.fold<double>(
+    0.0,
     (value, tile) => tile.y + tile.h > value ? tile.y + tile.h : value,
   );
   if (maxY <= 0) {
@@ -232,10 +266,26 @@ class LayoutSpec {
           id: tileRead.requireString('id'),
           type: type,
           title: tileRead.stringOr('title', tileRead.stringOr('type', 'Tile')),
-          x: tileRead.intOr('x', 0),
-          y: tileRead.intOr('y', 0),
-          w: tileRead.intOr('w', 1).clamp(1, grid.columns),
-          h: tileRead.intOr('h', 1).clamp(1, 24),
+          // FB Changed (20261223): tile positions and sizes can be half
+          // steps. Whole values from an old layout load the same. The old
+          // whole-number reads are kept, commented, for history.
+          // x: tileRead.intOr('x', 0),
+          // y: tileRead.intOr('y', 0),
+          // w: tileRead.intOr('w', 1).clamp(1, grid.columns),
+          // h: tileRead.intOr('h', 1).clamp(1, 24),
+          x: tileRead.doubleOr('x', 0),
+          y: tileRead.doubleOr('y', 0),
+          // FB Changed (20261223): use the shared size limits from
+          // validate.dart. The old clamp lines are kept, commented, for
+          // history.
+          // w: tileRead.doubleOr('w', 1).clamp(0.5, grid.columns).toDouble(),
+          // h: tileRead.doubleOr('h', 1).clamp(0.5, 24).toDouble(),
+          w: tileRead.doubleOr('w', 1)
+              .clamp(tileMinSize, grid.columns)
+              .toDouble(),
+          h: tileRead.doubleOr('h', 1)
+              .clamp(tileMinSize, tileMaxFileHeight)
+              .toDouble(),
           options: tileRead.optionalMap('options') ?? const <String, dynamic>{},
         ));
       }

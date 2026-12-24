@@ -43,6 +43,10 @@
 // FB Changed (20261223): the version is 0.6.3 now. The release date stays
 // 2026-12-23; this version makes the Rain tile measured total use the REST
 // forecast current value and not the WebSocket daily rain value.
+// FB Changed (20261224): the version is 0.6.4 now. The release date is
+// 2026-12-24; this version adds the NASA Spot the Station ISS pass rule, the
+// estimated V magnitude and labels for each pass, a lighter night shade on
+// the maps, and half-step tile sizes in the layout editor.
 
 import 'dart:math' as math;
 
@@ -95,7 +99,9 @@ const String appName = 'Tempest Dashboard';
 // const String appVersion = '0.6.1';
 // FB Changed (20261223): the version is 0.6.3 with build 16 now. The old line is kept, commented, for history.
 // const String appVersion = '0.6.2';
-const String appVersion = '0.6.3';
+// FB Changed (20261224): the version is 0.6.4 with build 17 now. The old line is kept, commented, for history.
+// const String appVersion = '0.6.3';
+const String appVersion = '0.6.4';
 
 // FB Changed (20261221): the public release date of this version, as an ISO
 // date. The About dialog shows it. Update it with appVersion on every release.
@@ -111,7 +117,9 @@ const String appVersion = '0.6.3';
 // FB Changed (20261223): 0.6.2 is released on 2026-12-23 now. The old line is kept, commented, for history.
 // const String appReleaseDate = '2026-12-22';
 // FB Changed (20261223): 0.6.3 is released on the same day as 0.6.2, so the release date stays 2026-12-23.
-const String appReleaseDate = '2026-12-23';
+// FB Changed (20261224): 0.6.4 is released on 2026-12-24 now. The old line is kept, commented, for history.
+// const String appReleaseDate = '2026-12-23';
+const String appReleaseDate = '2026-12-24';
 
 // FB Changed (20261217): the build number is 2 now. The old line is kept,
 // commented, for history.
@@ -154,7 +162,9 @@ const String appReleaseDate = '2026-12-23';
 // const String appBuild = '14';
 // FB Changed (20261223): the version is 0.6.3 with build 16 now. The old line is kept, commented, for history.
 // const String appBuild = '15';
-const String appBuild = '16';
+// FB Changed (20261224): the version is 0.6.4 with build 17 now. The old line is kept, commented, for history.
+// const String appBuild = '16';
+const String appBuild = '17';
 
 /// FB Changed (20261215): the version in short form, for example "v1.0.0".
 const String appVersionLabel = 'v$appVersion';

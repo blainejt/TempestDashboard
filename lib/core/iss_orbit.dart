@@ -763,12 +763,122 @@ class IssObserver {
     final perp2 = r2 - along * along;
     return perp2 > _shadowEarthRadiusKm * _shadowEarthRadiusKm;
   }
+
+  // FB Changed (20261224): the calculated visual magnitude (V magnitude) of
+  // the station at one state and time, seen from this observer. It uses the
+  // diffuse Lambert sphere model with the Heavens-Above standard magnitude
+  // for the ISS: -1.8 at a range of 1000 km and a 90 degree phase angle, with
+  // the Sun at 1 AU. The phase angle is the Sun-station-observer angle.
+  // Returns null when the geometry cannot be used.
+  double? visualMagnitudeAt(IssState state, DateTime timeUtc) {
+    if (!state.x.isFinite || !state.y.isFinite || !state.z.isFinite) {
+      return null;
+    }
+    final jd = _julianDate(timeUtc);
+    final sun = _sunEciKm(jd);
+    if (!sun.x.isFinite || !sun.y.isFinite || !sun.z.isFinite) {
+      return null;
+    }
+    final gmst = _gmstRad(jd);
+    final cosg = math.cos(gmst);
+    final sing = math.sin(gmst);
+    // Rotate the observer from the Earth fixed frame back to the inertial
+    // frame, the reverse of the rotation in lookAnglesAt.
+    final observerX = _x * cosg - _y * sing;
+    final observerY = _x * sing + _y * cosg;
+    final observerZ = _z;
+    final toSunX = sun.x - state.x;
+    final toSunY = sun.y - state.y;
+    final toSunZ = sun.z - state.z;
+    final toObserverX = observerX - state.x;
+    final toObserverY = observerY - state.y;
+    final toObserverZ = observerZ - state.z;
+    final sunDistanceKm = math.sqrt(
+      toSunX * toSunX + toSunY * toSunY + toSunZ * toSunZ,
+    );
+    final rangeKm = math.sqrt(
+      toObserverX * toObserverX +
+          toObserverY * toObserverY +
+          toObserverZ * toObserverZ,
+    );
+    if (!sunDistanceKm.isFinite ||
+        sunDistanceKm <= 0.0 ||
+        !rangeKm.isFinite ||
+        rangeKm <= 0.0) {
+      return null;
+    }
+    final dot =
+        toSunX * toObserverX +
+        toSunY * toObserverY +
+        toSunZ * toObserverZ;
+    final cosPhase = (dot / (sunDistanceKm * rangeKm)).clamp(-1.0, 1.0);
+    final phaseAngleRad = math.acos(cosPhase);
+    return issVisualMagnitude(
+      rangeKm: rangeKm,
+      sunDistanceAu: sunDistanceKm / _auKm,
+      phaseAngleRad: phaseAngleRad,
+    );
+  }
+}
+
+// FB Changed (20261224): standard magnitude of the ISS in the Heavens-Above
+// convention: visual magnitude -1.8 at a range of 1000 km and a 90 degree
+// Sun-station-observer phase angle, with the Sun at 1 AU.
+const double issStandardMagnitude = -1.8;
+const double issStandardRangeKm = 1000.0;
+
+// FB Changed (20261224): the lowest height above the horizon that counts as
+// visible, the same 5 degree limit the NASA Spot the Station app uses.
+const double issVisibleElevationDeg = 5.0;
+
+// FB Changed (20261224): the shortest visible part that NASA Spot the Station
+// lists: the visible time rounds to at least one minute, so 30 seconds.
+const double issMinVisibleDurationMs = 30000.0;
+
+// FB Changed (20261224): visual magnitude of a diffuse Lambert sphere, from
+// its range, its distance from the Sun in AU, and the Sun-object-observer
+// phase angle in radians. The brightness follows the standard magnitude at
+// 1000 km and 90 degrees. A non-finite value is returned when an input is bad.
+double issVisualMagnitude({
+  required double rangeKm,
+  required double sunDistanceAu,
+  required double phaseAngleRad,
+}) {
+  if (!rangeKm.isFinite ||
+      rangeKm <= 0.0 ||
+      !sunDistanceAu.isFinite ||
+      sunDistanceAu <= 0.0 ||
+      !phaseAngleRad.isFinite) {
+    return double.nan;
+  }
+  final alpha = phaseAngleRad.clamp(0.0, math.pi);
+  // The Lambert sphere phase function times pi:
+  // sin(alpha) + (pi - alpha) * cos(alpha). It is pi at full phase, 1 at a
+  // 90 degree phase angle, and 0 at new phase. The small floor keeps the log
+  // finite at new phase.
+  final shape = math.max(
+    math.sin(alpha) + (math.pi - alpha) * math.cos(alpha),
+    1e-12,
+  );
+  final magnitude =
+      issStandardMagnitude +
+      5.0 * (math.log(rangeKm / issStandardRangeKm) / math.ln10) -
+      2.5 * (math.log(shape) / math.ln10) +
+      5.0 * (math.log(sunDistanceAu) / math.ln10);
+  return magnitude.isFinite ? magnitude : double.nan;
 }
 
 /// FB Changed (20261220): one visible pass of the station over an observer.
 /// All times are UTC. [maxElevationDeg] is the height above the horizon at
 /// the highest point, and the azimuths say where the station appears and
 /// disappears.
+/// FB Changed (20261224): [maxElevationDeg], [peakUtc] and
+/// [visualMagnitude] now describe the sunlit visible part of the pass above
+/// 5 degrees, the part NASA Spot the Station lists. [visualMagnitude] is the
+/// calculated V magnitude at [peakUtc].
+/// FB Changed (20261224): [riseElevationDeg] and [setElevationDeg] give the
+/// height above the horizon at [riseUtc] and [setUtc], so the dialog can show
+/// where the station appears and disappears, as NASA Spot the Station does.
 class IssPass {
   const IssPass({
     required this.riseUtc,
@@ -777,6 +887,12 @@ class IssPass {
     required this.maxElevationDeg,
     required this.riseAzimuthDeg,
     required this.setAzimuthDeg,
+    // FB Changed (20261224): added the calculated visual magnitude.
+    required this.visualMagnitude,
+    // FB Changed (20261224): added the height above the horizon where the
+    // visible part starts and ends.
+    required this.riseElevationDeg,
+    required this.setElevationDeg,
   });
 
   final DateTime riseUtc;
@@ -785,12 +901,26 @@ class IssPass {
   final double maxElevationDeg;
   final double riseAzimuthDeg;
   final double setAzimuthDeg;
+  // FB Changed (20261224): calculated V magnitude at [peakUtc].
+  final double visualMagnitude;
+  // FB Changed (20261224): height above the horizon at [riseUtc] and [setUtc].
+  final double riseElevationDeg;
+  final double setElevationDeg;
 
   Duration get duration => setUtc.difference(riseUtc);
 
   String get appearsDirection => compassLabel(riseAzimuthDeg);
 
   String get disappearsDirection => compassLabel(setAzimuthDeg);
+}
+
+/// FB Changed (20261224): a brightness label, for example "V mag -3.4".
+String issMagnitudeLabel(double magnitude) {
+  if (!magnitude.isFinite) {
+    return 'V mag —';
+  }
+  final text = magnitude.toStringAsFixed(1);
+  return 'V mag ${text == '-0.0' ? '0.0' : text}';
 }
 
 /// FB Changed (20261220): a 16 point compass name for an azimuth.
@@ -990,19 +1120,33 @@ IssSpottingState issSpottingState({
   );
 }
 
-/// FB Changed (20261220): finds the visible passes in a time window.
-///
-/// A pass counts when the station rises above the horizon, reaches at least
-/// [minMaxElevationDeg] above the horizon, is in sunlight, and the Sun at the
-/// observer is at or below [minSunElevationDeg] (civil twilight or darker).
-/// NASA's Spot the Station lists only visible passes in the same way.
+// FB Changed (20261224): old doc kept for history. The rule below now follows
+// the NASA Spot the Station app instead of requiring a 10 degree peak.
+// /// FB Changed (20261220): finds the visible passes in a time window.
+// ///
+// /// A pass counts when the station rises above the horizon, reaches at least
+// /// [minMaxElevationDeg] above the horizon, is in sunlight, and the Sun at the
+// /// observer is at or below [minSunElevationDeg] (civil twilight or darker).
+// /// NASA's Spot the Station lists only visible passes in the same way.
+/// FB Changed (20261224): finds the visible passes in a time window. The rule
+/// follows the NASA Spot the Station app: the visible part is the part of the
+/// pass above [minVisibleElevationDeg] while the station is in sunlight. The
+/// Sun at the observer must be at or below [minSunElevationDeg] (civil
+/// twilight or darker) at the highest point of that visible part. The highest
+/// point, peak time and magnitude all describe that visible part.
 List<IssPass> findIssPasses({
   required IssSatellite satellite,
   required IssObserver observer,
   required DateTime startUtc,
   required Duration window,
   Duration step = const Duration(seconds: 10),
-  double minMaxElevationDeg = 10.0,
+  // FB Changed (20261224): old parameter kept for history. NASA lists passes
+  // whose visible part is above 5 degrees, not only passes that reach 10.
+  // double minMaxElevationDeg = 10.0,
+  // FB Changed (20261224): the default uses the shared 5 degree visible
+  // limit. The old default line is kept, commented, for history.
+  // double minVisibleElevationDeg = 5.0,
+  double minVisibleElevationDeg = issVisibleElevationDeg,
   double minSunElevationDeg = -6.0,
 }) {
   if (window <= Duration.zero || step <= Duration.zero) {
@@ -1048,7 +1192,9 @@ List<IssPass> findIssPasses({
   // var above = previousElevation > 0.0;
   var above = false;
   var riseMs = 0.0;
-  var peakMs = startMs.toDouble();
+  // FB Changed (20261224): old line kept for history. The peak time of the
+  // whole pass is no longer used; the visible part below has its own peak.
+  // var peakMs = startMs.toDouble();
   var peakElevation = previousElevation;
   var previousMs = startMs.toDouble();
 
@@ -1058,16 +1204,26 @@ List<IssPass> findIssPasses({
     if (!above && previousElevation <= 0.0 && elevation > 0.0) {
       riseMs = crossing(previousMs, when);
       above = true;
-      peakMs = when;
+      // FB Changed (20261224): old line kept for history, see above.
+      // peakMs = when;
       peakElevation = elevation;
     } else if (above) {
       if (elevation > peakElevation) {
         peakElevation = elevation;
-        peakMs = when;
+        // FB Changed (20261224): old line kept for history, see above.
+        // peakMs = when;
       }
       if (elevation <= 0.0) {
         final setMs = crossing(previousMs, when);
         above = false;
+        // FB Changed (20261224): old rule kept for history. It required the
+        // geometric peak to be at least 10 degrees high, sunlit and in the
+        // dark, then cut the visible part around that peak. NASA Spot the
+        // Station instead lists each sunlit part of the pass above 5 degrees,
+        // even when the geometric peak is in the Earth's shadow or in
+        // twilight, and takes the height, peak time and magnitude from that
+        // visible part.
+        /*
         if (peakElevation >= minMaxElevationDeg) {
           final peakTime = DateTime.fromMillisecondsSinceEpoch(
             peakMs.round(),
@@ -1156,6 +1312,139 @@ List<IssPass> findIssPasses({
                 ),
               );
             }
+          }
+        }
+        */
+        // FB Changed (20261224): find each sunlit part of the pass above the
+        // visible height limit. The height, peak time and magnitude belong to
+        // that visible part, as on NASA Spot the Station.
+        if (peakElevation > minVisibleElevationDeg) {
+          bool partVisibleAt(double t) {
+            final time = DateTime.fromMillisecondsSinceEpoch(
+              t.round(),
+              isUtc: true,
+            );
+            final state = satellite.stateAtUtc(time);
+            if (!observer.isSatelliteSunlit(state, time)) {
+              return false;
+            }
+            return observer.lookAnglesAt(state, time).elevationDeg >
+                minVisibleElevationDeg;
+          }
+
+          // Returns the time between a hidden sample and a visible sample
+          // where the visible part starts or ends.
+          double refinePart(double hidden, double visible) {
+            var out = hidden;
+            var seen = visible;
+            for (var i = 0; i < 14; i++) {
+              final mid = (out + seen) / 2.0;
+              if (partVisibleAt(mid)) {
+                seen = mid;
+              } else {
+                out = mid;
+              }
+            }
+            return (out + seen) / 2.0;
+          }
+
+          void addPart(
+            double startPartMs,
+            double endPartMs,
+            double partPeakMs,
+            double partPeakElevation,
+          ) {
+            if (endPartMs - startPartMs < issMinVisibleDurationMs) {
+              return;
+            }
+            final partPeakTime = DateTime.fromMillisecondsSinceEpoch(
+              partPeakMs.round(),
+              isUtc: true,
+            );
+            final sunElevation = observer.sunElevationDegAt(partPeakTime);
+            if (sunElevation > minSunElevationDeg) {
+              return;
+            }
+            final riseTime = DateTime.fromMillisecondsSinceEpoch(
+              startPartMs.round(),
+              isUtc: true,
+            );
+            final setTime = DateTime.fromMillisecondsSinceEpoch(
+              endPartMs.round(),
+              isUtc: true,
+            );
+            final riseLook = lookAt(startPartMs);
+            final setLook = lookAt(endPartMs);
+            final partPeakState = satellite.stateAtUtc(partPeakTime);
+            final magnitude = observer.visualMagnitudeAt(
+              partPeakState,
+              partPeakTime,
+            );
+            passes.add(
+              IssPass(
+                riseUtc: riseTime,
+                peakUtc: partPeakTime,
+                setUtc: setTime,
+                maxElevationDeg: partPeakElevation,
+                riseAzimuthDeg: riseLook.azimuthDeg,
+                setAzimuthDeg: setLook.azimuthDeg,
+                // FB Changed (20261224): the height above the horizon at the
+                // start and end of the visible part.
+                riseElevationDeg: riseLook.elevationDeg,
+                setElevationDeg: setLook.elevationDeg,
+                visualMagnitude: magnitude ?? double.nan,
+              ),
+            );
+          }
+
+          final scanStepMs = stepMs < 5000 ? stepMs : 5000;
+          var inPart = false;
+          var partStartMs = riseMs;
+          var partLastVisibleMs = riseMs;
+          var partPeakMs = riseMs;
+          var partPeakElevation = -90.0;
+          for (
+            var scanMs = riseMs;
+            scanMs <= setMs;
+            scanMs += scanStepMs
+          ) {
+            final scanTime = DateTime.fromMillisecondsSinceEpoch(
+              scanMs.round(),
+              isUtc: true,
+            );
+            final scanState = satellite.stateAtUtc(scanTime);
+            final scanElevation =
+                observer.lookAnglesAt(scanState, scanTime).elevationDeg;
+            final visible =
+                observer.isSatelliteSunlit(scanState, scanTime) &&
+                scanElevation > minVisibleElevationDeg;
+            if (visible) {
+              if (!inPart) {
+                inPart = true;
+                final hiddenMs = scanMs - scanStepMs < riseMs
+                    ? riseMs
+                    : scanMs - scanStepMs;
+                partStartMs = refinePart(hiddenMs, scanMs);
+                partPeakMs = scanMs;
+                partPeakElevation = scanElevation;
+              } else if (scanElevation > partPeakElevation) {
+                partPeakMs = scanMs;
+                partPeakElevation = scanElevation;
+              }
+              partLastVisibleMs = scanMs;
+            } else if (inPart) {
+              inPart = false;
+              final partEndMs = refinePart(scanMs, partLastVisibleMs);
+              addPart(
+                partStartMs,
+                partEndMs,
+                partPeakMs,
+                partPeakElevation,
+              );
+            }
+          }
+          if (inPart) {
+            addPart(partStartMs, setMs, partPeakMs, partPeakElevation);
           }
         }
       }

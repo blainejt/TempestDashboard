@@ -152,6 +152,29 @@ const Set<String> sourceAdapters = <String>{
 // FB Changed (20261212): added the ECCC and MeteoAlarm alert adapters. Both
 // remain data-only names; an unknown adapter is still rejected.
 
+// FB Changed (20261223): one owner for the tile size step and limits, so the
+// validator, the loader, the editor and the help use the same numbers. The
+// smallest tile stays one cell, as before; half steps go up from there.
+const double tileSizeStep = 0.5;
+const double tileMinSize = 1.0;
+const double tileMaxEditorHeight = 8.0;
+const double tileMaxFileHeight = 24.0;
+
+// FB Changed (20261223): a tile grid value must be a finite number in whole or
+// half steps, so a layout can use sizes such as 2.5. A whole value from an old
+// layout passes too.
+bool isGridStep(Object? value) {
+  if (value is! num || !value.isFinite) {
+    return false;
+  }
+  // FB Changed (20261223): use the shared size step. The old literal 2 lines
+  // are kept, commented, for history.
+  // final doubled = value * 2;
+  // return doubled == doubled.roundToDouble();
+  final units = value / tileSizeStep;
+  return units == units.roundToDouble();
+}
+
 List<String> validateLayout(Map<String, dynamic> json) {
   final errors = <String>[];
   if (json['schema'] != 'tempest.layout/1') {
@@ -208,16 +231,39 @@ List<String> validateLayout(Map<String, dynamic> json) {
       }
       for (final key in <String>['x', 'y', 'w', 'h']) {
         final value = tile[key];
-        if (value is! int || value < 0) {
-          errors.add('tile ${id ?? t} field $key must be zero or more');
+        // FB Changed (20261223): tile positions and sizes can be half steps
+        // now. The old whole-number check is kept, commented, for history.
+        // if (value is! int || value < 0) {
+        //   errors.add('tile ${id ?? t} field $key must be zero or more');
+        // }
+        if (!isGridStep(value) || (value is num && value < 0)) {
+          errors.add(
+            'tile ${id ?? t} field $key must be zero or more, '
+            'in steps of 0.5',
+          );
         }
       }
       final w = tile['w'];
       final h = tile['h'];
-      if (w is int && w < 1) {
+      // FB Changed (20261223): the smallest tile is one cell, as before, and
+      // the half step goes up from there. The old whole-number checks and the
+      // first 0.5 checks are kept, commented, for history.
+      // if (w is int && w < 1) {
+      //   errors.add('tile ${id ?? t} width must be at least 1');
+      // }
+      // if (h is int && h < 1) {
+      //   errors.add('tile ${id ?? t} height must be at least 1');
+      // }
+      // if (w is num && w < 0.5) {
+      //   errors.add('tile ${id ?? t} width must be at least 0.5');
+      // }
+      // if (h is num && h < 0.5) {
+      //   errors.add('tile ${id ?? t} height must be at least 0.5');
+      // }
+      if (w is num && w < tileMinSize) {
         errors.add('tile ${id ?? t} width must be at least 1');
       }
-      if (h is int && h < 1) {
+      if (h is num && h < tileMinSize) {
         errors.add('tile ${id ?? t} height must be at least 1');
       }
     }

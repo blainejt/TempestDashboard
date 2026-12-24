@@ -448,8 +448,17 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'Tile shows: the tile type. A new type resets the size, the title '
         'and the options to the defaults for that type.\n\n'
         'Title: the heading at the top of the tile.\n\n'
-        'W and H: width in grid columns and height in grid rows. The grid '
-        'has 12 columns.\n\n'
+        // FB Changed (20261223): tile sizes can use half steps now and the
+        // smallest tile stays one cell. The old lines are kept, commented,
+        // for history.
+        // 'W and H: width in grid columns and height in grid rows. The grid '
+        // 'has 12 columns.\n\n'
+        // 'W and H: width in grid columns and height in grid rows, in steps '
+        // 'of 0.5. W runs from 0.5 to 12 and H runs from 0.5 to 8. The grid '
+        // 'has 12 columns.\n\n'
+        'W and H: width in grid columns and height in grid rows, in steps '
+        'of 0.5. In the editor, W runs from 1 to 12 and H runs from 1 to 8. '
+        'The grid has 12 columns.\n\n'
         'Text: the size of the labels in the tile, from 1 to 12. Step 4 is '
         'normal. Each step adds a quarter; 12 is three times normal. It also '
         'changes numbers drawn in the pressure gauge, line graph, rain gauge '
@@ -891,8 +900,13 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'your location. The location is the latitude and longitude in '
         'Settings; when those are empty, the app uses the station location.'
         '\n\n'
+        // FB Changed (20261224): the night shade is lighter now so the land
+        // and water still show. The old lines are kept, commented, for history.
+        // 'It also shows an Earth picture with the daylight side bright and the '
+        // 'night side dark for the current time. The day and night edge is '
         'It also shows an Earth picture with the daylight side bright and the '
-        'night side dark for the current time. The day and night edge is '
+        'night side shaded so the land and water still show. The day and '
+        'night edge is '
         'calculated on this device with the NOAA solar equations from a NASA '
         'Blue Marble map.',
   ),
@@ -1051,10 +1065,33 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
     body: 'Visible passes of the International Space Station for the next '
         'days. The app calculates the passes on this device from the official '
         'orbit record from CelesTrak (NORAD 25544) and saves that record for '
-        'six hours. A pass is listed only when the station is in sunlight, '
-        'the sky is at least civil twilight dark (the Sun is 6 degrees or more '
-        'below the horizon), and the highest point is 10 degrees or more above '
-        'the horizon.\n\n'
+        // FB Changed (20261224): the filter now follows NASA Spot the
+        // Station and the text names the magnitude. The old lines are kept,
+        // commented, for history.
+        // 'six hours. A pass is listed only when the station is in sunlight, '
+        // 'the sky is at least civil twilight dark (the Sun is 6 degrees or more '
+        // 'below the horizon), and the highest point is 10 degrees or more above '
+        // 'the horizon.\n\n'
+        'six hours. A pass is listed for each sunlit part of the pass above '
+        '5 degrees. At the highest point of that visible part, the Sun must '
+        'be 6 degrees or more below the horizon (civil twilight or darker). '
+        'This follows the NASA Spot the Station app.\n\n'
+        // FB Changed (20261224): explains the numbers shown for each pass.
+        'Time is the local time when the visible part starts. Visible time '
+        'is how long the station is in sunlight and more than 5 degrees '
+        'above the horizon. This is not the full time above the horizon at '
+        // FB Changed (20261224): clearer wording for Max height. The old line
+        // is kept, commented, for history.
+        // '0 degrees. Max height is the highest point of the visible part, in '
+        '0 degrees. Max height is the height of the highest point, in '
+        'degrees above the horizon. Appears and Disappears show the compass '
+        'direction and the height above the horizon at the start and end. '
+        'Highest point is the local time of that maximum height.\n\n'
+        // FB Changed (20261224): explains the calculated visual magnitude.
+        'Each pass also shows its calculated visual magnitude (V mag) at the '
+        'highest visible point. It uses a simple sunlit sphere model with '
+        'the standard ISS magnitude of -1.8 at 1000 km and a 90 degree '
+        'phase angle.\n\n'
         // FB Changed (20261221): the dashboard ISS tile no longer opens the
         // full pass list on a tap. The old help lines are kept, commented, for
         // history.
@@ -1083,8 +1120,13 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // 'shown when no pass is overhead.\n\n'
         'before a pass, the visible part of the path is yellow. The map stays '
         'on the tile at all times.\n\n'
+        // FB Changed (20261224): the default days value changed from 7 to 10
+        // to match NASA Spot the Station. The old lines are kept, commented,
+        // for history.
+        // 'In the dialog, Days ahead sets the length of the list (1 to 14, '
+        // 'default 7). Latitude and Longitude are optional: leave both blank to '
         'In the dialog, Days ahead sets the length of the list (1 to 14, '
-        'default 7). Latitude and Longitude are optional: leave both blank to '
+        'default 10). Latitude and Longitude are optional: leave both blank to '
         'use the weather station location, or enter a point to check passes '
         // FB Changed (20261220): the old last line is kept, commented, for
         // history. The layout editor button note follows it.

@@ -143,16 +143,56 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
   /// under the shortest column span. This removes holes after add, remove and
   /// resize, without a drag-and-drop layer.
   List<TileSpec> _pack(List<TileSpec> tiles) {
+    // FB Changed (20261223): packing now works in half grid steps, so a tile
+    // can be 2.5 columns wide or 2.5 rows tall. A whole-number layout packs
+    // exactly as before. The old whole-number packing is kept, commented, for
+    // history.
+    // final columns = _layout.grid.columns;
+    // final heights = List<int>.filled(columns, 0);
+    // final result = <TileSpec>[];
+    // for (final tile in tiles) {
+    //   final w = tile.w.clamp(1, columns);
+    //   var bestX = 0;
+    //   var bestY = 1 << 30;
+    //   for (var x = 0; x <= columns - w; x++) {
+    //     var y = 0;
+    //     for (var i = x; i < x + w; i++) {
+    //       y = math.max(y, heights[i]);
+    //     }
+    //     if (y < bestY) {
+    //       bestY = y;
+    //       bestX = x;
+    //     }
+    //   }
+    //   final placed = tile.copyWith(x: bestX, y: bestY, w: w);
+    //   result.add(placed);
+    //   for (var i = bestX; i < bestX + w; i++) {
+    //     heights[i] = bestY + placed.h;
+    //   }
+    // }
+    // return result;
     final columns = _layout.grid.columns;
-    final heights = List<int>.filled(columns, 0);
+    // FB Changed (20261223): the packing unit comes from the shared size step,
+    // so a change to the step also moves the packing grid. The old literal 2
+    // lines are kept, commented, for history.
+    // final halfColumns = columns * 2;
+    final unitsPerColumn = (1 / tileSizeStep).round();
+    final halfColumns = columns * unitsPerColumn;
+    final heights = List<int>.filled(halfColumns, 0);
     final result = <TileSpec>[];
     for (final tile in tiles) {
-      final w = tile.w.clamp(1, columns);
+      // final wHalf = math.max(1, math.min(halfColumns, (tile.w * 2).round()));
+      // final hHalf = math.max(1, (tile.h * 2).round());
+      final wHalf = math.max(
+        1,
+        math.min(halfColumns, (tile.w * unitsPerColumn).round()),
+      );
+      final hHalf = math.max(1, (tile.h * unitsPerColumn).round());
       var bestX = 0;
       var bestY = 1 << 30;
-      for (var x = 0; x <= columns - w; x++) {
+      for (var x = 0; x <= halfColumns - wHalf; x++) {
         var y = 0;
-        for (var i = x; i < x + w; i++) {
+        for (var i = x; i < x + wHalf; i++) {
           y = math.max(y, heights[i]);
         }
         if (y < bestY) {
@@ -160,10 +200,21 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
           bestX = x;
         }
       }
-      final placed = tile.copyWith(x: bestX, y: bestY, w: w);
+      // FB Changed (20261223): positions and widths use the shared unit. The
+      // old literal 2.0 lines are kept, commented, for history.
+      // final placed = tile.copyWith(
+      //   x: bestX / 2.0,
+      //   y: bestY / 2.0,
+      //   w: wHalf / 2.0,
+      // );
+      final placed = tile.copyWith(
+        x: bestX / unitsPerColumn,
+        y: bestY / unitsPerColumn,
+        w: wHalf / unitsPerColumn,
+      );
       result.add(placed);
-      for (var i = bestX; i < bestX + w; i++) {
-        heights[i] = bestY + placed.h;
+      for (var i = bestX; i < bestX + wHalf; i++) {
+        heights[i] = bestY + hHalf;
       }
     }
     return result;
@@ -187,8 +238,13 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
       title: _shortTitle(label),
       x: 0,
       y: 0,
-      w: size.$1,
-      h: size.$2,
+      // FB Changed (20261223): tile sizes are decimals now, so the whole
+      // default size is converted. The old lines are kept, commented, for
+      // history.
+      // w: size.$1,
+      // h: size.$2,
+      w: size.$1.toDouble(),
+      h: size.$2.toDouble(),
       options: _defaultOptions(type),
     );
     _nextId++;
@@ -225,8 +281,12 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
         return item.copyWith(
           type: type,
           title: title,
-          w: size.$1,
-          h: size.$2,
+          // FB Changed (20261223): tile sizes are decimals now. The old lines
+          // are kept, commented, for history.
+          // w: size.$1,
+          // h: size.$2,
+          w: size.$1.toDouble(),
+          h: size.$2.toDouble(),
           options: _defaultOptions(type),
         );
       }).toList(),
@@ -824,6 +884,12 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
                           // tile data picker dialog from the editor.
                           onPickType: (current) =>
                               _pickTileType(current: current),
+                          // FB Changed (20261223): W and H stop at the grid
+                          // width and at the shared editor height limit. The
+                          // old literal line is kept, commented, for history.
+                          // maxHeight: 8.0,
+                          maxWidth: _layout.grid.columns.toDouble(),
+                          maxHeight: tileMaxEditorHeight,
                         );
                       },
                     ),
@@ -908,16 +974,32 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
   List<TileSpec> _resize(
     List<TileSpec> tiles,
     TileSpec tile, {
-    int? width,
-    int? height,
+    // FB Changed (20261223): W and H use half steps now. The old whole-number
+    // parameters are kept, commented, for history.
+    // int? width,
+    // int? height,
+    double? width,
+    double? height,
   }) {
     return tiles.map((item) {
       if (item.id != tile.id) {
         return item;
       }
       return item.copyWith(
-        w: (width ?? item.w).clamp(1, _layout.grid.columns),
-        h: (height ?? item.h).clamp(1, 8),
+        // FB Changed (20261223): clamp to the smallest tile size, the grid
+        // width and the editor height limit from validate.dart. The old
+        // whole-number clamps and the first half-step clamps are kept,
+        // commented, for history.
+        // w: (width ?? item.w).clamp(1, _layout.grid.columns),
+        // h: (height ?? item.h).clamp(1, 8),
+        // w: (width ?? item.w).clamp(0.5, _layout.grid.columns).toDouble(),
+        // h: (height ?? item.h).clamp(0.5, 8.0).toDouble(),
+        w: (width ?? item.w)
+            .clamp(tileMinSize, _layout.grid.columns)
+            .toDouble(),
+        h: (height ?? item.h)
+            .clamp(tileMinSize, tileMaxEditorHeight)
+            .toDouble(),
       );
     }).toList();
   }
@@ -942,6 +1024,10 @@ class _TileRow extends StatelessWidget {
     required this.onOpenIss,
     // FB Changed (20261220): the Tile shows field opens the tile data picker.
     required this.onPickType,
+    // FB Changed (20261223): the largest W (grid columns) and H (rows), so a
+    // plus button turns off at the last step.
+    required this.maxWidth,
+    required this.maxHeight,
   });
 
   final TileSpec tile;
@@ -950,8 +1036,12 @@ class _TileRow extends StatelessWidget {
   final bool last;
   final ValueChanged<String> onTitle;
   final ValueChanged<String> onType;
-  final ValueChanged<int> onWidth;
-  final ValueChanged<int> onHeight;
+  // FB Changed (20261223): W and H use half steps now. The old whole-number
+  // callback types are kept, commented, for history.
+  // final ValueChanged<int> onWidth;
+  // final ValueChanged<int> onHeight;
+  final ValueChanged<double> onWidth;
+  final ValueChanged<double> onHeight;
   final VoidCallback onUp;
   final VoidCallback onDown;
   final VoidCallback onRemove;
@@ -960,6 +1050,9 @@ class _TileRow extends StatelessWidget {
   final VoidCallback onOpenIss;
   // FB Changed (20261220): opens the tile data picker for this tile type.
   final Future<String?> Function(String current) onPickType;
+  // FB Changed (20261223): the largest W (grid columns) and H (rows).
+  final double maxWidth;
+  final double maxHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -1065,9 +1158,14 @@ class _TileRow extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(flex: 3, child: _titleField()),
                     const SizedBox(width: 8),
-                    _sizeControl('W', tile.w, onWidth),
+                    // FB Changed (20261223): W and H use half steps and stop at
+                    // the layout limits. The old whole-number calls are kept,
+                    // commented, for history.
+                    // _sizeControl('W', tile.w, onWidth),
+                    // _sizeControl('H', tile.h, onHeight),
+                    _dimensionControl('W', tile.w, maxWidth, onWidth),
                     const SizedBox(width: 4),
-                    _sizeControl('H', tile.h, onHeight),
+                    _dimensionControl('H', tile.h, maxHeight, onHeight),
                     const SizedBox(width: 2),
                     _removeButton(),
                   ],
@@ -1097,8 +1195,13 @@ class _TileRow extends StatelessWidget {
                     runSpacing: 4,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      _sizeControl('W', tile.w, onWidth),
-                      _sizeControl('H', tile.h, onHeight),
+                      // FB Changed (20261223): W and H use half steps and stop
+                      // at the layout limits. The old whole-number calls are
+                      // kept, commented, for history.
+                      // _sizeControl('W', tile.w, onWidth),
+                      // _sizeControl('H', tile.h, onHeight),
+                      _dimensionControl('W', tile.w, maxWidth, onWidth),
+                      _dimensionControl('H', tile.h, maxHeight, onHeight),
                     ],
                   ),
                 ],
@@ -1327,6 +1430,63 @@ class _TileRow extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  // FB Changed (20261223): the W and H stepper. It moves in half steps from
+  // 0.5 to the tile limit, so the plus button turns off at the last step and
+  // the minus button turns off at 0.5. It is separate from _sizeControl, which
+  // keeps whole steps for Text and Value.
+  Widget _dimensionControl(
+    String label,
+    double value,
+    double max,
+    ValueChanged<double> onChanged,
+  ) {
+    // FB Changed (20261223): the step and minimum come from validate.dart, so
+    // the stepper, the editor clamp and the loader use the same limits. The
+    // old local values are kept, commented, for history.
+    // const double min = 0.5;
+    // const double step = 0.5;
+    const double min = tileMinSize;
+    const double step = tileSizeStep;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 12, color: Colors.white70),
+        ),
+        IconButton(
+          onPressed: value > min ? () => onChanged(value - step) : null,
+          icon: const Icon(Icons.remove, size: 22),
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+          padding: EdgeInsets.zero,
+        ),
+        SizedBox(
+          width: 36,
+          child: Text(
+            _formatDimension(value),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 14),
+          ),
+        ),
+        IconButton(
+          onPressed: value < max ? () => onChanged(value + step) : null,
+          icon: const Icon(Icons.add, size: 22),
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+          padding: EdgeInsets.zero,
+        ),
+      ],
+    );
+  }
+
+  // FB Changed (20261223): a whole size shows as 4 and a half size shows as
+  // 4.5, so the value box stays short.
+  static String _formatDimension(double value) {
+    if (value == value.roundToDouble()) {
+      return value.toInt().toString();
+    }
+    return value.toStringAsFixed(1);
   }
 
   /// FB Changed (20261214): a unit choice for this tile alone. The first item

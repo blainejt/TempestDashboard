@@ -9152,20 +9152,52 @@ class _IssTileState extends State<_IssTile> {
         ),
       );
       children.add(const SizedBox(height: 2));
+      // FB Changed (20261224): label the maximum height. The old block is kept,
+      // commented, for history.
+      // children.add(
+      //   Text(
+      //     'Max ${inProgress.maxElevationDeg.round()}°',
+      //     style: _valueStyle(context, 22),
+      //   ),
+      // );
       children.add(
         Text(
-          'Max ${inProgress.maxElevationDeg.round()}°',
+          'Max height ${inProgress.maxElevationDeg.round()}°',
           style: _valueStyle(context, 22),
         ),
       );
       children.add(const SizedBox(height: 2));
+      // FB Changed (20261224): label the visible time and show the height
+      // above the horizon where the pass appears and disappears. The old
+      // block is kept, commented, for history.
+      // children.add(
+      //   Text(
+      //     '${inProgress.appearsDirection} → '
+      //     '${inProgress.disappearsDirection} · '
+      //     '${issDurationLabel(inProgress.duration)} · '
+      //     '${compact ? 'sets' : 'peak'} '
+      //     '${clock(compact ? inProgress.setUtc : inProgress.peakUtc, hour12: hour12)}',
+      //     style: _labelStyle(context, size: 12),
+      //   ),
+      // );
       children.add(
         Text(
-          '${inProgress.appearsDirection} → '
-          '${inProgress.disappearsDirection} · '
-          '${issDurationLabel(inProgress.duration)} · '
+          '${inProgress.appearsDirection} '
+          '${inProgress.riseElevationDeg.round()}° → '
+          '${inProgress.disappearsDirection} '
+          '${inProgress.setElevationDeg.round()}° · '
+          'visible ${issDurationLabel(inProgress.duration)} · '
           '${compact ? 'sets' : 'peak'} '
           '${clock(compact ? inProgress.setUtc : inProgress.peakUtc, hour12: hour12)}',
+          style: _labelStyle(context, size: 12),
+        ),
+      );
+      // FB Changed (20261224): show the calculated visual magnitude at the
+      // highest visible point.
+      children.add(const SizedBox(height: 2));
+      children.add(
+        Text(
+          issMagnitudeLabel(inProgress.visualMagnitude),
           style: _labelStyle(context, size: 12),
         ),
       );
@@ -9198,19 +9230,50 @@ class _IssTileState extends State<_IssTile> {
         ),
       );
       children.add(const SizedBox(height: 2));
+      // FB Changed (20261224): label the maximum height. The old block is kept,
+      // commented, for history.
+      // children.add(
+      //   Text(
+      //     'Max ${next.maxElevationDeg.round()}°',
+      //     style: _valueStyle(context, 22),
+      //   ),
+      // );
       children.add(
         Text(
-          'Max ${next.maxElevationDeg.round()}°',
+          'Max height ${next.maxElevationDeg.round()}°',
           style: _valueStyle(context, 22),
         ),
       );
       children.add(const SizedBox(height: 2));
+      // FB Changed (20261224): label the visible time and show the height
+      // above the horizon where the pass appears and disappears. The old
+      // block is kept, commented, for history.
+      // children.add(
+      //   Text(
+      //     '${next.appearsDirection} → '
+      //     '${next.disappearsDirection} · '
+      //     '${issDurationLabel(next.duration)}'
+      //     '${compact ? '' : ' · peak ${clock(next.peakUtc, hour12: hour12)}'}',
+      //     style: _labelStyle(context, size: 12),
+      //   ),
+      // );
       children.add(
         Text(
-          '${next.appearsDirection} → '
-          '${next.disappearsDirection} · '
-          '${issDurationLabel(next.duration)}'
+          '${next.appearsDirection} '
+          '${next.riseElevationDeg.round()}° → '
+          '${next.disappearsDirection} '
+          '${next.setElevationDeg.round()}° · '
+          'visible ${issDurationLabel(next.duration)}'
           '${compact ? '' : ' · peak ${clock(next.peakUtc, hour12: hour12)}'}',
+          style: _labelStyle(context, size: 12),
+        ),
+      );
+      // FB Changed (20261224): show the calculated visual magnitude at the
+      // highest visible point.
+      children.add(const SizedBox(height: 2));
+      children.add(
+        Text(
+          issMagnitudeLabel(next.visualMagnitude),
           style: _labelStyle(context, size: 12),
         ),
       );

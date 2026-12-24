@@ -25,7 +25,10 @@ The **Edit layout** button in the top bar opens the layout editor. You can also 
 - **Arrows** move the tile up or down the list. Tiles fill the page in this order.
 - **Tile shows** is the tile type. A new type resets the size, the title and the options to the defaults for that type.
 - **Title** is the heading at the top of the tile.
-- **W** and **H** are the width in grid columns and the height in grid rows. The grid has 12 columns.
+<!-- FB Changed (20261223): W and H use half steps now, from one cell up. The old lines are kept, commented, for history. -->
+<!-- - **W** and **H** are the width in grid columns and the height in grid rows. The grid has 12 columns. -->
+<!-- - **W** and **H** are the width in grid columns and the height in grid rows, in steps of 0.5. W runs from 0.5 to 12 and H runs from 0.5 to 8. The grid has 12 columns. -->
+- **W** and **H** are the width in grid columns and the height in grid rows, in steps of 0.5. In the editor, W runs from 1 to 12 and H runs from 1 to 8. The grid has 12 columns.
 - **Text** sets the size of the labels in the tile, from 1 to 12. Step 4 is normal. Each step adds a quarter; 12 is three times normal. It also changes numbers drawn in the pressure gauge, line graph, rain gauge and wind compass.
 - **Value** sets the size of the big reading, from 1 to 12, on the temperature, wind, rain and pressure tiles. The big reading fits only its own space, so it does not shrink the labels.
 - The rest of the row holds the options for the tile type: switches, number steps, display style and the tile's own unit.
@@ -49,4 +52,6 @@ You can pick a layout in Settings under **Look and layout**, or open the layout 
 <!-- FB Changed (20261223): added the ISS location and days button note. -->
 ## ISS spotting tile options
 
-The **ISS spotting** tile row has an **ISS location and days** button. It opens the pass list dialog. **Days ahead** sets the list length from 1 to 14 (default 7). Latitude and Longitude are optional: leave both blank to use the Settings location, or enter a point to check passes for another place. **Use Settings location** clears the custom point.
+<!-- FB Changed (20261224): the default days value changed from 7 to 10 to match NASA Spot the Station. The old line is kept, commented, for history. -->
+<!-- The **ISS spotting** tile row has an **ISS location and days** button. It opens the pass list dialog. **Days ahead** sets the list length from 1 to 14 (default 7). Latitude and Longitude are optional: leave both blank to use the Settings location, or enter a point to check passes for another place. **Use Settings location** clears the custom point. -->
+The **ISS spotting** tile row has an **ISS location and days** button. It opens the pass list dialog. **Days ahead** sets the list length from 1 to 14 (default 10). Latitude and Longitude are optional: leave both blank to use the Settings location, or enter a point to check passes for another place. **Use Settings location** clears the custom point.

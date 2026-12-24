@@ -236,4 +236,115 @@ void main() {
     (json['tokens'] as Map<String, dynamic>)['accent'] = 'blue';
     expect(validateTheme(json), isNotEmpty);
   });
+
+  // FB Changed (20261223): tile sizes can use half steps. An old layout with
+  // whole numbers loads and measures as before. A half-step layout loads,
+  // measures in pixels and saves as a normal layout file.
+  test('half-step tile sizes load and keep old layouts the same', () {
+    final oldRaw = _read('config/layouts/default.json');
+    expect(validateLayout(oldRaw), isEmpty);
+    final oldLayout = LayoutSpec.fromJson(oldRaw);
+    final oldMain = oldLayout.pages.first;
+    final oldTemp = oldMain.tiles.first;
+    expect(oldTemp.x, 0);
+    expect(oldTemp.y, 0);
+    expect(oldTemp.w, 4);
+    expect(oldTemp.h, 2);
+    expect(pagePixelHeight(oldMain, oldLayout.grid), 1522);
+    final oldPages = oldLayout.toJson()['pages'] as List<dynamic>;
+    final oldTiles =
+        (oldPages.first as Map<String, dynamic>)['tiles'] as List<dynamic>;
+    final savedTemp = oldTiles.first as Map<String, dynamic>;
+    expect(savedTemp['w'], isA<int>());
+    expect(savedTemp['h'], isA<int>());
+
+    final raw = <String, dynamic>{
+      'schema': 'tempest.layout/1',
+      'id': 'half',
+      'name': 'Half',
+      'grid': <String, dynamic>{
+        'columns': 12,
+        'rowHeight': 82,
+        'gap': 8,
+        'padding': 12,
+      },
+      'pages': <dynamic>[
+        <String, dynamic>{
+          'id': 'main',
+          'name': 'Main',
+          'tiles': <dynamic>[
+            <String, dynamic>{
+              'id': 'temperature',
+              'type': 'temperature',
+              'title': 'Temperature',
+              'x': 0.5,
+              'y': 0.5,
+              'w': 2.5,
+              'h': 1.5,
+              'options': <String, dynamic>{},
+            },
+          ],
+        },
+      ],
+    };
+    expect(validateLayout(raw), isEmpty);
+    final layout = LayoutSpec.fromJson(raw);
+    final tile = layout.pages.first.tiles.single;
+    expect(tile.x, 0.5);
+    expect(tile.y, 0.5);
+    expect(tile.w, 2.5);
+    expect(tile.h, 1.5);
+    expect(pagePixelHeight(layout.pages.first, layout.grid), 172);
+    final copy = LayoutSpec.fromJson(layout.toJson());
+    expect(copy.pages.first.tiles.single.x, 0.5);
+    expect(copy.pages.first.tiles.single.y, 0.5);
+    expect(copy.pages.first.tiles.single.w, 2.5);
+    expect(copy.pages.first.tiles.single.h, 1.5);
+  });
+
+  // FB Changed (20261223): a value that is not a whole or half step is
+  // rejected, so a broken layout file gives a clear error.
+  test('a tile size that is not a half step is rejected', () {
+    Map<String, dynamic> layoutWith(Object? w, Object? h) {
+      return <String, dynamic>{
+        'schema': 'tempest.layout/1',
+        'id': 'bad',
+        'grid': <String, dynamic>{
+          'columns': 12,
+          'rowHeight': 82,
+          'gap': 8,
+          'padding': 12,
+        },
+        'pages': <dynamic>[
+          <String, dynamic>{
+            'id': 'main',
+            'name': 'Main',
+            'tiles': <dynamic>[
+              <String, dynamic>{
+                'id': 'temperature',
+                'type': 'temperature',
+                'title': 'Temperature',
+                'x': 0,
+                'y': 0,
+                'w': w,
+                'h': h,
+                'options': <String, dynamic>{},
+              },
+            ],
+          },
+        ],
+      };
+    }
+
+    expect(validateLayout(layoutWith(2.25, 2)), isNotEmpty);
+    expect(validateLayout(layoutWith(2, 1.3)), isNotEmpty);
+    expect(validateLayout(layoutWith(0, 2)), isNotEmpty);
+    expect(validateLayout(layoutWith(2, '2')), isNotEmpty);
+    // FB Changed (20261223): the smallest tile is still one cell, so 0.5 is
+    // rejected and 1.5 is a valid half step. The old line is kept, commented,
+    // for history.
+    // expect(validateLayout(layoutWith(0.5, 0.5)), isEmpty);
+    expect(validateLayout(layoutWith(0.5, 2)), isNotEmpty);
+    expect(validateLayout(layoutWith(1, 1.5)), isEmpty);
+  });
 }
