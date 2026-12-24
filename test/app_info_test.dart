@@ -86,7 +86,9 @@ void main() {
     // expect(appVersion, '0.6.3');
     // FB Changed (20261224): the app version is 0.6.5 now. The old line is kept, commented, for history.
     // expect(appVersion, '0.6.4');
-    expect(appVersion, '0.6.5');
+    // FB Changed (20261224): the app version is 0.6.6 now. The old line is kept, commented, for history.
+    // expect(appVersion, '0.6.5');
+    expect(appVersion, '0.6.6');
     expect(appVersion, matches(RegExp(r'^\d+\.\d+\.\d+$')));
   });
 
@@ -187,7 +189,9 @@ void main() {
     // expect(appVersionWithStage, 'v0.6.3 Beta');
     // FB Changed (20261224): the app version is 0.6.5 now, so it shows v0.6.5 Beta and 0.6.6 is the next update. The old line is kept, commented, for history.
     // expect(appVersionWithStage, 'v0.6.4 Beta');
-    expect(appVersionWithStage, 'v0.6.5 Beta');
+    // FB Changed (20261224): the app version is 0.6.6 now, so it shows v0.6.6 Beta and 0.6.7 is the next update. The old line is kept, commented, for history.
+    // expect(appVersionWithStage, 'v0.6.5 Beta');
+    expect(appVersionWithStage, 'v0.6.6 Beta');
     // expect(appVersionTooltip, 'Tempest Dashboard v0.0.1 Alpha');
     // expect(appVersionTooltip, 'Tempest Dashboard v0.0.2 Alpha');
     // expect(appVersionTooltip, 'Tempest Dashboard v0.0.3 Alpha');
@@ -216,7 +220,9 @@ void main() {
     // expect(appVersionTooltip, 'Tempest Dashboard v0.6.3 Beta');
     // FB Changed (20261224): the app version is 0.6.5 now, so the tooltip shows v0.6.5 Beta and 0.6.6 is the next update. The old line is kept, commented, for history.
     // expect(appVersionTooltip, 'Tempest Dashboard v0.6.4 Beta');
-    expect(appVersionTooltip, 'Tempest Dashboard v0.6.5 Beta');
+    // FB Changed (20261224): the app version is 0.6.6 now, so the tooltip shows v0.6.6 Beta and 0.6.7 is the next update. The old line is kept, commented, for history.
+    // expect(appVersionTooltip, 'Tempest Dashboard v0.6.5 Beta');
+    expect(appVersionTooltip, 'Tempest Dashboard v0.6.6 Beta');
   });
 
   test('the app version matches pubspec.yaml', () {
@@ -327,8 +333,11 @@ void main() {
     // FB Changed (20261224): the app version is 0.6.5 now, so 0.6.5 is not an update and 0.6.6 is. The old lines are kept, commented, for history.
     // expect(isNewerVersion('0.6.4'), isFalse);
     // expect(isNewerVersion('0.6.5'), isTrue);
-    expect(isNewerVersion('0.6.5'), isFalse);
-    expect(isNewerVersion('0.6.6'), isTrue);
+    // FB Changed (20261224): the app version is 0.6.6 now, so 0.6.6 is not an update and 0.6.7 is. The old lines are kept, commented, for history.
+    // expect(isNewerVersion('0.6.5'), isFalse);
+    // expect(isNewerVersion('0.6.6'), isTrue);
+    expect(isNewerVersion('0.6.6'), isFalse);
+    expect(isNewerVersion('0.6.7'), isTrue);
     expect(isNewerVersion('bad'), isFalse);
     expect(isNewerVersion(''), isFalse);
     expect(isNewerVersion('1.-1.0'), isFalse);
@@ -447,7 +456,9 @@ void main() {
     // expect(find.text('v0.6.3 Beta'), findsOneWidget);
     // FB Changed (20261224): the app version is 0.6.5 now, so the top bar shows v0.6.5 Beta. The old line is kept, commented, for history.
     // expect(find.text('v0.6.4 Beta'), findsOneWidget);
-    expect(find.text('v0.6.5 Beta'), findsOneWidget);
+    // FB Changed (20261224): the app version is 0.6.6 now, so the top bar shows v0.6.6 Beta. The old line is kept, commented, for history.
+    // expect(find.text('v0.6.5 Beta'), findsOneWidget);
+    expect(find.text('v0.6.6 Beta'), findsOneWidget);
     expect(find.byTooltip(appVersionTooltip), findsOneWidget);
     // Remove the screen, so the clock timer stops before the test ends.
     await tester.pumpWidget(const SizedBox.shrink());

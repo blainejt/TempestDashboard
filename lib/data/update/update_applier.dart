@@ -4,12 +4,19 @@
 // this code to wait for the old app to close, back up the app files, copy the
 // new files and start the new app. The saved userdata folder is never changed.
 // Every error comes back as a short, plain message.
+// FB Changed (20261224): the helper now waits for the new app to write its
+// started marker after its first frame and stay up for a short check. If the
+// new version starts but stops before that, the helper stops it, puts the
+// backup back and writes an error note for the next start.
 
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 
+// FB Changed (20261224): the started marker holds appVersion so the helper can
+// check that the marker came from the new version.
+import '../../core/app_info.dart';
 import '../../core/paths.dart';
 
 /// FB Changed (20261221): the environment variable that tells a copy of the
@@ -21,6 +28,19 @@ const String updateHelperJobEnv = 'TEMPEST_UPDATE_JOB';
 /// window's own process id to the new app. The new app waits for that process
 /// to exit before it removes the waiting folder.
 const String updateHelperPidEnv = 'TEMPEST_UPDATE_HELPER_PID';
+
+/// FB Changed (20261224): the file name where the new app writes its version
+/// after the first frame. The updater reads this marker to know that the new
+/// version runs, and restores the backup when the marker does not arrive.
+const String updateStartedMarkerName = 'update_started.txt';
+
+/// FB Changed (20261224): the longest time the helper waits for the new app
+/// started marker, and the short live check after the marker. The cleanup wait
+/// in update_installer.dart is built from these values and the window times.
+const Duration updateStartupTimeout = Duration(seconds: 30);
+const Duration updateStartupSettle = Duration(seconds: 3);
+const Duration updateHelperMinimumVisible = Duration(seconds: 3);
+const Duration updateHelperFinishDelay = Duration(milliseconds: 250);
 
 /// FB Changed (20261221): the steps shown in the update helper window.
 enum UpdateApplyStage { waiting, backingUp, copying, starting, done }
@@ -167,11 +187,24 @@ class UpdateJob {
 /// pass their own check so no real app process is needed.
 typedef ProcessAliveCheck = Future<bool> Function(int pid);
 
-/// FB Changed (20261221): starts the new app after its files are in place.
-typedef UpdateAppLauncher = Future<void> Function(
+/// FB Changed (20261224): the launcher now returns the new app process id so
+/// the helper can check that the process stays alive. The old typedef is
+/// kept, commented, for history.
+// /// FB Changed (20261221): starts the new app after its files are in place.
+// typedef UpdateAppLauncher = Future<void> Function(
+//   String executablePath,
+//   String appDir,
+// );
+/// FB Changed (20261224): starts the new app and returns its process id, or
+/// null when the platform gives no id.
+typedef UpdateAppLauncher = Future<int?> Function(
   String executablePath,
   String appDir,
 );
+
+/// FB Changed (20261224): stops a new app that did not finish its start, so
+/// the backup can be put back without locked files.
+typedef ProcessKill = Future<bool> Function(int pid);
 
 typedef _OpenProcessNative = IntPtr Function(Uint32, Int32, Uint32);
 typedef _OpenProcessDart = int Function(int, int, int);
@@ -262,7 +295,10 @@ Map<String, String> newAppEnvironment({
   return environment;
 }
 
-Future<void> _defaultLaunchApp(String executablePath, String appDir) async {
+// FB Changed (20261224): the launcher returns the new app process id for the
+// start check. The old signature is kept, commented, for history.
+// Future<void> _defaultLaunchApp(String executablePath, String appDir) async {
+Future<int?> _defaultLaunchApp(String executablePath, String appDir) async {
   // FB Changed (20261221): the new app gets a clean environment without the
   // helper job variable. The old call is kept, commented, for history.
   // await Process.start(
@@ -271,7 +307,10 @@ Future<void> _defaultLaunchApp(String executablePath, String appDir) async {
   //   workingDirectory: appDir,
   //   mode: ProcessStartMode.detached,
   // );
-  await Process.start(
+  // FB Changed (20261224): keep the started process so its id can be returned
+  // to the start check. The old call is kept, commented, for history.
+  // await Process.start(
+  final process = await Process.start(
     executablePath,
     const <String>[],
     workingDirectory: appDir,
@@ -282,6 +321,59 @@ Future<void> _defaultLaunchApp(String executablePath, String appDir) async {
     includeParentEnvironment: false,
     mode: ProcessStartMode.detached,
   );
+  // FB Changed (20261224): return the new app process id.
+  return process.pid;
+}
+
+// FB Changed (20261224): stops a new app process when the start check fails.
+// A kill error returns false and the caller still tries to restore the backup.
+Future<bool> _defaultKillProcess(int targetPid) async {
+  if (targetPid <= 0) {
+    return false;
+  }
+  try {
+    // FB Changed (20261224): Process.killPid returns bool, not a Future. The
+    // old line is kept, commented, for history.
+    // return await Process.killPid(targetPid);
+    // FB Changed (20261224): on Linux use SIGKILL, so a hung new app cannot
+    // keep its files locked and stop the rollback. Windows keeps the plain
+    // call. The old line is kept, commented, for history.
+    // return Process.killPid(targetPid);
+    if (Platform.isWindows) {
+      return Process.killPid(targetPid);
+    }
+    return Process.killPid(targetPid, ProcessSignal.sigkill);
+  } catch (_) {
+    return false;
+  }
+}
+
+/// FB Changed (20261224): writes the started marker after the new app shows its
+/// first frame. The marker holds appVersion, so the updater can check that it
+/// came from the new version. A write error is ignored; the updater timeout
+/// then puts the old version back.
+Future<void> markUpdateStarted(Directory supportDir) async {
+  try {
+    final updatesDir = Directory(_join(supportDir.path, 'updates'));
+    final pending = File(_join(updatesDir.path, 'pending_update.json'));
+    if (!await pending.exists()) {
+      return;
+    }
+    // FB Changed (20261224): use the shared marker path function. The old
+    // line is kept, commented, for history.
+    // final marker = File(_join(updatesDir.path, updateStartedMarkerName));
+    final marker = File(updateStartedMarkerPath(updatesDir.path));
+    await marker.writeAsString(appVersion, flush: true);
+  } catch (_) {
+    // The updater timeout restores the old version when no marker arrives.
+  }
+}
+
+/// FB Changed (20261224): the started marker path inside the updates folder.
+/// The helper, the app and the cleanup all use this function, so they cannot
+/// point at different files.
+String updateStartedMarkerPath(String updatesDir) {
+  return _join(updatesDir, updateStartedMarkerName);
 }
 
 /// FB Changed (20261221): waits until [targetPid] exits or [timeout] passes.
@@ -327,6 +419,10 @@ Future<void> _defaultMakeExecutable(String path) async {
 /// copy the new files from the waiting folder without userdata, and start the
 /// new app. If a copy or start fails, the backup is put back and an error note
 /// is left for the next start.
+/// FB Changed (20261224): the helper also waits for the new app's started
+/// marker after its first frame and a short live check. If the new version
+/// stops or does not confirm its start, the helper stops it, puts the backup
+/// back and leaves an error note for the next start.
 class UpdateApplier {
   UpdateApplier({
     required this.job,
@@ -334,17 +430,35 @@ class UpdateApplier {
     ProcessAliveCheck? processAlive,
     UpdateAppLauncher? launchApp,
     Future<void> Function(String path)? makeExecutable,
+    // FB Changed (20261224): the helper now checks the new app start and can
+    // stop a failed new app before it puts the backup back. These settings
+    // control that check; tests pass short times.
+    ProcessKill? killProcess,
+    // FB Changed (20261224): use the shared start check constants. The old
+    // default lines are kept, commented, for history.
+    // this.startupTimeout = const Duration(seconds: 30),
+    // this.startupSettle = const Duration(seconds: 3),
+    this.startupTimeout = updateStartupTimeout,
+    this.startupSettle = updateStartupSettle,
     this.pollInterval = const Duration(milliseconds: 250),
     this.waitTimeout = const Duration(minutes: 5),
   })  : _processAlive = processAlive ?? defaultProcessAlive,
         _launchApp = launchApp ?? _defaultLaunchApp,
-        _makeExecutable = makeExecutable ?? _defaultMakeExecutable;
+        // FB Changed (20261224): add the kill hook for rollback. The old
+        // initializer line is kept, commented, for history.
+        // _makeExecutable = makeExecutable ?? _defaultMakeExecutable;
+        _makeExecutable = makeExecutable ?? _defaultMakeExecutable,
+        _killProcess = killProcess ?? _defaultKillProcess;
 
   final UpdateJob job;
   final void Function(UpdateApplyStage stage)? onStage;
   final ProcessAliveCheck _processAlive;
   final UpdateAppLauncher _launchApp;
   final Future<void> Function(String path) _makeExecutable;
+  // FB Changed (20261224): stop hook and start check times for rollback.
+  final ProcessKill _killProcess;
+  final Duration startupTimeout;
+  final Duration startupSettle;
   final Duration pollInterval;
   final Duration waitTimeout;
 
@@ -356,6 +470,10 @@ class UpdateApplier {
     var backupStarted = false;
     var backupReady = false;
     var copyStarted = false;
+    // FB Changed (20261224): track the new app process so the helper can stop
+    // it and restore the backup when the new version does not start correctly.
+    int? newAppPid;
+    var appLaunchAttempted = false;
 
     void report(UpdateApplyStage next) {
       stage = next;
@@ -422,10 +540,29 @@ class UpdateApplier {
       if (Platform.isLinux) {
         await _makeExecutable(_join(appDir.path, job.executable));
       }
+      // FB Changed (20261224): remove an old start marker, start the new app
+      // and wait for its started marker and a short live check. If that fails,
+      // the catch below stops the new app and puts the backup back. The old
+      // launch and done lines are kept, commented, for history.
+      // report(UpdateApplyStage.starting);
+      // await _launchApp(_join(appDir.path, job.executable), appDir.path);
+      // report(UpdateApplyStage.done);
+      await _deleteStartMarker();
       report(UpdateApplyStage.starting);
-      await _launchApp(_join(appDir.path, job.executable), appDir.path);
+      appLaunchAttempted = true;
+      newAppPid =
+          await _launchApp(_join(appDir.path, job.executable), appDir.path);
+      await _waitForNewAppStart(newAppPid);
       report(UpdateApplyStage.done);
     } on UpdateApplyException catch (error) {
+      // FB Changed (20261224): stop a new app that is still running before the
+      // backup is put back.
+      if (appLaunchAttempted) {
+        await _stopNewAppSafely(newAppPid);
+        // FB Changed (20261224): remove a start marker left by a failed start,
+        // so an older app version cannot leave a stale file behind.
+        await _deleteStartMarker();
+      }
       if (copyStarted && backupReady) {
         await _restoreBackupSafely(backupDir, appDir);
       }
@@ -439,11 +576,132 @@ class UpdateApplier {
               : backupStarted
                   ? 'The update could not be backed up. The old version is still in use.'
                   : 'The update could not be finished. The old version is still in use.';
+      // FB Changed (20261224): stop a new app that is still running before the
+      // backup is put back.
+      if (appLaunchAttempted) {
+        await _stopNewAppSafely(newAppPid);
+        // FB Changed (20261224): remove a start marker left by a failed start,
+        // so an older app version cannot leave a stale file behind.
+        await _deleteStartMarker();
+      }
       if (copyStarted && backupReady) {
         await _restoreBackupSafely(backupDir, appDir);
       }
       await _writeErrorNote(message);
       throw UpdateApplyException(message);
+    }
+  }
+
+  // FB Changed (20261224): the marker path sits next to the error note in the
+  // updates folder and uses the shared path function. The old line is kept,
+  // commented, for history.
+  String _startedMarkerPath() {
+    // return _join(File(job.errorFile).parent.path, updateStartedMarkerName);
+    return updateStartedMarkerPath(File(job.errorFile).parent.path);
+  }
+
+  // FB Changed (20261224): removes an old started marker before the new app is
+  // launched, so only this start can confirm the update.
+  Future<void> _deleteStartMarker() async {
+    try {
+      final marker = File(_startedMarkerPath());
+      if (await marker.exists()) {
+        await marker.delete();
+      }
+    } catch (_) {
+      // A marker that cannot be removed is overwritten by the new app.
+    }
+  }
+
+  // FB Changed (20261224): true when the marker holds the pending version.
+  Future<bool> _markerHasVersion(File marker) async {
+    try {
+      if (!await marker.exists()) {
+        return false;
+      }
+      return (await marker.readAsString()).trim() == job.version;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // FB Changed (20261224): a process check error counts as alive, so a short
+  // system error does not restore a healthy new version. A real stop still
+  // shows as not alive and the timeout also catches a missing marker.
+  Future<bool> _safeProcessAlive(int targetPid) async {
+    try {
+      return await _processAlive(targetPid);
+    } catch (_) {
+      return true;
+    }
+  }
+
+  // FB Changed (20261224): waits for the new app to write the started marker
+  // and stay alive for startupSettle. If the new app stops or the marker does
+  // not arrive in startupTimeout, the caller stops the app and restores the
+  // backup. A null pid from the launcher skips the process checks.
+  Future<void> _waitForNewAppStart(int? newPid) async {
+    final marker = File(_startedMarkerPath());
+    final stopwatch = Stopwatch()..start();
+    var markerSeen = false;
+    while (true) {
+      if (!markerSeen && await _markerHasVersion(marker)) {
+        markerSeen = true;
+        stopwatch.reset();
+      }
+      if (newPid != null && newPid > 0) {
+        var alive = await _safeProcessAlive(newPid);
+        if (!alive) {
+          // A second check after one poll stops a short check error from
+          // putting back a healthy version.
+          await Future<void>.delayed(pollInterval);
+          alive = await _safeProcessAlive(newPid);
+        }
+        if (!alive) {
+          if (markerSeen) {
+            throw const UpdateApplyException(
+              'The new version stopped soon after it started. The old version was kept.',
+            );
+          }
+          throw const UpdateApplyException(
+            'The new version did not start. The old version was kept.',
+          );
+        }
+      }
+      if (markerSeen) {
+        if (stopwatch.elapsed >= startupSettle) {
+          return;
+        }
+      } else if (stopwatch.elapsed >= startupTimeout) {
+        throw const UpdateApplyException(
+          'The new version did not start. The old version was kept.',
+        );
+      }
+      await Future<void>.delayed(pollInterval);
+    }
+  }
+
+  // FB Changed (20261224): stops a new app that did not finish its start and
+  // waits a short time for the process to end, so the restore can replace its
+  // files. Errors are ignored; the restore below still runs.
+  Future<void> _stopNewAppSafely(int? newPid) async {
+    if (newPid == null || newPid <= 0) {
+      return;
+    }
+    try {
+      if (!await _safeProcessAlive(newPid)) {
+        return;
+      }
+      await _killProcess(newPid);
+      final stopwatch = Stopwatch()..start();
+      while (await _safeProcessAlive(newPid)) {
+        if (stopwatch.elapsed >= const Duration(seconds: 5)) {
+          break;
+        }
+        await Future<void>.delayed(pollInterval);
+      }
+    } catch (_) {
+      // The restore below still tries to put the old files back.
     }
   }
 

@@ -36,6 +36,23 @@ const int updateMaxUnpackedBytes = 1024 * 1024 * 1024;
 /// FB Changed (20261218): the most files an update archive may hold.
 const int updateMaxArchiveFiles = 5000;
 
+/// FB Changed (20261224): how long finishPendingUpdate waits for the updater
+/// helper to exit. After a good start this covers the full start check, the
+/// minimum window time and the finish delay, so the backup is never removed
+/// while the helper can still put it back. A failed update waits a short time
+/// only, because the backup was already restored before the helper shows the
+/// error window.
+Duration updateHelperExitTimeout({required bool finished}) {
+  if (!finished) {
+    return const Duration(seconds: 5);
+  }
+  return updateStartupTimeout +
+      updateStartupSettle +
+      updateHelperMinimumVisible +
+      updateHelperFinishDelay +
+      const Duration(seconds: 5);
+}
+
 /// FB Changed (20261218): the steps of an update install, used for the short
 /// text in the update dialog.
 enum UpdateInstallStage { downloading, checking, unpacking, starting, installing }
@@ -229,6 +246,11 @@ class UpdateInstallService {
     final updatesDir = Directory(_join(supportDir.path, 'updates'));
     final pendingFile = File(_join(updatesDir.path, 'pending_update.json'));
     final errorFile = File(_join(updatesDir.path, 'update_error.txt'));
+    // FB Changed (20261224): the new app writes this marker after its first
+    // frame. Cleanup removes it with the other update helper files. The old
+    // line is kept, commented, for history.
+    // final startedFile = File(_join(updatesDir.path, updateStartedMarkerName));
+    final startedFile = File(updateStartedMarkerPath(updatesDir.path));
     final waitingDir = Directory(_join(updatesDir.path, 'waiting'));
     final backupDir = Directory(_join(updatesDir.path, 'backup'));
     final downloadDir = Directory(
@@ -238,6 +260,8 @@ class UpdateInstallService {
       if (!await pendingFile.exists()) {
         final note = await _readNote(errorFile);
         await _deleteIfExists(errorFile);
+        // FB Changed (20261224): remove a stale start marker too.
+        await _deleteIfExists(startedFile);
         return note;
       }
       String? pendingVersion;
@@ -269,12 +293,27 @@ class UpdateInstallService {
         Platform.environment[updateHelperPidEnv] ?? '',
       );
       if (helperPid != null && helperPid > 0) {
-        await waitForProcessExit(helperPid);
+        // FB Changed (20261224): wait longer for the updater window after a
+        // good start, because it now checks the new app for a short time before
+        // it closes. The backup is removed only after that check ends. The old
+        // call is kept, commented, for history.
+        // await waitForProcessExit(helperPid);
+        // FB Changed (20261224): use the full helper lifetime timeout from
+        // updateHelperExitTimeout. The old timeout is kept, commented, for
+        // history.
+        // timeout: Duration(seconds: finished ? 15 : 5),
+        await waitForProcessExit(
+          helperPid,
+          timeout: updateHelperExitTimeout(finished: finished),
+        );
       }
       await _deleteDirIfExistsWhenReady(waitingDir);
       await _deleteDirIfExists(backupDir);
       await _deleteIfExists(pendingFile);
       await _deleteIfExists(errorFile);
+      // FB Changed (20261224): remove the new app start marker with the other
+      // helper files.
+      await _deleteIfExists(startedFile);
       await _deleteDirIfExists(downloadDir);
       return message;
     } catch (_) {
@@ -311,6 +350,9 @@ class UpdateInstallService {
     // );
     final pendingFile = File(_join(updatesDir.path, 'pending_update.json'));
     final errorFile = File(_join(updatesDir.path, 'update_error.txt'));
+    // FB Changed (20261224): an old start marker is removed before a new
+    // update starts, so it cannot count as a good start.
+    final startedFile = File(updateStartedMarkerPath(updatesDir.path));
 
     final downloaded = await _downloadAndVerify(
       update,
@@ -344,6 +386,9 @@ class UpdateInstallService {
       if (!await updatesDir.exists()) {
         await updatesDir.create(recursive: true);
       }
+      // FB Changed (20261224): remove any old start marker before the helper
+      // starts.
+      await _deleteIfExists(startedFile);
       // FB Changed (20261221): the old script build and write lines are kept,
       // commented, for history. The helper is the new app in the waiting
       // folder. It reads the job file and runs the Flutter update window.
@@ -437,6 +482,9 @@ class UpdateInstallService {
       // FB Changed (20261218): a late Cancel removes the helper files, so the
       // next start does not try to finish an update the user stopped.
       await _deleteIfExists(pendingFile);
+      // FB Changed (20261224): remove the start marker with the other helper
+      // files on a late Cancel.
+      await _deleteIfExists(startedFile);
       await _deleteDirIfExists(waitingDir);
       rethrow;
     } finally {

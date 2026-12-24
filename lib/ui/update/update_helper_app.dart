@@ -73,11 +73,16 @@ class UpdateHelperApp extends StatelessWidget {
     required this.jobPath,
     this.runJob,
     this.closeApp,
-    this.finishDelay = const Duration(milliseconds: 250),
+    // FB Changed (20261224): use the shared update timing constants, so the
+    // cleanup wait and the helper window cannot drift apart. The old lines are
+    // kept, commented, for history.
+    // this.finishDelay = const Duration(milliseconds: 250),
+    this.finishDelay = updateHelperFinishDelay,
     // FB Changed (20261224): the window now stays on screen for a short time
     // before it closes, so a fast update on Windows cannot close it before the
     // owner sees it.
-    this.minimumVisibleDuration = const Duration(seconds: 3),
+    // this.minimumVisibleDuration = const Duration(seconds: 3),
+    this.minimumVisibleDuration = updateHelperMinimumVisible,
   });
 
   final String jobPath;
@@ -114,9 +119,13 @@ class UpdateHelperScreen extends StatefulWidget {
     required this.jobPath,
     this.runJob,
     this.closeApp,
-    this.finishDelay = const Duration(milliseconds: 250),
+    // FB Changed (20261224): use the shared update timing constants. The old
+    // default lines are kept, commented, for history.
+    // this.finishDelay = const Duration(milliseconds: 250),
+    this.finishDelay = updateHelperFinishDelay,
     // FB Changed (20261224): the screen gets the shortest visible time too.
-    this.minimumVisibleDuration = const Duration(seconds: 3),
+    // this.minimumVisibleDuration = const Duration(seconds: 3),
+    this.minimumVisibleDuration = updateHelperMinimumVisible,
   });
 
   final String jobPath;

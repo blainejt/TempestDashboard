@@ -74,6 +74,11 @@ Future<void> main() async {
     return true;
   };
 
+  // FB Changed (20261224): track whether startup finished, so the new app
+  // writes the started marker only after its first frame. A startup error
+  // leaves the marker unwritten and the updater restores the old version.
+  var startupFailed = false;
+  AppPaths? startedPaths;
   Widget app = const _BootApp();
 
   await runZonedGuarded<Future<void>>(() async {
@@ -87,6 +92,9 @@ Future<void> main() async {
     // start. The old call is kept, commented, for history.
     // await _prepareWindow();
     await _prepareWindow(controller.profile.fullScreen);
+    // FB Changed (20261224): keep the app paths so the first frame can write
+    // the update started marker when the updater started this copy.
+    startedPaths = paths;
     app = ProviderScope(
       overrides: [
         appControllerProvider.overrideWith((ref) => controller),
@@ -98,10 +106,27 @@ Future<void> main() async {
     // FB Changed (20261221): save a local error report too when the folders
     // are ready, so the start error can be reported after the next start.
     _saveLocalErrorReport('Uncaught error', error, stack);
+    // FB Changed (20261224): a startup error must not write the started marker,
+    // so the updater puts the old version back.
+    startupFailed = true;
     app = _FatalApp(message: '$error');
   });
 
   runApp(app);
+  // FB Changed (20261224): tell the updater that the new version runs after
+  // the first frame. This runs only when the updater started this copy, so a
+  // normal start writes no marker. The old flow had no marker, so the updater
+  // restored the backup only when the copy or the start call failed.
+  if (!startupFailed &&
+      startedPaths != null &&
+      (Platform.environment[updateHelperPidEnv] ?? '').trim().isNotEmpty) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // FB Changed (20261224): pass the userdata folder, not the AppPaths
+      // object. The old line is kept, commented, for history.
+      // unawaited(markUpdateStarted(startedPaths!));
+      unawaited(markUpdateStarted(startedPaths!.supportDir));
+    });
+  }
 }
 
 // FB Changed (20261221): saves a local error report from a global error

@@ -13,6 +13,9 @@ import 'dart:io';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+// FB Changed (20261224): the started marker test checks that the marker holds
+// the running appVersion.
+import 'package:tempest_dashboard/core/app_info.dart';
 import 'package:tempest_dashboard/data/update/update_applier.dart';
 import 'package:tempest_dashboard/ui/update/update_helper_app.dart';
 
@@ -132,15 +135,37 @@ void main() {
     final applier = UpdateApplier(
       job: job,
       onStage: stages.add,
+      // FB Changed (20261224): the new app process stays alive for the start
+      // check, and the launch writer below returns its process id. The old
+      // callback and launch lines are kept, commented, for history.
+      // processAlive: (pid) async {
+      //   aliveChecks++;
+      //   return aliveChecks < 3;
+      // },
+      // launchApp: (exe, dir) async {
+      //   launchedExe = exe;
+      //   launchedDir = dir;
+      // },
       processAlive: (pid) async {
-        aliveChecks++;
-        return aliveChecks < 3;
+        if (pid == 4321) {
+          aliveChecks++;
+          return aliveChecks < 3;
+        }
+        return true;
       },
       launchApp: (exe, dir) async {
         launchedExe = exe;
         launchedDir = dir;
+        // FB Changed (20261224): write the started marker like the new app does
+        // after its first frame, then return the new process id.
+        File('${updates.path}/$updateStartedMarkerName')
+            .writeAsStringSync(job.version);
+        return 9999;
       },
       makeExecutable: (path) async {},
+      // FB Changed (20261224): this test checks the happy path, so the short
+      // start check has no settle wait.
+      startupSettle: Duration.zero,
       pollInterval: Duration.zero,
     );
     await applier.run();
@@ -201,7 +226,12 @@ void main() {
     final applier = UpdateApplier(
       job: job,
       processAlive: (pid) async => false,
-      launchApp: (exe, dir) async => throw StateError('boom'),
+      // FB Changed (20261224): the launcher now returns int?, so the throwing
+      // closure has a block body. The old line is kept, commented, for history.
+      // launchApp: (exe, dir) async => throw StateError('boom'),
+      launchApp: (exe, dir) async {
+        throw StateError('boom');
+      },
       makeExecutable: (path) async {},
       pollInterval: Duration.zero,
     );
@@ -256,7 +286,10 @@ void main() {
     final applier = UpdateApplier(
       job: job,
       processAlive: (pid) async => false,
-      launchApp: (exe, dir) async {},
+      // FB Changed (20261224): the launcher now returns int?. The old line is
+      // kept, commented, for history.
+      // launchApp: (exe, dir) async {},
+      launchApp: (exe, dir) async => null,
       makeExecutable: (path) async {},
       pollInterval: Duration.zero,
     );
@@ -268,6 +301,237 @@ void main() {
       errorFile.readAsStringSync(),
       contains('The update files were not found.'),
     );
+  });
+
+  // FB Changed (20261224): the new version starts but exits before it writes
+  // the started marker. The helper must stop it if needed, put the old files
+  // back and write a plain error note.
+  test('a new version that exits before it starts is rolled back', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_applier_crash');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final appDir = Directory('${temp.path}/app')..createSync();
+    File('${appDir.path}/tempest_dashboard.exe').writeAsStringSync('old exe');
+    Directory('${appDir.path}/data').createSync();
+    File('${appDir.path}/data/old.txt').writeAsStringSync('old data');
+    final userdata = Directory('${appDir.path}/userdata')..createSync();
+    File('${userdata.path}/profile.json').writeAsStringSync('keep');
+    final updates = Directory('${userdata.path}/updates')..createSync();
+    final waiting = Directory('${updates.path}/waiting/new')
+      ..createSync(recursive: true);
+    File('${waiting.path}/tempest_dashboard.exe').writeAsStringSync('new exe');
+    Directory('${waiting.path}/data').createSync();
+    File('${waiting.path}/data/new.txt').writeAsStringSync('new data');
+    final backup = Directory('${updates.path}/backup');
+    final errorFile = File('${updates.path}/update_error.txt');
+    final job = UpdateJob(
+      version: '0.0.8',
+      waitingDir: waiting.path,
+      backupDir: backup.path,
+      appDir: appDir.path,
+      errorFile: errorFile.path,
+      executable: 'tempest_dashboard.exe',
+      pid: 4321,
+    );
+    final applier = UpdateApplier(
+      job: job,
+      processAlive: (pid) async => false,
+      launchApp: (exe, dir) async => 7777,
+      makeExecutable: (path) async {},
+      startupTimeout: const Duration(seconds: 1),
+      startupSettle: Duration.zero,
+      pollInterval: Duration.zero,
+    );
+    await expectLater(
+      applier.run(),
+      throwsA(
+        isA<UpdateApplyException>().having(
+          (error) => error.message,
+          'message',
+          'The new version did not start. The old version was kept.',
+        ),
+      ),
+    );
+    expect(
+      File('${appDir.path}/tempest_dashboard.exe').readAsStringSync(),
+      'old exe',
+    );
+    expect(File('${appDir.path}/data/old.txt').readAsStringSync(), 'old data');
+    expect(File('${appDir.path}/data/new.txt').existsSync(), isFalse);
+    expect(File('${userdata.path}/profile.json').readAsStringSync(), 'keep');
+    expect(
+      errorFile.readAsStringSync(),
+      'The new version did not start. The old version was kept.',
+    );
+  });
+
+  // FB Changed (20261224): the new version starts but never writes the started
+  // marker. The helper stops it, puts the backup back and writes a note.
+  test('a new version that never confirms its start is stopped and rolled back',
+      () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_applier_hang');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final appDir = Directory('${temp.path}/app')..createSync();
+    File('${appDir.path}/tempest_dashboard.exe').writeAsStringSync('old exe');
+    Directory('${appDir.path}/data').createSync();
+    File('${appDir.path}/data/old.txt').writeAsStringSync('old data');
+    final userdata = Directory('${appDir.path}/userdata')..createSync();
+    File('${userdata.path}/profile.json').writeAsStringSync('keep');
+    final updates = Directory('${userdata.path}/updates')..createSync();
+    final waiting = Directory('${updates.path}/waiting/new')
+      ..createSync(recursive: true);
+    File('${waiting.path}/tempest_dashboard.exe').writeAsStringSync('new exe');
+    Directory('${waiting.path}/data').createSync();
+    File('${waiting.path}/data/new.txt').writeAsStringSync('new data');
+    final backup = Directory('${updates.path}/backup');
+    final errorFile = File('${updates.path}/update_error.txt');
+    final job = UpdateJob(
+      version: '0.0.8',
+      waitingDir: waiting.path,
+      backupDir: backup.path,
+      appDir: appDir.path,
+      errorFile: errorFile.path,
+      executable: 'tempest_dashboard.exe',
+      pid: 4321,
+    );
+    var newAlive = true;
+    var stoppedPid = 0;
+    final applier = UpdateApplier(
+      job: job,
+      processAlive: (pid) async {
+        if (pid == 4321) {
+          return false;
+        }
+        return newAlive;
+      },
+      launchApp: (exe, dir) async => 7777,
+      killProcess: (pid) async {
+        stoppedPid = pid;
+        newAlive = false;
+        return true;
+      },
+      makeExecutable: (path) async {},
+      startupTimeout: const Duration(milliseconds: 30),
+      startupSettle: Duration.zero,
+      pollInterval: const Duration(milliseconds: 2),
+    );
+    await expectLater(
+      applier.run(),
+      throwsA(
+        isA<UpdateApplyException>().having(
+          (error) => error.message,
+          'message',
+          'The new version did not start. The old version was kept.',
+        ),
+      ),
+    );
+    expect(stoppedPid, 7777);
+    expect(
+      File('${appDir.path}/tempest_dashboard.exe').readAsStringSync(),
+      'old exe',
+    );
+    expect(File('${appDir.path}/data/old.txt').readAsStringSync(), 'old data');
+    expect(File('${appDir.path}/data/new.txt').existsSync(), isFalse);
+    expect(File('${userdata.path}/profile.json').readAsStringSync(), 'keep');
+    expect(
+      errorFile.readAsStringSync(),
+      'The new version did not start. The old version was kept.',
+    );
+  });
+
+  // FB Changed (20261224): the new version writes the started marker but then
+  // stops during the short live check. The helper puts the old files back.
+  test('a new version that stops soon after it starts is rolled back', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_applier_stop');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final appDir = Directory('${temp.path}/app')..createSync();
+    File('${appDir.path}/tempest_dashboard.exe').writeAsStringSync('old exe');
+    Directory('${appDir.path}/data').createSync();
+    File('${appDir.path}/data/old.txt').writeAsStringSync('old data');
+    final userdata = Directory('${appDir.path}/userdata')..createSync();
+    File('${userdata.path}/profile.json').writeAsStringSync('keep');
+    final updates = Directory('${userdata.path}/updates')..createSync();
+    final waiting = Directory('${updates.path}/waiting/new')
+      ..createSync(recursive: true);
+    File('${waiting.path}/tempest_dashboard.exe').writeAsStringSync('new exe');
+    Directory('${waiting.path}/data').createSync();
+    File('${waiting.path}/data/new.txt').writeAsStringSync('new data');
+    final backup = Directory('${updates.path}/backup');
+    final errorFile = File('${updates.path}/update_error.txt');
+    final job = UpdateJob(
+      version: '0.0.8',
+      waitingDir: waiting.path,
+      backupDir: backup.path,
+      appDir: appDir.path,
+      errorFile: errorFile.path,
+      executable: 'tempest_dashboard.exe',
+      pid: 4321,
+    );
+    var newAliveChecks = 0;
+    final applier = UpdateApplier(
+      job: job,
+      processAlive: (pid) async {
+        if (pid == 4321) {
+          return false;
+        }
+        newAliveChecks++;
+        return newAliveChecks < 4;
+      },
+      launchApp: (exe, dir) async {
+        File('${updates.path}/$updateStartedMarkerName')
+            .writeAsStringSync(job.version);
+        return 7777;
+      },
+      makeExecutable: (path) async {},
+      startupTimeout: const Duration(seconds: 1),
+      startupSettle: const Duration(seconds: 1),
+      pollInterval: const Duration(milliseconds: 2),
+    );
+    await expectLater(
+      applier.run(),
+      throwsA(
+        isA<UpdateApplyException>().having(
+          (error) => error.message,
+          'message',
+          'The new version stopped soon after it started. The old version was kept.',
+        ),
+      ),
+    );
+    expect(
+      File('${appDir.path}/tempest_dashboard.exe').readAsStringSync(),
+      'old exe',
+    );
+    expect(File('${appDir.path}/data/old.txt').readAsStringSync(), 'old data');
+    expect(File('${appDir.path}/data/new.txt').existsSync(), isFalse);
+    expect(File('${userdata.path}/profile.json').readAsStringSync(), 'keep');
+    expect(
+      errorFile.readAsStringSync(),
+      'The new version stopped soon after it started. The old version was kept.',
+    );
+    // FB Changed (20261224): the helper removes the start marker left by the
+    // failed start, so an older app version cannot leave a stale file behind.
+    expect(
+      File('${updates.path}/$updateStartedMarkerName').existsSync(),
+      isFalse,
+    );
+  });
+
+  // FB Changed (20261224): the new app writes the started marker only when a
+  // pending update exists, and the marker holds appVersion.
+  test('the new app writes the started marker for a pending update', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_start_marker');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final support = Directory('${temp.path}/userdata')..createSync();
+    final updates = Directory('${support.path}/updates')..createSync();
+    final pending = File('${updates.path}/pending_update.json')
+      ..writeAsStringSync('{"version":"0.0.8"}');
+    await markUpdateStarted(support);
+    final marker = File('${updates.path}/$updateStartedMarkerName');
+    expect(marker.existsSync(), isTrue);
+    expect(marker.readAsStringSync(), appVersion);
+    pending.deleteSync();
+    marker.deleteSync();
+    await markUpdateStarted(support);
+    expect(marker.existsSync(), isFalse);
   });
 
   testWidgets('the updater window shows steps and closes on success',

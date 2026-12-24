@@ -23,6 +23,8 @@ import 'package:tempest_dashboard/core/paths.dart';
 import 'package:tempest_dashboard/data/update/update_cache.dart';
 import 'package:tempest_dashboard/data/update/update_client.dart';
 import 'package:tempest_dashboard/data/update/update_installer.dart';
+// FB Changed (20261224): the cleanup tests use the started marker file name.
+import 'package:tempest_dashboard/data/update/update_applier.dart';
 import 'package:tempest_dashboard/state/app_controller.dart';
 import 'package:tempest_dashboard/ui/update/update_dialog.dart';
 
@@ -369,6 +371,10 @@ void main() {
       currentVersion: '0.0.4',
       platformKey: 'windows-x64',
     );
+    // FB Changed (20261224): add a started marker like the new app writes, so
+    // this test checks that cleanup removes it too.
+    final startedMarker = File('${updates.path}/$updateStartedMarkerName')
+      ..writeAsStringSync('0.0.4');
     final done = await next.finishPendingUpdate(
       supportDir: support,
       cacheDir: cache,
@@ -376,6 +382,34 @@ void main() {
     expect(done, isNull);
     expect(File('${updates.path}/pending_update.json').existsSync(), isFalse);
     expect(Directory('${updates.path}/waiting').existsSync(), isFalse);
+    // FB Changed (20261224): the started marker is removed with the other
+    // helper files.
+    expect(startedMarker.existsSync(), isFalse);
+  });
+
+  // FB Changed (20261224): the cleanup wait must cover the full updater start
+  // check, so the backup is never removed while the helper can still restore
+  // it. The failed update wait stays short because the backup was already put
+  // back.
+  test('the update cleanup waits for the whole updater start check', () {
+    final wait = updateHelperExitTimeout(finished: true);
+    expect(
+      wait,
+      greaterThanOrEqualTo(
+        updateStartupTimeout +
+            updateStartupSettle +
+            updateHelperMinimumVisible +
+            updateHelperFinishDelay,
+      ),
+    );
+    expect(
+      updateHelperExitTimeout(finished: false),
+      const Duration(seconds: 5),
+    );
+    expect(
+      updateStartedMarkerPath('/tmp/updates'),
+      endsWith(updateStartedMarkerName),
+    );
   });
 
   test('a failed update leaves the error note for the next start', () async {
@@ -428,12 +462,18 @@ void main() {
       // jsonEncode(<String, dynamic>{'version': '0.6.4'}),
       // FB Changed (20261224): the app version is 0.6.5 now, so the pending version is 0.6.6 to model an update that did not finish. The old line is kept, commented, for history.
       // jsonEncode(<String, dynamic>{'version': '0.6.5'}),
-      jsonEncode(<String, dynamic>{'version': '0.6.6'}),
+      // FB Changed (20261224): the app version is 0.6.6 now, so the pending version is 0.6.7 to model an update that did not finish. The old line is kept, commented, for history.
+      // jsonEncode(<String, dynamic>{'version': '0.6.6'}),
+      jsonEncode(<String, dynamic>{'version': '0.6.7'}),
     );
     File('${updates.path}/update_error.txt').writeAsStringSync(
       'The update could not be copied. The old version was kept.',
     );
     Directory('${updates.path}/waiting').createSync();
+    // FB Changed (20261224): add a started marker, so this failed update test
+    // checks that cleanup removes it too.
+    final startedMarker = File('${updates.path}/$updateStartedMarkerName')
+      ..writeAsStringSync('0.6.7');
     final service = UpdateInstallService(platformKey: 'windows-x64');
     final note = await service.finishPendingUpdate(
       supportDir: support,
@@ -443,6 +483,9 @@ void main() {
     expect(File('${updates.path}/pending_update.json').existsSync(), isFalse);
     expect(File('${updates.path}/update_error.txt').existsSync(), isFalse);
     expect(Directory('${updates.path}/waiting').existsSync(), isFalse);
+    // FB Changed (20261224): the started marker is removed with the other
+    // helper files.
+    expect(startedMarker.existsSync(), isFalse);
   });
 
   test('an app newer than the pending update counts as finished', () async {
