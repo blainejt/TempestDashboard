@@ -44,6 +44,12 @@ The built-in layout **Console** has three pages: **Main**, **Storms** and **Sky*
 | Spacer | Empty space, to end a row or leave a gap. |
 -->
 <!-- FB Changed (20261223): the active Rain tile row now states that the measured total comes from the REST forecast, not the WebSocket daily rain value. -->
+<!-- FB Changed (20261224): the day and night maps now have a much lighter night shade so the land masses can be seen. The old Sun row is kept, commented, for history.
+| Sun | Sunrise, sunset, day length, the UV index and solar radiation, plus an Earth picture with the daylight side bright and the night side dark. |
+-->
+<!-- FB Changed (20261224): the ISS row now explains the NASA Spot the Station pass rule, the V magnitude and the pass labels. The old ISS row is kept, commented, for history.
+| ISS spotting | The next visible pass of the International Space Station, with a countdown to the start. Over 24 hours the countdown shows days, hours and minutes; under 24 hours it shows hours, minutes and seconds. While a pass is in view the tile counts up from its start time. A small station icon crosses the top right corner. A world map shows where the station is now, its ground track, your point, and the day and night sides. About 10 minutes before a pass, the visible part of the path is yellow. |
+-->
 | Tile | What it shows |
 | --- | --- |
 | Temperature | Outside temperature, feels like, dew point, today's high and low, the 24 hour difference, and the 10 minute and 1 hour trends. An optional 3h rate is off by default. |
@@ -51,10 +57,10 @@ The built-in layout **Console** has three pages: **Main**, **Storms** and **Sky*
 | Pressure | Sea level pressure, the 1 hour and 3 hour trends, and today's high and low. The display is a line graph or a round gauge. Inches of mercury use three decimal places. |
 | Rain | A rain gauge and a sky icon, with today's rain total from the WeatherFlow REST forecast current data. The WebSocket daily rain value is not used. The WeatherFlow nearcast (Rain Check) totals are an option in Settings. |
 | Lightning | Lightning strikes near your station today, the distance and time of the last strike, and a count by distance. A bolt flashes when a new strike arrives. |
-| Sun | Sunrise, sunset, day length, the UV index and solar radiation, plus an Earth picture with the daylight side bright and the night side dark. |
+| Sun | Sunrise, sunset, day length, the UV index and solar radiation, plus an Earth picture with the daylight side bright and the night side shaded so the land and water still show. |
 | Moon | The moon phase, moonrise, moonset and the next moon phases. |
 | Sun and moon (combined) | One tile with sun and moon times together. |
-| ISS spotting | The next visible pass of the International Space Station, with a countdown to the start. Over 24 hours the countdown shows days, hours and minutes; under 24 hours it shows hours, minutes and seconds. While a pass is in view the tile counts up from its start time. A small station icon crosses the top right corner. A world map shows where the station is now, its ground track, your point, and the day and night sides. About 10 minutes before a pass, the visible part of the path is yellow. |
+| ISS spotting | The next visible pass of the International Space Station, with a countdown to the start. Over 24 hours the countdown shows days, hours and minutes; under 24 hours it shows hours, minutes and seconds. While a pass is in view the tile counts up from its start time. A small station icon crosses the top right corner. A world map shows where the station is now, its ground track, your point, and the day and night sides. About 10 minutes before a pass, the visible part of the path is yellow. Passes follow the NASA Spot the Station rule: the visible part is in sunlight and more than 5° above the horizon. Each pass shows the height and direction where it appears and disappears, the visible time, the highest point and the estimated brightness (V mag). |
 | Forecast | The WeatherFlow forecast for the next 1 to 7 days. |
 | Alerts | Active weather alerts for your area. Each alert shows its title, source and issue time on one line. Press an alert to open its details: the covered area, the full warning text and the safety steps. Press the alert in the dialog to open its official page in your browser. |
 | Radar | A radar loop for a national or regional view. Press the tile for a large view. |
