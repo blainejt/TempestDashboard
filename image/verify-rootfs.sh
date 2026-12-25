@@ -95,9 +95,9 @@ cat "${METAFILE}"
 # grep -q '^tempest_dashboard=0\.6\.5$' "${METAFILE}"
 # FB Changed (20261224): the image must hold Tempest Dashboard 0.6.7 now. The old line is kept, commented, for history.
 # grep -q '^tempest_dashboard=0\.6\.6$' "${METAFILE}"
-# FB Changed (20261225): the image must hold Tempest Dashboard 0.7.0 now. The old line is kept, commented, for history.
-# grep -q '^tempest_dashboard=0\.6\.7$' "${METAFILE}"
-grep -q '^tempest_dashboard=0\.7\.0$' "${METAFILE}"
+# FB Changed (20261225): the image must hold Tempest Dashboard 0.7.1 now. The old line is kept, commented, for history.
+# grep -q '^tempest_dashboard=0\.7\.0$' "${METAFILE}"
+grep -q '^tempest_dashboard=0\.7\.1$' "${METAFILE}"
 grep -q '^wfpiconsole=v' "${METAFILE}"
 
 BIN="${ROOTFS}/home/pi/tempest-dashboard/tempest_dashboard"
