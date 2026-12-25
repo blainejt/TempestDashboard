@@ -5,7 +5,10 @@ title: Settings
 <!-- FB Changed (20261218): page copied from the GitHub Wiki for GitHub Pages; internal links now use .html page names. -->
 # Settings
 
+<!-- FB Changed (20261225): the gear icon now opens a menu with Settings, About and What's new; What's new opens on the first start of a version. The old line is kept, commented, for history.
 Press the gear icon to open Settings. Most changes take effect after you press **Save and close**. If you try to close with unsaved changes, the app asks first.
+-->
+Press the gear icon to open the menu, then press **Settings**. The menu also has **About** and **What's new**. **What's new** opens a dialog with the changes in every version, newest first, and marks the current version as seen. The same dialog opens by itself on the first start of a new version. Most changes take effect after you press **Save and close**. If you try to close with unsaved changes, the app asks first.
 
 ![Settings](images/settings-top.png)
 
