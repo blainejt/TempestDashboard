@@ -43,6 +43,9 @@ const Set<String> tileTypes = <String>{
   // FB Changed (20261220): the ISS spotting tile. It shows visible passes
   // that are calculated on this device from the official orbit record.
   'iss',
+  // FB Changed (20261225): the Santa tracker tile. It shows Santa on a world
+  // map, with his position calculated on this device from the route feed.
+  'santa',
 };
 
 /// Names shown in the layout editor's tile type menu.
@@ -88,6 +91,8 @@ const Map<String, String> tileTypeLabels = <String, String>{
   'spacer': 'Spacer (empty space)',
   // FB Changed (20261220): the ISS spotting tile in the layout editor.
   'iss': 'ISS spotting (visible passes)',
+  // FB Changed (20261225): the Santa tracker tile in the layout editor.
+  'santa': 'Santa tracker',
 };
 
 // FB Changed (20261221): the tile data picker is grouped and sorted now. The
@@ -127,6 +132,9 @@ const List<TileTypeGroup> tileTypeGroups = <TileTypeGroup>[
   TileTypeGroup('Outer space', <String>[
     'iss',
     'moon',
+    // FB Changed (20261225): the Santa tracker tile joins the outer space
+    // group, in alphabetical label order before Sun.
+    'santa',
     'sun',
   ]),
   TileTypeGroup('Dashboard tools', <String>[

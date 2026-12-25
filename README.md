@@ -24,7 +24,10 @@ The current version is **0.6.5**. The top bar shows it as `v0.6.5 Beta`.
 <!-- FB Changed (20261224): the current version is 0.6.7 now. The old line is kept, commented, for history.
 The current version is **0.6.6**. The top bar shows it as `v0.6.6 Beta`.
 -->
+<!-- FB Changed (20261225): the current version is 0.7.0 now. The old line is kept, commented, for history.
 The current version is **0.6.7**. The top bar shows it as `v0.6.7 Beta`.
+-->
+The current version is **0.7.0**. The top bar shows it as `v0.7.0 Beta`.
 
 The user guide with screenshots is at [tempestdashboard.thenerdgroup.net](https://tempestdashboard.thenerdgroup.net/).
 
@@ -77,12 +80,20 @@ the file for your platform:
 | Raspberry Pi | `tempest-dashboard-0.6.6-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
 | Android | `tempest-dashboard-0.6.6-android.apk` | Android 7.0 (API level 24) or newer |
 -->
+<!-- FB Changed (20261225): the release file names are 0.7.0 now. The old table is kept, commented, for history.
 | Platform | File | Runs on |
 | --- | --- | --- |
 | Windows | `tempest-dashboard-0.6.7-windows-x64.zip` | Windows 10 or 11, 64-bit |
 | Linux PC | `tempest-dashboard-0.6.7-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
 | Raspberry Pi | `tempest-dashboard-0.6.7-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
 | Android | `tempest-dashboard-0.6.7-android.apk` | Android 7.0 (API level 24) or newer |
+-->
+| Platform | File | Runs on |
+| --- | --- | --- |
+| Windows | `tempest-dashboard-0.7.0-windows-x64.zip` | Windows 10 or 11, 64-bit |
+| Linux PC | `tempest-dashboard-0.7.0-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
+| Raspberry Pi | `tempest-dashboard-0.7.0-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
+| Android | `tempest-dashboard-0.7.0-android.apk` | Android 7.0 (API level 24) or newer |
 
 The release file names hold the version number. A newer release has its own
 version in the file names.
@@ -104,7 +115,10 @@ version in the file names.
 <!-- FB Changed (20261224): the Windows file name is 0.6.7 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.6.6-windows-x64.zip`.
 -->
+<!-- FB Changed (20261225): the Windows file name is 0.7.0 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.6.7-windows-x64.zip`.
+-->
+1. Download `tempest-dashboard-0.7.0-windows-x64.zip`.
 2. Unpack the zip. Keep the whole folder together. It holds
    `tempest_dashboard.exe`, the `.dll` files and the `data` folder.
 3. Run `tempest_dashboard.exe`.
@@ -131,7 +145,10 @@ it also runs on a PC without the Visual C++ Redistributable.
 <!-- FB Changed (20261224): the Linux PC file name is 0.6.7 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.6.6-linux-x64.tar.gz`.
 -->
+<!-- FB Changed (20261225): the Linux PC file name is 0.7.0 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.6.7-linux-x64.tar.gz`.
+-->
+1. Download `tempest-dashboard-0.7.0-linux-x64.tar.gz`.
 2. Install the system libraries (Ubuntu and Debian):
    ```sh
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
@@ -158,8 +175,12 @@ it also runs on a PC without the Visual C++ Redistributable.
    # commands are kept, commented, for history.
    # tar -xzf tempest-dashboard-0.6.6-linux-x64.tar.gz
    # cd tempest-dashboard-0.6.6-linux-x64
-   tar -xzf tempest-dashboard-0.6.7-linux-x64.tar.gz
-   cd tempest-dashboard-0.6.7-linux-x64
+   # FB Changed (20261225): the Linux PC file names are 0.7.0 now. The old
+   # commands are kept, commented, for history.
+   # tar -xzf tempest-dashboard-0.6.7-linux-x64.tar.gz
+   # cd tempest-dashboard-0.6.7-linux-x64
+   tar -xzf tempest-dashboard-0.7.0-linux-x64.tar.gz
+   cd tempest-dashboard-0.7.0-linux-x64
    ./tempest_dashboard
    ```
 4. Keep the whole folder together. The `lib` and `data` folders must stay next
@@ -204,7 +225,10 @@ ways. See [image/README.md](image/README.md) for the full steps.
 <!-- FB Changed (20261224): the Raspberry Pi file name is 0.6.7 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.6.6-linux-arm64.tar.gz`.
 -->
+<!-- FB Changed (20261225): the Raspberry Pi file name is 0.7.0 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.6.7-linux-arm64.tar.gz`.
+-->
+1. Download `tempest-dashboard-0.7.0-linux-arm64.tar.gz`.
 2. Install the system libraries and start the app the same way as on Linux:
    ```sh
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
@@ -228,8 +252,12 @@ ways. See [image/README.md](image/README.md) for the full steps.
    # commands are kept, commented, for history.
    # tar -xzf tempest-dashboard-0.6.6-linux-arm64.tar.gz
    # cd tempest-dashboard-0.6.6-linux-arm64
-   tar -xzf tempest-dashboard-0.6.7-linux-arm64.tar.gz
-   cd tempest-dashboard-0.6.7-linux-arm64
+   # FB Changed (20261225): the Raspberry Pi file names are 0.7.0 now. The old
+   # commands are kept, commented, for history.
+   # tar -xzf tempest-dashboard-0.6.7-linux-arm64.tar.gz
+   # cd tempest-dashboard-0.6.7-linux-arm64
+   tar -xzf tempest-dashboard-0.7.0-linux-arm64.tar.gz
+   cd tempest-dashboard-0.7.0-linux-arm64
    ./tempest_dashboard
    ```
 
@@ -250,7 +278,10 @@ ways. See [image/README.md](image/README.md) for the full steps.
 <!-- FB Changed (20261224): the Android file name is 0.6.7 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.6.6-android.apk` on the phone, or copy the
 -->
+<!-- FB Changed (20261225): the Android file name is 0.7.0 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.6.7-android.apk` on the phone, or copy the
+-->
+1. Download `tempest-dashboard-0.7.0-android.apk` on the phone, or copy the
    file to the phone.
 2. Open the file. If Android asks, allow this app or browser to install apps.
 3. Open **Tempest Dashboard**.
@@ -317,7 +348,26 @@ it, when a newer release exists, is **Click to update**.
 <!-- FB Changed (20261224): the ISS row now explains the one column tile layout. The old ISS row is kept, commented, for history.
 | ISS spotting | The next visible pass of the International Space Station, with a countdown to the start. Over 24 hours the countdown shows days, hours and minutes; under 24 hours it shows hours, minutes and seconds. While a pass is in view the tile counts up from its start time. A small station icon crosses the top right corner. A world map shows where the station is now, its ground track, your point, and the day and night sides. Under the map, a caption says **Current ISS position**. About 10 minutes before a pass, the visible part of the path is yellow, and the caption says **Upcoming spotting**; while the pass is in view it says **Spotting now**. Passes follow the NASA Spot the Station rule: the visible part is in sunlight and more than 5° above the horizon. When more than one pass is ahead, the tile has a button that shows the number of upcoming passes, for example **3 upcoming**. Press it to switch the tile text to the pass list, with each pass start time, maximum height, visible time and V mag; the world map stays on the tile. Press **Next pass** to return to the next pass details. With one pass the tile shows its details only. The default view, **Next pass** or **Pass list**, is set in the ISS location and days dialog. |
 -->
+<!-- FB Changed (20261224): the ISS row now explains that values stay whole and that a short one column tile shows a Map below sign. The old ISS row is kept, commented, for history.
 | ISS spotting | The next visible pass of the International Space Station, with a countdown to the start. Over 24 hours the countdown shows days, hours and minutes; under 24 hours it shows hours, minutes and seconds. While a pass is in view the tile counts up from its start time. A small station icon crosses the top right corner. A world map shows where the station is now, its ground track, your point, and the day and night sides. Under the map, a caption says **Current ISS position**. About 10 minutes before a pass, the visible part of the path is yellow, and the caption says **Upcoming spotting**; while the pass is in view it says **Spotting now**. Passes follow the NASA Spot the Station rule: the visible part is in sunlight and more than 5° above the horizon. When more than one pass is ahead, the tile has a button that shows the number of upcoming passes, for example **3 upcoming**. Press it to switch the tile text to the pass list, with each pass start time, maximum height, visible time and V mag; the world map stays on the tile. Press **Next pass** to return to the next pass details. With one pass the tile shows its details only. The default view, **Next pass** or **Pass list**, is set in the ISS location and days dialog. In a one column tile the tile title sits above the update time. The map sits above the text. The caption and the text keep a readable size and wrap onto more lines. The tile scrolls when the text is taller than the tile. |
+-->
+<!-- FB Changed (20261224): the ISS row now says the tile text comes first on a short tile in both views, and a wide value scales down to fit. The old ISS row is kept, commented, for history.
+| ISS spotting | The next visible pass of the International Space Station, with a countdown to the start. Over 24 hours the countdown shows days, hours and minutes; under 24 hours it shows hours, minutes and seconds. While a pass is in view the tile counts up from its start time. A small station icon crosses the top right corner. A world map shows where the station is now, its ground track, your point, and the day and night sides. Under the map, a caption says **Current ISS position**. About 10 minutes before a pass, the visible part of the path is yellow, and the caption says **Upcoming spotting**; while the pass is in view it says **Spotting now**. Passes follow the NASA Spot the Station rule: the visible part is in sunlight and more than 5° above the horizon. When more than one pass is ahead, the tile has a button that shows the number of upcoming passes, for example **3 upcoming**. Press it to switch the tile text to the pass list, with each pass start time, maximum height, visible time and V mag; the world map stays on the tile. Press **Next pass** to return to the next pass details. With one pass the tile shows its details only. The default view, **Next pass** or **Pass list**, is set in the ISS location and days dialog. In a one column tile the tile title sits above the update time. The caption and the text keep a readable size and wrap onto more lines. Each value, such as the maximum height or the pass direction, stays whole and the text wraps only between values. On a tile two rows high the next pass comes first, and a **Map below** sign shows that scrolling leads to the caption and the map. On a taller tile the map sits above the text. The tile scrolls when the text is taller than the tile. |
+-->
+<!-- FB Changed (20261224): the ISS row now says that the direction wraps after the arrow on the smallest window, that the count and caption wrap by words, and that the Map below sign hides at the end where the map and caption are in view. The old ISS row is kept, commented, for history.
+| ISS spotting | The next visible pass of the International Space Station, with a countdown to the start. Over 24 hours the countdown shows days, hours and minutes; under 24 hours it shows hours, minutes and seconds. While a pass is in view the tile counts up from its start time. A small station icon crosses the top right corner. A world map shows where the station is now, its ground track, your point, and the day and night sides. Under the map, a caption says **Current ISS position**. About 10 minutes before a pass, the visible part of the path is yellow, and the caption says **Upcoming spotting**; while the pass is in view it says **Spotting now**. Passes follow the NASA Spot the Station rule: the visible part is in sunlight and more than 5° above the horizon. When more than one pass is ahead, the tile has a button that shows the number of upcoming passes, for example **3 upcoming**. Press it to switch the tile text to the pass list, with each pass start time, maximum height, visible time and V mag; the world map stays on the tile. Press **Next pass** to return to the next pass details. With one pass the tile shows its details only. The default view, **Next pass** or **Pass list**, is set in the ISS location and days dialog. In a one column tile the tile title sits above the update time. The caption and the text keep a readable size and wrap onto more lines. Each value, such as the maximum height or the pass direction, stays whole and the text wraps only between values. A wide value scales down to fit a very narrow tile. On a tile two rows high the tile text comes first, and a **Map below** sign shows that scrolling leads to the caption and the map. On a taller tile the map sits above the text. The tile scrolls when the text is taller than the tile. |
+| ISS spotting | The next visible pass of the International Space Station, with a countdown to the start. Over 24 hours the countdown shows days, hours and minutes; under 24 hours it shows hours, minutes and seconds. While a pass is in view the tile counts up from its start time. A small station icon crosses the top right corner. A world map shows where the station is now, its ground track, your point, and the day and night sides. Under the map, a caption says **Current ISS position**. About 10 minutes before a pass, the visible part of the path is yellow, and the caption says **Upcoming spotting**; while the pass is in view it says **Spotting now**. Passes follow the NASA Spot the Station rule: the visible part is in sunlight and more than 5° above the horizon. When more than one pass is ahead, the tile has a button that shows the number of upcoming passes, for example **3 upcoming**. Press it to switch the tile text to the pass list, with each pass start time, maximum height, visible time and V mag; the world map stays on the tile. Press **Next pass** to return to the next pass details. With one pass the tile shows its details only. The default view, **Next pass** or **Pass list**, is set in the ISS location and days dialog. In a one column tile the tile title sits above the update time. The caption and the text keep a readable size and wrap onto more lines. Each value, such as the maximum height or the pass direction, stays whole and the text wraps only between values. A wide value scales down to fit a very narrow tile, and on the smallest window the direction wraps after the arrow. The pass list count and the map caption wrap by words and scale a long word down instead of splitting it. On a tile two rows high the tile text comes first, and a **Map below** sign shows that scrolling leads to the caption and the map. The sign hides at the end of the scroll, where the map and its caption are in view. On a taller tile the map sits above the text. The tile scrolls when the text is taller than the tile. |
+-->
+<!-- FB Changed (20261225): the ISS row now says the world map fills the room above its caption, that the next pass details fit at the normal Text size and below and scroll at a larger Text size, and that the countdown wraps between its values at a larger Text size in a one column tile. The old ISS rows are kept, commented, for history.
+| ISS spotting | The next visible pass of the International Space Station, with a countdown to the start. Over 24 hours the countdown shows days, hours and minutes; under 24 hours it shows hours, minutes and seconds. While a pass is in view the tile counts up from its start time. A small station icon crosses the top right corner. A world map shows where the station is now, its ground track, your point, and the day and night sides. Under the map, a caption says **Current ISS position**. About 10 minutes before a pass, the visible part of the path is yellow, and the caption says **Upcoming spotting**; while the pass is in view it says **Spotting now**. Passes follow the NASA Spot the Station rule: the visible part is in sunlight and more than 5° above the horizon. When more than one pass is ahead, the tile has a button that shows the number of upcoming passes, for example **3 upcoming**. Press it to switch the tile text to the pass list, with each pass start time, maximum height, visible time and V mag; the world map stays on the tile. Press **Next pass** to return to the next pass details. With one pass the tile shows its details only. The default view, **Next pass** or **Pass list**, is set in the ISS location and days dialog. In a one column tile the tile title sits above the update time. The caption and the text keep a readable size and wrap onto more lines. Each value, such as the maximum height or the pass direction, stays whole and the text wraps only between values. A wide value scales down to fit a very narrow tile, and on the smallest window the direction wraps after the arrow. The pass list count and the map caption wrap by words and scale a long word down instead of splitting it. On a tile two rows high the tile text comes first, and a **Map below** sign shows that scrolling leads to the caption and the map. The sign hides at the end of the scroll, where the map and its caption are in view. On a taller tile the map sits above the text. The tile scrolls when the text is taller than the tile. On the wide and tall tiles the world map fills the room above its caption. The next pass details keep their own size and scroll inside the tile when the text is taller than the space. The tile Text size changes the next pass details: the labels, the countdown, the max height value and the pass list. |
+| ISS spotting | The next visible pass of the International Space Station, with a countdown to the start. Over 24 hours the countdown shows days, hours and minutes; under 24 hours it shows hours, minutes and seconds. While a pass is in view the tile counts up from its start time. A small station icon crosses the top right corner. A world map shows where the station is now, its ground track, your point, and the day and night sides. Under the map, a caption says **Current ISS position**. About 10 minutes before a pass, the visible part of the path is yellow, and the caption says **Upcoming spotting**; while the pass is in view it says **Spotting now**. Passes follow the NASA Spot the Station rule: the visible part is in sunlight and more than 5° above the horizon. When more than one pass is ahead, the tile has a button that shows the number of upcoming passes, for example **3 upcoming**. Press it to switch the tile text to the pass list, with each pass start time, maximum height, visible time and V mag; the world map stays on the tile. Press **Next pass** to return to the next pass details. With one pass the tile shows its details only. The default view, **Next pass** or **Pass list**, is set in the ISS location and days dialog. In a one column tile the tile title sits above the update time. The caption and the text keep a readable size and wrap onto more lines. Each value, such as the maximum height or the pass direction, stays whole and the text wraps only between values. A wide value scales down to fit a very narrow tile, and on the smallest window the direction wraps after the arrow. The pass list count and the map caption wrap by words and scale a long word down instead of splitting it. On a tile two rows high the tile text comes first, and a **Map below** sign shows that scrolling leads to the caption and the map. The sign hides at the end of the scroll, where the map and its caption are in view. On a taller tile the map sits above the text. The tile scrolls when the text is taller than the tile. On the wide and tall tiles the world map fills the room above its caption. The next pass details fit the space at the normal Text size and below. With a larger Text size, the next pass details keep their own size and scroll inside the tile when the text is taller than the space. The tile Text size changes the next pass details: the labels, the countdown, the max height value and the pass list. |
+-->
+| ISS spotting | The next visible pass of the International Space Station, with a countdown to the start. Over 24 hours the countdown shows days, hours and minutes; under 24 hours it shows hours, minutes and seconds. While a pass is in view the tile counts up from its start time. A small station icon crosses the top right corner. A world map shows where the station is now, its ground track, your point, and the day and night sides. Under the map, a caption says **Current ISS position**. About 10 minutes before a pass, the visible part of the path is yellow, and the caption says **Upcoming spotting**; while the pass is in view it says **Spotting now**. Passes follow the NASA Spot the Station rule: the visible part is in sunlight and more than 5° above the horizon. When more than one pass is ahead, the tile has a button that shows the number of upcoming passes, for example **3 upcoming**. Press it to switch the tile text to the pass list, with each pass start time, maximum height, visible time and V mag; the world map stays on the tile. Press **Next pass** to return to the next pass details. With one pass the tile shows its details only. The default view, **Next pass** or **Pass list**, is set in the ISS location and days dialog. In a one column tile the tile title sits above the update time. The caption and the text keep a readable size and wrap onto more lines. Each value, such as the maximum height or the pass direction, stays whole and the text wraps only between values. A wide value scales down to fit a very narrow tile, and on the smallest window the direction wraps after the arrow. The pass list count and the map caption wrap by words and scale a long word down instead of splitting it. On a tile two rows high the tile text comes first, and a **Map below** sign shows that scrolling leads to the caption and the map. The sign hides at the end of the scroll, where the map and its caption are in view. On a taller tile the map sits above the text. The tile scrolls when the text is taller than the tile. On the wide and tall tiles the world map fills the room above its caption. The next pass details fit the space at the normal Text size and below. With a larger Text size, the next pass details keep their own size and scroll inside the tile when the text is taller than the space. The tile Text size changes the next pass details: the labels, the countdown, the max height value and the pass list. In a one column tile the countdown stays on one line at the normal Text size and below, and wraps between its values at a larger Text size. |
+<!-- FB Changed (20261225): added the Santa tracker tile row. -->
+<!-- FB Changed (20261225): the Santa row now says the tile shows a note when the saved or built-in route is in use. The old row is kept, commented, for history.
+| Santa tracker | Santa Claus on a world map. Before the trip starts, the tile shows Santa at the North Pole with a countdown to takeoff. The trip starts at 10:00 UTC on 24 December, when 25 December begins in the first time zone, and lasts 25 hours. During the trip the tile shows Santa where he is now, the city he is in or the next city, a countdown to his arrival or departure, and the presents delivered. After the trip the tile shows Santa back at the North Pole with the presents delivered. The position is calculated on this device from the Google Santa Tracker route. A built-in route keeps the tile working when the feed is not available. |
+-->
+| Santa tracker | Santa Claus on a world map. Before the trip starts, the tile shows Santa at the North Pole with a countdown to takeoff. The trip starts at 10:00 UTC on 24 December, when 25 December begins in the first time zone, and lasts 25 hours. During the trip the tile shows Santa where he is now, the city he is in or the next city, a countdown to his arrival or departure, and the presents delivered. After the trip the tile shows Santa back at the North Pole with the presents delivered. The position is calculated on this device from the Google Santa Tracker route. A short note under the values says when the saved route or the built-in route is in use. A built-in route keeps the tile working when the feed is not available. |
 | Forecast | The WeatherFlow forecast for the next 1 to 7 days. |
 | Alerts | Active weather alerts for your area. Press an alert to open its official page in your browser. |
 | Radar | A radar loop for a national or regional view. Press the tile for a large view. |
@@ -439,6 +489,8 @@ of its own. It needs an internet connection.
 | Alerts | NWS (US) and ECCC (Canada). The MeteoAlarm entry in the alert source file is off and has no feed yet. |
 | Tropical storms | GDACS and NHC. |
 | ISS passes | CelesTrak orbit record (NORAD 25544), calculated on this device. |
+<!-- FB Changed (20261225): added the Santa tracker data source row. -->
+| Santa tracker | Google Santa Tracker route feed (the feed used by the open source Google Santa Tracker web app), calculated on this device. NORAD has no public tracking API. A built-in route is used when the feed is not available. |
 | Map outlines, roads and Earth picture | Natural Earth outlines, U.S. Census Bureau TIGERweb major road and county line overlays, NASA Blue Marble Earth picture. |
 
 <!-- FB Changed (20261223): recorded the rain total source rule in the notes: the measured Rain tile total comes from the REST forecast current conditions, not the WebSocket daily rain field. -->
@@ -858,8 +910,12 @@ The GitHub release title uses the same stage, for example
 The GitHub release title uses the same stage, for example
 **Tempest Dashboard 0.6.6 Beta**.
 -->
+<!-- FB Changed (20261225): the release title example is 0.7.0 Beta now. The old lines are kept, commented, for history.
 The GitHub release title uses the same stage, for example
 **Tempest Dashboard 0.6.7 Beta**.
+-->
+The GitHub release title uses the same stage, for example
+**Tempest Dashboard 0.7.0 Beta**.
 
 ## How releases are made
 
@@ -933,8 +989,12 @@ To make a release:
    # are kept, commented, for history.
    # git tag -a v0.6.6 -m "Tempest Dashboard 0.6.6 Beta"
    # git push origin v0.6.6
-   git tag -a v0.6.7 -m "Tempest Dashboard 0.6.7 Beta"
-   git push origin v0.6.7
+   # FB Changed (20261225): the tag example is v0.7.0 now. The old commands
+   # are kept, commented, for history.
+   # git tag -a v0.6.7 -m "Tempest Dashboard 0.6.7 Beta"
+   # git push origin v0.6.7
+   git tag -a v0.7.0 -m "Tempest Dashboard 0.7.0 Beta"
+   git push origin v0.7.0
    ```
 
 6. GitHub builds four files and creates the release with a title that shows
@@ -954,7 +1014,10 @@ To make a release:
    <!-- FB Changed (20261224): the release title example is 0.6.7 now. The old line is kept, commented, for history.
    **Tempest Dashboard 0.6.6 Beta**.
    -->
+   <!-- FB Changed (20261225): the release title example is 0.7.0 now. The old line is kept, commented, for history.
    **Tempest Dashboard 0.6.7 Beta**.
+   -->
+   **Tempest Dashboard 0.7.0 Beta**.
 7. After the release job succeeds, the `update-github-pages` job copies `docs/`
    to the `github_pages` branch and updates its release values. It sets the
    current version and stage, the download file names on the site (from the
@@ -997,8 +1060,12 @@ To make a release:
    # are kept, commented, for history.
    # git tag -f -a v0.6.6 -m "Tempest Dashboard 0.6.6 Beta"
    # git push --force origin v0.6.6
-   git tag -f -a v0.6.7 -m "Tempest Dashboard 0.6.7 Beta"
-   git push --force origin v0.6.7
+   # FB Changed (20261225): the tag example is v0.7.0 now. The old commands
+   # are kept, commented, for history.
+   # git tag -f -a v0.6.7 -m "Tempest Dashboard 0.6.7 Beta"
+   # git push --force origin v0.6.7
+   git tag -f -a v0.7.0 -m "Tempest Dashboard 0.7.0 Beta"
+   git push --force origin v0.7.0
    ```
 
 <!-- FB Changed (20261223): the example tag and title are for 0.6.2 now. The old paragraph is kept, commented, for history.
@@ -1036,11 +1103,18 @@ used again, even after the release is deleted. To fix a released version,
 make a new release with a new tag name, for example `v0.6.6-beta`. The title
 still shows the version and stage: **Tempest Dashboard 0.6.6 Beta**.
 -->
+<!-- FB Changed (20261225): the example tag and title are for 0.7.0 now. The old paragraph is kept, commented, for history.
 This repository uses immutable releases. After GitHub publishes a release,
 its tag and files cannot be changed. A tag name that had a release cannot be
 used again, even after the release is deleted. To fix a released version,
 make a new release with a new tag name, for example `v0.6.7-beta`. The title
 still shows the version and stage: **Tempest Dashboard 0.6.7 Beta**.
+-->
+This repository uses immutable releases. After GitHub publishes a release,
+its tag and files cannot be changed. A tag name that had a release cannot be
+used again, even after the release is deleted. To fix a released version,
+make a new release with a new tag name, for example `v0.7.0-beta`. The title
+still shows the version and stage: **Tempest Dashboard 0.7.0 Beta**.
 
 The app's update check reads the latest published full release. Mark a
 release as a pre-release on GitHub if the app should not offer it. Keep the

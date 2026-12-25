@@ -190,7 +190,10 @@ void main() {
       ],
     );
     expect(tileTypeGroups[1].types.first, 'air');
-    expect(tileTypeGroups[2].types, <String>['iss', 'moon', 'sun']);
+    // FB Changed (20261225): the Santa tracker tile joins the outer space
+    // group. The old line is kept, commented, for history.
+    // expect(tileTypeGroups[2].types, <String>['iss', 'moon', 'sun']);
+    expect(tileTypeGroups[2].types, <String>['iss', 'moon', 'santa', 'sun']);
     expect(tileTypeGroups[3].types, <String>['clock', 'status', 'spacer']);
   });
 

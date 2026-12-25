@@ -623,6 +623,10 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
       // visible pass, its height and its directions. W and H can change it.
       case 'iss':
         return (4, 2);
+      // FB Changed (20261225): a new Santa tracker tile gets room for the map,
+      // the countdown and the presents. W and H can change it.
+      case 'santa':
+        return (4, 3);
       default:
         return (2, 2);
     }

@@ -467,10 +467,27 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'W and H: width in grid columns and height in grid rows, in steps '
         'of 0.5. In the editor, W runs from 1 to 12 and H runs from 1 to 8. '
         'The grid has 12 columns.\n\n'
-        'Text: the size of the labels in the tile, from 1 to 12. Step 4 is '
+        // FB Changed (20261225): the Text size now also changes the ISS next
+        // pass details and its big values. The old lines are kept, commented,
+        // for history.
+        // 'Text: the size of the labels in the tile, from 1 to 12. Step 4 is '
+        // 'normal. Each step adds a quarter; 12 is three times normal. It also '
+        // 'changes numbers drawn in the pressure gauge, line graph, rain gauge '
+        // 'and wind compass.\n\n'
+        // FB Changed (20261225): the ISS sentence now says that in a one
+        // column tile the labels and the date still scale to the tile width.
+        // The old lines are kept, commented, for history.
+        // 'Text: the size of the text in the tile, from 1 to 12. Step 4 is '
+        // 'normal. Each step adds a quarter; 12 is three times normal. It also '
+        // 'changes numbers drawn in the pressure gauge, line graph, rain gauge '
+        // 'and wind compass. On the ISS tile it changes the labels, the '
+        // 'countdown, the max height value and the pass list.\n\n'
+        'Text: the size of the text in the tile, from 1 to 12. Step 4 is '
         'normal. Each step adds a quarter; 12 is three times normal. It also '
         'changes numbers drawn in the pressure gauge, line graph, rain gauge '
-        'and wind compass.\n\n'
+        'and wind compass. On the ISS tile it changes the labels, the '
+        'countdown, the max height value and the pass list. In a one column '
+        'tile the labels and the date still scale down to the tile width.\n\n'
         'Value: the size of the big reading, from 1 to 12, on the '
         'temperature, wind, rain and pressure tiles. The big reading fits '
         'only its own space, so it does not shrink the labels.\n\n'
@@ -1172,10 +1189,69 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'it says Spotting now.\n\n'
         // FB Changed (20261224): the one column tile keeps the caption and
         // the text readable, wraps the words and scrolls.
-        'In a one column tile the map sits above the text. The caption and '
-        'the text keep a readable size and wrap onto more lines. When the '
-        'text is taller than the tile, scroll inside the tile to see the '
-        'rest.\n\n'
+        // FB Changed (20261224): the one column tile now puts the words first
+        // on a short tile with a Map below sign, and each value stays whole.
+        // The old paragraph is kept, commented, for history.
+        // 'In a one column tile the map sits above the text. The caption and '
+        // 'the text keep a readable size and wrap onto more lines. When the '
+        // 'text is taller than the tile, scroll inside the tile to see the '
+        // 'rest.\n\n'
+        // FB Changed (20261224): each value also scales down as one piece on
+        // the smallest window, and a short tile puts the tile text first in
+        // both views. The old lines are kept, commented, for history.
+        // 'In a one column tile the caption and the text keep a readable size '
+        // 'and wrap onto more lines. Each value, such as the maximum height or '
+        // 'the pass direction, stays whole and the text wraps only between '
+        // 'values. On a tile two rows high the next pass comes first, and a Map '
+        // 'below sign shows that scrolling leads to the caption and the map. On '
+        // 'a taller tile the map sits above the text. When the text is taller '
+        // 'than the tile, scroll inside the tile to see the rest.\n\n'
+        // FB Changed (20261224): the one column paragraph now says that the
+        // direction wraps after the arrow on the smallest window, that the
+        // count and caption wrap by words, and that the Map below sign hides
+        // at the end where the map and caption are in view. The old lines are
+        // kept, commented, for history.
+        // 'In a one column tile the caption and the text keep a readable size '
+        // 'and wrap onto more lines. Each value, such as the maximum height or '
+        // 'the pass direction, stays whole and scales down as one piece when '
+        // 'it is too wide. On a tile two rows high the tile text comes first, '
+        // 'and a Map below sign shows that scrolling leads to the caption and '
+        // 'the map. On a taller tile the map sits above the text. When the '
+        // 'text is taller than the tile, scroll inside the tile to see the '
+        // 'rest.\n\n'
+        'In a one column tile the caption and the text keep a readable size '
+        'and wrap onto more lines. Each value, such as the maximum height or '
+        'the pass direction, stays whole and scales down as one piece when '
+        'it is too wide. On the smallest window the direction wraps after '
+        'the arrow. The pass list count and the map caption wrap by words '
+        'and scale a long word down instead of splitting it. On a tile two '
+        'rows high the tile text comes first, and a Map below sign shows '
+        'that scrolling leads to the caption and the map. The sign hides at '
+        'the end of the scroll, where the map and its caption are in view. '
+        'On a taller tile the map sits above the text. When the text is '
+        'taller than the tile, scroll inside the tile to see the rest.\n\n'
+        // FB Changed (20261225): on a narrow tile the countdown wraps between
+        // its values at a larger Text size, so it changes with the Text size
+        // instead of staying the same fitted line.
+        'In a one column tile the countdown stays on one line at the normal '
+        'Text size and below, and scales down as one piece. With a larger '
+        'Text size it wraps between its values.\n\n'
+        // FB Changed (20261225): the map fills the room above its caption in
+        // the wide and tall tiles, and the Text size changes the next pass
+        // details there too. The details fit the space at the normal Text
+        // size and below, and scroll at a larger Text size. The old lines are
+        // kept, commented, for history.
+        // 'In the wide and tall tiles the world map fills the room above its '
+        // 'caption. The next pass details keep their own size and scroll inside '
+        // 'the tile when they are taller than the space. The tile Text size '
+        // 'changes the next pass details: the labels, the countdown, the max '
+        // 'height value and the pass list.\n\n'
+        'In the wide and tall tiles the world map fills the room above its '
+        'caption. The next pass details fit the space at the normal Text size '
+        'and below. With a larger Text size, the next pass details keep their '
+        'own size and scroll inside the tile when they are taller than the '
+        'space. The tile Text size changes the next pass details: the labels, '
+        'the countdown, the max height value and the pass list.\n\n'
         // FB Changed (20261224): the default days value changed from 7 to 10
         // to match NASA Spot the Station. The old lines are kept, commented,
         // for history.
@@ -1196,5 +1272,39 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'In the layout editor, the ISS tile row has an ISS location and days '
         'button. It opens this same dialog, so the override is easy to reach '
         'on a touch screen.',
+  ),
+  // FB Changed (20261225): help for the new Santa tracker tile.
+  'tile_santa': HelpTopic(
+    title: 'Santa tracker tile',
+    body: 'Santa Claus on a world map. Before the trip starts, the tile '
+        'shows Santa at the North Pole with a countdown to takeoff. The trip '
+        'starts at 10:00 UTC on 24 December, when 25 December begins in the '
+        'first time zone (UTC+14). The trip lasts 25 hours, until 11:00 UTC '
+        'on 25 December. During the trip the tile shows Santa where he is '
+        'now, the city he is in or the next city, a countdown to his arrival '
+        'or departure, and the presents delivered. After the trip the tile '
+        'shows Santa back at the North Pole with the presents delivered.\n\n'
+        'The map shows the day and night sides of the Earth, the trail of the '
+        'trip so far and a red Santa marker. The caption below the map says '
+        'North Pole, In and the city name, or On the way to and the city '
+        'name.\n\n'
+        'The route and the times come from the Santa Tracker feed used by the '
+        'open source Google Santa Tracker web app. NORAD does not publish a '
+        'public tracking API. The app saves the route for six hours and asks '
+        'for it again at the next refresh or at the next app start. Santa\'s '
+        'position, heading and presents are calculated on this device from '
+        'the route, so they do not need a new network call every second. If '
+        'the feed cannot be reached, the tile uses the saved route, or a '
+        'built-in route when there is no saved route.\n\n'
+        // FB Changed (20261225): the tile now shows a note when the saved or
+        // built-in route is in use.
+        'When the tile uses the saved route or the built-in route, a short '
+        'note under the values says so.\n\n'
+        'The tile Text size changes the labels, the countdown and the '
+        'presents. In a one column tile the words wrap onto more lines and the '
+        'tile scrolls when the content is taller than the tile. On a short one '
+        'column tile the words come first and the map follows.\n\n'
+        'The tile has no options. Use W and H in the layout editor to size '
+        'it.',
   ),
 };

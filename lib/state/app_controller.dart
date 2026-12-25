@@ -25,6 +25,8 @@ import '../core/log.dart';
 import '../core/paths.dart';
 import '../core/profile.dart';
 import '../core/rate_limit.dart';
+// FB Changed (20261225): the Santa tracker route and position maths.
+import '../core/santa.dart';
 import '../core/secrets.dart';
 import '../core/time_format.dart';
 import '../core/units.dart';
@@ -47,6 +49,8 @@ import '../data/sources/image_source.dart';
 import '../data/sources/nws_radar.dart';
 // FB Changed (20261220): the ISS orbit record and the NEXRAD Level 2 reader.
 import '../data/sources/iss_tle.dart';
+// FB Changed (20261225): the Santa tracker feed client.
+import '../data/sources/santa_feed.dart';
 import '../data/sources/nexrad_level2.dart';
 import '../data/sources/registry.dart';
 import '../data/sources/wms.dart';
@@ -962,6 +966,16 @@ class AppController extends ChangeNotifier {
   // after the next pass sets. It uses the saved orbit record, so this needs
   // no network call.
   Timer? _issRecompute;
+  // FB Changed (20261225): the Santa tracker tile. The route comes from the
+  // Google Santa Tracker feed and is saved for six hours. Santa's position and
+  // presents are calculated on this device from the route.
+  DateTime? santaFetchedAtUtc;
+  String? santaMessage;
+  bool santaBusy = false;
+  bool santaUsingFallback = false;
+  List<SantaStop> _santaRawStops = const <SantaStop>[];
+  bool _busySanta = false;
+  int _santaRun = 0;
   String? alertsMessage;
   String? stormMessage;
   String? airMessage;
@@ -1027,6 +1041,8 @@ class AppController extends ChangeNotifier {
   String? _nexradBoundsKey;
   // FB Changed (20261220): the CelesTrak orbit record client for the ISS.
   IssTleClient? _issClient;
+  // FB Changed (20261225): the Santa Tracker route client.
+  SantaRouteClient? _santaClient;
 
   final List<Timer> _timers = <Timer>[];
   // FB Changed (20261215): a retry for the one minute history rows when a
@@ -1145,6 +1161,8 @@ class AppController extends ChangeNotifier {
     // ISS orbit record.
     _nexradClient = NexradLevel2Client();
     _issClient = IssTleClient();
+    // FB Changed (20261225): the Santa Tracker route client.
+    _santaClient = SantaRouteClient();
     ready = true;
     notifyListeners();
     if (token == null || profile.stationId.isEmpty) {
@@ -1288,6 +1306,8 @@ class AppController extends ChangeNotifier {
       unawaited(pollLocalRadar());
       // FB Changed (20261220): a new layout may add or remove the ISS tile.
       unawaited(pollIss());
+      // FB Changed (20261225): a new layout may add or remove the Santa tile.
+      unawaited(pollSanta());
     }
     // FB Changed (20261224): release the config load guard after a good load.
     // This line is new.
@@ -2582,6 +2602,9 @@ class AppController extends ChangeNotifier {
         return health.lastSuccessOf('cyclone') ?? observation?.time;
       case 'air':
         return health.lastSuccessOf('air') ?? observation?.time;
+      // FB Changed (20261225): the Santa tile shows when its route was fetched.
+      case 'santa':
+        return santaFetchedAtUtc;
       // FB Changed (20261220): the ISS tile shows when its pass list was
       // calculated in the last seconds.
       case 'iss':
@@ -3194,6 +3217,37 @@ class AppController extends ChangeNotifier {
     return false;
   }
 
+  /// FB Changed (20261225): the current time in UTC from the controller clock.
+  /// The Santa tile reads the clock here, so a test can set the time and check
+  /// the before, during and after trip views.
+  DateTime get nowUtc => _now().toUtc();
+
+  /// FB Changed (20261225): a test can put a live route on the controller
+  /// without a network call.
+  @visibleForTesting
+  void setSantaRouteForTest(List<SantaStop> stops) {
+    _santaRawStops = List<SantaStop>.unmodifiable(stops);
+    santaFetchedAtUtc = _now().toUtc();
+    santaUsingFallback = false;
+  }
+
+  /// FB Changed (20261225): true when the current layout has a Santa tile.
+  /// The worker stays idle for every owner who does not use the tile.
+  bool get santaWanted {
+    final current = layout;
+    if (current == null) {
+      return false;
+    }
+    for (final page in current.pages) {
+      for (final tile in page.tiles) {
+        if (tile.type == 'santa') {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   /// FB Changed (20261220): the point used for the ISS pass list. The custom
   /// point in the ISS dialog wins; otherwise the weather station location.
   LatLng? _issPoint() {
@@ -3453,6 +3507,158 @@ class AppController extends ChangeNotifier {
       _issRecompute = null;
       unawaited(pollIss());
     });
+  }
+
+  File get _santaRouteFile => File('${paths.supportDir.path}/santa_route.txt');
+
+  Future<CachedSantaRoute?> _readSantaRouteCache() async {
+    try {
+      final file = _santaRouteFile;
+      if (!await file.exists()) {
+        return null;
+      }
+      return decodeSantaRouteCache(await file.readAsString());
+    } catch (error) {
+      AppLog.instance.warn(
+        'Santa route cache read failed (${error.runtimeType})',
+      );
+      return null;
+    }
+  }
+
+  Future<void> _saveSantaRouteCache(
+    DateTime fetchedAtUtc,
+    List<SantaStop> stops,
+  ) async {
+    try {
+      await _santaRouteFile.writeAsString(
+        encodeSantaRouteCache(fetchedAtUtc, stops),
+        flush: true,
+      );
+    } catch (error) {
+      AppLog.instance.warn(
+        'Santa route cache save failed (${error.runtimeType})',
+      );
+    }
+  }
+
+  /// FB Changed (20261225): the route stops for a year's trip window, already
+  /// moved to that year's dates. The live route is used when there is one.
+  /// Otherwise the built-in fallback route keeps the tile working.
+  List<SantaStop> santaStopsForYear(int year) {
+    final raw = _santaRawStops;
+    if (raw.length >= 2) {
+      return skewSantaStops(
+        raw,
+        fromUtc: santaStartUtc(year),
+        toUtc: santaEndUtc(year),
+      );
+    }
+    return fallbackSantaStops(year);
+  }
+
+  /// FB Changed (20261225): downloads the Santa tracker route and saves it for
+  /// six hours. When the feed cannot be reached the saved route is used. With
+  /// no saved route the tile uses the built-in fallback route.
+  Future<void> pollSanta() async {
+    if (_santaClient == null || _isPaused('santa') || !santaWanted) {
+      return;
+    }
+    if (_busySanta) {
+      return;
+    }
+    final run = ++_santaRun;
+    _busySanta = true;
+    santaBusy = true;
+    if (!_disposed) {
+      notifyListeners();
+    }
+    try {
+      final now = DateTime.now().toUtc();
+      var raw = _santaRawStops;
+      var fetchedAt = santaFetchedAtUtc;
+      if (raw.length < 2 || fetchedAt == null) {
+        final cached = await _readSantaRouteCache();
+        if (run != _santaRun) {
+          return;
+        }
+        if (cached != null) {
+          raw = cached.stops;
+          fetchedAt = cached.fetchedAtUtc;
+          _santaRawStops = raw;
+          santaFetchedAtUtc = fetchedAt;
+        }
+      }
+      final stale =
+          raw.length < 2 ||
+          fetchedAt == null ||
+          now.difference(fetchedAt) >= santaRouteRefresh;
+      if (!stale) {
+        santaUsingFallback = false;
+        santaMessage = null;
+        health.ensure('santa', 'Santa tracker');
+        health.markOk('santa', message: _santaHealthMessage(raw.length));
+        return;
+      }
+      try {
+        final fresh = await _santaClient!.fetch();
+        if (run != _santaRun) {
+          return;
+        }
+        _santaRawStops = fresh;
+        santaFetchedAtUtc = now;
+        santaUsingFallback = false;
+        santaMessage = null;
+        await _saveSantaRouteCache(now, fresh);
+        health.ensure('santa', 'Santa tracker');
+        health.markOk('santa', message: _santaHealthMessage(fresh.length));
+      } on RateLimited catch (error) {
+        AppLog.instance.warn('Santa tracker refresh paused: ${error.message}');
+        _pauseFor('santa', error);
+        if (run == _santaRun) {
+          _santaAfterFailure(raw);
+        }
+      } on SantaFeedException catch (error) {
+        AppLog.instance.warn('Santa tracker refresh failed: ${error.message}');
+        if (run == _santaRun) {
+          _santaAfterFailure(raw);
+        }
+      } catch (error) {
+        AppLog.instance.warn(
+          'Santa tracker refresh failed (${error.runtimeType})',
+        );
+        if (run == _santaRun) {
+          _santaAfterFailure(raw);
+        }
+      }
+    } finally {
+      _busySanta = false;
+      santaBusy = false;
+      if (!_disposed) {
+        notifyListeners();
+      }
+    }
+  }
+
+  // FB Changed (20261225): the short state line for the Santa health entry.
+  String _santaHealthMessage(int stops) => 'Live route · $stops stops';
+
+  // FB Changed (20261225): keeps the tile working after a failed refresh. A
+  // saved or earlier route stays in use; with no route at all the tile uses the
+  // built-in fallback route and the health entry shows the error.
+  void _santaAfterFailure(List<SantaStop> raw) {
+    health.ensure('santa', 'Santa tracker');
+    if (raw.length >= 2) {
+      santaUsingFallback = false;
+      santaMessage =
+          'The Santa tracker could not refresh; using the saved route.';
+      health.markOk('santa', message: santaMessage!);
+      return;
+    }
+    santaUsingFallback = true;
+    santaMessage =
+        'Live Santa tracking is not available. The tile uses the built-in route.';
+    health.markError('santa', santaMessage!);
   }
 
   /// FB Changed (20261220): saves the ISS spotting choices and calculates the
@@ -4585,6 +4791,11 @@ class AppController extends ChangeNotifier {
     _timers.add(
       Timer.periodic(issTleRefresh, (_) => unawaited(pollIss())),
     );
+    // FB Changed (20261225): the Santa tracker route refreshes every six hours.
+    // Santa's position is calculated on the device from the route.
+    _timers.add(
+      Timer.periodic(santaRouteRefresh, (_) => unawaited(pollSanta())),
+    );
     _timers.add(
       Timer.periodic(const Duration(seconds: 5), (_) {
         _checkConfig();
@@ -4597,6 +4808,9 @@ class AppController extends ChangeNotifier {
       // FB Changed (20261220): calculate the ISS pass list at start when the
       // layout has an ISS tile.
       unawaited(pollIss());
+      // FB Changed (20261225): load the Santa route at start when the layout
+      // has a Santa tile.
+      unawaited(pollSanta());
       unawaited(pollSatellite());
       unawaited(pollStorms());
       unawaited(pollAir());
@@ -5697,6 +5911,8 @@ class AppController extends ChangeNotifier {
     // FB Changed (20261220): close the NEXRAD Level 2 and ISS orbit clients.
     _nexradClient?.close();
     _issClient?.close();
+    // FB Changed (20261225): close the Santa Tracker route client with the app.
+    _santaClient?.close();
     // FB Changed (20261220): the ISS pass list timer stops with the app.
     _issRecompute?.cancel();
     _issRecompute = null;

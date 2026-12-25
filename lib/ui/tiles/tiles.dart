@@ -20,6 +20,8 @@ import '../../core/log.dart';
 // FB Changed (20261221): the ISS tile reads the pass and ground track types
 // and draws the station icon and the ground track map.
 import '../../core/iss_orbit.dart';
+// FB Changed (20261225): the Santa tile uses the Santa route maths.
+import '../../core/santa.dart';
 // FB Changed (20261213): the moon tile now uses the local moon calculation.
 import '../../core/lunar.dart';
 // FB Changed (20261215): the day and night mask for the Earth picture in the
@@ -291,6 +293,11 @@ class TileBuilder extends StatelessWidget {
         // readable. The old line is kept, commented, for history.
         // return _IssTile(controller: controller);
         return _IssTile(controller: controller, columns: tile.w);
+      // FB Changed (20261225): the Santa tracker tile shows Santa at the North
+      // Pole before the trip, his position and presents during the trip, and
+      // the North Pole again after the trip.
+      case 'santa':
+        return _SantaTile(controller: controller, columns: tile.w);
       default:
         return const Center(child: Text('Unknown tile type'));
     }
@@ -302,6 +309,20 @@ TextStyle _valueStyle(BuildContext context, double size, {Color? color}) {
     // FB Changed (20261214): the big reading follows the tile's value size.
     // fontSize: size,
     fontSize: size * _TileTextScale.valueOf(context),
+    fontWeight: FontWeight.w300,
+    height: 1.05,
+    color: color ?? Theme.of(context).colorScheme.onSurface,
+    fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+  );
+}
+
+// FB Changed (20261225): the big values on the ISS tile follow the tile's Text
+// size. The ISS tile has no Value size control, so the Value size stays at
+// normal and the countdown and the max height did not change with the Text
+// size. This helper keeps the big reading look and reads the Text scale.
+TextStyle _issValueStyle(BuildContext context, double size, {Color? color}) {
+  return TextStyle(
+    fontSize: size * _TileTextScale.of(context),
     fontWeight: FontWeight.w300,
     height: 1.05,
     color: color ?? Theme.of(context).colorScheme.onSurface,
@@ -9151,6 +9172,483 @@ class _SpacerTile extends StatelessWidget {
 //   }
 // }
 
+// FB Changed (20261225): created this class. The Santa tracker tile shows
+// Santa at the North Pole before the trip starts, his position, next stop and
+// presents delivered during the trip, and the North Pole again after the trip.
+// It ticks once a second so the countdown stays current. The map and the text
+// follow the same layout rules as the ISS tile: wide tiles put the words left
+// and the map right, tall tiles stack the map above the words, and one column
+// tiles wrap the words and scroll.
+class _SantaTile extends StatefulWidget {
+  const _SantaTile({required this.controller, required this.columns});
+
+  final AppController controller;
+  final double columns;
+
+  @override
+  State<_SantaTile> createState() => _SantaTileState();
+}
+
+class _SantaTileState extends State<_SantaTile> {
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) {
+        setState(() {});
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    _tick = null;
+    super.dispose();
+  }
+
+  // FB Changed (20261225): the map picture with the trail and the Santa
+  // marker on the same day and night Earth as the Sun and ISS tiles.
+  Widget _santaMap(
+    BuildContext context,
+    List<SantaPoint> trail,
+    double latitude,
+    double longitude,
+  ) {
+    return DayNightEarth(
+      semanticsLabel: 'Santa tracker map. Light is day, dark is night.',
+      tooltip: 'Santa tracker · light is day, dark is night',
+      maskKey: const ValueKey('santa-map-mask'),
+      overlay: CustomPaint(
+        key: const ValueKey('santa-map'),
+        painter: _SantaMapPainter(
+          trail: trail,
+          latitude: latitude,
+          longitude: longitude,
+        ),
+      ),
+    );
+  }
+
+  // FB Changed (20261225): the map fills its block and the caption sits under
+  // it, the same fix as the ISS tile, so the map uses all the room available.
+  Widget _santaMapBlock(BuildContext context, Widget map, String caption) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Expanded(child: map),
+        const SizedBox(height: 3),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            caption,
+            key: const ValueKey('santa-map-caption'),
+            maxLines: 1,
+            style: _labelStyle(context, size: 10),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // FB Changed (20261225): the narrow map block keeps the 2 to 1 map and puts
+  // the caption below it, so the map never takes the full height of the tile.
+  Widget _santaMapBlockNarrow(
+    BuildContext context,
+    Widget map,
+    String caption,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        AspectRatio(aspectRatio: 2, child: map),
+        const SizedBox(height: 3),
+        Text(
+          caption,
+          key: const ValueKey('santa-map-caption'),
+          textAlign: TextAlign.center,
+          style: _labelStyle(context, size: 11),
+        ),
+      ],
+    );
+  }
+
+  // FB Changed (20261225): the words keep their own size, follow the tile Text
+  // size, wrap onto more lines and scroll when they are taller than the area.
+  Widget _santaDetailsArea(BuildContext context, Widget info) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final double maxHeight = box.maxHeight.isFinite ? box.maxHeight : 0.0;
+        return SingleChildScrollView(
+          key: const ValueKey('santa-scroll'),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: maxHeight),
+            child: Align(alignment: Alignment.centerLeft, child: info),
+          ),
+        );
+      },
+    );
+  }
+
+  // FB Changed (20261225): the narrow tile area. A short tile puts the words
+  // first so the label and countdown show at once; a taller tile puts the map
+  // first. The whole area scrolls when it is taller than the tile.
+  Widget _santaNarrowArea(
+    BuildContext context, {
+    required Widget mapBlock,
+    required Widget info,
+    required double innerHeight,
+  }) {
+    final bool short = innerHeight < 140.0;
+    return SingleChildScrollView(
+      key: const ValueKey('santa-scroll'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (short) ...<Widget>[
+            info,
+            const SizedBox(height: 6),
+            mapBlock,
+          ] else ...<Widget>[
+            mapBlock,
+            const SizedBox(height: 6),
+            info,
+          ],
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+
+  // FB Changed (20261225): the words of the tile. The big value is a countdown
+  // before and during the trip and the presents total after the trip. The
+  // presents block sits under the countdown during the trip. All big values
+  // use the tile Text size.
+  Widget _santaInfo(
+    BuildContext context, {
+    required String label,
+    required String headline,
+    required Key headlineKey,
+    required String headlineCaption,
+    String? detail,
+    String? presents,
+    String? note,
+  }) {
+    final Color strong = Theme.of(context).colorScheme.onSurface;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          label,
+          key: const ValueKey('santa-label'),
+          style: _labelStyle(context, size: 13).copyWith(
+            color: strong,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          headline,
+          key: headlineKey,
+          style: _issValueStyle(context, 30),
+        ),
+        Text(
+          headlineCaption,
+          style: _labelStyle(context, size: 11),
+        ),
+        if (detail != null && detail.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 4),
+          Text(
+            detail,
+            key: const ValueKey('santa-detail'),
+            style: _labelStyle(context, size: 12),
+          ),
+        ],
+        if (presents != null) ...<Widget>[
+          const SizedBox(height: 6),
+          Text(
+            'Presents delivered',
+            style: _labelStyle(context, size: 12),
+          ),
+          Text(
+            presents,
+            key: const ValueKey('santa-presents'),
+            style: _issValueStyle(context, 22),
+          ),
+        ],
+        // FB Changed (20261225): a short note tells the owner when the tile
+        // uses the saved route or the built-in route and not the live feed.
+        if (note != null && note.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 4),
+          Text(
+            note,
+            key: const ValueKey('santa-note'),
+            style: _labelStyle(context, size: 10),
+          ),
+        ],
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: widget.controller,
+      builder: (context, _) {
+        final controller = widget.controller;
+        // FB Changed (20261225): the tile reads the controller clock, so a test
+        // can set the time and check the before, during and after trip views.
+        final nowUtc = controller.nowUtc;
+        final year = nowUtc.year;
+        final hour12 = controller.profile.hour12;
+        final phase = santaPhaseAt(nowUtc);
+        final stops = controller.santaStopsForYear(year);
+        final fix = santaFixAt(stops: stops, nowUtc: nowUtc);
+        // FB Changed (20261225): before the trip and after it the map shows
+        // the North Pole. During the trip the map shows the stop or the point
+        // between stops, with the trail behind Santa.
+        final double markerLat = phase == SantaPhase.northPole
+            ? santaHomeLatitude
+            : (fix?.latitude ?? santaHomeLatitude);
+        final double markerLon = phase == SantaPhase.northPole
+            ? santaHomeLongitude
+            : (fix?.longitude ?? santaHomeLongitude);
+        final List<SantaPoint> trail =
+            phase == SantaPhase.tracking && fix != null
+            ? santaTrailPoints(stops, fix)
+            : const <SantaPoint>[];
+        final presentsTotal = fix?.presentsDelivered ?? 0.0;
+        final String label;
+        final String headline;
+        final Key headlineKey;
+        final String headlineCaption;
+        final String? detail;
+        final String? presents;
+        final String mapCaption;
+        if (phase == SantaPhase.northPole) {
+          final start = santaStartUtc(year);
+          label = 'Santa is at the North Pole';
+          headline = issCountdownLabel(start.difference(nowUtc));
+          headlineKey = const ValueKey('santa-countdown');
+          headlineCaption = 'until takeoff';
+          detail =
+              'Takes off ${dateLabel(start, 'dayMonth')} at '
+              '${clock(start, hour12: hour12)}';
+          presents = santaPresentsLabel(0);
+          mapCaption = 'North Pole';
+        } else if (phase == SantaPhase.tracking && fix != null) {
+          final city = fix.atStop ? fix.stop : fix.target;
+          if (fix.atStop) {
+            label = city == null
+                ? 'Santa is at the North Pole'
+                : 'Santa is in ${city.city}';
+            headlineCaption = 'until he leaves';
+            detail = fix.target == null
+                ? null
+                : 'Next: ${fix.target!.city}';
+            mapCaption = city == null ? 'North Pole' : 'In ${city.city}';
+          } else {
+            final target = fix.target;
+            label = target == null
+                ? 'Santa is on the way'
+                : 'Santa is on the way to ${target.city}';
+            headlineCaption = 'until he arrives';
+            detail = target == null || target.region.isEmpty
+                ? null
+                : target.region;
+            mapCaption = target == null
+                ? 'On the way'
+                : 'On the way to ${target.city}';
+          }
+          headline = issCountdownLabel(fix.untilNext);
+          headlineKey = const ValueKey('santa-countdown');
+          presents = santaPresentsLabel(presentsTotal);
+        } else {
+          final nextStart = santaNextStartUtc(nowUtc);
+          label = 'Santa is back at the North Pole';
+          headline = santaPresentsLabel(presentsTotal);
+          headlineKey = const ValueKey('santa-presents');
+          headlineCaption = 'presents delivered';
+          detail = 'Next trip: ${dateLabel(nextStart, 'dayMonth')}';
+          presents = null;
+          mapCaption = 'North Pole';
+        }
+        final info = _santaInfo(
+          context,
+          label: label,
+          headline: headline,
+          headlineKey: headlineKey,
+          headlineCaption: headlineCaption,
+          detail: detail,
+          presents: presents,
+          note: controller.santaMessage,
+        );
+        return LayoutBuilder(
+          builder: (context, box) {
+            final double maxWidth = box.maxWidth.isFinite
+                ? box.maxWidth
+                : 320.0;
+            final double maxHeight = box.maxHeight.isFinite
+                ? box.maxHeight
+                : 200.0;
+            final bool narrow =
+                maxWidth < 300 &&
+                (widget.columns < 1.5 || maxWidth < 146.0);
+            final map = _santaMap(
+              context,
+              trail,
+              markerLat,
+              markerLon,
+            );
+            if (narrow) {
+              return _santaNarrowArea(
+                context,
+                mapBlock: _santaMapBlockNarrow(context, map, mapCaption),
+                info: info,
+                innerHeight: maxHeight - 8.0,
+              );
+            }
+            if (maxHeight > maxWidth * 1.05) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Expanded(
+                    child: _santaMapBlock(context, map, mapCaption),
+                  ),
+                  const SizedBox(height: 6),
+                  Expanded(child: _santaDetailsArea(context, info)),
+                ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Expanded(
+                  flex: 5,
+                  child: _santaDetailsArea(context, info),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 4,
+                  child: _santaMapBlock(context, map, mapCaption),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+/// FB Changed (20261225): draws Santa's trail and the Santa marker on the
+/// equirectangular Earth picture. Longitude -180 is the left edge and +180 the
+/// right edge. Latitude 90 is the top edge and -90 the bottom edge, the same
+/// layout as the Earth picture and the day and night mask. A segment that
+/// jumps across the edge of the map is not drawn.
+class _SantaMapPainter extends CustomPainter {
+  _SantaMapPainter({
+    required this.trail,
+    required this.latitude,
+    required this.longitude,
+  });
+
+  final List<SantaPoint> trail;
+  final double latitude;
+  final double longitude;
+
+  Offset? _project(double lat, double lon, Size size) {
+    if (!lat.isFinite || !lon.isFinite) {
+      return null;
+    }
+    final clampedLat = lat.clamp(-90.0, 90.0).toDouble();
+    final clampedLon = lon.clamp(-180.0, 180.0).toDouble();
+    return Offset(
+      (clampedLon + 180.0) / 360.0 * size.width,
+      (90.0 - clampedLat) / 180.0 * size.height,
+    );
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) {
+      return;
+    }
+    if (trail.length >= 2) {
+      final Paint line = Paint()
+        ..color = const Color(0xFFFFC857).withValues(alpha: 0.85)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6
+        ..strokeCap = StrokeCap.round;
+      Offset? previous;
+      for (final point in trail) {
+        final offset = _project(point.latitude, point.longitude, size);
+        if (offset == null) {
+          previous = null;
+          continue;
+        }
+        if (previous != null &&
+            (offset.dx - previous.dx).abs() <= size.width / 2) {
+          canvas.drawLine(previous, offset, line);
+        }
+        previous = offset;
+      }
+    }
+    final at = _project(latitude, longitude, size);
+    if (at == null) {
+      return;
+    }
+    canvas.drawCircle(
+      at,
+      10,
+      Paint()..color = const Color(0xFFFFD166).withValues(alpha: 0.35),
+    );
+    canvas.drawCircle(at, 5, Paint()..color = const Color(0xFFE53935));
+    canvas.drawCircle(
+      at,
+      5,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+    // A small white hat tip, so the red marker reads as Santa.
+    final Offset tip = at + const Offset(4.0, -9.0);
+    canvas.drawLine(
+      at + const Offset(0.0, -4.5),
+      tip,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawCircle(tip, 2.0, Paint()..color = Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(_SantaMapPainter oldDelegate) {
+    if (oldDelegate.latitude != latitude ||
+        oldDelegate.longitude != longitude) {
+      return true;
+    }
+    if (oldDelegate.trail.length != trail.length) {
+      return true;
+    }
+    if (trail.isNotEmpty) {
+      final SantaPoint a = oldDelegate.trail.last;
+      final SantaPoint b = trail.last;
+      if (a.latitude != b.latitude || a.longitude != b.longitude) {
+        return true;
+      }
+    }
+    return false;
+  }
+}
+
 // FB Changed (20261221): created this class. It ticks once a second so the
 // countdown, the time since a pass started, and the station marker stay
 // current. It reads the pass list and the orbit record from the controller.
@@ -9175,6 +9673,11 @@ class _IssTileState extends State<_IssTile> {
   // from the ISS settings; true shows the pass list and false shows the next
   // pass details. The globe map stays on the tile in both views.
   bool? _listOverride;
+  // FB Changed (20261224): the narrow tile scroll controller and the flag
+  // that say more content sits below the visible area. The flag shows the
+  // scroll hint strip.
+  final ScrollController _issScroll = ScrollController();
+  bool _issMoreBelow = false;
 
   // FB Changed (20261224): switches the tile text to the pass list.
   void _showPassList() {
@@ -9202,12 +9705,50 @@ class _IssTileState extends State<_IssTile> {
         setState(() {});
       }
     });
+    // FB Changed (20261224): watch the narrow scroll controller and check it
+    // after the first layout, so the scroll hint shows on the first frame
+    // when the tile content does not fit.
+    _issScroll.addListener(_checkIssScroll);
+    _scheduleIssScrollCheck();
+  }
+
+  // FB Changed (20261224): the narrow scroll hint shows while the scroll view
+  // can move down further. A failed position read keeps the hint hidden, and
+  // a value that did not change does not rebuild the tile.
+  void _checkIssScroll() {
+    if (!mounted) {
+      return;
+    }
+    var more = false;
+    try {
+      if (_issScroll.hasClients) {
+        final position = _issScroll.position;
+        more =
+            position.maxScrollExtent > 0.5 &&
+            position.pixels < position.maxScrollExtent - 0.5;
+      }
+    } catch (_) {
+      more = false;
+    }
+    if (more != _issMoreBelow && mounted) {
+      setState(() => _issMoreBelow = more);
+    }
+  }
+
+  // FB Changed (20261224): check the narrow scroll after the next frame, when
+  // the new content is laid out.
+  void _scheduleIssScrollCheck() {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkIssScroll());
   }
 
   @override
   void dispose() {
     _tick?.cancel();
     _tick = null;
+    // FB Changed (20261224): the narrow scroll controller is released with
+    // the tile state.
+    _issScroll.removeListener(_checkIssScroll);
+    _issScroll.dispose();
     super.dispose();
   }
 
@@ -9564,26 +10105,49 @@ class _IssTileState extends State<_IssTile> {
   // The caption says what the map shows: the current station position, or the
   // spotting pass that is near or in view. The map is flexible, so it shrinks
   // a little to keep the caption on the tile.
+  // FB Changed (20261225): the map now fills the whole room above the caption,
+  // so it no longer sits small in a larger tile with empty space around it.
+  // The old fixed 2 to 1 box is kept, commented, for history.
+  // Widget _issMapBlock(BuildContext context, Widget map, String caption) {
+  //   return Center(
+  //     child: Column(
+  //       mainAxisSize: MainAxisSize.min,
+  //       children: <Widget>[
+  //         Flexible(
+  //           child: AspectRatio(aspectRatio: 2, child: map),
+  //         ),
+  //         const SizedBox(height: 3),
+  //         FittedBox(
+  //           fit: BoxFit.scaleDown,
+  //           child: Text(
+  //             caption,
+  //             key: const ValueKey('iss-map-caption'),
+  //             maxLines: 1,
+  //             style: _labelStyle(context, size: 10),
+  //           ),
+  //         ),
+  //       ],
+  //     ),
+  //   );
+  // }
   Widget _issMapBlock(BuildContext context, Widget map, String caption) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Flexible(
-            child: AspectRatio(aspectRatio: 2, child: map),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Expanded(
+          child: map,
+        ),
+        const SizedBox(height: 3),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            caption,
+            key: const ValueKey('iss-map-caption'),
+            maxLines: 1,
+            style: _labelStyle(context, size: 10),
           ),
-          const SizedBox(height: 3),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              caption,
-              key: const ValueKey('iss-map-caption'),
-              maxLines: 1,
-              style: _labelStyle(context, size: 10),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -9642,10 +10206,24 @@ class _IssTileState extends State<_IssTile> {
       // children.add(
       //   Text('ISS visible now', style: _labelStyle(context, size: 12)),
       // );
+      // FB Changed (20261224): on a short narrow tile the one line label stays
+      // on one line and scales down if it is wider than the tile. The old line
+      // is kept, commented, for history.
+      // children.add(
+      //   Text(
+      //     narrow && short ? 'Visible now' : 'ISS visible now',
+      //     style: _labelStyle(context, size: 12),
+      //   ),
+      // );
       children.add(
-        Text(
-          narrow && short ? 'Visible now' : 'ISS visible now',
-          style: _labelStyle(context, size: 12),
+        _issFitLine(
+          narrow && short,
+          Text(
+            narrow && short ? 'Visible now' : 'ISS visible now',
+            maxLines: 1,
+            softWrap: false,
+            style: _labelStyle(context, size: 12),
+          ),
         ),
       );
       children.add(const SizedBox(height: 2));
@@ -9678,14 +10256,34 @@ class _IssTileState extends State<_IssTile> {
       //     style: _valueStyle(context, 30, color: issGlobeVisibleTrackColour),
       //   ),
       // );
+      // FB Changed (20261225): the countdown uses the countdown helper, so it
+      // follows the Text size on a narrow tile too. The old block is kept,
+      // commented, for history.
+      // children.add(
+      //   _issFitLine(
+      //     narrow,
+      //     Text(
+      //       issSinceLabel(since),
+      //       key: const ValueKey('iss-countdown'),
+      //       // FB Changed (20261225): the ISS countdown follows the Text size,
+      //       // because the ISS tile has no Value size control. The old line
+      //       // read the Value size and never changed. The old line is kept,
+      //       // commented, for history.
+      //       // style: _valueStyle(context, 30, color: issGlobeVisibleTrackColour),
+      //       style: _issValueStyle(
+      //         context,
+      //         30,
+      //         color: issGlobeVisibleTrackColour,
+      //       ),
+      //     ),
+      //   ),
+      // );
       children.add(
-        _issFitLine(
+        _issCountdownLine(
+          context,
           narrow,
-          Text(
-            issSinceLabel(since),
-            key: const ValueKey('iss-countdown'),
-            style: _valueStyle(context, 30, color: issGlobeVisibleTrackColour),
-          ),
+          issSinceLabel(since),
+          color: issGlobeVisibleTrackColour,
         ),
       );
       children.add(const SizedBox(height: 2));
@@ -9706,13 +10304,25 @@ class _IssTileState extends State<_IssTile> {
       //     style: _valueStyle(context, 22),
       //   ),
       // );
+      // FB Changed (20261224): the max height line now uses the helper, so on
+      // a short narrow tile the label and the value sit on their own lines at
+      // a readable size instead of shrinking to a smudge on the smallest
+      // window. The old block is kept, commented, for history.
+      // children.add(
+      //   _issFitLine(
+      //     narrow,
+      //     Text(
+      //       'Max height ${inProgress.maxElevationDeg.round()}°',
+      //       style: _valueStyle(context, 22),
+      //     ),
+      //   ),
+      // );
       children.add(
-        _issFitLine(
+        _issMaxHeightLine(
+          context,
+          '${inProgress.maxElevationDeg.round()}°',
           narrow,
-          Text(
-            'Max height ${inProgress.maxElevationDeg.round()}°',
-            style: _valueStyle(context, 22),
-          ),
+          short,
         ),
       );
       children.add(const SizedBox(height: 2));
@@ -9752,14 +10362,56 @@ class _IssTileState extends State<_IssTile> {
           'visible ${issDurationLabel(inProgress.duration)} · '
           '${compact ? 'sets' : 'peak'} '
           '${clock(compact ? inProgress.setUtc : inProgress.peakUtc, hour12: hour12)}';
-      children.add(
-        Text(
-          narrow ? inProgressLine.replaceFirst(' · ', '\n') : inProgressLine,
-          // FB Changed (20261224): the narrow tile uses an 11 px line, so the
-          // direction and the visible time each stay on their own line.
-          style: _labelStyle(context, size: narrow ? 11 : 12),
-        ),
-      );
+      // FB Changed (20261224): on a narrow tile each value is its own unit:
+      // the direction, the visible time and the set or peak time wrap only
+      // between values and never in the middle of a value. The old single
+      // wrapped Text is kept, commented, for history.
+      // children.add(
+      //   Text(
+      //     narrow ? inProgressLine.replaceFirst(' · ', '\n') : inProgressLine,
+      //     // FB Changed (20261224): the narrow tile uses an 11 px line, so the
+      //     // direction and the visible time each stay on their own line.
+      //     style: _labelStyle(context, size: narrow ? 11 : 12),
+      //   ),
+      // );
+      // FB Changed (20261224): on a narrow tile the direction line uses the
+      // direction helper, so the direction splits at the arrow on the smallest
+      // window instead of shrinking to a smudge. The old line is kept,
+      // commented, for history.
+      // if (narrow) {
+      //   children.add(
+      //     _issUnitLine(context, 11, <String>[
+      //       '${inProgress.appearsDirection} '
+      //           '${inProgress.riseElevationDeg.round()}° → '
+      //           '${inProgress.disappearsDirection} '
+      //           '${inProgress.setElevationDeg.round()}°',
+      //       'visible ${issDurationLabel(inProgress.duration)}',
+      //       '${compact ? 'sets' : 'peak'} '
+      //           '${clock(compact ? inProgress.setUtc : inProgress.peakUtc, hour12: hour12)}',
+      //     ]),
+      //   );
+      // } else {
+      if (narrow) {
+        children.add(
+          _issDirectionUnitLine(
+            context,
+            11,
+            '${inProgress.appearsDirection} '
+                '${inProgress.riseElevationDeg.round()}°',
+            '${inProgress.disappearsDirection} '
+                '${inProgress.setElevationDeg.round()}°',
+            <String>[
+              'visible ${issDurationLabel(inProgress.duration)}',
+              '${compact ? 'sets' : 'peak'} '
+                  '${clock(compact ? inProgress.setUtc : inProgress.peakUtc, hour12: hour12)}',
+            ],
+          ),
+        );
+      } else {
+        children.add(
+          Text(inProgressLine, style: _labelStyle(context, size: 12)),
+        );
+      }
       // FB Changed (20261224): show the calculated visual magnitude at the
       // highest visible point.
       children.add(const SizedBox(height: 2));
@@ -9778,10 +10430,30 @@ class _IssTileState extends State<_IssTile> {
       // children.add(
       //   Text('Next visible ISS pass', style: _labelStyle(context, size: 12)),
       // );
+      // FB Changed (20261224): on a short narrow tile the one line label stays
+      // on one line and scales down if it is wider than the tile. The old line
+      // is kept, commented, for history.
+      // children.add(
+      //   Text(
+      //     narrow && short ? 'Next pass' : 'Next visible ISS pass',
+      //     style: _labelStyle(context, size: 12),
+      //   ),
+      // );
       children.add(
-        Text(
-          narrow && short ? 'Next pass' : 'Next visible ISS pass',
-          style: _labelStyle(context, size: 12),
+        _issFitLine(
+          narrow && short,
+          Text(
+            narrow && short ? 'Next pass' : 'Next visible ISS pass',
+            // FB Changed (20261225): the label wraps on a tile with a larger
+            // Text size, so it is not clipped at the side of the details
+            // area. Only the short narrow tile keeps one line. The old lines
+            // are kept, commented, for history.
+            // maxLines: 1,
+            // softWrap: false,
+            maxLines: narrow && short ? 1 : null,
+            softWrap: narrow && short ? false : true,
+            style: _labelStyle(context, size: 12),
+          ),
         ),
       );
       children.add(const SizedBox(height: 2));
@@ -9814,18 +10486,38 @@ class _IssTileState extends State<_IssTile> {
       //     ),
       //   ),
       // );
+      // FB Changed (20261225): the countdown uses the countdown helper, so it
+      // follows the Text size on a narrow tile too. The old block is kept,
+      // commented, for history.
+      // children.add(
+      //   _issFitLine(
+      //     narrow,
+      //     Text(
+      //       issCountdownLabel(remaining),
+      //       key: const ValueKey('iss-countdown'),
+      //       // FB Changed (20261225): the ISS countdown follows the Text size,
+      //       // because the ISS tile has no Value size control. The old style
+      //       // read the Value size and never changed. The old lines are kept,
+      //       // commented, for history.
+      //       // style: _valueStyle(
+      //       //   context,
+      //       //   30,
+      //       //   color: soon ? issGlobeVisibleTrackColour : null,
+      //       // ),
+      //       style: _issValueStyle(
+      //         context,
+      //         30,
+      //         color: soon ? issGlobeVisibleTrackColour : null,
+      //       ),
+      //     ),
+      //   ),
+      // );
       children.add(
-        _issFitLine(
+        _issCountdownLine(
+          context,
           narrow,
-          Text(
-            issCountdownLabel(remaining),
-            key: const ValueKey('iss-countdown'),
-            style: _valueStyle(
-              context,
-              30,
-              color: soon ? issGlobeVisibleTrackColour : null,
-            ),
-          ),
+          issCountdownLabel(remaining),
+          color: soon ? issGlobeVisibleTrackColour : null,
         ),
       );
       children.add(const SizedBox(height: 2));
@@ -9846,13 +10538,25 @@ class _IssTileState extends State<_IssTile> {
       //     style: _valueStyle(context, 22),
       //   ),
       // );
+      // FB Changed (20261224): the max height line now uses the helper, so on
+      // a short narrow tile the label and the value sit on their own lines at
+      // a readable size instead of shrinking to a smudge on the smallest
+      // window. The old block is kept, commented, for history.
+      // children.add(
+      //   _issFitLine(
+      //     narrow,
+      //     Text(
+      //       'Max height ${next.maxElevationDeg.round()}°',
+      //       style: _valueStyle(context, 22),
+      //     ),
+      //   ),
+      // );
       children.add(
-        _issFitLine(
+        _issMaxHeightLine(
+          context,
+          '${next.maxElevationDeg.round()}°',
           narrow,
-          Text(
-            'Max height ${next.maxElevationDeg.round()}°',
-            style: _valueStyle(context, 22),
-          ),
+          short,
         ),
       );
       children.add(const SizedBox(height: 2));
@@ -9889,14 +10593,54 @@ class _IssTileState extends State<_IssTile> {
           '${next.setElevationDeg.round()}° · '
           'visible ${issDurationLabel(next.duration)}'
           '${compact ? '' : ' · peak ${clock(next.peakUtc, hour12: hour12)}'}';
-      children.add(
-        Text(
-          narrow ? nextLine.replaceFirst(' · ', '\n') : nextLine,
-          // FB Changed (20261224): the narrow tile uses an 11 px line, so the
-          // direction and the visible time each stay on their own line.
-          style: _labelStyle(context, size: narrow ? 11 : 12),
-        ),
-      );
+      // FB Changed (20261224): on a narrow tile each value is its own unit:
+      // the direction and the visible time wrap only between values and
+      // never in the middle of a value. The old single wrapped Text is kept,
+      // commented, for history.
+      // children.add(
+      //   Text(
+      //     narrow ? nextLine.replaceFirst(' · ', '\n') : nextLine,
+      //     // FB Changed (20261224): the narrow tile uses an 11 px line, so the
+      //     // direction and the visible time each stay on their own line.
+      //     style: _labelStyle(context, size: narrow ? 11 : 12),
+      //   ),
+      // );
+      // FB Changed (20261224): on a narrow tile the direction line uses the
+      // direction helper, so the direction splits at the arrow on the smallest
+      // window instead of shrinking to a smudge. The old line is kept,
+      // commented, for history.
+      // if (narrow) {
+      //   children.add(
+      //     _issUnitLine(context, 11, <String>[
+      //       '${next.appearsDirection} '
+      //           '${next.riseElevationDeg.round()}° → '
+      //           '${next.disappearsDirection} '
+      //           '${next.setElevationDeg.round()}°',
+      //       'visible ${issDurationLabel(next.duration)}',
+      //       if (!compact) 'peak ${clock(next.peakUtc, hour12: hour12)}',
+      //     ]),
+      //   );
+      // } else {
+      if (narrow) {
+        children.add(
+          _issDirectionUnitLine(
+            context,
+            11,
+            '${next.appearsDirection} '
+                '${next.riseElevationDeg.round()}°',
+            '${next.disappearsDirection} '
+                '${next.setElevationDeg.round()}°',
+            <String>[
+              'visible ${issDurationLabel(next.duration)}',
+              if (!compact) 'peak ${clock(next.peakUtc, hour12: hour12)}',
+            ],
+          ),
+        );
+      } else {
+        children.add(
+          Text(nextLine, style: _labelStyle(context, size: 12)),
+        );
+      }
       // FB Changed (20261224): show the calculated visual magnitude at the
       // highest visible point.
       children.add(const SizedBox(height: 2));
@@ -9952,15 +10696,52 @@ class _IssTileState extends State<_IssTile> {
   // FB Changed (20261224): the pass start line. On a narrow tile it is 12 px
   // bold and puts the day and the time on two lines, so it stays readable in
   // a one column tile. The other tiles keep the 14 px single line.
-  Widget _issStartLine(BuildContext context, String label, bool narrow) {
+  // FB Changed (20261224): the text size is a parameter, so the pass list row
+  // uses the same one-line parts at 11 px. The old signature is kept,
+  // commented, for history.
+  // Widget _issStartLine(BuildContext context, String label, bool narrow) {
+  Widget _issStartLine(
+    BuildContext context,
+    String label,
+    bool narrow, {
+    double size = 12,
+  }) {
     final theme = Theme.of(context);
+    // FB Changed (20261224): on a narrow tile each part of the start line sits
+    // in a scale-down box with one line, so a part such as "Fri 25 Dec" or
+    // "06:39" never splits in the middle on the smallest window. Each part
+    // keeps its own line. The old single Text is kept, commented, for history.
+    // if (narrow) {
+    //   return Text(
+    //     label.replaceAll(' · ', '\n'),
+    //     style: _labelStyle(context, size: 12).copyWith(
+    //       color: theme.colorScheme.onSurface,
+    //       fontWeight: FontWeight.w600,
+    //     ),
+    //   );
+    // }
     if (narrow) {
-      return Text(
-        label.replaceAll(' · ', '\n'),
-        style: _labelStyle(context, size: 12).copyWith(
-          color: theme.colorScheme.onSurface,
-          fontWeight: FontWeight.w600,
-        ),
+      final parts = label.split(' · ');
+      final style = _labelStyle(context, size: size).copyWith(
+        color: theme.colorScheme.onSurface,
+        fontWeight: FontWeight.w600,
+      );
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          for (final part in parts)
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                part,
+                maxLines: 1,
+                softWrap: false,
+                style: style,
+              ),
+            ),
+        ],
       );
     }
     return Text(
@@ -9969,6 +10750,46 @@ class _IssTileState extends State<_IssTile> {
         color: theme.colorScheme.onSurface,
         fontWeight: FontWeight.w600,
       ),
+    );
+  }
+
+  // FB Changed (20261225): the countdown line follows the tile Text size on
+  // every layout. On a narrow tile at the normal Text size and below it stays
+  // on one line and scales to the tile width. With a larger Text size it
+  // wraps between whole values, so the countdown shows bigger instead of
+  // scaling back to the same fitted line.
+  Widget _issCountdownLine(
+    BuildContext context,
+    bool narrow,
+    String label, {
+    Color? color,
+  }) {
+    if (!narrow || _TileTextScale.of(context) <= 1.0) {
+      return _issFitLine(
+        narrow,
+        Text(
+          label,
+          key: const ValueKey('iss-countdown'),
+          style: _issValueStyle(context, 30, color: color),
+        ),
+      );
+    }
+    return Wrap(
+      key: const ValueKey('iss-countdown'),
+      spacing: 8,
+      children: <Widget>[
+        for (final unit in label.split(' '))
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              unit,
+              maxLines: 1,
+              softWrap: false,
+              style: _issValueStyle(context, 30, color: color),
+            ),
+          ),
+      ],
     );
   }
 
@@ -9983,6 +10804,168 @@ class _IssTileState extends State<_IssTile> {
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerLeft,
       child: line,
+    );
+  }
+
+  // FB Changed (20261224): the max height line. On a short narrow tile the
+  // label and the value sit on their own lines: the label scales down to the
+  // tile width and the value stays at a readable size, so neither shrinks to
+  // a smudge on the smallest window. The other layouts keep the single
+  // fitted line, which stays readable at their width.
+  Widget _issMaxHeightLine(
+    BuildContext context,
+    String height,
+    bool narrow,
+    bool short,
+  ) {
+    if (narrow && short) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Max height',
+              maxLines: 1,
+              softWrap: false,
+              style: _labelStyle(context, size: 13),
+            ),
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              height,
+              maxLines: 1,
+              softWrap: false,
+              // FB Changed (20261225): the max height value follows the Text
+              // size, because the ISS tile has no Value size control. The old
+              // line read the Value size and never changed. The old line is
+              // kept, commented, for history.
+              // style: _valueStyle(context, 18),
+              style: _issValueStyle(context, 18),
+            ),
+          ),
+        ],
+      );
+    }
+    return _issFitLine(
+      narrow,
+      Text(
+        'Max height $height',
+        // FB Changed (20261225): the max height value follows the Text size,
+        // because the ISS tile has no Value size control. The old line read
+        // the Value size and never changed. The old line is kept, commented,
+        // for history.
+        // style: _valueStyle(context, 22),
+        style: _issValueStyle(context, 22),
+      ),
+    );
+  }
+
+  // FB Changed (20261224): a narrow row line made of whole values. Each value
+  // is its own text, so a line break only comes between values and never in
+  // the middle of a value. The dot stays at the end of the value before the
+  // break, so a wrapped line reads as a list that continues below.
+  // FB Changed (20261224): each value now sits in a scale-down box with one
+  // line, so a value never splits, even on the smallest window or with a
+  // larger tile text size. A value that is too wide scales down as one piece.
+  // The old plain Text units are kept, commented, for history.
+  // Widget _issUnitLine(BuildContext context, double size, List<String> values) {
+  //   final units = <Widget>[];
+  //   for (var i = 0; i < values.length; i++) {
+  //     final unit = i + 1 < values.length ? '${values[i]} · ' : values[i];
+  //     units.add(Text(unit, style: _labelStyle(context, size: size)));
+  //   }
+  //   return Wrap(children: units);
+  // }
+  Widget _issUnitLine(BuildContext context, double size, List<String> values) {
+    final units = <Widget>[];
+    for (var i = 0; i < values.length; i++) {
+      final unit = i + 1 < values.length ? '${values[i]} · ' : values[i];
+      units.add(
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            unit,
+            maxLines: 1,
+            softWrap: false,
+            style: _labelStyle(context, size: size),
+          ),
+        ),
+      );
+    }
+    return Wrap(children: units);
+  }
+
+  // FB Changed (20261224): a narrow line made of single words, each in a
+  // scale-down box with one line, so a word such as "upcoming", "Current" or
+  // "position" never splits in the middle on the smallest window. The space
+  // between the words comes from the wrap spacing, so a line break only comes
+  // between words. The map caption centers its words.
+  Widget _issWrapUnits(
+    BuildContext context,
+    double size,
+    List<String> words, {
+    Key? key,
+    WrapAlignment alignment = WrapAlignment.start,
+  }) {
+    return Wrap(
+      key: key,
+      alignment: alignment,
+      spacing: 3.0,
+      children: <Widget>[
+        for (final word in words)
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              word,
+              maxLines: 1,
+              softWrap: false,
+              style: _labelStyle(context, size: size),
+            ),
+          ),
+      ],
+    );
+  }
+
+  // FB Changed (20261224): the narrow direction line. The direction, for
+  // example "NNW 8° → E 5°", is one unit when the tile is wide enough. On the
+  // smallest window it splits at the arrow into "NNW 8°" and "→ E 5°", so
+  // each part stays readable instead of scaling to a smudge. The other values
+  // follow as their own units.
+  Widget _issDirectionUnitLine(
+    BuildContext context,
+    double size,
+    String from,
+    String to,
+    List<String> rest,
+  ) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        // FB Changed (20261224): below about 6.0 times the resolved text size
+        // the whole direction would shrink below about 80 percent, so it
+        // splits at the arrow. A 97 px one column tile keeps the whole
+        // direction; the smallest window splits it. The resolved size includes
+        // the tile text size step and the system text size, so a larger text
+        // setting also moves the split point. The factor is a tunable
+        // threshold, not a hard rule. The old unscaled size line is kept,
+        // commented, for history.
+        // final bool split = box.maxWidth < size * 6.0;
+        final double labelSize =
+            _labelStyle(context, size: size).fontSize ?? size;
+        final double resolved =
+            MediaQuery.textScalerOf(context).scale(labelSize);
+        final bool split = box.maxWidth < resolved * 6.0;
+        final values = split
+            ? <String>[from, '→ $to', ...rest]
+            : <String>['$from → $to', ...rest];
+        return _issUnitLine(context, size, values);
+      },
     );
   }
 
@@ -10017,11 +11000,21 @@ class _IssTileState extends State<_IssTile> {
           ],
         ),
         const SizedBox(height: 3),
-        Text(
-          caption,
+        // FB Changed (20261224): the caption wraps by words instead of
+        // splitting a word in the middle on the smallest window. The old Text
+        // is kept, commented, for history.
+        // Text(
+        //   caption,
+        //   key: const ValueKey('iss-map-caption'),
+        //   textAlign: TextAlign.center,
+        //   style: _labelStyle(context, size: 11),
+        // ),
+        _issWrapUnits(
+          context,
+          11,
+          caption.split(' '),
           key: const ValueKey('iss-map-caption'),
-          textAlign: TextAlign.center,
-          style: _labelStyle(context, size: 11),
+          alignment: WrapAlignment.center,
         ),
       ],
     );
@@ -10090,21 +11083,35 @@ class _IssTileState extends State<_IssTile> {
           const SizedBox(height: 6),
           info,
         ],
-        // FB Changed (20261224): a small bottom padding lets the last line
-        // scroll clear of the bottom fade.
-        const SizedBox(height: 24),
+        // FB Changed (20261224): a small bottom padding clears the 4 px fade
+        // and lets the caption and the map fit in view at the end of the
+        // scroll. The old 24 px padding is kept, commented, for history.
+        // const SizedBox(height: 24);
+        const SizedBox(height: 4),
         if (hasButton && !fixedButton) ...<Widget>[
           const SizedBox(height: 6),
           button,
         ],
       ],
     );
-    final Widget scrollView = showList
-        ? SingleChildScrollView(
-            key: const ValueKey('iss-pass-list'),
-            child: body,
-          )
-        : SingleChildScrollView(child: body);
+    // FB Changed (20261224): the narrow scroll view uses the tile scroll
+    // controller, so the scroll hint strip knows when more content sits below
+    // and hides at the end. The old scroll views are kept, commented, for
+    // history.
+    // final Widget scrollView = showList
+    //     ? SingleChildScrollView(
+    //         key: const ValueKey('iss-pass-list'),
+    //         child: body,
+    //       )
+    //     : SingleChildScrollView(child: body);
+    final Widget scrollView = SingleChildScrollView(
+      key: showList ? const ValueKey('iss-pass-list') : null,
+      controller: _issScroll,
+      child: body,
+    );
+    // FB Changed (20261224): check the scroll after this layout, so the hint
+    // appears at once when the content does not fit.
+    _scheduleIssScrollCheck();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -10154,6 +11161,57 @@ class _IssTileState extends State<_IssTile> {
             child: scrollView,
           ),
         ),
+        // FB Changed (20261224): on a short narrow tile the map sits below
+        // the words, so a small strip under the scroll area says that the map
+        // is below while there is more to scroll. A one row tile is too small
+        // for the strip, so it only gets the bottom fade. The old note about
+        // the strip height is kept, commented, for history.
+        // FB Changed (20261224): the strip now collapses when there is no more
+        // content below, so at the end of the scroll the map and caption take
+        // the strip space and fit in view. The intermediate scale-down strip
+        // added and replaced in this same change was never shipped, so it is
+        // removed instead of kept as history; the old plain strip below stays
+        // for history.
+        // FB Changed (20261224): the strip keeps its height when the hint is
+        // off, so the layout does not jump.
+        // FB Changed (20261224): the hint text now sits in a scale-down box,
+        // so it never wraps or clips on a very narrow tile or with a larger
+        // tile text size. The old plain Text is kept, commented, for history.
+        // if (short && innerHeight >= 74.0) ...<Widget>[
+        //   SizedBox(
+        //     height: 13,
+        //     child: Center(
+        //       child: _issMoreBelow
+        //           ? Text(
+        //               'Map below ↓',
+        //               key: const ValueKey('iss-scroll-hint'),
+        //               style: _labelStyle(context, size: 9.5).copyWith(
+        //                 fontWeight: FontWeight.w600,
+        //               ),
+        //             )
+        //           : const SizedBox.shrink(),
+        //     ),
+        //   ),
+        // ],
+        if (short && innerHeight >= 74.0 && _issMoreBelow) ...<Widget>[
+          SizedBox(
+            height: 13,
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'Map below ↓',
+                  key: const ValueKey('iss-scroll-hint'),
+                  maxLines: 1,
+                  softWrap: false,
+                  style: _labelStyle(context, size: 9.5).copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
         if (hasButton && fixedButton) ...<Widget>[
           const SizedBox(height: 2),
           button,
@@ -10174,10 +11232,19 @@ class _IssTileState extends State<_IssTile> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text(
-          '${passes.length} upcoming',
+        // FB Changed (20261224): the count label wraps by words instead of
+        // splitting "upcoming" in the middle on the smallest window. The old
+        // Text is kept, commented, for history.
+        // Text(
+        //   '${passes.length} upcoming',
+        //   key: const ValueKey('iss-upcoming-count'),
+        //   style: _labelStyle(context, size: 11),
+        // ),
+        _issWrapUnits(
+          context,
+          11,
+          <String>['${passes.length}', 'upcoming'],
           key: const ValueKey('iss-upcoming-count'),
-          style: _labelStyle(context, size: 11),
         ),
         const SizedBox(height: 2),
         for (var i = 0; i < passes.length; i++)
@@ -10196,31 +11263,74 @@ class _IssTileState extends State<_IssTile> {
     IssPass pass,
     bool hour12,
   ) {
-    final theme = Theme.of(context);
+    // FB Changed (20261224): the row header now uses the start line helper,
+    // which reads the theme itself, so this local is no longer used. The old
+    // line is kept, commented, for history.
+    // final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Text(
+          // FB Changed (20261224): the date and the time sit on their own
+          // lines, and each part sits in a scale-down box, so the dot never
+          // dangles at the end of a wrapped line and a part never splits in
+          // the middle on the smallest window. The old single Text is kept,
+          // commented, for history.
+          // Text(
+          //   issPassStartLabel(pass.riseUtc, hour12),
+          //   style: _labelStyle(context, size: 11).copyWith(
+          //     color: theme.colorScheme.onSurface,
+          //     fontWeight: FontWeight.w600,
+          //   ),
+          // ),
+          _issStartLine(
+            context,
             issPassStartLabel(pass.riseUtc, hour12),
-            style: _labelStyle(context, size: 11).copyWith(
-              color: theme.colorScheme.onSurface,
-              fontWeight: FontWeight.w600,
-            ),
+            true,
+            size: 11,
           ),
-          Text(
-            'Max ${pass.maxElevationDeg.round()}° · '
-            '${issDurationLabel(pass.duration)} · '
-            '${issMagnitudeLabel(pass.visualMagnitude)}',
-            style: _labelStyle(context, size: 10),
-          ),
-          Text(
-            '${pass.appearsDirection} ${pass.riseElevationDeg.round()}° → '
-            '${pass.disappearsDirection} ${pass.setElevationDeg.round()}° · '
-            'peak ${clock(pass.peakUtc, hour12: hour12)}',
-            style: _labelStyle(context, size: 10),
+          // FB Changed (20261224): each value is its own unit, so the row
+          // wraps only between values and never in the middle of a value
+          // like "7 min" or "-3.4". The old single Text lines are kept,
+          // commented, for history.
+          // Text(
+          //   'Max ${pass.maxElevationDeg.round()}° · '
+          //   '${issDurationLabel(pass.duration)} · '
+          //   '${issMagnitudeLabel(pass.visualMagnitude)}',
+          //   style: _labelStyle(context, size: 10),
+          // ),
+          // Text(
+          //   '${pass.appearsDirection} ${pass.riseElevationDeg.round()}° → '
+          //   '${pass.disappearsDirection} ${pass.setElevationDeg.round()}° · '
+          //   'peak ${clock(pass.peakUtc, hour12: hour12)}',
+          //   style: _labelStyle(context, size: 10),
+          // ),
+          _issUnitLine(context, 10, <String>[
+            'Max ${pass.maxElevationDeg.round()}°',
+            issDurationLabel(pass.duration),
+            issMagnitudeLabel(pass.visualMagnitude),
+          ]),
+          // FB Changed (20261224): the direction line uses the direction
+          // helper, so the direction splits at the arrow on the smallest window
+          // instead of shrinking to a smudge. The old line is kept, commented,
+          // for history.
+          // _issUnitLine(context, 10, <String>[
+          //   '${pass.appearsDirection} '
+          //       '${pass.riseElevationDeg.round()}° → '
+          //       '${pass.disappearsDirection} '
+          //       '${pass.setElevationDeg.round()}°',
+          //   'peak ${clock(pass.peakUtc, hour12: hour12)}',
+          // ]),
+          _issDirectionUnitLine(
+            context,
+            10,
+            '${pass.appearsDirection} '
+                '${pass.riseElevationDeg.round()}°',
+            '${pass.disappearsDirection} '
+                '${pass.setElevationDeg.round()}°',
+            <String>['peak ${clock(pass.peakUtc, hour12: hour12)}'],
           ),
         ],
       ),
@@ -10230,6 +11340,48 @@ class _IssTileState extends State<_IssTile> {
   /// FB Changed (20261224): the tile info area. The pass list fills the space
   /// and scrolls. Details scale to fit, and the count button sits in a fixed
   /// control row outside the scale, so it keeps a usable touch target.
+  // FB Changed (20261225): the next pass details in the wide and tall tiles
+  // follow the tile Text size. At the normal Text size and below, the details
+  // keep the fitted box, shrunk by the Text size, so all the details stay in
+  // view as before. Above the normal Text size, the details keep their own
+  // size and scroll when they are taller than the area, because the fitted
+  // box shrank the whole block back to fit and cancelled the Text size
+  // change. The old fixed fitted box is kept in _issInfoArea, commented, for
+  // history.
+  Widget _issDetailsArea(BuildContext context, Widget info) {
+    final double textScale = _TileTextScale.of(context);
+    return LayoutBuilder(
+      builder: (context, box) {
+        if (textScale <= 1.0 &&
+            box.maxWidth.isFinite &&
+            box.maxHeight.isFinite) {
+          // The fitted box gets a box the size of the area times the Text
+          // size, so the fitted details render at the Text size and still
+          // leave no line wider than the area when the Text size is smaller.
+          return Align(
+            alignment: Alignment.centerLeft,
+            child: SizedBox(
+              width: box.maxWidth * textScale,
+              height: box.maxHeight * textScale,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: info,
+              ),
+            ),
+          );
+        }
+        final double maxHeight = box.maxHeight.isFinite ? box.maxHeight : 0.0;
+        return SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: maxHeight),
+            child: Align(alignment: Alignment.centerLeft, child: info),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _issInfoArea(
     BuildContext context, {
     required Widget info,
@@ -10240,14 +11392,18 @@ class _IssTileState extends State<_IssTile> {
       return info;
     }
     if (upcomingCount <= 1) {
-      return Align(
-        alignment: Alignment.centerLeft,
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: info,
-        ),
-      );
+      // FB Changed (20261225): the details now use the scroll area helper, so
+      // the Text size changes the next pass details. The old scaled box is
+      // kept, commented, for history.
+      // return Align(
+      //   alignment: Alignment.centerLeft,
+      //   child: FittedBox(
+      //     fit: BoxFit.scaleDown,
+      //     alignment: Alignment.centerLeft,
+      //     child: info,
+      //   ),
+      // );
+      return _issDetailsArea(context, info);
     }
     // FB Changed (20261224): the button fills the column width and its label
     // scales down, so a compact tile keeps a 32 px touch target without an
@@ -10285,15 +11441,21 @@ class _IssTileState extends State<_IssTile> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
+        // FB Changed (20261225): the details now use the scroll area helper,
+        // so the Text size changes the next pass details. The old scaled box
+        // is kept, commented, for history.
+        // Expanded(
+        //   child: Align(
+        //     alignment: Alignment.centerLeft,
+        //     child: FittedBox(
+        //       fit: BoxFit.scaleDown,
+        //       alignment: Alignment.centerLeft,
+        //       child: info,
+        //     ),
+        //   ),
+        // ),
         Expanded(
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: info,
-            ),
-          ),
+          child: _issDetailsArea(context, info),
         ),
         const SizedBox(height: 2),
         SizedBox(

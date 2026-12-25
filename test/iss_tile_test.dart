@@ -148,8 +148,21 @@ void main() {
     expect(countdown.data, matches(RegExp(r'^\d+h \d+m \d+s$')));
     expect(find.byKey(const ValueKey('iss-globe')), findsOneWidget);
     expect(find.byKey(const ValueKey('iss-ground-track')), findsOneWidget);
-    final globeSize = tester.getSize(find.byKey(const ValueKey('iss-globe')));
-    expect(globeSize.width / globeSize.height, closeTo(2, 0.05));
+    // FB Changed (20261225): the map now fills the room above its caption
+    // instead of keeping a fixed 2 to 1 box, so it no longer leaves empty
+    // space in a taller map block. The old 2 to 1 check is kept, commented,
+    // for history.
+    // final globeSize = tester.getSize(find.byKey(const ValueKey('iss-globe')));
+    // expect(globeSize.width / globeSize.height, closeTo(2, 0.05));
+    final globeRect = tester.getRect(find.byKey(const ValueKey('iss-globe')));
+    final captionRect = tester.getRect(
+      find.byKey(const ValueKey('iss-map-caption')),
+    );
+    // The map reaches the bottom of its block, 3 px above the caption.
+    expect(captionRect.top - globeRect.bottom, closeTo(3, 1.0));
+    // The map fills the right column of the wide tile.
+    expect(tileRect.right - globeRect.right, closeTo(8, 0.5));
+    expect(globeRect.width / globeRect.height, greaterThan(1.2));
     expect(tester.takeException(), isNull);
 
     // FB Changed (20261221): the tile still shows the next pass, and a tap no
@@ -1479,6 +1492,363 @@ void main() {
     await tester.pump();
   });
 
+  // FB Changed (20261225): the map fills the room above its caption in a tall
+  // tile too, instead of keeping a 2 to 1 box with empty space around it.
+  testWidgets('the ISS map fills a tall tile above its caption', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_iss_tall');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    controller.profile.latitude = 40.0;
+    controller.profile.longitude = -75.0;
+    controller.profile.issListView = false;
+    const tile = TileSpec(
+      id: 'iss',
+      type: 'iss',
+      title: 'ISS spotting',
+      x: 0,
+      y: 0,
+      w: 2,
+      h: 4,
+    );
+    final now = DateTime.now().toUtc();
+    controller.issPasses = <IssPass>[
+      IssPass(
+        riseUtc: now.add(const Duration(hours: 3)),
+        peakUtc: now.add(const Duration(hours: 3, minutes: 4)),
+        setUtc: now.add(const Duration(hours: 3, minutes: 7)),
+        maxElevationDeg: 42.4,
+        visualMagnitude: -3.4,
+        riseAzimuthDeg: 315.0,
+        setAzimuthDeg: 90.0,
+        riseElevationDeg: 5.0,
+        setElevationDeg: 5.0,
+      ),
+    ];
+    controller.issPassesAt = now;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 222,
+              height: 340,
+              child: TileBuilder(tile: tile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    final tileRect = tester.getRect(find.byType(TileBuilder));
+    final globeRect = tester.getRect(find.byKey(const ValueKey('iss-globe')));
+    final captionRect = tester.getRect(
+      find.byKey(const ValueKey('iss-map-caption')),
+    );
+    // The map fills the tile width inside the 8 px padding.
+    expect(globeRect.left - tileRect.left, closeTo(8, 0.5));
+    expect(tileRect.right - globeRect.right, closeTo(8, 0.5));
+    // The map reaches the bottom of its block, 3 px above the caption.
+    expect(captionRect.top - globeRect.bottom, closeTo(3, 1.0));
+    expect(globeRect.width / globeRect.height, greaterThan(1.4));
+    // The next pass details sit below the map and its caption.
+    final countdownRect = tester.getRect(
+      find.byKey(const ValueKey('iss-countdown')),
+    );
+    expect(countdownRect.top, greaterThan(captionRect.bottom));
+    // The countdown keeps a readable size: it is not scaled down to a
+    // smudge by a fitted box.
+    final countdown = tester.widget<Text>(
+      find.byKey(const ValueKey('iss-countdown')),
+    );
+    expect(countdown.style?.fontSize, 30.0);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  // FB Changed (20261225): the tile Text size changes the next pass details
+  // in a wide tile. The old scaled box cancelled the Text size change, so
+  // the countdown and the max height stayed the same size.
+  testWidgets('the ISS Text size changes the next pass details', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_iss_text');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    controller.profile.latitude = 40.0;
+    controller.profile.longitude = -75.0;
+    controller.profile.issListView = false;
+    final now = DateTime.now().toUtc();
+    controller.issPasses = <IssPass>[
+      IssPass(
+        riseUtc: now.add(const Duration(hours: 3)),
+        peakUtc: now.add(const Duration(hours: 3, minutes: 4)),
+        setUtc: now.add(const Duration(hours: 3, minutes: 7)),
+        maxElevationDeg: 42.4,
+        visualMagnitude: -3.4,
+        riseAzimuthDeg: 315.0,
+        setAzimuthDeg: 90.0,
+        riseElevationDeg: 5.0,
+        setElevationDeg: 5.0,
+      ),
+    ];
+    controller.issPassesAt = now;
+    Future<void> show(int textSize) async {
+      final tile = TileSpec(
+        id: 'iss',
+        type: 'iss',
+        title: 'ISS spotting',
+        x: 0,
+        y: 0,
+        w: 4,
+        h: 2,
+        options: <String, dynamic>{'textSize': textSize},
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 452,
+                height: 172,
+                child: TileBuilder(tile: tile, controller: controller),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    }
+
+    await show(4);
+    final countdown = find.byKey(const ValueKey('iss-countdown'));
+    final maxHeight = find.text('Max height 42°');
+    expect(countdown, findsOneWidget);
+    expect(maxHeight, findsOneWidget);
+    final normalCountdown = tester.getRect(countdown).height;
+    final normalMax = tester.getRect(maxHeight).height;
+    await show(9);
+    final bigCountdown = tester.getRect(countdown).height;
+    final bigMax = tester.getRect(maxHeight).height;
+    expect(bigCountdown, greaterThan(normalCountdown));
+    expect(bigMax, greaterThan(normalMax));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  // FB Changed (20261225): the tile Text size changes the narrow max height
+  // value too. The ISS tile has no Value size control, so the value stayed
+  // at the normal size before this change.
+  testWidgets('the ISS Text size changes the narrow max height value', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_iss_val');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    controller.profile.latitude = 40.0;
+    controller.profile.longitude = -75.0;
+    controller.profile.issListView = false;
+    final now = DateTime.now().toUtc();
+    controller.issPasses = <IssPass>[
+      IssPass(
+        riseUtc: now.add(const Duration(hours: 3)),
+        peakUtc: now.add(const Duration(hours: 3, minutes: 4)),
+        setUtc: now.add(const Duration(hours: 3, minutes: 7)),
+        maxElevationDeg: 42.4,
+        visualMagnitude: -3.4,
+        riseAzimuthDeg: 315.0,
+        setAzimuthDeg: 90.0,
+        riseElevationDeg: 5.0,
+        setElevationDeg: 5.0,
+      ),
+    ];
+    controller.issPassesAt = now;
+    Future<void> show(int textSize) async {
+      final tile = TileSpec(
+        id: 'iss',
+        type: 'iss',
+        title: 'ISS spotting',
+        x: 0,
+        y: 0,
+        w: 1,
+        h: 2,
+        options: <String, dynamic>{'textSize': textSize},
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [appControllerProvider.overrideWith((ref) => controller)],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 97,
+                  height: 172,
+                  child: TileFrame(
+                    title: tile.title,
+                    updatedAt: now,
+                    child: TileBuilder(tile: tile, controller: controller),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    }
+
+    await show(4);
+    final value = find.text('42°');
+    expect(value, findsOneWidget);
+    final normalValue = tester.getRect(value);
+    // FB Changed (20261225): the countdown wraps between its values at a
+    // larger Text size, so it is no longer the same fitted line.
+    final countdown = find.byKey(const ValueKey('iss-countdown'));
+    expect(countdown, findsOneWidget);
+    final normalCountdown = tester.getRect(countdown);
+    await show(9);
+    final bigValue = tester.getRect(value);
+    expect(bigValue.height, greaterThan(normalValue.height));
+    expect(bigValue.width, greaterThan(normalValue.width));
+    final bigCountdown = tester.getRect(countdown);
+    expect(bigCountdown.height, greaterThan(normalCountdown.height));
+    // FB Changed (20261225): each wrapped countdown value stays inside the
+    // tile width at the larger Text size.
+    final narrowTileRect = tester.getRect(find.byType(TileFrame));
+    expect(bigCountdown.right, lessThanOrEqualTo(narrowTileRect.right));
+    final units = find.descendant(
+      of: countdown,
+      matching: find.byType(Text),
+    );
+    final int unitCount = units.evaluate().length;
+    expect(unitCount, greaterThan(1));
+    for (var i = 0; i < unitCount; i++) {
+      final unitRect = tester.getRect(units.at(i));
+      expect(unitRect.left, greaterThanOrEqualTo(narrowTileRect.left));
+      expect(unitRect.right, lessThanOrEqualTo(narrowTileRect.right));
+    }
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  // FB Changed (20261225): a compact two column tile keeps all the next pass
+  // details in view at the normal Text size and below, and wraps the details
+  // in a scroll area at a larger Text size instead of clipping them.
+  testWidgets('the ISS compact tile fits, shrinks and wraps the details', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_iss_fit');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    controller.profile.latitude = 40.0;
+    controller.profile.longitude = -75.0;
+    controller.profile.issListView = false;
+    final now = DateTime.now().toUtc();
+    controller.issPasses = <IssPass>[
+      IssPass(
+        riseUtc: now.add(const Duration(hours: 3)),
+        peakUtc: now.add(const Duration(hours: 3, minutes: 4)),
+        setUtc: now.add(const Duration(hours: 3, minutes: 7)),
+        maxElevationDeg: 42.4,
+        visualMagnitude: -3.4,
+        riseAzimuthDeg: 315.0,
+        setAzimuthDeg: 90.0,
+        riseElevationDeg: 5.0,
+        setElevationDeg: 5.0,
+      ),
+    ];
+    controller.issPassesAt = now;
+    Future<void> show(int textSize) async {
+      final tile = TileSpec(
+        id: 'iss',
+        type: 'iss',
+        title: 'ISS spotting',
+        x: 0,
+        y: 0,
+        w: 2,
+        h: 2,
+        options: <String, dynamic>{'textSize': textSize},
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 220,
+                height: 164,
+                child: TileBuilder(tile: tile, controller: controller),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    }
+
+    Finder scrollable() => find.descendant(
+      of: find.byType(TileBuilder),
+      matching: find.byType(Scrollable),
+    );
+    final countdown = find.byKey(const ValueKey('iss-countdown'));
+    final label = find.text('Next visible ISS pass');
+
+    // Normal Text size: the fitted details fit the whole area, so nothing
+    // scrolls and every detail is inside the tile.
+    await show(4);
+    final tileRect = tester.getRect(find.byType(TileBuilder));
+    expect(scrollable(), findsNothing);
+    expect(label, findsOneWidget);
+    expect(find.text('Max height 42°'), findsOneWidget);
+    expect(find.text('V mag -3.4'), findsOneWidget);
+    final normalCountdown = tester.getRect(countdown);
+    expect(normalCountdown.bottom, lessThanOrEqualTo(tileRect.bottom));
+    expect(normalCountdown.right, lessThanOrEqualTo(tileRect.right));
+
+    // Smaller Text size: the fitted details shrink and stay inside the tile.
+    await show(2);
+    expect(scrollable(), findsNothing);
+    expect(find.text('Max height 42°'), findsOneWidget);
+    final smallCountdown = tester.getRect(countdown);
+    expect(smallCountdown.height, lessThan(normalCountdown.height));
+    expect(smallCountdown.bottom, lessThanOrEqualTo(tileRect.bottom));
+    expect(smallCountdown.right, lessThanOrEqualTo(tileRect.right));
+
+    // Larger Text size: the label wraps, the details scroll, and the
+    // countdown is bigger instead of being scaled back to the same size.
+    await show(9);
+    expect(scrollable(), findsOneWidget);
+    final labelText = tester.widget<Text>(label);
+    expect(labelText.maxLines, isNull);
+    final labelRect = tester.getRect(label);
+    expect(labelRect.left, greaterThanOrEqualTo(tileRect.left));
+    expect(labelRect.right, lessThanOrEqualTo(tileRect.right));
+    final bigCountdown = tester.getRect(countdown);
+    expect(bigCountdown.height, greaterThan(normalCountdown.height));
+    expect(bigCountdown.right, lessThanOrEqualTo(tileRect.right));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
   // FB Changed (20261221): the tile hands the yellow path to the map only
   // from 10 minutes before the pass until the pass ends.
   testWidgets('the ISS tile highlights the pass path only near the pass', (
@@ -1758,16 +2128,37 @@ void main() {
     expect(updatedRect.top, greaterThanOrEqualTo(titleRect.bottom));
     expect(updatedRect.right, lessThanOrEqualTo(tileRect.right));
 
+    // FB Changed (20261224): the map caption now wraps by words, so each word
+    // is its own one line text in a scale-down box at 11 px and no word ever
+    // splits in the middle on the smallest window. The old single Text checks
+    // are kept, commented, for history.
     // The map caption wraps at its readable size and is not scaled down.
+    // final captionFinder = find.byKey(const ValueKey('iss-map-caption'));
+    // expect(captionFinder, findsOneWidget);
+    // final caption = tester.widget<Text>(captionFinder);
+    // expect(caption.data, 'Current ISS position');
+    // expect(caption.style?.fontSize, 11.0);
+    // expect(
+    //   find.ancestor(of: captionFinder, matching: find.byType(FittedBox)),
+    //   findsNothing,
+    // );
     final captionFinder = find.byKey(const ValueKey('iss-map-caption'));
     expect(captionFinder, findsOneWidget);
-    final caption = tester.widget<Text>(captionFinder);
-    expect(caption.data, 'Current ISS position');
-    expect(caption.style?.fontSize, 11.0);
-    expect(
-      find.ancestor(of: captionFinder, matching: find.byType(FittedBox)),
-      findsNothing,
-    );
+    for (final word in <String>['Current', 'ISS', 'position']) {
+      final wordFinder = find.descendant(
+        of: captionFinder,
+        matching: find.text(word),
+      );
+      expect(wordFinder, findsOneWidget);
+      final wordText = tester.widget<Text>(wordFinder);
+      expect(wordText.style?.fontSize, 11.0);
+      expect(wordText.maxLines, 1);
+      expect(wordText.softWrap, isFalse);
+      expect(
+        find.ancestor(of: wordFinder, matching: find.byType(FittedBox)),
+        findsWidgets,
+      );
+    }
     final globeRect = tester.getRect(find.byKey(const ValueKey('iss-globe')));
     final captionRect = tester.getRect(captionFinder);
     expect(captionRect.top, greaterThanOrEqualTo(globeRect.bottom));
@@ -1784,13 +2175,35 @@ void main() {
     expect(labelFinder, findsOneWidget);
     final label = tester.widget<Text>(labelFinder);
     expect(label.style?.fontSize, 12.0);
+    // FB Changed (20261224): the label now sits in a scale-down box with one
+    // line, so it never wraps and pushes the countdown down on the smallest
+    // window. The old check is kept, commented, for history.
+    // expect(
+    //   find.ancestor(of: labelFinder, matching: find.byType(FittedBox)),
+    //   findsNothing,
+    // );
+    expect(label.maxLines, 1);
+    expect(label.softWrap, isFalse);
     expect(
       find.ancestor(of: labelFinder, matching: find.byType(FittedBox)),
-      findsNothing,
+      findsWidgets,
     );
     final labelRect = tester.getRect(labelFinder);
     expect(labelRect.height, greaterThan(10.0));
     expect(labelRect.right, lessThanOrEqualTo(tileRect.right));
+
+    // FB Changed (20261224): on a short narrow tile the max height shows as
+    // a label and a value on their own lines, so the value stays readable on
+    // the smallest window. The rendered rect also confirms the value keeps a
+    // readable size and stays inside the tile.
+    expect(find.text('Max height'), findsOneWidget);
+    final maxHeight = tester.widget<Text>(find.text('42°'));
+    expect(maxHeight.style?.fontSize, 18.0);
+    expect(maxHeight.maxLines, 1);
+    expect(maxHeight.softWrap, isFalse);
+    final maxValueRect = tester.getRect(find.text('42°'));
+    expect(maxValueRect.height, greaterThan(10.0));
+    expect(maxValueRect.right, lessThanOrEqualTo(tileRect.right));
 
     // The countdown stays on one line and fits the tile width.
     final countdownFinder = find.byKey(const ValueKey('iss-countdown'));
@@ -1818,10 +2231,20 @@ void main() {
     expect(visibleFinder, findsOneWidget);
     final visibleLine = tester.widget<Text>(visibleFinder);
     expect(visibleLine.style?.fontSize, 11.0);
-    expect(
-      find.ancestor(of: visibleFinder, matching: find.byType(FittedBox)),
-      findsNothing,
-    );
+    // FB Changed (20261224): the visible time is one whole value unit in a
+    // scale-down box now, so it never splits in the middle of a value. The
+    // old check is kept, commented, for history.
+    // expect(
+    //   find.ancestor(of: visibleFinder, matching: find.byType(FittedBox)),
+    //   findsNothing,
+    // );
+    expect(visibleLine.maxLines, 1);
+    expect(visibleLine.softWrap, isFalse);
+    // FB Changed (20261224): the direction and the visible time are separate
+    // whole value units, so the direction never splits and the wrap comes
+    // only between values.
+    expect(find.text('NW 5° → E 5° · '), findsOneWidget);
+    expect(find.text('visible 7 min'), findsOneWidget);
 
     // The count button stays at the bottom of the tile with a full touch
     // target.
@@ -1831,6 +2254,22 @@ void main() {
     final toggleRect = tester.getRect(toggleFinder);
     expect(toggleRect.bottom, lessThanOrEqualTo(tileRect.bottom));
     expect(find.text('2 upcoming'), findsOneWidget);
+
+    // FB Changed (20261224): on a short narrow tile a Map below sign sits
+    // under the scroll area while more content waits below, so users find
+    // the caption and the map. The sign hides at the end of the scroll.
+    final hintFinder = find.byKey(const ValueKey('iss-scroll-hint'));
+    expect(hintFinder, findsOneWidget);
+    expect(find.text('Map below ↓'), findsOneWidget);
+    final hintRect = tester.getRect(hintFinder);
+    expect(hintRect.top, greaterThanOrEqualTo(viewportRect.bottom - 0.5));
+    expect(hintRect.bottom, lessThanOrEqualTo(toggleRect.top + 0.5));
+    await tester.drag(scrollFinder, const Offset(0, -2000));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('iss-scroll-hint')), findsNothing);
+    await tester.drag(scrollFinder, const Offset(0, 2000));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('iss-scroll-hint')), findsOneWidget);
 
     // The pass list keeps its normal text sizes too and scrolls.
     await tester.tap(toggleFinder);
@@ -1842,6 +2281,18 @@ void main() {
     // FB Changed (20261224): the upcoming count shows at once in the list view.
     final countFinder = find.byKey(const ValueKey('iss-upcoming-count'));
     expect(countFinder, findsOneWidget);
+    // FB Changed (20261224): the count label wraps by words, so the number and
+    // the word upcoming are separate one line texts and never split.
+    for (final part in <String>['2', 'upcoming']) {
+      final partFinder = find.descendant(
+        of: countFinder,
+        matching: find.text(part),
+      );
+      expect(partFinder, findsOneWidget);
+      final partText = tester.widget<Text>(partFinder);
+      expect(partText.maxLines, 1);
+      expect(partText.softWrap, isFalse);
+    }
     expect(
       tester.getRect(countFinder).bottom,
       lessThanOrEqualTo(viewportRect.bottom),
@@ -1850,11 +2301,57 @@ void main() {
     expect(rowLine, findsOneWidget);
     final rowText = tester.widget<Text>(rowLine);
     expect(rowText.style?.fontSize, 10.0);
+    // FB Changed (20261224): each row value is a whole unit in a scale-down
+    // box now, so it never splits in the middle of a value. The wide test
+    // font makes the unit scale down, so the height check uses the scaled
+    // size. The old checks are kept, commented, for history.
+    // expect(
+    //   find.ancestor(of: rowLine, matching: find.byType(FittedBox)),
+    //   findsNothing,
+    // );
+    // expect(tester.getRect(rowLine).height, greaterThan(9.0));
+    expect(rowText.maxLines, 1);
+    expect(rowText.softWrap, isFalse);
     expect(
       find.ancestor(of: rowLine, matching: find.byType(FittedBox)),
-      findsNothing,
+      findsWidgets,
     );
-    expect(tester.getRect(rowLine).height, greaterThan(9.0));
+    expect(tester.getRect(rowLine).height, greaterThan(5.0));
+    // FB Changed (20261224): each pass row value is its own unit, so a line
+    // break never splits a value like "7 min" or "-3.4".
+    final row0 = find.byKey(const ValueKey('iss-pass-row-0'));
+    // FB Changed (20261224): the row date and time sit on their own lines in
+    // scale-down boxes, so the dot never dangles at the end of a line and the
+    // time never splits in the middle.
+    for (final part in issPassStartLabel(
+      now.add(const Duration(hours: 3)),
+      false,
+    ).split(' · ')) {
+      expect(
+        find.descendant(of: row0, matching: find.text(part)),
+        findsOneWidget,
+      );
+    }
+    expect(
+      find.descendant(of: row0, matching: find.text('Max 42° · ')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row0, matching: find.text('7 min · ')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row0, matching: find.text('V mag -3.4')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row0, matching: find.text('NW 5° → E 5° · ')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row0, matching: find.textContaining('peak ')),
+      findsOneWidget,
+    );
     final scrollable = tester.state<ScrollableState>(
       find.descendant(of: listFinder, matching: find.byType(Scrollable)),
     );
@@ -1879,8 +2376,25 @@ void main() {
     await show(118, 254);
     expect(tester.takeException(), isNull);
     expect(find.text('ISS SPOTTING'), findsOneWidget);
+    // FB Changed (20261224): a taller one column tile puts the map first, so
+    // it has no Map below sign.
+    expect(find.byKey(const ValueKey('iss-scroll-hint')), findsNothing);
     expect(tester.getRect(find.text('ISS SPOTTING')).width, greaterThan(20.0));
-    expect(tester.widget<Text>(captionFinder).style?.fontSize, 11.0);
+    // FB Changed (20261224): the caption is a wrap of word texts now, so the
+    // check reads the first word. The old line is kept, commented, for history.
+    // expect(tester.widget<Text>(captionFinder).style?.fontSize, 11.0);
+    expect(
+      tester
+          .widget<Text>(
+            find.descendant(
+              of: captionFinder,
+              matching: find.text('Current'),
+            ),
+          )
+          .style
+          ?.fontSize,
+      11.0,
+    );
     expect(find.text('Next visible ISS pass'), findsOneWidget);
     // FB Changed (20261224): on a tile three rows high the map comes first,
     // with the caption under the map and the next pass under the caption.
@@ -1933,6 +2447,183 @@ void main() {
     expect(liveCountdown.height, greaterThan(5.0));
     final liveGlobe = tester.getRect(find.byKey(const ValueKey('iss-globe')));
     expect(liveGlobe.top, greaterThan(liveCountdown.bottom));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  // FB Changed (20261224): a one column tile on the smallest window keeps
+  // every value as one piece and keeps the Map below sign inside the tile.
+  testWidgets('the ISS narrow tile fits the smallest window width', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_iss_tiny');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    controller.profile.latitude = 40.0;
+    controller.profile.longitude = -75.0;
+    controller.profile.issListView = false;
+    const tile = TileSpec(
+      id: 'iss',
+      type: 'iss',
+      title: 'ISS spotting',
+      x: 0,
+      y: 0,
+      w: 1,
+      h: 2,
+    );
+    final now = DateTime.now().toUtc();
+    controller.issPasses = <IssPass>[
+      IssPass(
+        riseUtc: now.add(const Duration(hours: 3)),
+        peakUtc: now.add(const Duration(hours: 3, minutes: 4)),
+        setUtc: now.add(const Duration(hours: 3, minutes: 7)),
+        maxElevationDeg: 42.4,
+        visualMagnitude: -3.4,
+        riseAzimuthDeg: 315.0,
+        setAzimuthDeg: 90.0,
+        riseElevationDeg: 5.0,
+        setElevationDeg: 5.0,
+      ),
+      IssPass(
+        riseUtc: now.add(const Duration(hours: 27)),
+        peakUtc: now.add(const Duration(hours: 27, minutes: 5)),
+        setUtc: now.add(const Duration(hours: 27, minutes: 10)),
+        maxElevationDeg: 63.0,
+        visualMagnitude: -4.1,
+        riseAzimuthDeg: 225.0,
+        setAzimuthDeg: 45.0,
+        riseElevationDeg: 5.0,
+        setElevationDeg: 5.0,
+      ),
+    ];
+    controller.issPassesAt = now;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appControllerProvider.overrideWith((ref) => controller)],
+        child: MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 62,
+                height: 172,
+                child: TileFrame(
+                  title: tile.title,
+                  updatedAt: now,
+                  child: TileBuilder(tile: tile, controller: controller),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    final tileRect = tester.getRect(find.byType(TileFrame));
+    // The Map below sign scales to the narrow tile and stays inside it.
+    final hintFinder = find.byKey(const ValueKey('iss-scroll-hint'));
+    expect(hintFinder, findsOneWidget);
+    final hintRect = tester.getRect(hintFinder);
+    expect(hintRect.left, greaterThanOrEqualTo(tileRect.left));
+    expect(hintRect.right, lessThanOrEqualTo(tileRect.right));
+    // FB Changed (20261224): the max height shows as a readable label and
+    // value pair on a short narrow tile, not one scaled smudge. The rendered
+    // rect confirms the value keeps a readable size at the smallest window.
+    expect(find.text('Max height'), findsOneWidget);
+    final maxHeight = tester.widget<Text>(find.text('42°'));
+    expect(maxHeight.style?.fontSize, 18.0);
+    expect(maxHeight.maxLines, 1);
+    final maxLabelRect = tester.getRect(find.text('Max height'));
+    expect(maxLabelRect.right, lessThanOrEqualTo(tileRect.right));
+    final maxValueRect = tester.getRect(find.text('42°'));
+    expect(maxValueRect.height, greaterThan(8.0));
+    expect(maxValueRect.width, greaterThan(15.0));
+    expect(maxValueRect.right, lessThanOrEqualTo(tileRect.right));
+    // The pass list values stay one piece each and scale to the tile width.
+    await tester.tap(find.byKey(const ValueKey('iss-view-toggle')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.takeException(), isNull);
+    final row0 = find.byKey(const ValueKey('iss-pass-row-0'));
+    final magnitude = find.descendant(
+      of: row0,
+      matching: find.text('V mag -3.4'),
+    );
+    expect(magnitude, findsOneWidget);
+    final magnitudeText = tester.widget<Text>(magnitude);
+    expect(magnitudeText.maxLines, 1);
+    expect(magnitudeText.softWrap, isFalse);
+    final magnitudeRect = tester.getRect(magnitude);
+    expect(magnitudeRect.left, greaterThanOrEqualTo(tileRect.left));
+    expect(magnitudeRect.right, lessThanOrEqualTo(tileRect.right));
+    expect(magnitudeRect.width, greaterThan(10.0));
+    // FB Changed (20261224): the pass row date and time sit on their own lines,
+    // and at the smallest window the direction splits at the arrow into two
+    // readable units instead of shrinking to a smudge.
+    for (final part in issPassStartLabel(
+      now.add(const Duration(hours: 3)),
+      false,
+    ).split(' · ')) {
+      expect(
+        find.descendant(of: row0, matching: find.text(part)),
+        findsOneWidget,
+      );
+    }
+    expect(
+      find.descendant(of: row0, matching: find.text('NW 5° · ')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row0, matching: find.text('→ E 5° · ')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row0, matching: find.text('NW 5° → E 5° · ')),
+      findsNothing,
+    );
+    // FB Changed (20261224): the count label and the map caption wrap by
+    // words, so no word splits in the middle at the smallest window.
+    final countFinder = find.byKey(const ValueKey('iss-upcoming-count'));
+    for (final word in <String>['2', 'upcoming']) {
+      final wordFinder = find.descendant(
+        of: countFinder,
+        matching: find.text(word),
+      );
+      expect(wordFinder, findsOneWidget);
+      final wordText = tester.widget<Text>(wordFinder);
+      expect(wordText.maxLines, 1);
+      expect(wordText.softWrap, isFalse);
+    }
+    final captionFinder = find.byKey(const ValueKey('iss-map-caption'));
+    for (final word in <String>['Current', 'ISS', 'position']) {
+      expect(
+        find.descendant(of: captionFinder, matching: find.text(word)),
+        findsOneWidget,
+      );
+    }
+    // FB Changed (20261224): at the end of the scroll the Map below sign is
+    // gone, its strip has collapsed, and the map and its caption are in view.
+    final listFinder = find.byKey(const ValueKey('iss-pass-list'));
+    final scrollFinder = find.descendant(
+      of: listFinder,
+      matching: find.byType(Scrollable),
+    );
+    expect(find.byKey(const ValueKey('iss-scroll-hint')), findsOneWidget);
+    final viewportBefore = tester.getRect(scrollFinder);
+    await tester.drag(listFinder, const Offset(0, -4000));
+    await tester.pump();
+    await tester.pump();
+    final viewportAfter = tester.getRect(scrollFinder);
+    expect(find.byKey(const ValueKey('iss-scroll-hint')), findsNothing);
+    expect(viewportAfter.height, greaterThan(viewportBefore.height + 10.0));
+    final endGlobe = tester.getRect(find.byKey(const ValueKey('iss-globe')));
+    expect(endGlobe.top, greaterThanOrEqualTo(viewportAfter.top - 0.5));
+    expect(endGlobe.bottom, lessThanOrEqualTo(viewportAfter.bottom + 0.5));
+    final endCaption = tester.getRect(captionFinder);
+    expect(endCaption.top, greaterThanOrEqualTo(endGlobe.bottom));
+    expect(endCaption.bottom, lessThanOrEqualTo(viewportAfter.bottom + 0.5));
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
   });
