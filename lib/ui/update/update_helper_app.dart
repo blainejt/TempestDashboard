@@ -59,9 +59,18 @@ void _attachHelperLog(String jobPath) {
   try {
     final updatesDir = File(jobPath).parent;
     final userdataDir = updatesDir.parent;
-    AppLog.instance.attach(
-      Directory('${userdataDir.path}${Platform.pathSeparator}logs'),
-    );
+    // FB Changed (20261225): create the logs folder first, so a fresh app
+    // folder still gets the installer step lines. The old direct attach call
+    // is kept, commented, for history.
+    // AppLog.instance.attach(
+    //   Directory('${userdataDir.path}${Platform.pathSeparator}logs'),
+    // );
+    final logsDir =
+        Directory('${userdataDir.path}${Platform.pathSeparator}logs');
+    if (!logsDir.existsSync()) {
+      logsDir.createSync(recursive: true);
+    }
+    AppLog.instance.attach(logsDir);
   } catch (_) {
     // The installer runs without a log when the log cannot be attached.
   }
@@ -404,6 +413,9 @@ class UpdateHelperScreen extends StatefulWidget {
 
 class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
   UpdateApplyStage? _stage;
+  // FB Changed (20261225): the last step written to the app log, so the first
+  // download step is logged even though the window shows it at once.
+  UpdateApplyStage? _lastLoggedStage;
   String? _error;
   bool _running = false;
   // FB Changed (20261225): the download progress from 0 to 1, or null when the
@@ -477,6 +489,8 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
       // The old waiting stage line is kept, commented, for history.
       // _stage = UpdateApplyStage.waiting;
       _stage = UpdateApplyStage.downloading;
+      // FB Changed (20261225): a new run logs its first step again.
+      _lastLoggedStage = null;
       _fraction = null;
     });
     try {
@@ -486,8 +500,13 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
           return;
         }
         // FB Changed (20261225): record each new installer step in the app log.
-        // The progress updates of one step do not add more log lines.
-        if (stage != _stage) {
+        // The progress updates of one step do not add more log lines. The old
+        // check against the shown stage is kept, commented, for history.
+        // if (stage != _stage) {
+        //   AppLog.instance.info('Installer step: ${stage.name}');
+        // }
+        if (stage != _lastLoggedStage) {
+          _lastLoggedStage = stage;
           AppLog.instance.info('Installer step: ${stage.name}');
         }
         setState(() {
@@ -497,6 +516,19 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
       });
       if (!mounted) {
         return;
+      }
+      // FB Changed (20261225): write the final step when the runner did not
+      // report it, so the log always ends with the done step. The old lines
+      // are kept, commented, for history.
+      // setState(() {
+      //   _running = false;
+      //   _stage = UpdateApplyStage.done;
+      // });
+      if (_lastLoggedStage != UpdateApplyStage.done) {
+        _lastLoggedStage = UpdateApplyStage.done;
+        AppLog.instance.info(
+          'Installer step: ${UpdateApplyStage.done.name}',
+        );
       }
       setState(() {
         _running = false;

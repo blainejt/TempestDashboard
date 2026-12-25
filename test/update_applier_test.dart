@@ -16,6 +16,8 @@ import 'package:flutter_test/flutter_test.dart';
 // FB Changed (20261224): the started marker test checks that the marker holds
 // the running appVersion.
 import 'package:tempest_dashboard/core/app_info.dart';
+// FB Changed (20261225): the installer step log test attaches the app log.
+import 'package:tempest_dashboard/core/log.dart';
 import 'package:tempest_dashboard/data/update/update_applier.dart';
 // FB Changed (20261225): the ready marker test uses the shared path function.
 import 'package:tempest_dashboard/data/update/update_installer.dart';
@@ -767,6 +769,68 @@ void main() {
     }
     expect(readyText, 'ready');
     expect(find.text('Checking the SHA-256 value…'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    stageWait.complete();
+  });
+
+  // FB Changed (20261225): each new installer step goes to the app log once,
+  // including the first download step and the done step. Progress updates of
+  // one step do not add more lines.
+  testWidgets('the installer logs each new step once',
+      (WidgetTester tester) async {
+    final temp = Directory.systemTemp.createTempSync('tempest_helper_log');
+    addTearDown(() async {
+      for (var i = 0; i < 20; i++) {
+        try {
+          if (temp.existsSync()) {
+            temp.deleteSync(recursive: true);
+          }
+          return;
+        } on FileSystemException {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+      }
+    });
+    final logs = Directory('${temp.path}${Platform.pathSeparator}logs')
+      ..createSync(recursive: true);
+    AppLog.instance.attach(logs);
+    final stageWait = Completer<void>();
+    await tester.pumpWidget(
+      UpdateHelperApp(
+        jobPath: 'job.json',
+        finishDelay: Duration.zero,
+        minimumVisibleDuration: Duration.zero,
+        closeApp: () {},
+        runJob: (path, onStage) async {
+          onStage(UpdateApplyStage.downloading, fraction: 0.1);
+          onStage(UpdateApplyStage.downloading, fraction: 0.6);
+          onStage(UpdateApplyStage.checking);
+          onStage(UpdateApplyStage.done);
+          await stageWait.future;
+        },
+      ),
+    );
+    await tester.pump();
+    final logFile = File('${logs.path}/tempest_dashboard.log');
+    var text = '';
+    for (var i = 0; i < 40; i++) {
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      });
+      await tester.pump();
+      try {
+        text = logFile.existsSync() ? logFile.readAsStringSync() : '';
+      } on FileSystemException {
+        text = '';
+      }
+      if (text.contains('Installer step: done')) {
+        break;
+      }
+    }
+    expect('Installer step: downloading'.allMatches(text).length, 1);
+    expect('Installer step: checking'.allMatches(text).length, 1);
+    expect('Installer step: done'.allMatches(text).length, 1);
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
     stageWait.complete();
