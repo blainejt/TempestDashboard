@@ -339,9 +339,16 @@ jobs:
   update-pi-images:
     needs: [release]
     runs-on: ubuntu-latest
+    # FB Changed (20261225): the Pi commit updates .github/workflows/sd-image.yml,
+    # so the job token also needs workflows write. The old permissions lines are
+    # kept, commented, for history.
+    # permissions:
+    #   contents: write
+    #   actions: write
     permissions:
       contents: write
       actions: write
+      workflows: write
     steps:
       - name: Check out main
         uses: actions/checkout@v4

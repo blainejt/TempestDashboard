@@ -334,13 +334,26 @@ def update_start_here(root: Path, old: str, new: str, date: str) -> None:
         f"1. Tempest Dashboard {old} - https://github.com/blainejt/TempestDashboard"
     )
     index = _find(lines, old_line, path, "Tempest Dashboard version line")
+    # FB Changed (20261225): keep the old guide line as a comment, so no line
+    # is replaced in place. The new line is added below it.
+    # lines = _replace_block(
+    #     path,
+    #     lines,
+    #     index,
+    #     1,
+    #     [
+    #         f"1. Tempest Dashboard {new} - https://github.com/blainejt/TempestDashboard"
+    #     ],
+    # )
     lines = _replace_block(
         path,
         lines,
         index,
         1,
         [
-            f"1. Tempest Dashboard {new} - https://github.com/blainejt/TempestDashboard"
+            f"# FB Changed ({date}): the guide is for Tempest Dashboard {new} now. The old line is kept, commented, for history.",
+            f"# {old_line}",
+            f"1. Tempest Dashboard {new} - https://github.com/blainejt/TempestDashboard",
         ],
     )
     # FB Changed (20261225): the guide keeps the old version in its change
