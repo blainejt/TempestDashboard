@@ -268,49 +268,149 @@ jobs:
         with:
           ref: github_pages
           path: pages
-      - name: Copy the help pages from docs
-        run: |
-          # FB Changed (20261223): sync docs/ to github_pages with rsync so
-          # removed help files are removed on the branch and _data/release.yml
-          # on the branch is kept as the release data. The old copy command is
-          # kept, commented, for history.
-          # cp -a docs/. pages/
-          set -euo pipefail
-          if [ ! -f pages/_data/release.yml ]; then
-            mkdir -p pages/_data
-            cp docs/_data/release.yml pages/_data/release.yml
-          fi
-          rsync -a --delete --exclude='.git' --exclude='_data/release.yml' docs/ pages/
-      - name: Find the latest Raspberry Pi image release
-        id: pi
+      # FB Changed (20261225): the copy, release value update, commit and
+      # push steps moved into tool/update_github_pages.py, the one shared
+      # GitHub Pages publish script that the release, SD image and sync
+      # workflows all call. The old steps are kept, commented, for history.
+#       - name: Copy the help pages from docs
+#         run: |
+#           # FB Changed (20261223): sync docs/ to github_pages with rsync so
+#           # removed help files are removed on the branch and _data/release.yml
+#           # on the branch is kept as the release data. The old copy command is
+#           # kept, commented, for history.
+#           # cp -a docs/. pages/
+#           set -euo pipefail
+#           if [ ! -f pages/_data/release.yml ]; then
+#             mkdir -p pages/_data
+#             cp docs/_data/release.yml pages/_data/release.yml
+#           fi
+#           rsync -a --delete --exclude='.git' --exclude='_data/release.yml' docs/ pages/
+#       - name: Find the latest Raspberry Pi image release
+#         id: pi
+#         env:
+#           GH_TOKEN: ${{ github.token }}
+#         run: |
+#           set -euo pipefail
+#           PI_TAG=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '[.[] | select(.tag_name | startswith("pi-image-release-"))][0].tag_name // ""')
+#           echo "tag=${PI_TAG}" >> "$GITHUB_OUTPUT"
+#       - name: Update the GitHub Pages release values
+#         env:
+#           TAG: ${{ github.ref_name }}
+#           PI_IMAGE_TAG: ${{ steps.pi.outputs.tag }}
+#         run: python3 tool/update_github_pages.py --pages-dir pages --tag "$TAG" --pi-image-tag "$PI_IMAGE_TAG"
+#       - name: Commit and push the GitHub Pages update
+#         working-directory: pages
+#         env:
+#           TAG: ${{ github.ref_name }}
+#         run: |
+#           set -euo pipefail
+#           if [ -z "$(git status --porcelain)" ]; then
+#             echo "The GitHub Pages branch is already current."
+#             exit 0
+#           fi
+#           git config user.name "github-actions[bot]"
+#           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+#           VERSION="${TAG#v}"
+#           VERSION="${VERSION%%-*}"
+#           git add -A
+#           git commit -m "Update GitHub Pages for Tempest Dashboard ${VERSION}"
+#           # FB Changed (20261225): rebase on the branch tip first, so a sync
+#           # push from main does not make this push fail.
+#           git pull --rebase origin github_pages
+#           git push origin "HEAD:github_pages"
+#
+      - name: Publish the GitHub Pages update
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          PI_TAG=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '[.[] | select(.tag_name | startswith("pi-image-release-"))][0].tag_name // ""')
-          echo "tag=${PI_TAG}" >> "$GITHUB_OUTPUT"
-      - name: Update the GitHub Pages release values
-        env:
-          TAG: ${{ github.ref_name }}
-          PI_IMAGE_TAG: ${{ steps.pi.outputs.tag }}
-        run: python3 tool/update_github_pages.py --pages-dir pages --tag "$TAG" --pi-image-tag "$PI_IMAGE_TAG"
-      - name: Commit and push the GitHub Pages update
-        working-directory: pages
-        env:
-          TAG: ${{ github.ref_name }}
+          python3 tool/update_github_pages.py \
+            --pages-dir pages \
+            --docs-dir docs \
+            --tag "${GITHUB_REF_NAME}" \
+            --latest-pi-image-tag
+
+  # FB Changed (20261225): added this job. After each app release it points
+  # the Raspberry Pi installer and SD image files at the new arm64 file and
+  # its SHA-256, commits and pushes those changes to main, tags the Raspberry
+  # Pi image release and starts the SD image build. The Pi OS images are
+  # rebuilt with every app release now, so no manual Pi commit or tag is
+  # needed.
+  update-pi-images:
+    needs: [release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Read the new version
         run: |
           set -euo pipefail
-          if [ -z "$(git status --porcelain)" ]; then
-            echo "The GitHub Pages branch is already current."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          TAG="${GITHUB_REF_NAME}"
           VERSION="${TAG#v}"
           VERSION="${VERSION%%-*}"
-          git add -A
-          git commit -m "Update GitHub Pages for Tempest Dashboard ${VERSION}"
-          # FB Changed (20261225): rebase on the branch tip first, so a sync
-          # push from main does not make this push fail.
-          git pull --rebase origin github_pages
-          git push origin "HEAD:github_pages"
+          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "The tag ${TAG} must look like v<major>.<minor>.<patch>." >&2
+            exit 1
+          fi
+          echo "APP_VERSION=${VERSION}" >> "${GITHUB_ENV}"
+      - name: Get the arm64 file SHA-256
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          NAME="tempest-dashboard-${APP_VERSION}-linux-arm64.tar.gz"
+          WORK="${RUNNER_TEMP}/pi-release"
+          rm -rf "${WORK}"
+          mkdir -p "${WORK}"
+          gh release download "${GITHUB_REF_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --pattern "${NAME}" \
+            --dir "${WORK}"
+          SHA="$(sha256sum "${WORK}/${NAME}" | awk '{print $1}')"
+          echo "ARM64_SHA256=${SHA}" >> "${GITHUB_ENV}"
+      - name: Update the Pi installer and SD image files
+        run: |
+          set -euo pipefail
+          python3 tool/update_pi_release.py \
+            --version "${APP_VERSION}" \
+            --sha256 "${ARM64_SHA256}"
+      - name: Commit and push the Pi update
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add image/install-pi-apps.sh \
+            image/pi-gen/stage-console/00-setup/00-run.sh \
+            image/pi-gen/stage-console/00-setup/01-run-chroot.sh \
+            image/pi-gen/stage-console/00-setup/files/START-HERE.txt \
+            image/verify-rootfs.sh \
+            image/README.md \
+            .github/workflows/sd-image.yml
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "The Pi files already point at Tempest Dashboard ${APP_VERSION} and this SHA-256."
+            exit 0
+          fi
+          git commit -m "Point the Pi installer and SD images at Tempest Dashboard ${APP_VERSION}"
+          git pull --rebase origin main
+          git push origin "HEAD:main"
+      - name: Tag and start the SD image build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          DATE="$(date -u +%Y-%m-%d)"
+          PI_TAG="pi-image-release-${DATE}-${APP_VERSION}"
+          if [ -z "$(git ls-remote --tags origin "refs/tags/${PI_TAG}")" ]; then
+            git tag -a "${PI_TAG}" -m "Raspberry Pi OS 64-bit SD images - ${DATE}-${APP_VERSION}"
+            git push origin "${PI_TAG}"
+          else
+            echo "The tag ${PI_TAG} already exists."
+          fi
+          gh workflow run sd-image.yml \
+            --repo "${GITHUB_REPOSITORY}" \
+            --ref "${PI_TAG}"

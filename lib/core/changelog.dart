@@ -26,6 +26,24 @@ class AppRelease {
 /// decreasing version order, so the newest changes are at the top of the
 /// What's new dialog. Add the new version at the top on each release.
 const List<AppRelease> appReleases = <AppRelease>[
+  // FB Changed (20261225): added the 0.7.4 release notes for the real Moon
+  // picture, the southern hemisphere Moon view and the globe maps.
+  AppRelease(
+    version: '0.7.4',
+    date: '2026-12-25',
+    changes: <String>[
+      'The Moon tile now shows the real Moon with the NASA Lunar '
+          'Reconnaissance Orbiter color map, light grey with dark plains and '
+          'craters.',
+      'In the southern hemisphere the Moon is turned half a circle, so the '
+          'lit side and the dark side match the view from there.',
+      'The Sun tile, ISS map and Santa tracker now use a globe with the real '
+          'shape of the Earth and light country borders.',
+      'The Sun globe is centered on your location, the ISS globe on the '
+          'station, and the Santa globe zooms in on the Arctic at the North '
+          'Pole.',
+    ],
+  ),
   AppRelease(
     version: '0.7.3',
     date: '2026-12-25',

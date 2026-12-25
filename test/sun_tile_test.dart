@@ -11,6 +11,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tempest_dashboard/core/paths.dart';
 import 'package:tempest_dashboard/state/app_controller.dart';
+// FB Changed (20261225): the Sun tile now draws the shared globe view.
+import 'package:tempest_dashboard/ui/earth/globe_map.dart';
 import 'package:tempest_dashboard/ui/layout/layout_spec.dart';
 import 'package:tempest_dashboard/ui/tiles/tiles.dart';
 
@@ -57,9 +59,17 @@ void main() {
     // in a wide tile and keeps the 2 to 1 map shape.
     final earth = find.byKey(const ValueKey('sun-earth'));
     expect(earth, findsOneWidget);
+    // FB Changed (20261225): the Earth picture is a globe now, so it keeps a
+    // square shape and centers on the station location. The old 2 to 1 shape
+    // check is kept, commented, for history.
+    // final earthSize = tester.getSize(earth);
+    // expect(earthSize.width / earthSize.height, closeTo(2, 0.05));
     final earthSize = tester.getSize(earth);
-    expect(earthSize.width / earthSize.height, closeTo(2, 0.05));
+    expect(earthSize.width / earthSize.height, closeTo(1, 0.05));
     expect(tester.getTopLeft(earth).dx, greaterThan(160));
+    final sunGlobe = tester.widget<GlobeMap>(find.byType(GlobeMap));
+    expect(sunGlobe.centerLatitude, 40.0);
+    expect(sunGlobe.centerLongitude, -75.0);
     // FB Changed (20261215): stop the minute timer and image work when the
     // tile goes away.
     await tester.pumpWidget(const SizedBox());
@@ -108,8 +118,15 @@ void main() {
     final earth = find.byKey(const ValueKey('sun-earth'));
     expect(earth, findsOneWidget);
     final earthSize = tester.getSize(earth);
-    expect(earthSize.width / earthSize.height, closeTo(2, 0.05));
+    // FB Changed (20261225): the globe keeps a square shape in a two column
+    // tile too and centers on the station location. The old 2 to 1 shape
+    // check is kept, commented, for history.
+    // expect(earthSize.width / earthSize.height, closeTo(2, 0.05));
+    expect(earthSize.width / earthSize.height, closeTo(1, 0.05));
     expect(earthSize.width, greaterThan(40));
+    final sunGlobe = tester.widget<GlobeMap>(find.byType(GlobeMap));
+    expect(sunGlobe.centerLatitude, 40.0);
+    expect(sunGlobe.centerLongitude, -75.0);
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
   });

@@ -17,6 +17,9 @@ import 'package:tempest_dashboard/core/paths.dart';
 import 'package:tempest_dashboard/state/app_controller.dart';
 // import 'package:tempest_console/ui/layout/layout_spec.dart';
 import 'package:tempest_dashboard/ui/layout/layout_spec.dart';
+// FB Changed (20261225): the Moon tile test checks that the detailed lunar
+// painter is used.
+import 'package:tempest_dashboard/ui/moon/moon_disc.dart';
 // import 'package:tempest_console/ui/tiles/tiles.dart';
 import 'package:tempest_dashboard/ui/tiles/tiles.dart';
 
@@ -62,6 +65,14 @@ void main() {
     expect(tester.takeException(), isNull);
     final disc = find.byKey(const ValueKey('moon-disc'));
     expect(disc, findsOneWidget);
+    // FB Changed (20261225): the Moon disc now uses MoonDiscPainter, so the
+    // tile shows the lunar surface and not a flat white disc.
+    final CustomPaint discPaint = tester.widget<CustomPaint>(
+      find.descendant(of: disc, matching: find.byType(CustomPaint)),
+    );
+    expect(discPaint.painter, isA<MoonDiscPainter>());
+    // FB Changed (20261225): no location uses the northern view, the old look.
+    expect((discPaint.painter! as MoonDiscPainter).southern, isFalse);
     final tileRect = tester.getRect(find.byType(TileBuilder));
     final discRect = tester.getRect(disc);
     // FB Changed (20261215): the disc now sits in the centre of a wide tile.
@@ -204,5 +215,47 @@ void main() {
     expect(discRect.height, greaterThan(40.0));
     expect(discRect.top, greaterThanOrEqualTo(tileRect.top - 0.5));
     expect(discRect.bottom, lessThanOrEqualTo(tileRect.bottom + 0.5));
+  });
+
+  // FB Changed (20261225): a southern location turns the Moon half a circle,
+  // so the lit side matches what people see south of the equator.
+  testWidgets('the moon tile turns the disc for a southern location', (
+    WidgetTester tester,
+  ) async {
+    final controller = await makeController();
+    controller.profile.latitude = -33.86;
+    controller.profile.longitude = 151.21;
+    const tile = TileSpec(
+      id: 'moon',
+      type: 'moon',
+      title: 'Moon',
+      x: 0,
+      y: 0,
+      w: 4,
+      h: 2,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 460,
+              height: 170,
+              child: TileBuilder(tile: tile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    final CustomPaint discPaint = tester.widget<CustomPaint>(
+      find.descendant(
+        of: find.byKey(const ValueKey('moon-disc')),
+        matching: find.byType(CustomPaint),
+      ),
+    );
+    final MoonDiscPainter painter = discPaint.painter! as MoonDiscPainter;
+    expect(painter.southern, isTrue);
   });
 }

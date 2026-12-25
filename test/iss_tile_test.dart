@@ -21,6 +21,9 @@ import 'package:tempest_dashboard/core/time_format.dart';
 import 'package:tempest_dashboard/data/sources/registry.dart';
 import 'package:tempest_dashboard/state/app_controller.dart';
 import 'package:tempest_dashboard/state/providers.dart';
+// FB Changed (20261225): the ISS map is a globe now, so the tests check the
+// shared globe widget and its centre.
+import 'package:tempest_dashboard/ui/earth/globe_map.dart';
 import 'package:tempest_dashboard/ui/iss/iss_dialog.dart';
 import 'package:tempest_dashboard/ui/iss/iss_globe.dart';
 import 'package:tempest_dashboard/ui/layout/layout_editor.dart';
@@ -1989,14 +1992,21 @@ void main() {
       find.bySemanticsLabel(RegExp('ISS ground track map')),
       findsOneWidget,
     );
-    // FB Changed (20261221): let the night mask image finish decoding, then
-    // check that the mask layer is on the map over the Earth picture.
-    await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 600));
-    });
+    // FB Changed (20261225): the map is an orthographic globe now and the
+    // shared GlobeMap widget draws the day and night shade itself, so there is
+    // no separate mask picture layer. The old mask checks are kept, commented,
+    // for history.
+    // await tester.runAsync(() async {
+    //   await Future<void>.delayed(const Duration(milliseconds: 600));
+    // });
+    // await tester.pump();
+    // await tester.pump();
+    // expect(find.byKey(const ValueKey('iss-globe-mask')), findsOneWidget);
     await tester.pump();
-    await tester.pump();
-    expect(find.byKey(const ValueKey('iss-globe-mask')), findsOneWidget);
+    expect(find.byType(GlobeMap), findsOneWidget);
+    final issGlobe = tester.widget<GlobeMap>(find.byType(GlobeMap));
+    expect(issGlobe.centerLatitude, closeTo(here.latitudeDeg, 0.001));
+    expect(issGlobe.centerLongitude, closeTo(here.longitudeDeg, 0.001));
     expect(tester.takeException(), isNull);
     // FB Changed (20261221): with no pass near, the visible path chip is gone
     // and the station track stays.

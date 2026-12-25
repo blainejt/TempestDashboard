@@ -21,7 +21,11 @@ import 'package:flutter/material.dart';
 import '../../core/iss_orbit.dart';
 import '../../core/log.dart';
 import '../../data/sources/registry.dart';
-import '../earth/day_night_earth.dart';
+// FB Changed (20261225): the ISS map is a globe now and uses the shared
+// GlobeMap widget. The old DayNightEarth import is kept, commented, for
+// history.
+// import '../earth/day_night_earth.dart';
+import '../earth/globe_map.dart';
 
 // FB Changed (20261221): the map line colours. They are fixed values, so the
 // track stays clear on both the light day side and the dark night side.
@@ -30,6 +34,8 @@ const Color issGlobeFutureTrackColour = Color(0xFF9AD8FF);
 const Color issGlobeVisibleTrackColour = Color(0xFFFFD166);
 const Color issGlobeObserverColour = Color(0xFF7CF2B0);
 
+// FB Changed (20261225): the map is an orthographic globe now, centered on the
+// station. The old world map description below is kept for history.
 /// FB Changed (20261221): a small world map for the ISS spotting tile. The
 /// map is the same Blue Marble picture and day and night mask as the Sun
 /// tile, in an equirectangular view. It shows the station where it is now,
@@ -364,6 +370,12 @@ class _IssGlobeState extends State<IssGlobe> {
       ),
     );
     */
+    // FB Changed (20261225): the flat equirectangular map is a globe now. The
+    // shared GlobeMap widget centers the view on the station (or the observer
+    // when there is no station point), draws the day and night sides and keeps
+    // the same track, observer and station markers on top. The old DayNightEarth
+    // map block is kept, commented, for history.
+    /*
     return DayNightEarth(
       semanticsLabel: _semanticsLabel(station, hasPass),
       tooltip: 'ISS ground track · light is day, dark is night',
@@ -423,6 +435,73 @@ class _IssGlobeState extends State<IssGlobe> {
         },
       ),
     );
+    */
+    final double globeCenterLat =
+        station?.latitudeDeg ?? widget.observer?.latitude ?? 20.0;
+    final double globeCenterLon =
+        station?.longitudeDeg ?? widget.observer?.longitude ?? 0.0;
+    return GlobeMap(
+      centerLatitude: globeCenterLat,
+      centerLongitude: globeCenterLon,
+      timeUtc: now,
+      semanticsLabel: _semanticsLabel(station, hasPass),
+      tooltip: 'ISS ground track · light is day, dark is night',
+      overlayBuilder: (projection) => LayoutBuilder(
+        builder: (context, box) {
+          final showChip =
+              hasPass && box.maxWidth.isFinite && box.maxWidth >= 130.0;
+          return Stack(
+            fit: StackFit.expand,
+            children: <Widget>[
+              CustomPaint(
+                key: const ValueKey('iss-ground-track'),
+                painter: _IssTrackPainter(
+                  past: satellite == null
+                      ? const <IssGroundPoint>[]
+                      : _pastTrack,
+                  future: satellite == null
+                      ? const <IssGroundPoint>[]
+                      : _futureTrack,
+                  highlight: hasPass
+                      ? _passTrack
+                      : const <IssGroundPoint>[],
+                  station: station,
+                  observer: widget.observer,
+                  projection: projection,
+                ),
+              ),
+              if (showChip)
+                Positioned(
+                  left: 4,
+                  bottom: 4,
+                  child: ExcludeSemantics(
+                    child: IgnorePointer(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.6),
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                        child: const Text(
+                          'Visible path',
+                          style: TextStyle(
+                            fontSize: 8,
+                            fontWeight: FontWeight.w700,
+                            color: issGlobeVisibleTrackColour,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
   }
 }
 
@@ -430,7 +509,11 @@ class _IssGlobeState extends State<IssGlobe> {
 /// station marker on the equirectangular Earth picture. Longitude -180 is the
 /// left edge and +180 the right edge. Latitude 90 is the top edge and -90 the
 /// bottom edge, the same layout as the Earth picture and the day/night mask.
+// FB Changed (20261225): the painter now uses the shared globe projection, so
+// the tracks and markers sit on the sphere. The old constructor is kept,
+// commented, for history.
 class _IssTrackPainter extends CustomPainter {
+  /*
   _IssTrackPainter({
     required this.past,
     required this.future,
@@ -438,23 +521,37 @@ class _IssTrackPainter extends CustomPainter {
     required this.station,
     required this.observer,
   });
+  */
+  _IssTrackPainter({
+    required this.past,
+    required this.future,
+    required this.highlight,
+    required this.station,
+    required this.observer,
+    required this.projection,
+  });
 
   final List<IssGroundPoint> past;
   final List<IssGroundPoint> future;
   final List<IssGroundPoint> highlight;
   final IssGroundPoint? station;
   final LatLng? observer;
+  final GlobeProjection projection;
 
   Offset? _project(double latitude, double longitude, Size size) {
-    if (!latitude.isFinite || !longitude.isFinite) {
-      return null;
-    }
-    final lat = latitude.clamp(-90.0, 90.0).toDouble();
-    final lon = longitude.clamp(-180.0, 180.0).toDouble();
-    return Offset(
-      (lon + 180.0) / 360.0 * size.width,
-      (90.0 - lat) / 180.0 * size.height,
-    );
+    // FB Changed (20261225): the globe projection returns null for a place on
+    // the far side, so the track lines break there. The old flat map lines are
+    // kept, commented, for history.
+    // if (!latitude.isFinite || !longitude.isFinite) {
+    //   return null;
+    // }
+    // final lat = latitude.clamp(-90.0, 90.0).toDouble();
+    // final lon = longitude.clamp(-180.0, 180.0).toDouble();
+    // return Offset(
+    //   (lon + 180.0) / 360.0 * size.width,
+    //   (90.0 - lat) / 180.0 * size.height,
+    // );
+    return projection.project(latitude, longitude);
   }
 
   void _drawSegments(
@@ -475,7 +572,14 @@ class _IssTrackPainter extends CustomPainter {
           point.longitudeDeg,
           size,
         );
+        // FB Changed (20261225): a point on the far side of the globe breaks
+        // the line, so the track does not jump across the front. The old skip
+        // is kept, commented, for history.
+        // if (offset == null) {
+        //   continue;
+        // }
         if (offset == null) {
+          started = false;
           continue;
         }
         if (!started) {
@@ -501,6 +605,19 @@ class _IssTrackPainter extends CustomPainter {
     }
     canvas.save();
     canvas.clipRect(Offset.zero & size);
+    // FB Changed (20261225): keep the tracks and the markers inside the globe
+    // disk.
+    if (projection.radius > 0) {
+      canvas.clipPath(
+        Path()
+          ..addOval(
+            Rect.fromCircle(
+              center: projection.center,
+              radius: projection.radius,
+            ),
+          ),
+      );
+    }
 
     // The past path is dim, the future path is brighter, and the visible pass
     // sits on top in yellow. A dark under-stroke keeps each line readable on

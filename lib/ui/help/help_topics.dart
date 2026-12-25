@@ -950,11 +950,23 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // 'It also shows an Earth picture with the daylight side bright and the '
         // 'night side shaded so the land and water still show. The day and '
         // 'night edge is '
-        'It also shows an Earth picture with the daylight side bright and the '
-        'night side dark. The land and water still show a little at night. '
-        'The day and night edge is '
-        'calculated on this device with the NOAA solar equations from a NASA '
-        'Blue Marble map.',
+        // FB Changed (20261225): the Sun tile now shows a globe centered on
+        // the location, so the help text names the globe. The old lines are
+        // kept, commented, for history.
+        // 'It also shows an Earth picture with the daylight side bright and the '
+        // 'night side dark. The land and water still show a little at night. '
+        // 'The day and night edge is '
+        // 'calculated on this device with the NOAA solar equations from a NASA '
+        // 'Blue Marble map.',
+        'It also shows a globe centered on your location with the daylight '
+        'side bright and the night side dark. The land and water still show '
+        'a little at night. The day and night edge is calculated on this '
+        'device with the NOAA solar equations. The land shape comes from '
+        // FB Changed (20261225): the globe now has country borders. The old
+        // final line is kept, commented, for history.
+        // 'Natural Earth.',
+        'Natural Earth. A light country border outlines the countries for '
+        'reference.',
   ),
   'tile_moon': HelpTopic(
     title: 'Moon tile',
@@ -969,10 +981,35 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'The moon picture grows to fill the tile in a wide tile. The moon '
         'data is calculated on this device.',
     */
+    // FB Changed (20261225): the help now says the Moon turns half a circle
+    // for the southern hemisphere. The old body is kept, commented, for
+    // history.
+    /*
     body: 'The moon phase, moonrise and moonset, and the next moon phases. '
         'In a wide tile the moon sits in the centre, with the next new moon '
         'and moonrise on the left side and the next full moon and moonset '
-        'on the right side. The moon data is calculated on this device.',
+        // FB Changed (20261225): the help names the lunar surface and the lit
+        // shape. The old final line is kept, commented, for history.
+        // 'on the right side. The moon data is calculated on this device.',
+        // FB Changed (20261225): the help now names the real NASA Moon
+        // picture. The old lines are kept, commented, for history.
+        // 'on the right side. The Moon picture shows its dark plains, craters '
+        // 'and the correct lit shape for the phase. The moon data is '
+        // 'calculated on this device.',
+        'on the right side. The Moon picture uses the NASA Lunar '
+        'Reconnaissance Orbiter color map, with the dark plains, craters '
+        'and the correct lit shape for the phase. The moon data is '
+        'calculated on this device.',
+    */
+    body: 'The moon phase, moonrise and moonset, and the next moon phases. '
+        'In a wide tile the moon sits in the centre, with the next new moon '
+        'and moonrise on the left side and the next full moon and moonset '
+        'on the right side. The Moon picture uses the NASA Lunar '
+        'Reconnaissance Orbiter color map, with the dark plains, craters '
+        'and the correct lit shape for the phase. In the southern hemisphere '
+        'the Moon is turned half a circle, so the lit side and the dark side '
+        'match the view from there. The moon data is calculated on this '
+        'device.',
   ),
   'tile_forecast': HelpTopic(
     title: 'Forecast tile',
@@ -1179,9 +1216,20 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'hours before, it shows hours, minutes and seconds. When the pass '
         'starts, the countdown counts up from the start time until the pass '
         'ends. Then it counts down to the next pass.\n\n'
+        // FB Changed (20261225): the map is a globe now, centered on the
+        // station. The old lines are kept, commented, for history.
+        // 'A small station icon crosses the top right corner of the tile. A '
+        // 'world map shows where the station is now, its ground track, your '
+        // 'point, and the day and night sides of the Earth. About 10 minutes '
         'A small station icon crosses the top right corner of the tile. A '
-        'world map shows where the station is now, its ground track, your '
-        'point, and the day and night sides of the Earth. About 10 minutes '
+        'globe shows where the station is now, its ground track, your point, '
+        'and the day and night sides of the Earth. The globe is centered on '
+        'the station and shows the real shape of the Earth without the '
+        // FB Changed (20261225): the globe now has country borders. The old
+        // line is kept, commented, for history.
+        // 'stretch of a flat map. About 10 minutes '
+        'stretch of a flat map. A light country border outlines the countries '
+        'for reference. About 10 minutes '
         // FB Changed (20261221): the map is always on the tile, not only when
         // no pass is overhead. The old lines are kept, commented, for history.
         // 'before a pass, the visible part of the path is yellow. The map is '
@@ -1254,7 +1302,10 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // 'the tile when they are taller than the space. The tile Text size '
         // 'changes the next pass details: the labels, the countdown, the max '
         // 'height value and the pass list.\n\n'
-        'In the wide and tall tiles the world map fills the room above its '
+        // FB Changed (20261225): the map is a globe now. The old line is
+        // kept, commented, for history.
+        // 'In the wide and tall tiles the world map fills the room above its '
+        'In the wide and tall tiles the globe fills the room above its '
         'caption. The next pass details fit the space at the normal Text size '
         'and below. With a larger Text size, the next pass details keep their '
         'own size and scroll inside the tile when they are taller than the '
@@ -1284,7 +1335,24 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
   // FB Changed (20261225): help for the new Santa tracker tile.
   'tile_santa': HelpTopic(
     title: 'Santa tracker tile',
-    body: 'Santa Claus on a world map. Before the trip starts, the tile '
+    // FB Changed (20261225): the Santa map is a globe now, with a bird's-eye
+    // view of the North Pole at the pole. The old line is kept, commented,
+    // for history.
+    // body: 'Santa Claus on a world map. Before the trip starts, the tile '
+    // FB Changed (20261225): at the North Pole the globe now zooms in on the
+    // Arctic. The old active lines are kept, commented, for history.
+    // body: 'Santa Claus on a globe. At the North Pole before and after the '
+    //     'trip, the globe shows a bird\'s-eye view centered on the North Pole. '
+    //     'During the trip the globe is centered on Santa and shows the real '
+    //     'shape of the Earth without the stretch of a flat map. Before the '
+    body: 'Santa Claus on a globe. At the North Pole before and after the '
+        'trip, the globe is zoomed in on the Arctic and shows the North Pole '
+        'from above. During the trip the globe is centered on Santa and shows '
+        'the real shape of the Earth without the stretch of a flat map. '
+        'Before the trip starts, the tile '
+        // FB Changed (20261225): this old line repeated the words now in the
+        // line above. It is kept, commented, for history.
+        // 'trip starts, the tile '
         'shows Santa at the North Pole with a countdown to takeoff. The trip '
         'starts at 10:00 UTC on 24 December, when 25 December begins in the '
         'first time zone (UTC+14). The trip lasts 25 hours, until 11:00 UTC '
@@ -1292,7 +1360,11 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'now, the city he is in or the next city, a countdown to his arrival '
         'or departure, and the presents delivered. After the trip the tile '
         'shows Santa back at the North Pole with the presents delivered.\n\n'
-        'The map shows the day and night sides of the Earth, the trail of the '
+        // FB Changed (20261225): the globe now has country borders. The old
+        // line is kept, commented, for history.
+        // 'The map shows the day and night sides of the Earth, the trail of the '
+        'The map shows the day and night sides of the Earth with a light '
+        'country border for reference, the trail of the '
         'trip so far and a red Santa marker. The caption below the map says '
         'North Pole, In and the city name, or On the way to and the city '
         'name.\n\n'

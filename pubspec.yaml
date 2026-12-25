@@ -80,7 +80,10 @@ publish_to: 'none'
 # FB Changed (20261225): the version is 0.7.3 with build 24 now. The old
 # line is kept, commented, for history.
 # version: 0.7.2+23
-version: 0.7.3+24
+# FB Changed (20261225): the version is 0.7.4 with build 25 now. The old
+# line is kept, commented, for history.
+# version: 0.7.3+24
+version: 0.7.4+25
 
 environment:
   sdk: '>=3.14.0 <4.0.0'
@@ -132,6 +135,8 @@ flutter:
     - assets/map/ne_110m_land.geojson
     # FB Changed (20261215): the Earth base map for the Sun tile.
     - assets/earth/
+    # FB Changed (20261225): the NASA Moon color picture for the Moon tile.
+    - assets/moon/
     - config/layouts/
     - config/themes/
     - config/sources/

@@ -18,6 +18,9 @@ import 'package:tempest_dashboard/core/santa.dart';
 import 'package:tempest_dashboard/core/time_format.dart';
 import 'package:tempest_dashboard/state/app_controller.dart';
 import 'package:tempest_dashboard/state/providers.dart';
+// FB Changed (20261225): the Santa map is a globe now, so the tests check the
+// globe widget and its centre.
+import 'package:tempest_dashboard/ui/earth/globe_map.dart';
 import 'package:tempest_dashboard/ui/layout/layout_spec.dart';
 import 'package:tempest_dashboard/ui/tiles/tile_frame.dart';
 import 'package:tempest_dashboard/ui/tiles/tiles.dart';
@@ -122,6 +125,13 @@ void main() {
     expect(find.byKey(const ValueKey('santa-map')), findsOneWidget);
     expect(tester.widget<Text>(find.byKey(const ValueKey('santa-map-caption')))
         .data, 'North Pole');
+    // FB Changed (20261225): at the North Pole the map is a globe centered on
+    // the North Pole from above.
+    final northPoleGlobe = tester.widget<GlobeMap>(find.byType(GlobeMap));
+    expect(northPoleGlobe.centerLatitude, 90.0);
+    expect(northPoleGlobe.centerLongitude, 0.0);
+    // FB Changed (20261225): at the North Pole the globe zooms in on the Arctic.
+    expect(northPoleGlobe.zoom, 2.0);
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
   });
@@ -181,6 +191,18 @@ void main() {
     expect(find.textContaining('billion'), findsOneWidget);
     expect(tester.widget<Text>(find.byKey(const ValueKey('santa-map-caption')))
         .data, 'In Provideniya');
+    // FB Changed (20261225): during the trip the globe is centered on Santa.
+    final trackGlobe = tester.widget<GlobeMap>(find.byType(GlobeMap));
+    final trackFix = santaFixAt(
+      stops: controller.santaStopsForYear(2026),
+      nowUtc: now,
+    );
+    expect(trackFix, isNotNull);
+    expect(trackGlobe.centerLatitude, closeTo(trackFix!.latitude, 1e-6));
+    expect(trackGlobe.centerLongitude, closeTo(trackFix.longitude, 1e-6));
+    expect(trackGlobe.centerLatitude, isNot(90.0));
+    // FB Changed (20261225): during the trip the globe shows a full hemisphere.
+    expect(trackGlobe.zoom, 1.0);
     // FB Changed (20261225): on the way to Anchorage, which arrives at
     // 12:15 UTC. Move the clock to 12:10 UTC and let the one second timer
     // rebuild the tile.
@@ -241,6 +263,12 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
     expect(find.text('Santa is back at the North Pole'), findsOneWidget);
+    // FB Changed (20261225): after the trip the globe faces the North Pole again.
+    final afterTripGlobe = tester.widget<GlobeMap>(find.byType(GlobeMap));
+    expect(afterTripGlobe.centerLatitude, 90.0);
+    expect(afterTripGlobe.centerLongitude, 0.0);
+    // FB Changed (20261225): after the trip the globe zooms to the Arctic again.
+    expect(afterTripGlobe.zoom, 2.0);
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('santa-presents'))).data,
       '7.7 billion',

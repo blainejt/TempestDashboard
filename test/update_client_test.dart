@@ -744,7 +744,9 @@ void main() {
       // return _ok(_releaseJson(tag: 'v0.6.8-beta'));
       // FB Changed (20261225): the app version is 0.7.3 now, so the demo release is 0.7.4 to stay newer than the app. The old line is kept, commented, for history.
       // return _ok(_releaseJson(tag: 'v0.7.3-beta'));
-      return _ok(_releaseJson(tag: 'v0.7.4-beta'));
+      // FB Changed (20261225): the app version is 0.7.4 now, so the demo update is 0.7.5 to stay newer than the app. The old line is kept, commented, for history.
+      // return _ok(_releaseJson(tag: 'v0.7.4-beta'));
+      return _ok(_releaseJson(tag: 'v0.7.5-beta'));
     });
     // FB Changed (20261217): the app version is 0.0.2 now, so current version
     // 0.0.1 keeps the 0.0.3 demo release an update. The old line is kept,
@@ -806,7 +808,9 @@ void main() {
     // expect(controller.availableUpdate?.version, '0.6.8');
     // FB Changed (20261225): the demo release is 0.7.4 now. The old line is kept, commented, for history.
     // expect(controller.availableUpdate?.version, '0.7.3');
-    expect(controller.availableUpdate?.version, '0.7.4');
+    // FB Changed (20261225): the app version is 0.7.4 now, so the demo update is 0.7.5 to stay newer than the app. The old line is kept, commented, for history.
+    // expect(controller.availableUpdate?.version, '0.7.4');
+    expect(controller.availableUpdate?.version, '0.7.5');
 
     fail = true;
     await controller.checkForUpdatesNow();
@@ -861,7 +865,9 @@ void main() {
     // expect(controller.availableUpdate?.version, '0.6.8');
     // FB Changed (20261225): the demo release is 0.7.4 now. The old line is kept, commented, for history.
     // expect(controller.availableUpdate?.version, '0.7.3');
-    expect(controller.availableUpdate?.version, '0.7.4');
+    // FB Changed (20261225): the app version is 0.7.4 now, so the demo update is 0.7.5 to stay newer than the app. The old line is kept, commented, for history.
+    // expect(controller.availableUpdate?.version, '0.7.4');
+    expect(controller.availableUpdate?.version, '0.7.5');
     expect(controller.updateError, 'GitHub answered with code 500.');
   });
 

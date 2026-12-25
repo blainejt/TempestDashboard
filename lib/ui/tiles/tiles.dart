@@ -68,13 +68,30 @@ import '../iss/iss_dialog.dart';
 import '../alerts/alert_ticker.dart';
 // FB Changed (20261221): the shared Earth picture with the day and night mask
 // is used by the Sun tile and the ISS ground track map.
-import '../earth/day_night_earth.dart';
+// FB Changed (20261225): the Sun tile now uses the shared globe map, so this
+// file no longer uses DayNightEarth. The old import line is kept, commented,
+// for history.
+// import '../earth/day_night_earth.dart';
+// FB Changed (20261225): the Santa tracker map uses the shared globe map now.
+import '../earth/globe_map.dart';
+// FB Changed (20261225): the Moon tile now uses the detailed lunar disc
+// painter with maria, craters and a true terminator.
+// FB Changed (20261225): the tile now uses MoonDisc, which loads the NASA
+// Moon picture and paints it with MoonDiscPainter. The old import is kept,
+// commented, for history.
+// import '../moon/moon_disc.dart';
+import '../moon/moon_disc_view.dart';
 // FB Changed (20261221): the ISS tile draws the station on a world map and a
 // small station icon that passes overhead in the top right corner.
 import '../iss/iss_globe.dart';
 import '../iss/iss_icon.dart';
 import '../layout/layout_spec.dart';
 // import '../map/city_labels.dart';
+
+// FB Changed (20261225): the Santa globe zooms in on the Arctic when Santa is
+// at the North Pole. At zoom 2.0 the round frame shows the area about 30
+// degrees from the pole, down to 60 N, instead of the full hemisphere.
+const double _santaNorthPoleZoom = 2.0;
 
 // FB Changed (20261222): the message shown by the station data tiles when no
 // Tempest station number and token are set.
@@ -6111,10 +6128,22 @@ class _SunTile extends StatelessWidget {
               Expanded(
                 child: Align(
                   alignment: Alignment.center,
+                  // FB Changed (20261225): the Earth picture is a globe now, so
+                  // it keeps a square shape and turns with the station
+                  // location as its centre. The old 2 to 1 flat picture lines
+                  // are kept, commented, for history.
+                  // child: AspectRatio(
+                  //   aspectRatio: 2,
+                  //   child: const _DaylightEarth(
+                  //     key: ValueKey('sun-earth'),
+                  //   ),
+                  // ),
                   child: AspectRatio(
-                    aspectRatio: 2,
-                    child: const _DaylightEarth(
-                      key: ValueKey('sun-earth'),
+                    aspectRatio: 1,
+                    child: _DaylightEarth(
+                      key: const ValueKey('sun-earth'),
+                      centerLatitude: point.latitude,
+                      centerLongitude: point.longitude,
                     ),
                   ),
                 ),
@@ -6129,9 +6158,16 @@ class _SunTile extends StatelessWidget {
         // the height, so the data text keeps its size. The old share is kept,
         // commented, for history.
         // math.min(maxHeight * 0.38, maxWidth / 2),
+        // FB Changed (20261225): the square globe takes a little more room in
+        // a stacked tile, so it stays clear at small sizes. The old 2 to 1
+        // picture height is kept, commented, for history.
+        // final earthHeight = math.max(
+        //   24.0,
+        //   math.min(maxHeight * 0.28, maxWidth / 2),
+        // );
         final earthHeight = math.max(
           24.0,
-          math.min(maxHeight * 0.28, maxWidth / 2),
+          math.min(maxHeight * 0.38, maxWidth * 0.75),
         );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -6147,10 +6183,21 @@ class _SunTile extends StatelessWidget {
             SizedBox(
               height: earthHeight,
               child: Center(
+                // FB Changed (20261225): the stacked Earth picture is the
+                // square globe now. The old 2 to 1 flat picture lines are
+                // kept, commented, for history.
+                // child: AspectRatio(
+                //   aspectRatio: 2,
+                //   child: const _DaylightEarth(
+                //     key: ValueKey('sun-earth'),
+                //   ),
+                // ),
                 child: AspectRatio(
-                  aspectRatio: 2,
-                  child: const _DaylightEarth(
-                    key: ValueKey('sun-earth'),
+                  aspectRatio: 1,
+                  child: _DaylightEarth(
+                    key: const ValueKey('sun-earth'),
+                    centerLatitude: point.latitude,
+                    centerLongitude: point.longitude,
                   ),
                 ),
               ),
@@ -6297,12 +6344,75 @@ class _DaylightEarthState extends State<_DaylightEarth> {
 // FB Changed (20261221): created this small wrapper. It keeps the Sun tile
 // look, the old key and the old accessibility labels, and passes the drawing
 // to the shared Earth picture.
+// FB Changed (20261225): the Sun tile now draws the shared globe view instead
+// of the flat Earth picture. The old wrapper is kept, commented, for history.
+/*
 class _DaylightEarth extends StatelessWidget {
   const _DaylightEarth({super.key});
 
   @override
   Widget build(BuildContext context) {
     return const DayNightEarth(
+      semanticsLabel: 'Earth daylight map',
+      tooltip: 'Earth now · light is day, dark is night',
+    );
+  }
+}
+*/
+// FB Changed (20261225): the Sun tile globe. It centers the globe on the
+// station location, so the local day and night edge is easy to see, and
+// refreshes the day and night shade every two minutes. The old DayNightEarth
+// mask timer did the same work; this state owns the clock for the globe.
+class _DaylightEarth extends StatefulWidget {
+  const _DaylightEarth({
+    super.key,
+    required this.centerLatitude,
+    required this.centerLongitude,
+  });
+
+  final double centerLatitude;
+  final double centerLongitude;
+
+  @override
+  State<_DaylightEarth> createState() => _DaylightEarthState();
+}
+
+class _DaylightEarthState extends State<_DaylightEarth> {
+  Timer? _timer;
+  DateTime _timeUtc = DateTime.now().toUtc();
+
+  @override
+  void initState() {
+    super.initState();
+    // FB Changed (20261225): the day and night edge moves a quarter degree a
+    // minute, so a two minute refresh keeps it current without extra work.
+    _timer = Timer.periodic(const Duration(minutes: 2), (_) {
+      if (mounted) {
+        setState(() => _timeUtc = DateTime.now().toUtc());
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _timer = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final double lat = widget.centerLatitude.isFinite
+        ? widget.centerLatitude.clamp(-90.0, 90.0).toDouble()
+        : 0.0;
+    final double lon = widget.centerLongitude.isFinite
+        ? widget.centerLongitude
+        : 0.0;
+    return GlobeMap(
+      key: const ValueKey('sun-globe'),
+      centerLatitude: lat,
+      centerLongitude: lon,
+      timeUtc: _timeUtc,
       semanticsLabel: 'Earth daylight map',
       tooltip: 'Earth now · light is day, dark is night',
     );
@@ -6326,6 +6436,10 @@ class _MoonTile extends StatelessWidget {
     // FB Changed (20261213): rise, set and the next two phase dates. The moon
     // positions are computed on the device; WeatherFlow does not send them.
     final point = controller.stationPoint;
+    // FB Changed (20261225): observers south of the equator see the Moon
+    // turned half a circle from the northern view. A missing or invalid
+    // latitude keeps the northern view, the old look.
+    final bool southernMoon = isSouthernHemisphere(point?.latitude);
     final moonTimes = point == null
         ? null
         : Lunar.riseSet(now, point.latitude, point.longitude);
@@ -6480,7 +6594,17 @@ class _MoonTile extends StatelessWidget {
       key: const ValueKey('moon-disc'),
       width: side,
       height: side,
-      child: CustomPaint(painter: _MoonPainter(phase: phase)),
+      // FB Changed (20261225): the Moon disc now uses MoonDiscPainter, which
+      // draws a detailed lunar surface with a true terminator. The old line
+      // is kept, commented, for history.
+      // child: CustomPaint(painter: _MoonPainter(phase: phase)),
+      // FB Changed (20261225): the disc now shows the real NASA Moon picture.
+      // The old drawn disc line is kept, commented, for history.
+      // child: CustomPaint(painter: MoonDiscPainter(phase: phase)),
+      // FB Changed (20261225): pass the hemisphere so the Moon turns for the
+      // southern hemisphere. The old line is kept, commented, for history.
+      // child: MoonDisc(phase: phase),
+      child: MoonDisc(phase: phase, southern: southernMoon),
     );
     return LayoutBuilder(
       builder: (context, box) {
@@ -6847,6 +6971,10 @@ Widget _moonCell(
   );
 }
 
+// FB Changed (20261225): the old flat two circle Moon painter is replaced by
+// MoonDiscPainter in ui/moon/moon_disc.dart. The old class is kept,
+// commented, for history.
+/*
 class _MoonPainter extends CustomPainter {
   _MoonPainter({required this.phase});
 
@@ -6887,6 +7015,7 @@ class _MoonPainter extends CustomPainter {
   bool shouldRepaint(covariant _MoonPainter oldDelegate) =>
       oldDelegate.phase != phase;
 }
+*/
 
 // FB Changed (20261214): the UV tile is retired. Its data now lives in the
 // sun tile, so the old class is kept for history and is not built.
@@ -9258,6 +9387,11 @@ class _SantaTileState extends State<_SantaTile> {
     super.dispose();
   }
 
+  // FB Changed (20261225): the Santa map is a globe now, drawn by the shared
+  // GlobeMap widget. At the North Pole the view faces the North Pole, so the
+  // Arctic shows from above. During the trip the view follows Santa. The old
+  // flat equirectangular map is kept, commented, for history.
+  /*
   // FB Changed (20261225): the map picture with the trail and the Santa
   // marker on the same day and night Earth as the Sun and ISS tiles.
   Widget _santaMap(
@@ -9276,6 +9410,66 @@ class _SantaTileState extends State<_SantaTile> {
           trail: trail,
           latitude: latitude,
           longitude: longitude,
+        ),
+      ),
+    );
+  }
+  */
+  // FB Changed (20261225): the map takes a zoom now. At the North Pole the
+  // globe zooms in on the Arctic. The old signature and body are kept,
+  // commented, for history.
+  /*
+  Widget _santaMap(
+    BuildContext context,
+    List<SantaPoint> trail,
+    double latitude,
+    double longitude,
+    double centerLatitude,
+    double centerLongitude,
+    DateTime timeUtc,
+  ) {
+    return GlobeMap(
+      key: const ValueKey('santa-map'),
+      centerLatitude: centerLatitude,
+      centerLongitude: centerLongitude,
+      timeUtc: timeUtc,
+      semanticsLabel: 'Santa tracker map. Light is day, dark is night.',
+      tooltip: 'Santa tracker · light is day, dark is night',
+      overlayBuilder: (projection) => CustomPaint(
+        painter: _SantaMapPainter(
+          trail: trail,
+          latitude: latitude,
+          longitude: longitude,
+          projection: projection,
+        ),
+      ),
+    );
+  }
+  */
+  Widget _santaMap(
+    BuildContext context,
+    List<SantaPoint> trail,
+    double latitude,
+    double longitude,
+    double centerLatitude,
+    double centerLongitude,
+    DateTime timeUtc,
+    double zoom,
+  ) {
+    return GlobeMap(
+      key: const ValueKey('santa-map'),
+      centerLatitude: centerLatitude,
+      centerLongitude: centerLongitude,
+      timeUtc: timeUtc,
+      zoom: zoom,
+      semanticsLabel: 'Santa tracker map. Light is day, dark is night.',
+      tooltip: 'Santa tracker · light is day, dark is night',
+      overlayBuilder: (projection) => CustomPaint(
+        painter: _SantaMapPainter(
+          trail: trail,
+          latitude: latitude,
+          longitude: longitude,
+          projection: projection,
         ),
       ),
     );
@@ -9771,11 +9965,41 @@ class _SantaTileState extends State<_SantaTile> {
             final bool narrow =
                 maxWidth < 300 &&
                 (widget.columns < 2.5 || maxWidth < 146.0);
+            // FB Changed (20261225): at the North Pole before and after the
+            // trip the globe faces the North Pole from above. During the trip
+            // the globe is centered on Santa. The old flat map call is kept,
+            // commented, for history.
+            // final map = _santaMap(
+            //   context,
+            //   trail,
+            //   markerLat,
+            //   markerLon,
+            // );
+            final bool atNorthPole = phase != SantaPhase.tracking;
+            final double globeCenterLat = atNorthPole ? 90.0 : markerLat;
+            final double globeCenterLon = atNorthPole ? 0.0 : markerLon;
+            // FB Changed (20261225): at the North Pole the globe zooms to the
+            // Arctic cap, so the view shows just the area around the pole
+            // instead of the whole northern half of the Earth. The old call is
+            // kept, commented, for history.
+            // final map = _santaMap(
+            //   context,
+            //   trail,
+            //   markerLat,
+            //   markerLon,
+            //   globeCenterLat,
+            //   globeCenterLon,
+            //   nowUtc,
+            // );
             final map = _santaMap(
               context,
               trail,
               markerLat,
               markerLon,
+              globeCenterLat,
+              globeCenterLon,
+              nowUtc,
+              atNorthPole ? _santaNorthPoleZoom : 1.0,
             );
             if (narrow) {
               // FB Changed (20261225): the narrow area takes the one map
@@ -9859,12 +10083,19 @@ class _SantaTileState extends State<_SantaTile> {
   }
 }
 
+/// FB Changed (20261225): draws Santa's trail and the Santa marker on the globe
+/// from the shared globe projection. Places on the far side are hidden. The old
+/// equirectangular drawing note is kept, commented, for history.
+///
 /// FB Changed (20261225): draws Santa's trail and the Santa marker on the
 /// equirectangular Earth picture. Longitude -180 is the left edge and +180 the
 /// right edge. Latitude 90 is the top edge and -90 the bottom edge, the same
 /// layout as the Earth picture and the day and night mask. A segment that
 /// jumps across the edge of the map is not drawn.
 class _SantaMapPainter extends CustomPainter {
+  // FB Changed (20261225): the painter now takes the shared globe projection.
+  // The old constructor and fields are kept, commented, for history.
+  /*
   _SantaMapPainter({
     required this.trail,
     required this.latitude,
@@ -9874,17 +10105,32 @@ class _SantaMapPainter extends CustomPainter {
   final List<SantaPoint> trail;
   final double latitude;
   final double longitude;
+  */
+  _SantaMapPainter({
+    required this.trail,
+    required this.latitude,
+    required this.longitude,
+    required this.projection,
+  });
+
+  final List<SantaPoint> trail;
+  final double latitude;
+  final double longitude;
+  final GlobeProjection projection;
 
   Offset? _project(double lat, double lon, Size size) {
-    if (!lat.isFinite || !lon.isFinite) {
-      return null;
-    }
-    final clampedLat = lat.clamp(-90.0, 90.0).toDouble();
-    final clampedLon = lon.clamp(-180.0, 180.0).toDouble();
-    return Offset(
-      (clampedLon + 180.0) / 360.0 * size.width,
-      (90.0 - clampedLat) / 180.0 * size.height,
-    );
+    // FB Changed (20261225): the old flat projection is kept, commented, for
+    // history. The globe projection returns null on the far side.
+    // if (!lat.isFinite || !lon.isFinite) {
+    //   return null;
+    // }
+    // final clampedLat = lat.clamp(-90.0, 90.0).toDouble();
+    // final clampedLon = lon.clamp(-180.0, 180.0).toDouble();
+    // return Offset(
+    //   (clampedLon + 180.0) / 360.0 * size.width,
+    //   (90.0 - clampedLat) / 180.0 * size.height,
+    // );
+    return projection.project(lat, lon);
   }
 
   @override
@@ -9905,8 +10151,11 @@ class _SantaMapPainter extends CustomPainter {
           previous = null;
           continue;
         }
-        if (previous != null &&
-            (offset.dx - previous.dx).abs() <= size.width / 2) {
+        // FB Changed (20261225): the globe projection has no map edge jump,
+        // so the old edge check is kept, commented, for history.
+        // if (previous != null &&
+        //     (offset.dx - previous.dx).abs() <= size.width / 2) {
+        if (previous != null) {
           canvas.drawLine(previous, offset, line);
         }
         previous = offset;
@@ -9948,6 +10197,13 @@ class _SantaMapPainter extends CustomPainter {
   bool shouldRepaint(_SantaMapPainter oldDelegate) {
     if (oldDelegate.latitude != latitude ||
         oldDelegate.longitude != longitude) {
+      return true;
+    }
+    // FB Changed (20261225): repaint when the globe centre or size changes.
+    if (oldDelegate.projection.center != projection.center ||
+        oldDelegate.projection.radius != projection.radius ||
+        oldDelegate.projection.centerLatitude != projection.centerLatitude ||
+        oldDelegate.projection.centerLongitude != projection.centerLongitude) {
       return true;
     }
     if (oldDelegate.trail.length != trail.length) {

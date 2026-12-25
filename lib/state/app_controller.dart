@@ -31,8 +31,14 @@ import '../core/secrets.dart';
 import '../core/time_format.dart';
 import '../core/units.dart';
 import '../data/map/land.dart';
-// FB Changed (20261213): the satellite tile draws the bundled country lines.
-import '../data/map/borders.dart';
+// FB Changed (20261225): the controller now gets the bundled border data from
+// the shared map data cache, so the direct border loader import is no longer
+// needed here. The old note and import line are kept, commented, for history.
+// // FB Changed (20261213): the satellite tile draws the bundled country lines.
+// import '../data/map/borders.dart';
+// FB Changed (20261225): one shared cache holds the bundled map data for the
+// controller and the globe widgets.
+import '../data/map/map_data_cache.dart';
 // FB Changed (20261221): the local radar map draws county lines for
 // reference. They come from the US Census TIGERweb service. The city labels
 // were removed on request because the list was too small; the old import line
@@ -120,6 +126,10 @@ class AppController extends ChangeNotifier {
     // station change alert reset needs no network. The old constructor stays
     // the same apart from this optional value.
     AlertsClient? alertsClient,
+    // FB Changed (20261225): a test can pass its own map data cache, so the
+    // test can show the controller and the globes share one load. The app uses
+    // the one shared cache instance by default.
+    MapDataCache? mapCache,
   }) : _weatherFlowClientFor =
            weatherFlowClientFor ??
            ((token) => WeatherFlowClient(token: token)),
@@ -130,7 +140,12 @@ class AppController extends ChangeNotifier {
        // for history. The comma joins it to the new injected alert client.
        // _updateInstaller = updateInstaller ?? UpdateInstallService();
        _updateInstaller = updateInstaller ?? UpdateInstallService(),
-       _injectedAlertsClient = alertsClient;
+       // FB Changed (20261225): the map data cache owner joins the initializer
+       // list. The old last initializer line is kept, commented, for history.
+       // The comma joins it to the new map cache field.
+       // _injectedAlertsClient = alertsClient;
+       _injectedAlertsClient = alertsClient,
+       _mapCache = mapCache ?? MapDataCache.instance;
 
   // FB Changed (20261215): builds the WeatherFlow client for a token.
   final WeatherFlowClient Function(String token) _weatherFlowClientFor;
@@ -151,6 +166,9 @@ class AppController extends ChangeNotifier {
 
   final AppPaths paths;
   final AssetBundle bundle;
+  // FB Changed (20261225): the owner of the shared bundled map data cache.
+  // The controller fills it at startup and the globe widgets read it.
+  final MapDataCache _mapCache;
 
   final HealthRegistry health = HealthRegistry();
   final SecretStore _secrets = SecretStore();
@@ -1132,13 +1150,25 @@ class AppController extends ChangeNotifier {
     profile = await Profile.load(File('${paths.supportDir.path}/profile.json'));
     token = await _secrets.read(paths.tokenFile);
     openAqKey = await _secrets.read(paths.openAqKeyFile);
-    land = await LandOutline.load(bundle);
-    // FB Changed (20261213): load the country boundary lines once, with the
-    // land outline. A missing file leaves an empty list, not an error.
-    borders = (await CountryBorders.load(bundle)).lines;
-    // FB Changed (20261213): the state and province lines load with the
-    // country lines, so the satellite tile never waits on a map service.
-    stateBorders = (await StateBorders.load(bundle)).lines;
+    // FB Changed (20261225): the controller now loads the bundled map data
+    // through the shared MapDataCache, so the globe widgets reuse the same
+    // parsed land and border data without loading the files again. The old
+    // direct load lines and their notes are kept, commented, for history.
+    // land = await LandOutline.load(bundle);
+    // // FB Changed (20261213): load the country boundary lines once, with the
+    // // land outline. A missing file leaves an empty list, not an error.
+    // borders = (await CountryBorders.load(bundle)).lines;
+    // // FB Changed (20261213): the state and province lines load with the
+    // // country lines, so the satellite tile never waits on a map service.
+    // stateBorders = (await StateBorders.load(bundle)).lines;
+    // FB Changed (20261225): the injected cache is used now, so a test can
+    // pass its own cache and show the controller and the globes share one
+    // load. The old line is kept, commented, for history.
+    // final MapData mapData = await MapDataCache.instance.load(bundle);
+    final MapData mapData = await _mapCache.load(bundle);
+    land = mapData.land;
+    borders = mapData.borders;
+    stateBorders = mapData.stateBorders;
     // FB Changed (20261221): the city labels were removed on request. The old
     // load line is kept, commented, for history.
     // usCities = (await UsCities.load(bundle)).cities;

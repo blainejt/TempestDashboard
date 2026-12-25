@@ -381,35 +381,47 @@ jobs:
         with:
           ref: github_pages
           path: pages
-      - name: Update the GitHub Pages Pi image link
-        env:
-          PI_IMAGE_TAG: ${{ github.ref_name }}
+      # FB Changed (20261225): the copy, Pi image value update, commit and
+      # push steps moved into tool/update_github_pages.py, the one shared
+      # GitHub Pages publish script that the release, SD image and sync
+      # workflows all call. The old steps are kept, commented, for history.
+#       - name: Update the GitHub Pages Pi image link
+#         env:
+#           PI_IMAGE_TAG: ${{ github.ref_name }}
+#         run: |
+#           # FB Changed (20261223): seed the release data from docs when the
+#           # github_pages branch does not have it yet, then update the Pi link.
+#           # The old command is kept, commented, for history.
+#           # python3 tool/update_github_pages.py --pages-dir pages --pi-image-tag "$PI_IMAGE_TAG"
+#           set -euo pipefail
+#           if [ ! -f pages/_data/release.yml ]; then
+#             mkdir -p pages/_data
+#             cp docs/_data/release.yml pages/_data/release.yml
+#           fi
+#           python3 tool/update_github_pages.py --pages-dir pages --pi-image-tag "$PI_IMAGE_TAG"
+#       - name: Commit and push the GitHub Pages update
+#         working-directory: pages
+#         env:
+#           PI_IMAGE_TAG: ${{ github.ref_name }}
+#         run: |
+#           set -euo pipefail
+#           if [ -z "$(git status --porcelain)" ]; then
+#             echo "The GitHub Pages branch is already current."
+#             exit 0
+#           fi
+#           git config user.name "github-actions[bot]"
+#           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+#           git add -A
+#           git commit -m "Update GitHub Pages Pi image release to ${PI_IMAGE_TAG}"
+#           # FB Changed (20261225): rebase on the branch tip first, so a sync
+#           # push from main does not make this push fail.
+#           git pull --rebase origin github_pages
+#           git push origin "HEAD:github_pages"
+#
+      - name: Publish the GitHub Pages Pi image update
         run: |
-          # FB Changed (20261223): seed the release data from docs when the
-          # github_pages branch does not have it yet, then update the Pi link.
-          # The old command is kept, commented, for history.
-          # python3 tool/update_github_pages.py --pages-dir pages --pi-image-tag "$PI_IMAGE_TAG"
           set -euo pipefail
-          if [ ! -f pages/_data/release.yml ]; then
-            mkdir -p pages/_data
-            cp docs/_data/release.yml pages/_data/release.yml
-          fi
-          python3 tool/update_github_pages.py --pages-dir pages --pi-image-tag "$PI_IMAGE_TAG"
-      - name: Commit and push the GitHub Pages update
-        working-directory: pages
-        env:
-          PI_IMAGE_TAG: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          if [ -z "$(git status --porcelain)" ]; then
-            echo "The GitHub Pages branch is already current."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -m "Update GitHub Pages Pi image release to ${PI_IMAGE_TAG}"
-          # FB Changed (20261225): rebase on the branch tip first, so a sync
-          # push from main does not make this push fail.
-          git pull --rebase origin github_pages
-          git push origin "HEAD:github_pages"
+          python3 tool/update_github_pages.py \
+            --pages-dir pages \
+            --docs-dir docs \
+            --pi-image-tag "${GITHUB_REF_NAME}"
