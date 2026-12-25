@@ -33,7 +33,10 @@ The current version is **0.7.0**. The top bar shows it as `v0.7.0 Beta`.
 <!-- FB Changed (20261225): the current version is 0.7.2 now. The old lines are kept, commented, for history.
 The current version is **0.7.1**. The top bar shows it as `v0.7.1 Beta`.
 -->
+<!-- FB Changed (20261225): the current version is 0.7.3 now. The old lines are kept, commented, for history.
 The current version is **0.7.2**. The top bar shows it as `v0.7.2 Beta`.
+-->
+The current version is **0.7.3**. The top bar shows it as `v0.7.3 Beta`.
 
 The user guide with screenshots is at [tempestdashboard.thenerdgroup.net](https://tempestdashboard.thenerdgroup.net/).
 
@@ -110,12 +113,20 @@ the file for your platform:
 | Raspberry Pi | `tempest-dashboard-0.7.1-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
 | Android | `tempest-dashboard-0.7.1-android.apk` | Android 7.0 (API level 24) or newer |
 -->
+<!-- FB Changed (20261225): the release file names are 0.7.3 now. The old table is kept, commented, for history.
 | Platform | File | Runs on |
 | --- | --- | --- |
 | Windows | `tempest-dashboard-0.7.2-windows-x64.zip` | Windows 10 or 11, 64-bit |
 | Linux PC | `tempest-dashboard-0.7.2-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
 | Raspberry Pi | `tempest-dashboard-0.7.2-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
 | Android | `tempest-dashboard-0.7.2-android.apk` | Android 7.0 (API level 24) or newer |
+-->
+| Platform | File | Runs on |
+| --- | --- | --- |
+| Windows | `tempest-dashboard-0.7.3-windows-x64.zip` | Windows 10 or 11, 64-bit |
+| Linux PC | `tempest-dashboard-0.7.3-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
+| Raspberry Pi | `tempest-dashboard-0.7.3-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
+| Android | `tempest-dashboard-0.7.3-android.apk` | Android 7.0 (API level 24) or newer |
 
 The release file names hold the version number. A newer release has its own
 version in the file names.
@@ -146,7 +157,10 @@ version in the file names.
 <!-- FB Changed (20261225): the Windows file name is 0.7.2 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.7.1-windows-x64.zip`.
 -->
+<!-- FB Changed (20261225): the Windows file name is 0.7.3 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.7.2-windows-x64.zip`.
+-->
+1. Download `tempest-dashboard-0.7.3-windows-x64.zip`.
 2. Unpack the zip. Keep the whole folder together. It holds
    `tempest_dashboard.exe`, the `.dll` files and the `data` folder.
 3. Run `tempest_dashboard.exe`.
@@ -182,7 +196,10 @@ it also runs on a PC without the Visual C++ Redistributable.
 <!-- FB Changed (20261225): the Linux PC file name is 0.7.2 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.7.1-linux-x64.tar.gz`.
 -->
+<!-- FB Changed (20261225): the Linux PC file name is 0.7.3 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.7.2-linux-x64.tar.gz`.
+-->
+1. Download `tempest-dashboard-0.7.3-linux-x64.tar.gz`.
 2. Install the system libraries (Ubuntu and Debian):
    ```sh
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
@@ -221,8 +238,12 @@ it also runs on a PC without the Visual C++ Redistributable.
    # commands are kept, commented, for history.
    # tar -xzf tempest-dashboard-0.7.1-linux-x64.tar.gz
    # cd tempest-dashboard-0.7.1-linux-x64
-   tar -xzf tempest-dashboard-0.7.2-linux-x64.tar.gz
-   cd tempest-dashboard-0.7.2-linux-x64
+   # FB Changed (20261225): the Linux PC file names are 0.7.3 now. The old
+   # commands are kept, commented, for history.
+   # tar -xzf tempest-dashboard-0.7.2-linux-x64.tar.gz
+   # cd tempest-dashboard-0.7.2-linux-x64
+   tar -xzf tempest-dashboard-0.7.3-linux-x64.tar.gz
+   cd tempest-dashboard-0.7.3-linux-x64
    ./tempest_dashboard
    ```
 4. Keep the whole folder together. The `lib` and `data` folders must stay next
@@ -276,7 +297,10 @@ ways. See [image/README.md](image/README.md) for the full steps.
 <!-- FB Changed (20261225): the Raspberry Pi file name is 0.7.2 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.7.1-linux-arm64.tar.gz`.
 -->
+<!-- FB Changed (20261225): the Raspberry Pi file name is 0.7.3 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.7.2-linux-arm64.tar.gz`.
+-->
+1. Download `tempest-dashboard-0.7.3-linux-arm64.tar.gz`.
 2. Install the system libraries and start the app the same way as on Linux:
    ```sh
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
@@ -312,8 +336,12 @@ ways. See [image/README.md](image/README.md) for the full steps.
    # commands are kept, commented, for history.
    # tar -xzf tempest-dashboard-0.7.1-linux-arm64.tar.gz
    # cd tempest-dashboard-0.7.1-linux-arm64
-   tar -xzf tempest-dashboard-0.7.2-linux-arm64.tar.gz
-   cd tempest-dashboard-0.7.2-linux-arm64
+   # FB Changed (20261225): the Raspberry Pi file names are 0.7.3 now. The old
+   # commands are kept, commented, for history.
+   # tar -xzf tempest-dashboard-0.7.2-linux-arm64.tar.gz
+   # cd tempest-dashboard-0.7.2-linux-arm64
+   tar -xzf tempest-dashboard-0.7.3-linux-arm64.tar.gz
+   cd tempest-dashboard-0.7.3-linux-arm64
    ./tempest_dashboard
    ```
 
@@ -344,7 +372,11 @@ ways. See [image/README.md](image/README.md) for the full steps.
 1. Download `tempest-dashboard-0.7.1-android.apk` on the phone, or copy the
    file to the phone.
 -->
+<!-- FB Changed (20261225): the Android file name is 0.7.3 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.7.2-android.apk` on the phone, or copy the
+   file to the phone.
+-->
+1. Download `tempest-dashboard-0.7.3-android.apk` on the phone, or copy the
    file to the phone.
 2. Open the file. If Android asks, allow this app or browser to install apps.
 3. Open **Tempest Dashboard**.
@@ -784,8 +816,15 @@ at the bottom right, next to the scroll bar button. Press it, or press **View
 update** in Settings, to open the update dialog. The dialog shows the new version, its
 release notes and the question **Install it now?**. It has these buttons:
 
+<!-- FB Changed (20261225): Yes now starts the separate installer window on Windows, Linux and Raspberry Pi. The old line is kept, commented, for history.
 - **Yes** downloads the release file for this platform, checks its SHA-256
   value against the value from GitHub, and installs it now.
+-->
+- **Yes** starts the update now. On Windows, Linux and Raspberry Pi, a separate
+  installer window downloads the release file for this platform, checks its
+  SHA-256 value against the value from GitHub, and installs it. On Android,
+  the app downloads the APK, checks its SHA-256 value and opens the system
+  installer.
 - **No** closes the dialog.
 - **Open release page** opens the release in your browser.
 
@@ -801,37 +840,63 @@ The next start shows that note in Settings. The new version removes the waiting
 and backup folders when it starts. Your `userdata` folder, with your settings,
 layouts, themes and keys, is not changed.
 -->
-On Windows, Linux and Raspberry Pi, the app unpacks the update into a waiting
-folder inside `userdata`, starts the new version in updater mode, and closes.
-The new version shows a small **Tempest Dashboard Updater** window. It waits
-for the old app to close, backs up the old app files without `userdata`, copies
-the new files into the same folder, and starts the new version. No command
-window or helper script is used. If the copy or start fails, the updater puts
-the old files back, shows the reason in its window, and writes an error note.
-It also puts the old files back when the new version starts but stops before it
-shows its first screen or stops soon after. The next start shows that note in
-Settings. The new version removes the waiting and backup folders after the
-update finishes. Your `userdata` folder, with your settings, layouts, themes
-and keys, is not changed.
-
-<!-- FB Changed (20261224): the updater window now stays on screen for a few seconds, even when the copy is fast, so the window can be seen on Windows. -->
+<!-- FB Changed (20261225): on Windows, Linux and Raspberry Pi the app now starts a separate installer window that downloads, checks, unpacks and installs the update. The old lines that are not in the comment above are kept, commented, for history.
 The updater window stays on screen for a few seconds before it closes, even
 when the copy is fast, so you can see that the update finished.
 
 Versions 0.0.5 and 0.0.6 on Windows used an older helper that could stay at a
 command window. If you use one of those versions, install 0.0.10 by hand once
 from the release page. Updates from 0.0.7 onward use the updater window.
+-->
+On Windows, Linux and Raspberry Pi, the app copies its own app folder, without
+`userdata`, into `userdata/updates/installer` and starts that copy as the
+separate installer. It writes `userdata/updates/pending_update.json` with the
+release file address, SHA-256 value, size and name. The dashboard closes after
+the installer window shows its first screen. The **Tempest Dashboard Installer**
+window shows the download progress, then the SHA-256 check, then the unpack
+step. It waits for the old app to close, backs up the old app files without
+`userdata`, copies the new files into the same folder, and starts the new
+version. No command window or helper script is used. If the download, check,
+copy or start fails, the installer puts the old files back, shows the reason in
+its window, and writes an error note. It also puts the old files back when the
+new version starts but stops before it shows its first screen or stops soon
+after. The next start shows that note in Settings. The new version removes the
+waiting, backup, installer and download folders after the update finishes. Your
+`userdata` folder, with your settings, layouts, themes and keys, is not changed.
+
+The installer window stays on screen for a few seconds before it closes, even
+when the update is fast, so you can see that the update finished. On Windows
+and Linux the installer is a separate process: it is a copy of the old app
+started with the update job file, so the app that is running does not replace
+its own files.
+
+Versions 0.0.5 and 0.0.6 on Windows used an older helper that could stay at a
+command window. If you use one of those versions, install 0.0.10 by hand once
+from the release page. Updates from 0.0.7 onward use the installer window.
 
 On Android, the app downloads the APK, checks its SHA-256 value, and opens the
 Android system installer. If Android asks, allow Tempest Dashboard to install
 apps, then press **Try again**. Tap **Install** on the system screen. Your
 settings stay.
 
+<!-- FB Changed (20261225): on Windows, Linux and Raspberry Pi the installer window downloads, checks and installs, so its window shows those errors and writes the next-start note. The old paragraph is kept, commented, for history.
 The dialog shows the download progress and a **Cancel** button. If the
 download or check fails, the dialog shows the reason with **Try again** and
 **Open release page**. The app never installs a file that fails the SHA-256
 check. If the app folder cannot be changed, or the release has no SHA-256
 value, the dialog asks you to use the release page.
+-->
+On Windows, Linux and Raspberry Pi, the installer does the download, check and
+unpack steps. If one of them fails, the **Tempest Dashboard Installer** window
+shows the reason, keeps the old version, and writes an error note for the next
+start. The app never installs a file that fails the SHA-256 check. If the app
+cannot copy the installer, the update dialog shows the reason with **Try again**
+and **Open release page**. If the release has no SHA-256 value, or the app
+folder cannot be changed, the installer asks you to use the release page.
+Follow the steps in [docs/Install.md](docs/Install.md).
+
+On Android the app still downloads the APK itself, so the update dialog shows
+the reason with **Try again** and **Open release page**.
 
 If a check fails (no internet, or GitHub cannot be reached), no banner shows;
 the **Updates** section in Settings shows the reason under the status line.
@@ -1018,8 +1083,12 @@ The GitHub release title uses the same stage, for example
 The GitHub release title uses the same stage, for example
 **Tempest Dashboard 0.7.1 Beta**.
 -->
+<!-- FB Changed (20261225): the release title example is 0.7.3 Beta now. The old lines are kept, commented, for history.
 The GitHub release title uses the same stage, for example
 **Tempest Dashboard 0.7.2 Beta**.
+-->
+The GitHub release title uses the same stage, for example
+**Tempest Dashboard 0.7.3 Beta**.
 
 ## How releases are made
 
@@ -1107,8 +1176,12 @@ To make a release:
    # are kept, commented, for history.
    # git tag -a v0.7.1 -m "Tempest Dashboard 0.7.1 Beta"
    # git push origin v0.7.1
-   git tag -a v0.7.2 -m "Tempest Dashboard 0.7.2 Beta"
-   git push origin v0.7.2
+   # FB Changed (20261225): the tag example is v0.7.3 now. The old commands
+   # are kept, commented, for history.
+   # git tag -a v0.7.2 -m "Tempest Dashboard 0.7.2 Beta"
+   # git push origin v0.7.2
+   git tag -a v0.7.3 -m "Tempest Dashboard 0.7.3 Beta"
+   git push origin v0.7.3
    ```
 
 6. GitHub builds four files and creates the release with a title that shows
@@ -1137,7 +1210,10 @@ To make a release:
    <!-- FB Changed (20261225): the release title example is 0.7.2 now. The old line is kept, commented, for history.
    **Tempest Dashboard 0.7.1 Beta**.
    -->
+   <!-- FB Changed (20261225): the release title example is 0.7.3 now. The old line is kept, commented, for history.
    **Tempest Dashboard 0.7.2 Beta**.
+   -->
+   **Tempest Dashboard 0.7.3 Beta**.
 7. After the release job succeeds, the `update-github-pages` job copies `docs/`
    to the `github_pages` branch and updates its release values. It sets the
    current version and stage, the download file names on the site (from the
@@ -1195,8 +1271,12 @@ To make a release:
    # are kept, commented, for history.
    # git tag -f -a v0.7.1 -m "Tempest Dashboard 0.7.1 Beta"
    # git push --force origin v0.7.1
-   git tag -f -a v0.7.2 -m "Tempest Dashboard 0.7.2 Beta"
-   git push --force origin v0.7.2
+   # FB Changed (20261225): the tag example is v0.7.3 now. The old commands
+   # are kept, commented, for history.
+   # git tag -f -a v0.7.2 -m "Tempest Dashboard 0.7.2 Beta"
+   # git push --force origin v0.7.2
+   git tag -f -a v0.7.3 -m "Tempest Dashboard 0.7.3 Beta"
+   git push --force origin v0.7.3
    ```
 
 <!-- FB Changed (20261223): the example tag and title are for 0.6.2 now. The old paragraph is kept, commented, for history.
@@ -1255,11 +1335,18 @@ used again, even after the release is deleted. To fix a released version,
 make a new release with a new tag name, for example `v0.7.1-beta`. The title
 still shows the version and stage: **Tempest Dashboard 0.7.1 Beta**.
 -->
+<!-- FB Changed (20261225): the example tag and title are for 0.7.3 now. The old paragraph is kept, commented, for history.
 This repository uses immutable releases. After GitHub publishes a release,
 its tag and files cannot be changed. A tag name that had a release cannot be
 used again, even after the release is deleted. To fix a released version,
 make a new release with a new tag name, for example `v0.7.2-beta`. The title
 still shows the version and stage: **Tempest Dashboard 0.7.2 Beta**.
+-->
+This repository uses immutable releases. After GitHub publishes a release,
+its tag and files cannot be changed. A tag name that had a release cannot be
+used again, even after the release is deleted. To fix a released version,
+make a new release with a new tag name, for example `v0.7.3-beta`. The title
+still shows the version and stage: **Tempest Dashboard 0.7.3 Beta**.
 
 The app's update check reads the latest published full release. Mark a
 release as a pre-release on GitHub if the app should not offer it. Keep the

@@ -17,6 +17,8 @@ import 'package:flutter_test/flutter_test.dart';
 // the running appVersion.
 import 'package:tempest_dashboard/core/app_info.dart';
 import 'package:tempest_dashboard/data/update/update_applier.dart';
+// FB Changed (20261225): the ready marker test uses the shared path function.
+import 'package:tempest_dashboard/data/update/update_installer.dart';
 import 'package:tempest_dashboard/ui/update/update_helper_app.dart';
 
 void main() {
@@ -702,6 +704,72 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
     copyWait.complete();
+  });
+
+  // FB Changed (20261225): the installer writes the ready marker next to the
+  // job file after its first frame, so the dashboard can close after the window
+  // is on screen. The checking step names the SHA-256 check.
+  testWidgets('the installer marks itself ready and names the SHA-256 check',
+      (WidgetTester tester) async {
+    final temp = Directory.systemTemp.createTempSync('tempest_helper_ready');
+    // FB Changed (20261225): retry the delete, because a file handle can stay
+    // busy for a moment on Windows. The old teardown line is kept, commented,
+    // for history.
+    // addTearDown(() => temp.deleteSync(recursive: true));
+    addTearDown(() async {
+      for (var i = 0; i < 20; i++) {
+        try {
+          if (temp.existsSync()) {
+            temp.deleteSync(recursive: true);
+          }
+          return;
+        } on FileSystemException {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+      }
+    });
+    final updates = Directory('${temp.path}/updates')..createSync();
+    final jobFile = File('${updates.path}/pending_update.json')
+      ..writeAsStringSync('{}');
+    final stageWait = Completer<void>();
+    await tester.pumpWidget(
+      UpdateHelperApp(
+        jobPath: jobFile.path,
+        finishDelay: Duration.zero,
+        minimumVisibleDuration: Duration.zero,
+        closeApp: () {},
+        runJob: (path, onStage) async {
+          onStage(UpdateApplyStage.checking);
+          await stageWait.future;
+        },
+      ),
+    );
+    await tester.pump();
+    final marker = File(installerReadyMarkerPath(updates.path));
+    // FB Changed (20261225): wait for the whole marker write, not only for the
+    // file to appear, so the read sees the ready text.
+    var readyText = '';
+    for (var i = 0; i < 40; i++) {
+      try {
+        if (marker.existsSync()) {
+          readyText = marker.readAsStringSync();
+          if (readyText == 'ready') {
+            break;
+          }
+        }
+      } on FileSystemException {
+        readyText = '';
+      }
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      });
+      await tester.pump();
+    }
+    expect(readyText, 'ready');
+    expect(find.text('Checking the SHA-256 value…'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    stageWait.complete();
   });
 
   test('a job file with bad JSON gives null', () async {

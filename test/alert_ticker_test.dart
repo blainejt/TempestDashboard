@@ -175,7 +175,9 @@ const UpdateInfo _demoUpdate = UpdateInfo(
   // tag: 'v0.7.1-beta',
   // FB Changed (20261225): the app version is 0.7.2 now, so the demo update is 0.7.3 to stay newer than the app. The old line is kept, commented, for history.
   // tag: 'v0.7.2-beta',
-  tag: 'v0.7.3-beta',
+  // FB Changed (20261225): the app version is 0.7.3 now, so the demo update is 0.7.4 to stay newer than the app. The old line is kept, commented, for history.
+  // tag: 'v0.7.3-beta',
+  tag: 'v0.7.4-beta',
   // version: '0.5.1',
   // FB Changed (20261222): the version is 0.6.1 now. The old line is kept,
   // commented, for history.
@@ -200,7 +202,9 @@ const UpdateInfo _demoUpdate = UpdateInfo(
   // version: '0.7.1',
   // FB Changed (20261225): the app version is 0.7.2 now, so the demo update is 0.7.3 to stay newer than the app. The old line is kept, commented, for history.
   // version: '0.7.2',
-  version: '0.7.3',
+  // FB Changed (20261225): the app version is 0.7.3 now, so the demo update is 0.7.4 to stay newer than the app. The old line is kept, commented, for history.
+  // version: '0.7.3',
+  version: '0.7.4',
   notes: 'Test update',
   releasePageUrl:
       // FB Changed (20261222): the app version is 0.5.1 now, so the demo update is 0.5.2 to stay newer than the app. The old line is kept, commented, for history.
@@ -227,7 +231,9 @@ const UpdateInfo _demoUpdate = UpdateInfo(
       // 'https://github.com/blainejt/TempestDashboard/releases/tag/v0.7.1-beta',
       // FB Changed (20261225): the app version is 0.7.2 now, so the demo update is 0.7.3 to stay newer than the app. The old line is kept, commented, for history.
       // 'https://github.com/blainejt/TempestDashboard/releases/tag/v0.7.2-beta',
-      'https://github.com/blainejt/TempestDashboard/releases/tag/v0.7.3-beta',
+      // FB Changed (20261225): the app version is 0.7.3 now, so the demo update is 0.7.4 to stay newer than the app. The old line is kept, commented, for history.
+      // 'https://github.com/blainejt/TempestDashboard/releases/tag/v0.7.3-beta',
+      'https://github.com/blainejt/TempestDashboard/releases/tag/v0.7.4-beta',
   asset: UpdateAsset(
     // FB Changed (20261222): the app version is 0.5.1 now, so the demo update is 0.5.2 to stay newer than the app. The old line is kept, commented, for history.
     // name: 'tempest-dashboard-0.5.1-windows-x64.zip',
@@ -253,7 +259,9 @@ const UpdateInfo _demoUpdate = UpdateInfo(
     // name: 'tempest-dashboard-0.7.1-windows-x64.zip',
     // FB Changed (20261225): the app version is 0.7.2 now, so the demo update is 0.7.3 to stay newer than the app. The old line is kept, commented, for history.
     // name: 'tempest-dashboard-0.7.2-windows-x64.zip',
-    name: 'tempest-dashboard-0.7.3-windows-x64.zip',
+    // FB Changed (20261225): the app version is 0.7.3 now, so the demo update is 0.7.4 to stay newer than the app. The old line is kept, commented, for history.
+    // name: 'tempest-dashboard-0.7.3-windows-x64.zip',
+    name: 'tempest-dashboard-0.7.4-windows-x64.zip',
     // downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.5.1-beta/tempest-dashboard-0.5.1-windows-x64.zip',
     // FB Changed (20261222): the version is 0.6.1 now. The old line is kept,
     // commented, for history.
@@ -278,7 +286,9 @@ const UpdateInfo _demoUpdate = UpdateInfo(
     // downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.7.1-beta/tempest-dashboard-0.7.1-windows-x64.zip',
     // FB Changed (20261225): the app version is 0.7.2 now, so the demo update is 0.7.3 to stay newer than the app. The old line is kept, commented, for history.
     // downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.7.2-beta/tempest-dashboard-0.7.2-windows-x64.zip',
-    downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.7.3-beta/tempest-dashboard-0.7.3-windows-x64.zip',
+    // FB Changed (20261225): the app version is 0.7.3 now, so the demo update is 0.7.4 to stay newer than the app. The old line is kept, commented, for history.
+    // downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.7.3-beta/tempest-dashboard-0.7.3-windows-x64.zip',
+    downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.7.4-beta/tempest-dashboard-0.7.4-windows-x64.zip',
     size: 10,
   ),
 );

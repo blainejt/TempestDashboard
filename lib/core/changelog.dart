@@ -27,6 +27,18 @@ class AppRelease {
 /// What's new dialog. Add the new version at the top on each release.
 const List<AppRelease> appReleases = <AppRelease>[
   AppRelease(
+    version: '0.7.3',
+    date: '2026-12-25',
+    changes: <String>[
+      'The dashboard now waits for the separate installer window to show its '
+          'first screen before it closes, so the installer window is visible '
+          'during the download.',
+      'The installer window comes to the front when it opens and writes each '
+          'step to the app log.',
+      'The installer check step now reads "Checking the SHA-256 value…".',
+    ],
+  ),
+  AppRelease(
     version: '0.7.2',
     date: '2026-12-25',
     changes: <String>[

@@ -36,6 +36,65 @@ const int updateMaxUnpackedBytes = 1024 * 1024 * 1024;
 /// FB Changed (20261218): the most files an update archive may hold.
 const int updateMaxArchiveFiles = 5000;
 
+// FB Changed (20261225): the installer writes this marker next to the job file
+// after its window shows the first frame. The dashboard waits for the marker
+// before it closes, so the owner sees the installer window before the
+// dashboard window goes away.
+const String installerReadyMarkerName = 'installer_ready.txt';
+
+// FB Changed (20261225): how long the dashboard waits for the installer window
+// and how often it checks for the ready marker. After the wait the dashboard
+// closes even when the marker did not arrive, so the update can go on.
+const Duration installerReadyTimeout = Duration(seconds: 10);
+const Duration installerReadyPollInterval = Duration(milliseconds: 100);
+
+// FB Changed (20261225): the ready marker path inside the updates folder.
+String installerReadyMarkerPath(String updatesDir) {
+  return _join(updatesDir, installerReadyMarkerName);
+}
+
+// FB Changed (20261225): writes the ready marker next to the job file after the
+// installer window shows its first frame. The dashboard waits for this marker
+// before it closes. A missing job file (for example in a widget test) or a
+// write error is ignored, so the installer never stops because of the marker.
+Future<void> markInstallerReady(String jobPath) async {
+  try {
+    final jobFile = File(jobPath);
+    if (!await jobFile.exists()) {
+      return;
+    }
+    final marker = File(installerReadyMarkerPath(jobFile.parent.path));
+    await marker.writeAsString('ready', flush: true);
+  } catch (_) {
+    // The dashboard closes after its short wait even when the marker is
+    // missing.
+  }
+}
+
+// FB Changed (20261225): waits until the installer writes its ready marker or
+// the short timeout passes. Any check error counts as done, so the dashboard
+// never stays open because of the marker.
+Future<void> waitForInstallerReady(
+  File readyFile, {
+  Duration timeout = installerReadyTimeout,
+  Duration pollInterval = installerReadyPollInterval,
+}) async {
+  final stopwatch = Stopwatch()..start();
+  try {
+    while (true) {
+      if (await readyFile.exists()) {
+        return;
+      }
+      if (stopwatch.elapsed >= timeout) {
+        return;
+      }
+      await Future<void>.delayed(pollInterval);
+    }
+  } catch (_) {
+    // The dashboard closes after the wait even when the marker check fails.
+  }
+}
+
 /// FB Changed (20261224): how long finishPendingUpdate waits for the updater
 /// helper to exit. After a good start this covers the full start check, the
 /// minimum window time and the finish delay, so the backup is never removed
@@ -267,6 +326,10 @@ class UpdateInstallService {
     // line is kept, commented, for history.
     // final startedFile = File(_join(updatesDir.path, updateStartedMarkerName));
     final startedFile = File(updateStartedMarkerPath(updatesDir.path));
+    // FB Changed (20261225): remove the installer ready marker too, so an old
+    // marker cannot make a later dashboard close before its installer window
+    // shows.
+    final readyFile = File(installerReadyMarkerPath(updatesDir.path));
     final waitingDir = Directory(_join(updatesDir.path, 'waiting'));
     final backupDir = Directory(_join(updatesDir.path, 'backup'));
     final downloadDir = Directory(
@@ -278,6 +341,8 @@ class UpdateInstallService {
         await _deleteIfExists(errorFile);
         // FB Changed (20261224): remove a stale start marker too.
         await _deleteIfExists(startedFile);
+        // FB Changed (20261225): remove a stale installer ready marker too.
+        await _deleteIfExists(readyFile);
         return note;
       }
       String? pendingVersion;
@@ -339,6 +404,9 @@ class UpdateInstallService {
       // FB Changed (20261224): remove the new app start marker with the other
       // helper files.
       await _deleteIfExists(startedFile);
+      // FB Changed (20261225): remove the installer ready marker with the other
+      // helper files.
+      await _deleteIfExists(readyFile);
       await _deleteDirIfExists(downloadDir);
       return message;
     } catch (_) {
@@ -573,6 +641,10 @@ class UpdateInstallService {
     final pendingFile = File(_join(updatesDir.path, 'pending_update.json'));
     final errorFile = File(_join(updatesDir.path, 'update_error.txt'));
     final startedFile = File(updateStartedMarkerPath(updatesDir.path));
+    // FB Changed (20261225): the installer writes this marker after its window
+    // shows its first frame. The dashboard deletes an old marker before the
+    // launch and waits for the new one before it closes.
+    final readyFile = File(installerReadyMarkerPath(updatesDir.path));
     try {
       if (!await updatesDir.exists()) {
         await updatesDir.create(recursive: true);
@@ -594,6 +666,9 @@ class UpdateInstallService {
         throw const _UpdateCancelled();
       }
       await _deleteIfExists(startedFile);
+      // FB Changed (20261225): an old ready marker is removed before the
+      // installer starts, so it cannot end the ready wait too early.
+      await _deleteIfExists(readyFile);
       final job = UpdateJob(
         version: update.version,
         waitingDir: waitingDir.path,
@@ -626,6 +701,11 @@ class UpdateInstallService {
         await _deleteIfExists(pendingFile);
         throw const _UpdateInstallException('The update could not start.');
       }
+      // FB Changed (20261225): wait a short time for the installer window to
+      // show before the dashboard closes. The old close line is kept,
+      // commented, for history.
+      // _exitApp(0);
+      await waitForInstallerReady(readyFile);
       _exitApp(0);
       return const UpdateInstallOutcome.ok(
         restarting: true,
@@ -636,6 +716,8 @@ class UpdateInstallService {
       // job, the start marker, the waiting folder and the installer copy.
       await _deleteIfExists(pendingFile);
       await _deleteIfExists(startedFile);
+      // FB Changed (20261225): remove the ready marker on a late Cancel too.
+      await _deleteIfExists(readyFile);
       await _deleteDirIfExists(waitingDir);
       await _deleteDirIfExists(installerDir);
       rethrow;

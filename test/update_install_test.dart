@@ -414,8 +414,14 @@ void main() {
     String? launched;
     String? launchedJob;
     int? exitCode;
+    // FB Changed (20261225): the exit callback records whether the installer
+    // ready marker was there before the dashboard closed.
+    bool? readyAtExit;
     var requests = 0;
     final progress = <UpdateInstallProgress>[];
+    final readyFile = File(
+      installerReadyMarkerPath('${support.path}/updates'),
+    );
     final service = UpdateInstallService(
       httpClient: MockClient((request) async {
         requests++;
@@ -424,11 +430,26 @@ void main() {
       currentVersion: '0.0.3',
       platformKey: 'windows-x64',
       appDir: appDir,
+      // FB Changed (20261225): the fake installer writes the ready marker like
+      // the real installer window does after its first frame. The old
+      // launcher lines are kept, commented, for history.
+      // launchHelper: (helperPath, jobPath) async {
+      //   launched = helperPath;
+      //   launchedJob = jobPath;
+      // },
       launchHelper: (helperPath, jobPath) async {
         launched = helperPath;
         launchedJob = jobPath;
+        File(installerReadyMarkerPath(File(jobPath).parent.path))
+            .writeAsStringSync('ready');
       },
-      exitApp: (code) => exitCode = code,
+      // FB Changed (20261225): record whether the ready marker was there when
+      // the dashboard closed. The old line is kept, commented, for history.
+      // exitApp: (code) => exitCode = code,
+      exitApp: (code) {
+        exitCode = code;
+        readyAtExit = readyFile.existsSync();
+      },
     );
     final outcome = await service.install(
       update,
@@ -439,6 +460,9 @@ void main() {
     expect(outcome.ok, isTrue);
     expect(outcome.restarting, isTrue);
     expect(exitCode, 0);
+    // FB Changed (20261225): the dashboard closes only after the installer
+    // window wrote its ready marker.
+    expect(readyAtExit, isTrue);
     // FB Changed (20261225): the dashboard does not download. The installer
     // window started from the copied app folder does that work.
     expect(requests, 0);
@@ -511,6 +535,9 @@ void main() {
     expect(Directory('${updates.path}/waiting').existsSync(), isFalse);
     expect(Directory('${updates.path}/installer').existsSync(), isFalse);
     expect(startedMarker.existsSync(), isFalse);
+    // FB Changed (20261225): the ready marker is removed with the other helper
+    // files, so a later update cannot close before its installer window shows.
+    expect(readyFile.existsSync(), isFalse);
   });
 
   // FB Changed (20261224): the cleanup wait must cover the full updater start
@@ -536,6 +563,31 @@ void main() {
       updateStartedMarkerPath('/tmp/updates'),
       endsWith(updateStartedMarkerName),
     );
+  });
+
+  // FB Changed (20261225): the dashboard waits for the ready marker that the
+  // installer window writes after its first frame. It closes after the short
+  // wait when the installer writes no marker.
+  test('the installer ready wait ends on the marker or the timeout', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_ready_wait');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final readyFile = File(installerReadyMarkerPath(temp.path));
+    expect(readyFile.path, installerReadyMarkerPath(temp.path));
+    final slow = Stopwatch()..start();
+    await waitForInstallerReady(
+      readyFile,
+      timeout: const Duration(milliseconds: 150),
+      pollInterval: const Duration(milliseconds: 20),
+    );
+    expect(slow.elapsedMilliseconds, greaterThanOrEqualTo(100));
+    readyFile.writeAsStringSync('ready');
+    final quick = Stopwatch()..start();
+    await waitForInstallerReady(
+      readyFile,
+      timeout: const Duration(seconds: 5),
+      pollInterval: const Duration(milliseconds: 20),
+    );
+    expect(quick.elapsedMilliseconds, lessThan(2000));
   });
 
   test('a failed update leaves the error note for the next start', () async {
@@ -595,7 +647,11 @@ void main() {
       // version is 0.7.3 to model an update that did not finish. The old line
       // is kept, commented, for history.
       // jsonEncode(<String, dynamic>{'version': '0.6.8'}),
-      jsonEncode(<String, dynamic>{'version': '0.7.3'}),
+      // FB Changed (20261225): the app version is 0.7.3 now, so the pending
+      // version is 0.7.4 to model an update that did not finish. The old line
+      // is kept, commented, for history.
+      // jsonEncode(<String, dynamic>{'version': '0.7.3'}),
+      jsonEncode(<String, dynamic>{'version': '0.7.4'}),
     );
     File('${updates.path}/update_error.txt').writeAsStringSync(
       'The update could not be copied. The old version was kept.',
@@ -608,8 +664,15 @@ void main() {
     // FB Changed (20261225): the started marker holds the pending version 0.7.3
     // now. The old line is kept, commented, for history.
     // ..writeAsStringSync('0.6.8');
+    // FB Changed (20261225): the started marker holds the pending version 0.7.4
+    // now. The old line is kept, commented, for history.
+    // ..writeAsStringSync('0.7.3');
     final startedMarker = File('${updates.path}/$updateStartedMarkerName')
-      ..writeAsStringSync('0.7.3');
+      ..writeAsStringSync('0.7.4');
+    // FB Changed (20261225): add a ready marker, so this failed update test
+    // checks that cleanup removes it too.
+    final readyMarker = File(installerReadyMarkerPath(updates.path))
+      ..writeAsStringSync('ready');
     final service = UpdateInstallService(platformKey: 'windows-x64');
     final note = await service.finishPendingUpdate(
       supportDir: support,
@@ -622,6 +685,8 @@ void main() {
     // FB Changed (20261224): the started marker is removed with the other
     // helper files.
     expect(startedMarker.existsSync(), isFalse);
+    // FB Changed (20261225): the ready marker is removed too.
+    expect(readyMarker.existsSync(), isFalse);
   });
 
   test('an app newer than the pending update counts as finished', () async {
@@ -633,6 +698,10 @@ void main() {
     File('${updates.path}/pending_update.json').writeAsStringSync(
       jsonEncode(<String, dynamic>{'version': '0.0.3'}),
     );
+    // FB Changed (20261225): a stale ready marker is removed when no pending
+    // update is left.
+    final readyMarker = File(installerReadyMarkerPath(updates.path))
+      ..writeAsStringSync('ready');
     final service = UpdateInstallService(
       currentVersion: '0.0.4',
       platformKey: 'windows-x64',
@@ -643,6 +712,8 @@ void main() {
     );
     expect(note, isNull);
     expect(File('${updates.path}/pending_update.json').existsSync(), isFalse);
+    // FB Changed (20261225): the stale ready marker is removed too.
+    expect(readyMarker.existsSync(), isFalse);
   });
 
   // FB Changed (20261225): the SHA-256 check runs in the installer process
@@ -928,8 +999,16 @@ void main() {
       // launchHelper: (scriptPath, windows) async {
       //   launched = scriptPath;
       // },
+      // FB Changed (20261225): the fake installer writes the ready marker like
+      // the real installer window does after its first frame. The old launcher
+      // lines are kept, commented, for history.
+      // launchHelper: (helperPath, jobPath) async {
+      //   launched = helperPath;
+      // },
       launchHelper: (helperPath, jobPath) async {
         launched = helperPath;
+        File(installerReadyMarkerPath(File(jobPath).parent.path))
+            .writeAsStringSync('ready');
       },
       exitApp: (code) {},
     );

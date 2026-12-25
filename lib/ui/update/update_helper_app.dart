@@ -16,6 +16,8 @@ import 'package:http/http.dart' as http;
 import 'package:window_manager/window_manager.dart';
 
 import '../../core/app_info.dart';
+// FB Changed (20261225): the installer process writes its steps to the app log.
+import '../../core/log.dart';
 import '../../data/update/update_applier.dart';
 import '../../data/update/update_installer.dart';
 
@@ -37,9 +39,64 @@ typedef UpdateJobRunner = Future<void> Function(
 /// window is small, centered and shows the update steps.
 Future<void> runUpdateHelper(String jobPath) async {
   WidgetsFlutterBinding.ensureInitialized();
+  // FB Changed (20261225): write the installer steps to the app log, so a
+  // problem in the installer window can be read from the logs folder later.
+  _attachHelperLog(jobPath);
   await _prepareHelperWindow();
   runApp(UpdateHelperApp(jobPath: jobPath));
+  // FB Changed (20261225): show and focus the installer window again after the
+  // first frame, so it stays in front when the dashboard window closes.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(_showHelperWindow());
+  });
 }
+
+// FB Changed (20261225): attaches the app log in the userdata logs folder for
+// the installer process. The job file sits in userdata/updates, so the logs
+// folder is next to the updates folder. A path or file error is ignored, so
+// the installer still runs.
+void _attachHelperLog(String jobPath) {
+  try {
+    final updatesDir = File(jobPath).parent;
+    final userdataDir = updatesDir.parent;
+    AppLog.instance.attach(
+      Directory('${userdataDir.path}${Platform.pathSeparator}logs'),
+    );
+  } catch (_) {
+    // The installer runs without a log when the log cannot be attached.
+  }
+}
+
+// FB Changed (20261225): brings the installer window to the front after the
+// first frame. Errors are ignored; the update still runs in the window.
+Future<void> _showHelperWindow() async {
+  if (!Platform.isWindows && !Platform.isLinux) {
+    return;
+  }
+  try {
+    await windowManager.show();
+    await windowManager.focus();
+  } catch (_) {
+    // The update still runs in the default window.
+  }
+}
+
+// FB Changed (20261225): the ready marker writer moved to update_installer.dart,
+// next to the marker path and the wait, so the marker protocol lives in one
+// file. The old function is kept, commented, for history.
+// Future<void> markInstallerReady(String jobPath) async {
+//   try {
+//     final jobFile = File(jobPath);
+//     if (!await jobFile.exists()) {
+//       return;
+//     }
+//     final marker = File(installerReadyMarkerPath(jobFile.parent.path));
+//     await marker.writeAsString('ready', flush: true);
+//   } catch (_) {
+//     // The dashboard closes after its short wait even when the marker is
+//     // missing.
+//   }
+// }
 
 Future<void> _prepareHelperWindow() async {
   if (!Platform.isWindows && !Platform.isLinux) {
@@ -365,8 +422,31 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
     // screen is created, so this time covers the whole update.
     _minimumTimer = Timer(widget.minimumVisibleDuration, _stopMinimumWait);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(_run());
+      // FB Changed (20261225): write the ready marker after the first frame and
+      // then start the update job. The old lines are kept, commented, for
+      // history.
+      // unawaited(_run());
+      // unawaited(_markReadyThenRun());
+      _markReadyThenRun();
     });
+  }
+
+  // FB Changed (20261225): tells the dashboard that the installer window is on
+  // screen and starts the update job at the same time, so a slow disk cannot
+  // hold up the download. The old awaited orders are kept, commented, for
+  // history.
+  // Future<void> _markReadyThenRun() async {
+  //   await markInstallerReady(widget.jobPath);
+  //   await _run();
+  // }
+  // Future<void> _markReadyThenRun() async {
+  //   final ready = markInstallerReady(widget.jobPath);
+  //   await _run();
+  //   await ready;
+  // }
+  void _markReadyThenRun() {
+    unawaited(markInstallerReady(widget.jobPath));
+    unawaited(_run());
   }
 
   @override
@@ -404,6 +484,11 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
       await runner(widget.jobPath, (stage, {double? fraction}) {
         if (!mounted) {
           return;
+        }
+        // FB Changed (20261225): record each new installer step in the app log.
+        // The progress updates of one step do not add more log lines.
+        if (stage != _stage) {
+          AppLog.instance.info('Installer step: ${stage.name}');
         }
         setState(() {
           _stage = stage;
@@ -483,7 +568,11 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
         }
         return 'Downloading the new version… ${(fraction * 100).round()}%';
       case UpdateApplyStage.checking:
-        return 'Checking the update file…';
+        // FB Changed (20261225): the window names the SHA-256 check now, so the
+        // owner knows what the installer checks. The old line is kept,
+        // commented, for history.
+        // return 'Checking the update file…';
+        return 'Checking the SHA-256 value…';
       case UpdateApplyStage.unpacking:
         return 'Unpacking the new version…';
       case UpdateApplyStage.waiting:
