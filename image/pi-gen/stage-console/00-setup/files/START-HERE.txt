@@ -2,7 +2,7 @@ TEMPEST CONSOLE SD IMAGE - START HERE
 
 This image has Raspberry Pi OS 64-bit Desktop with two consoles installed:
 
-1. Tempest Dashboard 0.7.2 - https://github.com/blainejt/TempestDashboard
+1. Tempest Dashboard 0.7.3 - https://github.com/blainejt/TempestDashboard
 2. WeatherFlow PiConsole - https://github.com/peted-davis/WeatherFlow_PiConsole
 
 Tempest Dashboard starts in a normal window. Use the full screen button in its
@@ -108,3 +108,5 @@ CHANGE NOTES
   version was 0.7.0.
 - FB Changed (20261225): the image has Tempest Dashboard 0.7.2 now. The old
   version was 0.7.1.
+- FB Changed (20261225): the image has Tempest Dashboard 0.7.3 now. The old
+  version was 0.7.2.
