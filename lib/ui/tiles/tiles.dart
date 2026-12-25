@@ -9255,6 +9255,9 @@ class _SantaTileState extends State<_SantaTile> {
 
   // FB Changed (20261225): the narrow map block keeps the 2 to 1 map and puts
   // the caption below it, so the map never takes the full height of the tile.
+  // FB Changed (20261225): on a short one column tile the map now fills the
+  // tile width and is as tall as it is wide, so it is no longer a thin 2 to 1
+  // strip under the words. The old 2 to 1 box is kept, commented, for history.
   Widget _santaMapBlockNarrow(
     BuildContext context,
     Widget map,
@@ -9263,7 +9266,16 @@ class _SantaTileState extends State<_SantaTile> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        AspectRatio(aspectRatio: 2, child: map),
+        // AspectRatio(aspectRatio: 2, child: map),
+        LayoutBuilder(
+          builder: (context, box) {
+            final double side = box.maxWidth.isFinite ? box.maxWidth : 0.0;
+            return SizedBox(
+              height: side > 0 ? side : null,
+              child: map,
+            );
+          },
+        ),
         const SizedBox(height: 3),
         Text(
           caption,
@@ -9277,16 +9289,41 @@ class _SantaTileState extends State<_SantaTile> {
 
   // FB Changed (20261225): the words keep their own size, follow the tile Text
   // size, wrap onto more lines and scroll when they are taller than the area.
-  Widget _santaDetailsArea(BuildContext context, Widget info) {
+  // FB Changed (20261225): the area can now take the natural height of the
+  // words, so the map fills all the other room in a tall or narrow tile. The
+  // old signature is kept, commented, for history.
+  // Widget _santaDetailsArea(BuildContext context, Widget info) {
+  Widget _santaDetailsArea(
+    BuildContext context,
+    Widget info, {
+    bool fillHeight = true,
+  }) {
+    // FB Changed (20261225): one scroll view now holds the words in both
+    // cases. The old full height box is kept, commented, for history.
+    // return LayoutBuilder(
+    //   builder: (context, box) {
+    //     final double maxHeight = box.maxHeight.isFinite ? box.maxHeight : 0.0;
+    //     return SingleChildScrollView(
+    //       key: const ValueKey('santa-scroll'),
+    //       child: ConstrainedBox(
+    //         constraints: BoxConstraints(minHeight: maxHeight),
+    //         child: Align(alignment: Alignment.centerLeft, child: info),
+    //       ),
+    //     );
+    //   },
+    // );
     return LayoutBuilder(
       builder: (context, box) {
-        final double maxHeight = box.maxHeight.isFinite ? box.maxHeight : 0.0;
+        final double maxHeight =
+            fillHeight && box.maxHeight.isFinite ? box.maxHeight : 0.0;
         return SingleChildScrollView(
           key: const ValueKey('santa-scroll'),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: maxHeight),
-            child: Align(alignment: Alignment.centerLeft, child: info),
-          ),
+          child: fillHeight
+              ? ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: maxHeight),
+                  child: Align(alignment: Alignment.centerLeft, child: info),
+                )
+              : info,
         );
       },
     );
@@ -9295,30 +9332,110 @@ class _SantaTileState extends State<_SantaTile> {
   // FB Changed (20261225): the narrow tile area. A short tile puts the words
   // first so the label and countdown show at once; a taller tile puts the map
   // first. The whole area scrolls when it is taller than the tile.
+  // FB Changed (20261225): the narrow area now takes the one map widget and
+  // its caption, so only one map block is built on each render. The old
+  // signatures and bodies are kept, commented, for history.
+  // Widget _santaNarrowArea(
+  //   BuildContext context, {
+  //   required Widget mapBlock,
+  //   required Widget info,
+  //   required double innerHeight,
+  // }) {
+  //   final bool short = innerHeight < 140.0;
+  //   return SingleChildScrollView(
+  //     key: const ValueKey('santa-scroll'),
+  //     child: Column(
+  //       crossAxisAlignment: CrossAxisAlignment.stretch,
+  //       children: <Widget>[
+  //         if (short) ...<Widget>[
+  //           info,
+  //           const SizedBox(height: 6),
+  //           mapBlock,
+  //         ] else ...<Widget>[
+  //           mapBlock,
+  //           const SizedBox(height: 6),
+  //           info,
+  //         ],
+  //         const SizedBox(height: 8),
+  //       ],
+  //     ),
+  //   );
+  // Widget _santaNarrowArea(
+  //   BuildContext context, {
+  //   required Widget mapBlock,
+  //   required Widget tallMapBlock,
+  //   required Widget info,
+  //   required double innerHeight,
+  // }) {
+  //   final bool short = innerHeight < 140.0;
+  //   if (short) {
+  //     return SingleChildScrollView(
+  //       key: const ValueKey('santa-scroll'),
+  //       child: Column(
+  //         crossAxisAlignment: CrossAxisAlignment.stretch,
+  //         children: <Widget>[
+  //           info,
+  //           const SizedBox(height: 6),
+  //           mapBlock,
+  //           const SizedBox(height: 8),
+  //         ],
+  //       ),
+  //     );
+  //   }
+  //   return Column(
+  //     crossAxisAlignment: CrossAxisAlignment.stretch,
+  //     children: <Widget>[
+  //       Expanded(child: tallMapBlock),
+  //       const SizedBox(height: 6),
+  //       ConstrainedBox(
+  //         constraints: BoxConstraints(
+  //           maxHeight: innerHeight > 0 ? innerHeight * 0.45 : 0.0,
+  //         ),
+  //         child: _santaDetailsArea(context, info, fillHeight: false),
+  //       ),
+  //     ],
+  //   );
+  // }
   Widget _santaNarrowArea(
     BuildContext context, {
-    required Widget mapBlock,
+    required Widget map,
+    required String caption,
     required Widget info,
     required double innerHeight,
   }) {
     final bool short = innerHeight < 140.0;
-    return SingleChildScrollView(
-      key: const ValueKey('santa-scroll'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          if (short) ...<Widget>[
+    if (short) {
+      // FB Changed (20261225): the short narrow tile keeps the scroll column
+      // with the words first and the map below.
+      return SingleChildScrollView(
+        key: const ValueKey('santa-scroll'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
             info,
             const SizedBox(height: 6),
-            mapBlock,
-          ] else ...<Widget>[
-            mapBlock,
-            const SizedBox(height: 6),
-            info,
+            _santaMapBlockNarrow(context, map, caption),
+            const SizedBox(height: 8),
           ],
-          const SizedBox(height: 8),
-        ],
-      ),
+        ),
+      );
+    }
+    // FB Changed (20261225): a taller narrow tile lets the map fill all the
+    // room under the words, so the picture is not a thin strip. The words
+    // keep their natural height up to a little under half the tile, so the
+    // map always gets the bigger share.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Expanded(child: _santaMapBlock(context, map, caption)),
+        const SizedBox(height: 6),
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: innerHeight > 0 ? innerHeight * 0.45 : 0.0,
+          ),
+          child: _santaDetailsArea(context, info, fillHeight: false),
+        ),
+      ],
     );
   }
 
@@ -9446,9 +9563,27 @@ class _SantaTileState extends State<_SantaTile> {
                 ? 'Santa is at the North Pole'
                 : 'Santa is in ${city.city}';
             headlineCaption = 'until he leaves';
-            detail = fix.target == null
-                ? null
-                : 'Next: ${fix.target!.city}';
+            // FB Changed (20261225): the location line now gives the clock
+            // time he leaves the city, beside the next city. The old line is
+            // kept, commented, for history.
+            // detail = fix.target == null
+            //     ? null
+            //     : 'Next: ${fix.target!.city}';
+            // FB Changed (20261225): the next city now gives its arrival time
+            // too. The old lines are kept, commented, for history.
+            // detail = city == null
+            //     ? (fix.target == null
+            //           ? null
+            //           : 'Next: ${fix.target!.city}')
+            //     : 'Leaves ${clock(city.departureUtc, hour12: hour12)}'
+            //           '${fix.target == null ? '' : ' · Next: ${fix.target!.city}'}';
+            detail = city == null
+                ? (fix.target == null
+                      ? null
+                      : 'Next: ${fix.target!.city} at '
+                            '${clock(fix.target!.arrivalUtc, hour12: hour12)}')
+                : 'Leaves ${clock(city.departureUtc, hour12: hour12)}'
+                      '${fix.target == null ? '' : ' · Next: ${fix.target!.city} at ${clock(fix.target!.arrivalUtc, hour12: hour12)}'}';
             mapCaption = city == null ? 'North Pole' : 'In ${city.city}';
           } else {
             final target = fix.target;
@@ -9456,9 +9591,16 @@ class _SantaTileState extends State<_SantaTile> {
                 ? 'Santa is on the way'
                 : 'Santa is on the way to ${target.city}';
             headlineCaption = 'until he arrives';
-            detail = target == null || target.region.isEmpty
+            // FB Changed (20261225): the location line now gives the clock
+            // time he arrives at the next city. The old line is kept,
+            // commented, for history.
+            // detail = target == null || target.region.isEmpty
+            //     ? null
+            //     : target.region;
+            detail = target == null
                 ? null
-                : target.region;
+                : 'Arrives ${clock(target.arrivalUtc, hour12: hour12)}'
+                      '${target.region.isEmpty ? '' : ' · ${target.region}'}';
             mapCaption = target == null
                 ? 'On the way'
                 : 'On the way to ${target.city}';
@@ -9472,7 +9614,11 @@ class _SantaTileState extends State<_SantaTile> {
           headline = santaPresentsLabel(presentsTotal);
           headlineKey = const ValueKey('santa-presents');
           headlineCaption = 'presents delivered';
-          detail = 'Next trip: ${dateLabel(nextStart, 'dayMonth')}';
+          // FB Changed (20261225): the next trip line now gives the takeoff
+          // time too. The old line is kept, commented, for history.
+          // detail = 'Next trip: ${dateLabel(nextStart, 'dayMonth')}';
+          detail = 'Next trip: ${dateLabel(nextStart, 'dayMonth')} at '
+              '${clock(nextStart, hour12: hour12)}';
           presents = null;
           mapCaption = 'North Pole';
         }
@@ -9504,9 +9650,20 @@ class _SantaTileState extends State<_SantaTile> {
               markerLon,
             );
             if (narrow) {
+              // FB Changed (20261225): the narrow area takes the one map
+              // widget and builds the block it needs. The old call is kept,
+              // commented, for history.
+              // return _santaNarrowArea(
+              //   context,
+              //   mapBlock: _santaMapBlockNarrow(context, map, mapCaption),
+              //   tallMapBlock: _santaMapBlock(context, map, mapCaption),
+              //   info: info,
+              //   innerHeight: maxHeight - 8.0,
+              // );
               return _santaNarrowArea(
                 context,
-                mapBlock: _santaMapBlockNarrow(context, map, mapCaption),
+                map: map,
+                caption: mapCaption,
                 info: info,
                 innerHeight: maxHeight - 8.0,
               );
@@ -9519,20 +9676,46 @@ class _SantaTileState extends State<_SantaTile> {
                     child: _santaMapBlock(context, map, mapCaption),
                   ),
                   const SizedBox(height: 6),
-                  Expanded(child: _santaDetailsArea(context, info)),
+                  // FB Changed (20261225): the words take their natural height
+                  // up to a little under half the tile, so the map fills all
+                  // the other room, at least half the tile. The old equal
+                  // split is kept, commented, for history.
+                  // Expanded(child: _santaDetailsArea(context, info)),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: maxHeight * 0.45),
+                    child: _santaDetailsArea(
+                      context,
+                      info,
+                      fillHeight: false,
+                    ),
+                  ),
                 ],
               );
             }
             return Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                Expanded(
-                  flex: 5,
+                // FB Changed (20261225): the words keep their natural width up
+                // to a little under half the tile, so the map fills all the
+                // rest of the tile width. The old fixed 5 to 4 split is kept,
+                // commented, for history.
+                // Expanded(
+                //   flex: 5,
+                //   child: _santaDetailsArea(context, info),
+                // ),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxWidth * 0.48),
                   child: _santaDetailsArea(context, info),
                 ),
                 const SizedBox(width: 8),
+                // FB Changed (20261225): the map block now takes every pixel
+                // the words do not need. The old fixed share is kept,
+                // commented, for history.
+                // Expanded(
+                //   flex: 4,
+                //   child: _santaMapBlock(context, map, mapCaption),
+                // ),
                 Expanded(
-                  flex: 4,
                   child: _santaMapBlock(context, map, mapCaption),
                 ),
               ],

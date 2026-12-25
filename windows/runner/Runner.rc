@@ -126,7 +126,10 @@ IDI_APP_ICON            ICON                    "resources\\app_icon.ico"
 // FB Changed (20261225): the fallback version is 0.7.0 now. The old line is
 // kept, commented, for history.
 // #define VERSION_AS_NUMBER 0,6,7,0
-#define VERSION_AS_NUMBER 0,7,0,0
+// FB Changed (20261225): the fallback version is 0.7.1 now. The old line is
+// kept, commented, for history.
+// #define VERSION_AS_NUMBER 0,7,0,0
+#define VERSION_AS_NUMBER 0,7,1,0
 #endif
 
 #if defined(FLUTTER_VERSION)
@@ -195,7 +198,10 @@ IDI_APP_ICON            ICON                    "resources\\app_icon.ico"
 // FB Changed (20261225): the fallback version is 0.7.0 now. The old line is
 // kept, commented, for history.
 // #define VERSION_AS_STRING "0.6.7"
-#define VERSION_AS_STRING "0.7.0"
+// FB Changed (20261225): the fallback version is 0.7.1 now. The old line is
+// kept, commented, for history.
+// #define VERSION_AS_STRING "0.7.0"
+#define VERSION_AS_STRING "0.7.1"
 #endif
 
 VS_VERSION_INFO VERSIONINFO

@@ -1288,6 +1288,18 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'trip so far and a red Santa marker. The caption below the map says '
         'North Pole, In and the city name, or On the way to and the city '
         'name.\n\n'
+        // FB Changed (20261225): the map now fills all the room the words do
+        // not need on every tile shape.
+        'The map fills all the room the words do not need.\n\n'
+        // FB Changed (20261225): the tile now gives the clock time he leaves
+        // the city and the time he arrives at the next city. The times use
+        // your clock. The old lines are kept, commented, for history.
+        // 'The clock time he leaves a city shows under the location, beside '
+        // 'the next city. On the way, the clock time he arrives at the next '
+        // 'city shows beside the region.\n\n'
+        'The time he leaves a city shows under the location. The time he '
+        'arrives at the next city shows beside the next city, or beside the '
+        'region on the way. The times use your clock.\n\n'
         'The route and the times come from the Santa Tracker feed used by the '
         'open source Google Santa Tracker web app. NORAD does not publish a '
         'public tracking API. The app saves the route for six hours and asks '
