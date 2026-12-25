@@ -1,0 +1,249 @@
+// Tempest Dashboard
+// FB Changed (20261225): created this file. It holds the What's new history for
+// every released version, newest first. The What's new dialog shows this list,
+// and the dialog opens once after the app updates to a new version.
+
+/// FB Changed (20261225): one released version with its release date and its
+/// list of changes in plain words.
+class AppRelease {
+  const AppRelease({
+    required this.version,
+    required this.date,
+    required this.changes,
+  });
+
+  /// The version number without the leading "v", for example "0.7.2".
+  final String version;
+
+  /// The release date as an ISO date, for example "2026-12-25".
+  final String date;
+
+  /// The changes in this version, one short sentence each.
+  final List<String> changes;
+}
+
+/// FB Changed (20261225): every released version of Tempest Dashboard, in
+/// decreasing version order, so the newest changes are at the top of the
+/// What's new dialog. Add the new version at the top on each release.
+const List<AppRelease> appReleases = <AppRelease>[
+  AppRelease(
+    version: '0.7.2',
+    date: '2026-12-25',
+    changes: <String>[
+      "New What's new window shows the changes of every version, newest "
+          'first. It opens once after an update and from the gear menu at any '
+          'time.',
+      'The gear button in the top bar is a menu now: Settings, About and '
+          "What's new.",
+      'The Santa tracker map fills the tile on every tile shape, including '
+          'two column tiles.',
+      'The Santa tracker shows the time until Santa reaches the saved '
+          'latitude and longitude, says when Santa is there now, and shows the '
+          'next trip time after the trip.',
+      'Updates on Windows and Linux close the dashboard and hand the download '
+          'and install steps to a separate installer window. The installer '
+          'shows each step and puts the old files back if the new version does '
+          'not start.',
+      'The GitHub Pages help site now updates on every change to the main '
+          'branch.',
+      'The tile and data source tables in the help pages are real tables '
+          'again.',
+    ],
+  ),
+  AppRelease(
+    version: '0.7.1',
+    date: '2026-12-25',
+    changes: <String>[
+      'The Santa tracker map now fills all the room the words do not need.',
+      'The Santa tracker shows the time Santa leaves a city and the time he '
+          'arrives at the next city in your clock.',
+    ],
+  ),
+  AppRelease(
+    version: '0.7.0',
+    date: '2026-12-25',
+    changes: <String>[
+      'New Santa tracker tile: Santa Claus on a world map, the city he is in '
+          'or the next city, a countdown and the presents delivered.',
+      'The ISS spotting tile map fills its room, and the tile text handles '
+          'larger Text sizes.',
+    ],
+  ),
+  AppRelease(
+    version: '0.6.7',
+    date: '2026-12-24',
+    changes: <String>[
+      'The ISS spotting tile shows a pass list with a count button and a '
+          'Next pass and Pass list switch.',
+      'The ISS map has a caption under it and fills the room above the '
+          'caption.',
+      'The wind compass grows with the tile, and a one column ISS tile is '
+          'easier to read.',
+    ],
+  ),
+  AppRelease(
+    version: '0.6.6',
+    date: '2026-12-24',
+    changes: <String>[
+      'The updater puts the old files back when the new version starts but '
+          'then stops or does not confirm its first screen.',
+    ],
+  ),
+  AppRelease(
+    version: '0.6.5',
+    date: '2026-12-24',
+    changes: <String>[
+      'The night side of the maps is dark again, with land and water still '
+          'visible a little.',
+      'The updater window stays on screen for at least 3 seconds so it can be '
+          'seen on Windows.',
+    ],
+  ),
+  AppRelease(
+    version: '0.6.4',
+    date: '2026-12-24',
+    changes: <String>[
+      'ISS passes follow the NASA Spot the Station rule: the pass is in '
+          'sunlight and more than 5 degrees above the horizon.',
+      'Each ISS pass shows the height and direction, the visible time, the '
+          'highest point and the estimated brightness (V mag).',
+      'Half-step tile sizes in the layout editor.',
+    ],
+  ),
+  AppRelease(
+    version: '0.6.3',
+    date: '2026-12-23',
+    changes: <String>[
+      'The Rain tile measured rain total now comes from the WeatherFlow REST '
+          'forecast current conditions, not the WebSocket daily rain value.',
+    ],
+  ),
+  AppRelease(
+    version: '0.6.2',
+    date: '2026-12-23',
+    changes: <String>[
+      'Live wind, rain and lightning tiles update with accurate values.',
+      'GitHub Pages release automation keeps the version and Pi image links '
+          'current.',
+    ],
+  ),
+  AppRelease(
+    version: '0.6.1',
+    date: '2026-12-22',
+    changes: <String>[
+      'The Location help explains how to find latitude and longitude with '
+          'Google Maps or Bing Maps.',
+    ],
+  ),
+  AppRelease(
+    version: '0.6.0',
+    date: '2026-12-22',
+    changes: <String>[
+      'New Latitude and Longitude setting for use without a Tempest station.',
+      'The setup banner hides when a location is saved.',
+      'Tiles that need a Tempest station show a clear message when no station '
+          'is set.',
+    ],
+  ),
+  AppRelease(
+    version: '0.5.1',
+    date: '2026-12-22',
+    changes: <String>[
+      'New weather alert ticker in the footer with alert dialogs and safety '
+          'steps.',
+      'The footer data status icon shows current, stale or error.',
+      'Close the ticker with X and turn it back on with the footer alert '
+          'button.',
+    ],
+  ),
+  AppRelease(
+    version: '0.5.0',
+    date: '2026-12-22',
+    changes: <String>[
+      'New Report a problem or idea window.',
+      'New ISS spotting tile with visible passes.',
+      'Radar county lines and title clock changes.',
+      'The pressure gauge fills its tile.',
+    ],
+  ),
+  AppRelease(
+    version: '0.0.10',
+    date: '2026-12-21',
+    changes: <String>[
+      'Built-in layout fingerprints ignore CRLF line ends, so the layout hash '
+          'matches on Windows and Linux.',
+    ],
+  ),
+  AppRelease(
+    version: '0.0.9',
+    date: '2026-12-21',
+    changes: <String>[
+      'Wide scroll bar fixes in the Help and Update windows.',
+      'The ISS tile no longer opens a dialog on a tap.',
+    ],
+  ),
+  AppRelease(
+    version: '0.0.8',
+    date: '2026-12-21',
+    changes: <String>[
+      'The wide scroll bar stays visible in Settings.',
+    ],
+  ),
+  AppRelease(
+    version: '0.0.7',
+    date: '2026-12-21',
+    changes: <String>[
+      'Updates use a Flutter updater window, with no batch or shell script.',
+    ],
+  ),
+  AppRelease(
+    version: '0.0.6',
+    date: '2026-12-21',
+    changes: <String>[
+      'Saved data lives in a portable userdata folder inside the app folder.',
+      'New ISS tile, local NEXRAD radar, touch scroll bars and a grouped tile '
+          'picker.',
+      'Windowed and full screen start, and Raspberry Pi autostart icons.',
+    ],
+  ),
+  AppRelease(
+    version: '0.0.5',
+    date: '2026-12-20',
+    changes: <String>[
+      'Raspberry Pi OS SD images (Trixie and Bookworm) and an installer script '
+          'for an existing 64-bit Raspberry Pi OS.',
+    ],
+  ),
+  AppRelease(
+    version: '0.0.4',
+    date: '2026-12-18',
+    changes: <String>[
+      'In-app update install: download, check and install a new version from '
+          'the update window.',
+    ],
+  ),
+  AppRelease(
+    version: '0.0.3',
+    date: '2026-12-18',
+    changes: <String>[
+      'The app shows the build commit id and the release version.',
+    ],
+  ),
+  AppRelease(
+    version: '0.0.2',
+    date: '2026-12-17',
+    changes: <String>[
+      'In-app update check with an update notice, an update dialog and a '
+          'Settings section.',
+      'Licenses page in Settings and the GPLv3 license file.',
+    ],
+  ),
+  AppRelease(
+    version: '0.0.1',
+    date: '2026-12-17',
+    changes: <String>[
+      'First release: Tempest Dashboard with the weather tiles, radar, '
+          'satellite, forecast, alerts and layouts.',
+    ],
+  ),
+];

@@ -38,8 +38,16 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // history.
         // 'part. The help window stays open while you edit.',
         'part. The help window stays open while you edit.\n\n'
+        // FB Changed (20261225): the help names the gear menu and What's new.
+        // The old lines are kept, commented, for history.
+        // 'The top of Settings has Report a problem or idea for bugs, change '
+        // 'requests and new features.',
         'The top of Settings has Report a problem or idea for bugs, change '
-        'requests and new features.',
+        'requests and new features.\n\n'
+        'The gear button in the top bar opens a menu with Settings, About and '
+        'What\'s new. What\'s new opens a dialog with the changes in every '
+        'version, newest first, and it also opens by itself on the first start '
+        'of a new version.',
   ),
   // FB Changed (20261221): help for the report block and the report window.
   'report': HelpTopic(
@@ -1289,8 +1297,12 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'North Pole, In and the city name, or On the way to and the city '
         'name.\n\n'
         // FB Changed (20261225): the map now fills all the room the words do
-        // not need on every tile shape.
-        'The map fills all the room the words do not need.\n\n'
+        // not need on every tile shape, and it sits above the words on a short
+        // one column tile. The old line is kept, commented, for history.
+        // 'The map fills all the room the words do not need.\n\n'
+        'The map fills all the room the words do not need. The words take '
+        'only the room they need, so the map gets the rest. On a short one '
+        'column tile the map sits above the words.\n\n'
         // FB Changed (20261225): the tile now gives the clock time he leaves
         // the city and the time he arrives at the next city. The times use
         // your clock. The old lines are kept, commented, for history.
@@ -1300,6 +1312,13 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'The time he leaves a city shows under the location. The time he '
         'arrives at the next city shows beside the next city, or beside the '
         'region on the way. The times use your clock.\n\n'
+        // FB Changed (20261225): the tile now says the time until Santa
+        // reaches the latitude and longitude in use.
+        'When a latitude and longitude is in use, the tile says the time '
+        'until Santa reaches it, for example Santa reaches 40.71, -74.01 in '
+        '2h 14m 8s. The time is the closest point of the route ahead to that '
+        'place. When Santa stays in the city at that place, the tile says he '
+        'is there now. After the trip the line gives the next trip.\n\n'
         'The route and the times come from the Santa Tracker feed used by the '
         'open source Google Santa Tracker web app. NORAD does not publish a '
         'public tracking API. The app saves the route for six hours and asks '
@@ -1312,10 +1331,16 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // built-in route is in use.
         'When the tile uses the saved route or the built-in route, a short '
         'note under the values says so.\n\n'
+        // FB Changed (20261225): the short one column tile now puts the map
+        // above the words. The old lines are kept, commented, for history.
+        // 'The tile Text size changes the labels, the countdown and the '
+        // 'presents. In a one column tile the words wrap onto more lines and the '
+        // 'tile scrolls when the content is taller than the tile. On a short one '
+        // 'column tile the words come first and the map follows.\n\n'
         'The tile Text size changes the labels, the countdown and the '
         'presents. In a one column tile the words wrap onto more lines and the '
         'tile scrolls when the content is taller than the tile. On a short one '
-        'column tile the words come first and the map follows.\n\n'
+        'column tile the map sits above the words.\n\n'
         'The tile has no options. Use W and H in the layout editor to size '
         'it.',
   ),

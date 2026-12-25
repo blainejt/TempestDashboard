@@ -18,6 +18,10 @@ import '../ui/settings/settings_screen.dart';
 import '../ui/shell/dashboard.dart';
 import '../ui/theme/theme_spec.dart';
 
+// FB Changed (20261225): the app navigator key lets the startup code open the
+// What's new dialog over the dashboard after the first frame.
+final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
+
 class TempestApp extends ConsumerWidget {
   const TempestApp({super.key});
 
@@ -26,6 +30,9 @@ class TempestApp extends ConsumerWidget {
     final controller = ref.watch(appControllerProvider);
     final theme = controller.theme;
     return MaterialApp(
+      // FB Changed (20261225): the app navigator key lets startup show the
+      // What's new dialog over the dashboard on the first open.
+      navigatorKey: appNavigatorKey,
       // FB Changed (20261215): the app name is Tempest Dashboard now. The old
       // title is kept, commented, for history.
       // title: 'Tempest Console',

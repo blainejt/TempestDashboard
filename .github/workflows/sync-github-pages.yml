@@ -1,0 +1,78 @@
+# FB Changed (20261225): added this workflow. It keeps the github_pages branch
+# up to date with every change on main, not only with releases. On each push
+# to main, and by hand (workflow_dispatch), it copies docs/ to the
+# github_pages branch and updates the app version in _data/release.yml. It
+# keeps the Pi image release values that are already on the branch, so a new
+# Pi image release is not lost. The release and SD image workflows use the same
+# github-pages-sync group, so only one job writes to the branch at a time.
+name: Sync GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    # FB Changed (20261225): only the job holds the github-pages-sync group.
+    # A workflow-level group with the same name could block its own job.
+    concurrency:
+      group: github-pages-sync
+      cancel-in-progress: false
+    steps:
+      - name: Check out the main branch files
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Check out the GitHub Pages branch
+        uses: actions/checkout@v4
+        with:
+          ref: github_pages
+          path: pages
+      - name: Copy the help pages from docs
+        run: |
+          # FB Changed (20261225): sync docs/ to github_pages with rsync so
+          # removed help files are removed on the branch, and keep the live
+          # _data/release.yml on the branch. Seed it from docs/ only when it is
+          # missing.
+          set -euo pipefail
+          if [ ! -f pages/_data/release.yml ]; then
+            mkdir -p pages/_data
+            cp docs/_data/release.yml pages/_data/release.yml
+          fi
+          rsync -a --delete --exclude='.git' --exclude='_data/release.yml' docs/ pages/
+      - name: Read the app version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(grep -m1 '^version:' pubspec.yaml | tr -d '\r' | sed 's/^version:[[:space:]]*//' | cut -d+ -f1)
+          if [ -z "$VERSION" ]; then echo "No version in pubspec.yaml." >&2; exit 1; fi
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Update the GitHub Pages release values
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          # FB Changed (20261225): pass only the version tag. The helper keeps
+          # the Pi image release tag and date that are already on the branch.
+          set -euo pipefail
+          python3 tool/update_github_pages.py --pages-dir pages --tag "$TAG"
+      - name: Commit and push the GitHub Pages sync
+        working-directory: pages
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "The GitHub Pages branch is already current."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Sync GitHub Pages with main"
+          git pull --rebase origin github_pages
+          git push origin "HEAD:github_pages"

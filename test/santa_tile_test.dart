@@ -603,6 +603,9 @@ void main() {
     expect(map.right, closeTo(tileRect.right, 0.5));
     expect(map.height, closeTo(220 - 3 - caption.height, 1.0));
     expect(map.width, greaterThan((520 - 8) * 4 / 9 + 20));
+    // FB Changed (20261225): the words keep their natural width up to 42
+    // percent of a wide tile, so the map takes more than half the tile width.
+    expect(map.width, greaterThan(520 * 0.55));
     // Tall tile: the map fills the full width and most of the height.
     await show(320, 420, 4, 4);
     tileRect = tester.getRect(find.byType(TileBuilder));
@@ -624,6 +627,9 @@ void main() {
     expect(map.left, closeTo(tileRect.left, 0.5));
     expect(map.right, closeTo(tileRect.right, 0.5));
     expect(map.height, greaterThan(90));
+    // FB Changed (20261225): a short one column tile gives the map the room
+    // above the words, so the map fills the tile width and sits above the
+    // words. The old square map check is kept, commented, for history.
     // FB Changed (20261225): a short one column tile gives the map the full
     // tile width and a square picture, not a thin strip under the words.
     await show(96, 130, 1, 2);
@@ -631,7 +637,23 @@ void main() {
     map = tester.getRect(find.byKey(const ValueKey('santa-map')));
     expect(map.left, closeTo(tileRect.left, 0.5));
     expect(map.right, closeTo(tileRect.right, 0.5));
-    expect(map.height, closeTo(map.width, 1.0));
+    // expect(map.height, closeTo(map.width, 1.0));
+    final Rect shortLabel = tester.getRect(
+      find.byKey(const ValueKey('santa-label')),
+    );
+    expect(map.height, greaterThan(40));
+    expect(shortLabel.top, greaterThanOrEqualTo(map.bottom));
+    // FB Changed (20261225): a two column tile stacks the map above the words,
+    // so the map fills the tile width instead of about half of it.
+    await show(200, 160, 2, 2);
+    tileRect = tester.getRect(find.byType(TileBuilder));
+    map = tester.getRect(find.byKey(const ValueKey('santa-map')));
+    final Rect twoColumnLabel = tester.getRect(
+      find.byKey(const ValueKey('santa-label')),
+    );
+    expect(map.left, closeTo(tileRect.left, 0.5));
+    expect(map.right, closeTo(tileRect.right, 0.5));
+    expect(twoColumnLabel.top, greaterThanOrEqualTo(map.bottom));
     // FB Changed (20261225): at the largest Text size the words scroll inside
     // their cap and the map keeps the bigger share in tall and narrow tiles.
     await show(320, 420, 4, 4, textSize: 9);
@@ -640,6 +662,81 @@ void main() {
     await show(96, 260, 1, 3, textSize: 9);
     map = tester.getRect(find.byKey(const ValueKey('santa-map')));
     expect(map.height, greaterThan(90));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  // FB Changed (20261225): the tile says the time until Santa reaches the
+  // latitude and longitude in use, and says when Santa is at that place now.
+  testWidgets('the Santa tile shows the time until Santa reaches the location',
+      (WidgetTester tester) async {
+    final support =
+        Directory.systemTemp.createTempSync('tempest_santa_location');
+    addTearDown(() => support.deleteSync(recursive: true));
+    var now = DateTime.utc(2026, 12, 24, 8);
+    final controller = _controller(support, () => now);
+    addTearDown(controller.dispose);
+    controller.profile.latitude = 64.436249;
+    controller.profile.longitude = -173.233337;
+    const tile = TileSpec(
+      id: 'santa',
+      type: 'santa',
+      title: 'Santa tracker',
+      x: 0,
+      y: 0,
+      w: 4,
+      h: 3,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 380,
+              height: 220,
+              child: TileBuilder(tile: tile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('santa-arrival'))).data,
+      'Santa reaches 64.44, -173.23 in 3h 0m 0s',
+    );
+    // During the trip the location moves to Anchorage. Santa arrives there
+    // at 12:15 UTC, so at 11:20 UTC the tile says 0h 55m 0s.
+    controller.profile.latitude = 61.218056;
+    controller.profile.longitude = -149.900277;
+    now = DateTime.utc(2026, 12, 24, 11, 20);
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('santa-arrival'))).data,
+      'Santa reaches 61.22, -149.90 in 0h 55m 0s',
+    );
+    now = DateTime.utc(2026, 12, 24, 12, 20);
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('santa-arrival'))).data,
+      'Santa is at 61.22, -149.90 now',
+    );
+    // After the trip the line gives the next trip's arrival time.
+    now = DateTime.utc(2026, 12, 25, 12);
+    await tester.pump(const Duration(seconds: 1));
+    final nextArrival = santaArrivalAt(
+      stops: controller.santaStopsForYear(2027),
+      nowUtc: now,
+      latitude: controller.profile.latitude!,
+      longitude: controller.profile.longitude!,
+    );
+    expect(nextArrival, isNotNull);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('santa-arrival'))).data,
+      'Next trip: reaches 61.22, -149.90 in '
+      '${issCountdownLabel(nextArrival!.until)}',
+    );
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
   });

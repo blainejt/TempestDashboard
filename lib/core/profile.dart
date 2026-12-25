@@ -56,6 +56,10 @@ class Profile {
     // next pass details; true starts with the pass list when more than one
     // pass is ahead. With one pass the tile always shows its details.
     this.issListView = false,
+    // FB Changed (20261225): the app version whose What's new dialog the owner
+    // has already seen. Empty means the dialog has not shown yet, so it opens
+    // after the first start.
+    this.whatsNewSeenVersion = '',
   });
 
   String stationId;
@@ -121,6 +125,10 @@ class Profile {
   /// more than one pass is ahead. False starts with the next pass details.
   bool issListView;
 
+  /// FB Changed (20261225): the app version whose What's new dialog was shown
+  /// and closed. An empty value means it has not shown yet.
+  String whatsNewSeenVersion;
+
   Map<String, dynamic> toJson() => <String, dynamic>{
     'schema': 'tempest.profile/1',
     'stationId': stationId,
@@ -159,6 +167,8 @@ class Profile {
     'issLongitude': issLongitude,
     // FB Changed (20261224): save the default ISS tile view.
     'issListView': issListView,
+    // FB Changed (20261225): save the version whose What's new dialog was seen.
+    'whatsNewSeenVersion': whatsNewSeenVersion,
   };
 
   static Profile fromJson(Map<String, dynamic> json) {
@@ -266,6 +276,11 @@ class Profile {
       issListView: json['issListView'] is bool
           ? json['issListView'] as bool
           : false,
+      // FB Changed (20261225): an old profile has no seen version, so the
+      // What's new dialog opens once after the first start on this version.
+      whatsNewSeenVersion: json['whatsNewSeenVersion'] is String
+          ? json['whatsNewSeenVersion'] as String
+          : '',
     );
   }
 

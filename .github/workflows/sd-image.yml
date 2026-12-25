@@ -356,6 +356,11 @@ jobs:
   update-github-pages:
     needs: [publish]
     runs-on: ubuntu-latest
+    # FB Changed (20261225): share the github-pages-sync group with the sync
+    # and release jobs so only one job writes to github_pages at a time.
+    concurrency:
+      group: github-pages-sync
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
@@ -394,4 +399,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git commit -m "Update GitHub Pages Pi image release to ${PI_IMAGE_TAG}"
+          # FB Changed (20261225): rebase on the branch tip first, so a sync
+          # push from main does not make this push fail.
+          git pull --rebase origin github_pages
           git push origin "HEAD:github_pages"

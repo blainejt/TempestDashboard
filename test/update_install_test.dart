@@ -264,6 +264,11 @@ void main() {
   */
   */
 
+  // FB Changed (20261225): the dashboard no longer downloads. It copies its app
+  // folder to the updates folder, writes the job with the release file details
+  // and starts that copy as the separate installer window. The old test is
+  // kept, commented, for history.
+  /*
   test('desktop install downloads, checks, unpacks and starts the helper',
       () async {
     final temp = Directory.systemTemp.createTempSync('tempest_install_win');
@@ -386,6 +391,127 @@ void main() {
     // helper files.
     expect(startedMarker.existsSync(), isFalse);
   });
+  */
+  test('desktop install starts the separate installer with the download details',
+      () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_install_win');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final support = Directory('${temp.path}/support')..createSync();
+    final cache = Directory('${temp.path}/cache')..createSync();
+    final appDir = Directory('${temp.path}/app')..createSync();
+    File('${appDir.path}/tempest_dashboard.exe').writeAsStringSync('old');
+    Directory('${appDir.path}/data').createSync();
+    File('${appDir.path}/data/app.so').writeAsStringSync('app');
+    Directory('${appDir.path}/userdata').createSync();
+    File('${appDir.path}/userdata/profile.json').writeAsStringSync('{}');
+    final paths = _paths(support, cache);
+    final bytes = _zipBytes();
+    final update = _update(
+      name: 'tempest-dashboard-0.0.4-windows-x64.zip',
+      sha256: _sha256Hex(bytes),
+      size: bytes.length,
+    );
+    String? launched;
+    String? launchedJob;
+    int? exitCode;
+    var requests = 0;
+    final progress = <UpdateInstallProgress>[];
+    final service = UpdateInstallService(
+      httpClient: MockClient((request) async {
+        requests++;
+        return http.Response.bytes(bytes, 200);
+      }),
+      currentVersion: '0.0.3',
+      platformKey: 'windows-x64',
+      appDir: appDir,
+      launchHelper: (helperPath, jobPath) async {
+        launched = helperPath;
+        launchedJob = jobPath;
+      },
+      exitApp: (code) => exitCode = code,
+    );
+    final outcome = await service.install(
+      update,
+      paths: paths,
+      cancel: UpdateInstallCancelToken(),
+      onProgress: progress.add,
+    );
+    expect(outcome.ok, isTrue);
+    expect(outcome.restarting, isTrue);
+    expect(exitCode, 0);
+    // FB Changed (20261225): the dashboard does not download. The installer
+    // window started from the copied app folder does that work.
+    expect(requests, 0);
+    expect(launched, endsWith('tempest_dashboard.exe'));
+    expect(launched, contains('installer'));
+    expect(
+      progress.any((item) => item.stage == UpdateInstallStage.installing),
+      isTrue,
+    );
+    expect(
+      progress.any((item) => item.stage == UpdateInstallStage.starting),
+      isTrue,
+    );
+    expect(
+      progress.any((item) => item.stage == UpdateInstallStage.downloading),
+      isFalse,
+    );
+    final updates = Directory('${support.path}/updates');
+    final pendingFile = File('${updates.path}/pending_update.json');
+    expect(pendingFile.existsSync(), isTrue);
+    expect(File('${updates.path}/apply_update.cmd').existsSync(), isFalse);
+    expect(
+      File('${updates.path}/installer/tempest_dashboard.exe').existsSync(),
+      isTrue,
+    );
+    expect(
+      File('${updates.path}/installer/data/app.so').existsSync(),
+      isTrue,
+    );
+    expect(
+      File('${updates.path}/installer/userdata/profile.json').existsSync(),
+      isFalse,
+    );
+    // The installer unpacks the new version into the waiting folder later.
+    expect(Directory('${updates.path}/waiting').existsSync(), isFalse);
+    final pendingJob =
+        jsonDecode(pendingFile.readAsStringSync()) as Map<String, dynamic>;
+    expect(pendingJob['version'], '0.0.4');
+    expect(pendingJob['pid'], isA<int>());
+    expect(pendingJob['errorFile'], endsWith('update_error.txt'));
+    expect(pendingJob['executable'], 'tempest_dashboard.exe');
+    expect(pendingJob['waiting'], endsWith('waiting'));
+    expect(pendingJob['downloadUrl'], update.asset.downloadUrl);
+    expect(pendingJob['sha256'], _sha256Hex(bytes));
+    expect(pendingJob['assetSize'], bytes.length);
+    expect(
+      pendingJob['assetName'],
+      'tempest-dashboard-0.0.4-windows-x64.zip',
+    );
+    expect(pendingJob['platformKey'], 'windows-x64');
+    expect(launchedJob, endsWith('pending_update.json'));
+
+    // The next start with the new version removes the installer copy, the
+    // waiting folder and the started marker.
+    Directory('${updates.path}/waiting').createSync(recursive: true);
+    File('${updates.path}/waiting/tempest_dashboard.exe')
+        .writeAsStringSync('new');
+    final next = UpdateInstallService(
+      currentVersion: '0.0.4',
+      platformKey: 'windows-x64',
+    );
+    final startedMarker = File('${updates.path}/$updateStartedMarkerName')
+      ..writeAsStringSync('0.0.4');
+    final done = await next.finishPendingUpdate(
+      supportDir: support,
+      cacheDir: cache,
+    );
+    expect(done, isNull);
+    expect(File('${updates.path}/pending_update.json').existsSync(), isFalse);
+    expect(Directory('${updates.path}/waiting').existsSync(), isFalse);
+    expect(Directory('${updates.path}/installer').existsSync(), isFalse);
+    expect(startedMarker.existsSync(), isFalse);
+  });
 
   // FB Changed (20261224): the cleanup wait must cover the full updater start
   // check, so the backup is never removed while the helper can still restore
@@ -465,7 +591,11 @@ void main() {
       // FB Changed (20261224): the app version is 0.6.6 now, so the pending version is 0.6.7 to model an update that did not finish. The old line is kept, commented, for history.
       // FB Changed (20261224): the app version is 0.6.7 now, so the pending version is 0.6.8 to model an update that did not finish. The old line is kept, commented, for history.
       // jsonEncode(<String, dynamic>{'version': '0.6.7'}),
-      jsonEncode(<String, dynamic>{'version': '0.6.8'}),
+      // FB Changed (20261225): the app version is 0.7.2 now, so the pending
+      // version is 0.7.3 to model an update that did not finish. The old line
+      // is kept, commented, for history.
+      // jsonEncode(<String, dynamic>{'version': '0.6.8'}),
+      jsonEncode(<String, dynamic>{'version': '0.7.3'}),
     );
     File('${updates.path}/update_error.txt').writeAsStringSync(
       'The update could not be copied. The old version was kept.',
@@ -475,8 +605,11 @@ void main() {
     // checks that cleanup removes it too.
     // FB Changed (20261224): the started marker holds the pending version 0.6.8 now. The old line is kept, commented, for history.
     // ..writeAsStringSync('0.6.7');
+    // FB Changed (20261225): the started marker holds the pending version 0.7.3
+    // now. The old line is kept, commented, for history.
+    // ..writeAsStringSync('0.6.8');
     final startedMarker = File('${updates.path}/$updateStartedMarkerName')
-      ..writeAsStringSync('0.6.8');
+      ..writeAsStringSync('0.7.3');
     final service = UpdateInstallService(platformKey: 'windows-x64');
     final note = await service.finishPendingUpdate(
       supportDir: support,
@@ -512,6 +645,10 @@ void main() {
     expect(File('${updates.path}/pending_update.json').existsSync(), isFalse);
   });
 
+  // FB Changed (20261225): the SHA-256 check runs in the installer process
+  // now, so this test calls the shared download function. The old test is
+  // kept, commented, for history.
+  /*
   test('a bad SHA-256 stops the install and removes the file', () async {
     final temp = Directory.systemTemp.createTempSync('tempest_install_hash');
     addTearDown(() => temp.deleteSync(recursive: true));
@@ -548,6 +685,38 @@ void main() {
     expect(outcome.error, 'The update file did not pass the security check.');
     expect(launched, isFalse);
     expect(Directory('${cache.path}/updates/download').listSync(), isEmpty);
+  });
+  */
+  test('a bad SHA-256 stops the download and removes the file', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_install_hash');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final downloadDir = Directory('${temp.path}/download');
+    final bytes = _zipBytes();
+    Object? error;
+    try {
+      await downloadUpdateFile(
+        downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/'
+            'download/v0.0.4/tempest-dashboard-0.0.4-windows-x64.zip',
+        sha256Hex: '0' * 64,
+        expectedSize: bytes.length,
+        assetName: 'tempest-dashboard-0.0.4-windows-x64.zip',
+        currentVersion: '0.0.3',
+        downloadDir: downloadDir,
+        cancel: UpdateInstallCancelToken(),
+        onProgress: (_) {},
+        httpClient: MockClient(
+          (request) async => http.Response.bytes(bytes, 200),
+        ),
+      );
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error, isA<UpdateInstallException>());
+    expect(
+      (error as UpdateInstallException).message,
+      'The update file did not pass the security check.',
+    );
+    expect(downloadDir.listSync(), isEmpty);
   });
 
   test('a missing SHA-256 stops the install before the download', () async {
@@ -619,9 +788,17 @@ void main() {
     expect(outcome.cancelled, isTrue);
     expect(outcome.ok, isFalse);
     expect(launched, isFalse);
-    expect(Directory('${cache.path}/updates/download').listSync(), isEmpty);
+    // FB Changed (20261225): the dashboard no longer creates a download folder,
+    // so the test checks that it stays absent. The old line is kept, commented,
+    // for history.
+    // expect(Directory('${cache.path}/updates/download').listSync(), isEmpty);
+    expect(Directory('${cache.path}/updates/download').existsSync(), isFalse);
   });
 
+  // FB Changed (20261225): Cancel now stops before the installer copy starts,
+  // because the installer window does the download and unpack. The old test is
+  // kept, commented, for history.
+  /*
   test('cancel after the download stops before unpacking', () async {
     final temp = Directory.systemTemp.createTempSync('tempest_install_late');
     addTearDown(() => temp.deleteSync(recursive: true));
@@ -663,6 +840,58 @@ void main() {
     expect(launched, isFalse);
     expect(
       Directory('${support.path}/updates/waiting').existsSync(),
+      isFalse,
+    );
+    expect(
+      File('${support.path}/updates/pending_update.json').existsSync(),
+      isFalse,
+    );
+  });
+  */
+  test('cancel after the installer copy stops before the installer starts',
+      () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_install_late');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final support = Directory('${temp.path}/support')..createSync();
+    final cache = Directory('${temp.path}/cache')..createSync();
+    final appDir = Directory('${temp.path}/app')..createSync();
+    File('${appDir.path}/tempest_dashboard.exe').writeAsStringSync('old');
+    final paths = _paths(support, cache);
+    final bytes = _zipBytes();
+    final update = _update(
+      sha256: _sha256Hex(bytes),
+      size: bytes.length,
+    );
+    var launched = false;
+    final service = UpdateInstallService(
+      httpClient: MockClient(
+        (request) async => http.Response.bytes(bytes, 200),
+      ),
+      currentVersion: '0.0.3',
+      platformKey: 'windows-x64',
+      appDir: appDir,
+      launchHelper: (helperPath, jobPath) async => launched = true,
+      exitApp: (code) {},
+    );
+    final cancel = UpdateInstallCancelToken();
+    final outcome = await service.install(
+      update,
+      paths: paths,
+      cancel: cancel,
+      onProgress: (progress) {
+        if (progress.stage == UpdateInstallStage.installing) {
+          cancel.cancel();
+        }
+      },
+    );
+    expect(outcome.cancelled, isTrue);
+    expect(launched, isFalse);
+    expect(
+      Directory('${support.path}/updates/waiting').existsSync(),
+      isFalse,
+    );
+    expect(
+      Directory('${support.path}/updates/installer').existsSync(),
       isFalse,
     );
     expect(
@@ -730,16 +959,18 @@ void main() {
     expect(pendingJob['executable'], 'tempest_dashboard');
     expect(pendingJob['pid'], isA<int>());
     expect(pendingJob['errorFile'], endsWith('update_error.txt'));
-    // FB Changed (20261221): the job must point at the unpacked app folder,
-    // because the helper copies the files inside it into the app folder.
+    // FB Changed (20261225): the job now points at the waiting folder, because
+    // the installer process unpacks the new version there after the download.
+    // The old unpacked folder check is kept, commented, for history.
+    // expect(
+    //   pendingJob['waiting'],
+    //   endsWith('tempest-dashboard-0.0.4-linux-x64'),
+    // );
+    expect(pendingJob['waiting'], endsWith('waiting'));
+    expect(pendingJob['platformKey'], 'linux-x64');
+    expect(pendingJob['downloadUrl'], contains('linux-x64.tar.gz'));
     expect(
-      pendingJob['waiting'],
-      endsWith('tempest-dashboard-0.0.4-linux-x64'),
-    );
-    expect(
-      File('${pendingJob['waiting']}${Platform.pathSeparator}'
-              'tempest_dashboard')
-          .existsSync(),
+      File('${support.path}/updates/installer/tempest_dashboard').existsSync(),
       isTrue,
     );
   });

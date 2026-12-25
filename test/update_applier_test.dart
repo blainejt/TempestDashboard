@@ -553,7 +553,11 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('Updating Tempest Dashboard'), findsOneWidget);
+    // FB Changed (20261225): the window now says Installing, because it is the
+    // separate installer process. The old title check is kept, commented, for
+    // history.
+    // expect(find.text('Updating Tempest Dashboard'), findsOneWidget);
+    expect(find.text('Installing Tempest Dashboard'), findsOneWidget);
     expect(find.text('Backing up the current version…'), findsOneWidget);
     completer.complete();
     await tester.pump();
@@ -599,6 +603,105 @@ void main() {
     await tester.pump();
     expect(find.text('The update could not be copied.'), findsOneWidget);
     expect(find.byKey(const Key('update-helper-close')), findsOneWidget);
+  });
+
+  // FB Changed (20261225): the installer job carries the release file details
+  // and rejects an unsafe address, hash or file name.
+  test('an update job reads the download details and rejects bad ones', () {
+    final temp = Directory.systemTemp.createTempSync('tempest_job_fields');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final sep = Platform.pathSeparator;
+    final appDir = '${temp.path}${sep}app';
+    final updates = '$appDir${sep}userdata${sep}updates';
+    final base = <String, dynamic>{
+      'version': '0.7.3',
+      'waiting': '$updates${sep}waiting',
+      'backup': '$updates${sep}backup',
+      'appDir': appDir,
+      'errorFile': '$updates${sep}update_error.txt',
+      'executable': 'tempest_dashboard.exe',
+      'pid': 1234,
+    };
+    expect(UpdateJob.fromJson(base), isNotNull);
+    final good = <String, dynamic>{
+      ...base,
+      'downloadUrl': 'https://github.com/blainejt/TempestDashboard/releases/'
+          'download/v0.7.3/tempest-dashboard-0.7.3-windows-x64.zip',
+      'sha256': 'a' * 64,
+      'assetSize': 1024,
+      'assetName': 'tempest-dashboard-0.7.3-windows-x64.zip',
+      'platformKey': 'windows-x64',
+    };
+    final job = UpdateJob.fromJson(good);
+    expect(job, isNotNull);
+    expect(job!.hasDownload, isTrue);
+    expect(job.downloadUrl, contains('v0.7.3'));
+    expect(job.sha256, 'a' * 64);
+    expect(job.assetSize, 1024);
+    expect(job.platformKey, 'windows-x64');
+    expect(
+      job.withWaitingDir('$updates${sep}waiting${sep}root').waitingDir,
+      endsWith('root'),
+    );
+    expect(
+      UpdateJob.fromJson(<String, dynamic>{
+        ...good,
+        'downloadUrl': 'http://example.com/file.zip',
+      }),
+      isNull,
+    );
+    expect(
+      UpdateJob.fromJson(<String, dynamic>{...good, 'sha256': 'not-a-hash'}),
+      isNull,
+    );
+    expect(
+      UpdateJob.fromJson(<String, dynamic>{...good, 'assetName': '../x.zip'}),
+      isNull,
+    );
+    expect(
+      UpdateJob.fromJson(<String, dynamic>{...good, 'platformKey': 'android'}),
+      isNull,
+    );
+    expect(
+      UpdateJob.fromJson(<String, dynamic>{...good, 'assetSize': 0}),
+      isNull,
+    );
+  });
+
+  // FB Changed (20261225): the installer window shows the download percent and
+  // the Installing label while the copy step runs.
+  testWidgets('the installer window shows download progress and the install step',
+      (WidgetTester tester) async {
+    final downloadWait = Completer<void>();
+    final copyWait = Completer<void>();
+    await tester.pumpWidget(
+      UpdateHelperApp(
+        jobPath: 'job.json',
+        finishDelay: Duration.zero,
+        minimumVisibleDuration: const Duration(minutes: 5),
+        closeApp: () {},
+        runJob: (path, onStage) async {
+          onStage(UpdateApplyStage.downloading, fraction: 0.42);
+          await downloadWait.future;
+          onStage(UpdateApplyStage.copying);
+          await copyWait.future;
+        },
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Installing Tempest Dashboard'), findsOneWidget);
+    expect(find.text('Downloading the new version… 42%'), findsOneWidget);
+    final bar = tester.widget<LinearProgressIndicator>(
+      find.byType(LinearProgressIndicator),
+    );
+    expect(bar.value, closeTo(0.42, 0.001));
+    downloadWait.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 10));
+    expect(find.text('Installing the new version…'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    copyWait.complete();
   });
 
   test('a job file with bad JSON gives null', () async {

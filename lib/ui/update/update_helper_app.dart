@@ -10,16 +10,27 @@ import 'dart:io';
 // The SDK marks the material import path; the widgets still build.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+// FB Changed (20261225): the installer process now downloads and unpacks the
+// new version before it installs it.
+import 'package:http/http.dart' as http;
 import 'package:window_manager/window_manager.dart';
 
 import '../../core/app_info.dart';
 import '../../data/update/update_applier.dart';
+import '../../data/update/update_installer.dart';
 
 /// FB Changed (20261221): runs one update job and reports each stage. Tests
 /// pass their own runner so no real app files or processes are touched.
+/// FB Changed (20261225): the runner also reports download progress as a
+/// fraction from 0 to 1, so the installer window shows a real progress bar.
+/// The old typedef is kept, commented, for history.
+// typedef UpdateJobRunner = Future<void> Function(
+//   String jobPath,
+//   void Function(UpdateApplyStage stage) onStage,
+// );
 typedef UpdateJobRunner = Future<void> Function(
   String jobPath,
-  void Function(UpdateApplyStage stage) onStage,
+  void Function(UpdateApplyStage stage, {double? fraction}) onStage,
 );
 
 /// FB Changed (20261221): starts the app in updater mode for [jobPath]. The
@@ -37,10 +48,16 @@ Future<void> _prepareHelperWindow() async {
   try {
     await windowManager.ensureInitialized();
     final options = WindowOptions(
-      size: const Size(520, 310),
-      minimumSize: const Size(460, 270),
+      // FB Changed (20261225): a little more room and a clear installer title,
+      // so the owner sees that a separate installer program does the work. The
+      // old size and title are kept, commented, for history.
+      // size: const Size(520, 310),
+      // minimumSize: const Size(460, 270),
+      // title: '$appName Updater',
+      size: const Size(540, 340),
+      minimumSize: const Size(480, 300),
       center: true,
-      title: '$appName Updater',
+      title: '$appName Installer',
       backgroundColor: const Color(0xFF050B12),
       fullScreen: false,
     );
@@ -52,6 +69,12 @@ Future<void> _prepareHelperWindow() async {
   }
 }
 
+// FB Changed (20261225): the installer process now sits before the applier. It
+// reads the job, downloads and checks the release file, unpacks it and then
+// runs the file swap. Any failure writes the error note for the next start and
+// shows the same message in the installer window. The old runner is kept,
+// commented, for history.
+/*
 Future<void> _defaultRunJob(
   String jobPath,
   void Function(UpdateApplyStage stage) onStage,
@@ -63,6 +86,185 @@ Future<void> _defaultRunJob(
     );
   }
   await UpdateApplier(job: job, onStage: onStage).run();
+}
+*/
+Future<void> _defaultRunJob(
+  String jobPath,
+  void Function(UpdateApplyStage stage, {double? fraction}) onStage,
+) async {
+  UpdateJob? job;
+  try {
+    job = await UpdateJob.read(jobPath);
+    if (job == null) {
+      throw const UpdateApplyException(
+        'The update details could not be read. The old version is still in use.',
+      );
+    }
+    var readyJob = job;
+    // FB Changed (20261225): use the job flag for a job that carries the
+    // download details. The old check is kept, commented, for history.
+    // if (job.downloadUrl.isNotEmpty) {
+    if (job.hasDownload) {
+      readyJob = await _downloadAndUnpackForJob(job, onStage);
+    }
+    await UpdateApplier(
+      job: readyJob,
+      onStage: (stage) => onStage(stage),
+    ).run();
+  } on UpdateApplyException catch (error) {
+    if (job != null) {
+      await writeUpdateErrorNote(job.errorFile, error.message);
+    }
+    rethrow;
+  } catch (_) {
+    const message =
+        'The update could not be finished. The old version is still in use.';
+    if (job != null) {
+      await writeUpdateErrorNote(job.errorFile, message);
+    }
+    throw const UpdateApplyException(message);
+  }
+}
+
+// FB Changed (20261225): downloads, checks, unpacks and prepares the new app in
+// the installer process. Progress goes to the installer window. The returned
+// job points at the unpacked app folder for the applier.
+Future<UpdateJob> _downloadAndUnpackForJob(
+  UpdateJob job,
+  void Function(UpdateApplyStage stage, {double? fraction}) onStage,
+) async {
+  final updatesDir = File(job.errorFile).parent.path;
+  final downloadDir = Directory(_joinPath(updatesDir, 'download'));
+  final waitingDir = Directory(job.waitingDir);
+  final windows = job.platformKey == 'windows-x64';
+  var lastPercent = -2;
+  File? archive;
+  try {
+    onStage(UpdateApplyStage.downloading);
+    archive = await downloadUpdateFile(
+      downloadUrl: job.downloadUrl,
+      sha256Hex: job.sha256,
+      expectedSize: job.assetSize,
+      assetName: job.assetName,
+      currentVersion: appVersion,
+      downloadDir: downloadDir,
+      cancel: UpdateInstallCancelToken(),
+      onProgress: (progress) {
+        switch (progress.stage) {
+          case UpdateInstallStage.downloading:
+            final fraction = progress.fraction;
+            final percent =
+                fraction == null ? -1 : (fraction * 100).floor();
+            if (percent != lastPercent) {
+              lastPercent = percent;
+              onStage(UpdateApplyStage.downloading, fraction: fraction);
+            }
+            break;
+          case UpdateInstallStage.checking:
+            onStage(UpdateApplyStage.checking);
+            break;
+          case UpdateInstallStage.unpacking:
+          case UpdateInstallStage.starting:
+          case UpdateInstallStage.installing:
+            break;
+        }
+      },
+    );
+    onStage(UpdateApplyStage.unpacking);
+    try {
+      if (await waitingDir.exists()) {
+        await waitingDir.delete(recursive: true);
+      }
+      await waitingDir.create(recursive: true);
+    } on FileSystemException {
+      throw const UpdateApplyException(
+        'The update could not be unpacked. The old version is still in use.',
+      );
+    }
+    try {
+      await extractUpdateArchive(archive, waitingDir, job.platformKey);
+    } on UpdateInstallException catch (error) {
+      throw UpdateApplyException(error.message);
+    } catch (_) {
+      throw const UpdateApplyException(
+        'The update could not be unpacked. The old version is still in use.',
+      );
+    }
+    final root = await findUpdateRoot(waitingDir, job.platformKey);
+    if (root == null) {
+      throw const UpdateApplyException(
+        'The update file does not contain the app. The old version is still '
+        'in use.',
+      );
+    }
+    if (!windows) {
+      try {
+        final exe = File(_joinPath(root.path, 'tempest_dashboard'));
+        final result = await Process.run('chmod', <String>['755', exe.path]);
+        if (result.exitCode != 0) {
+          throw const UpdateApplyException(
+            'The update could not be prepared. The old version is still in '
+            'use.',
+          );
+        }
+      } catch (error) {
+        if (error is UpdateApplyException) {
+          rethrow;
+        }
+        throw const UpdateApplyException(
+          'The update could not be prepared. The old version is still in use.',
+        );
+      }
+    }
+    return job.withWaitingDir(root.path);
+  } on UpdateInstallException catch (error) {
+    throw UpdateApplyException(error.message);
+  } on UpdateApplyException {
+    rethrow;
+  } on TimeoutException {
+    throw const UpdateApplyException(
+      'The download took too long. The old version is still in use.',
+    );
+  } on HandshakeException {
+    throw const UpdateApplyException(
+      'Could not make a secure connection to GitHub. The old version is still '
+      'in use.',
+    );
+  } on SocketException {
+    throw const UpdateApplyException(
+      'No internet connection. The old version is still in use.',
+    );
+  } on http.ClientException {
+    throw const UpdateApplyException(
+      'No internet connection. The old version is still in use.',
+    );
+  } on FileSystemException {
+    throw const UpdateApplyException(
+      'The update file could not be saved. The old version is still in use.',
+    );
+  } catch (_) {
+    throw const UpdateApplyException(
+      'The update could not be installed. The old version is still in use.',
+    );
+  } finally {
+    try {
+      if (archive != null && await archive.exists()) {
+        await archive.delete();
+      }
+      if (await downloadDir.exists()) {
+        await downloadDir.delete(recursive: true);
+      }
+    } catch (_) {
+      // The next app start removes the updates download folder too.
+    }
+  }
+}
+
+String _joinPath(String a, String b) {
+  if (a.endsWith(Platform.pathSeparator)) {
+    return '$a$b';
+  }
+  return '$a${Platform.pathSeparator}$b';
 }
 
 /// FB Changed (20261221): the small updater app shown while the files are
@@ -97,7 +299,10 @@ class UpdateHelperApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: '$appName Updater',
+      // FB Changed (20261225): the window caption says Installer now. The old
+      // title is kept, commented, for history.
+      // title: '$appName Updater',
+      title: '$appName Installer',
       theme: ThemeData.dark(useMaterial3: true),
       home: UpdateHelperScreen(
         jobPath: jobPath,
@@ -144,6 +349,9 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
   UpdateApplyStage? _stage;
   String? _error;
   bool _running = false;
+  // FB Changed (20261225): the download progress from 0 to 1, or null when the
+  // step has no measurable progress.
+  double? _fraction;
   // FB Changed (20261224): completes after the shortest time the updater
   // window must stay visible. The timer is cancelled if the window shows an
   // error or closes, so no timer is left behind.
@@ -185,15 +393,22 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
     setState(() {
       _running = true;
       _error = null;
-      _stage = UpdateApplyStage.waiting;
+      // FB Changed (20261225): the installer starts with the download step.
+      // The old waiting stage line is kept, commented, for history.
+      // _stage = UpdateApplyStage.waiting;
+      _stage = UpdateApplyStage.downloading;
+      _fraction = null;
     });
     try {
       final runner = widget.runJob ?? _defaultRunJob;
-      await runner(widget.jobPath, (stage) {
+      await runner(widget.jobPath, (stage, {double? fraction}) {
         if (!mounted) {
           return;
         }
-        setState(() => _stage = stage);
+        setState(() {
+          _stage = stage;
+          _fraction = fraction;
+        });
       });
       if (!mounted) {
         return;
@@ -255,13 +470,29 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
   String _stageLabel(UpdateApplyStage? stage) {
     switch (stage) {
       case null:
-        return 'Preparing the update…';
+        return 'Preparing the installer…';
+      // FB Changed (20261225): the installer window shows the download, check
+      // and unpack steps, and says Installing for the copy step. The old
+      // preparing and copy labels are kept, commented, for history.
+      // case null:
+      //   return 'Preparing the update…';
+      case UpdateApplyStage.downloading:
+        final fraction = _fraction;
+        if (fraction == null) {
+          return 'Downloading the new version…';
+        }
+        return 'Downloading the new version… ${(fraction * 100).round()}%';
+      case UpdateApplyStage.checking:
+        return 'Checking the update file…';
+      case UpdateApplyStage.unpacking:
+        return 'Unpacking the new version…';
       case UpdateApplyStage.waiting:
         return 'Waiting for Tempest Dashboard to close…';
       case UpdateApplyStage.backingUp:
         return 'Backing up the current version…';
       case UpdateApplyStage.copying:
-        return 'Copying the new version…';
+        // return 'Copying the new version…';
+        return 'Installing the new version…';
       case UpdateApplyStage.starting:
         return 'Starting Tempest Dashboard…';
       case UpdateApplyStage.done:
@@ -289,14 +520,27 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
                   size: 44,
                 ),
                 const SizedBox(height: 14),
+                // FB Changed (20261225): the window says Installing, and a
+                // short line tells the owner what the installer does. The old
+                // title is kept, commented, for history.
+                // 'Updating $appName',
                 Text(
-                  'Updating $appName',
+                  'Installing $appName',
                   key: const Key('update-helper-title'),
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: Color(0xFFE6F1FF),
                     fontSize: 21,
                     fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'The installer downloads, checks and copies the new version.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Color(0xFF8AA4BD),
+                    fontSize: 11.5,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -331,7 +575,11 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
                     borderRadius: BorderRadius.circular(4),
                     child: LinearProgressIndicator(
                       minHeight: 6,
-                      value: _stage == UpdateApplyStage.done ? 1 : null,
+                      // FB Changed (20261225): show the download fraction while
+                      // the file downloads. The old line is kept, commented, for
+                      // history.
+                      // value: _stage == UpdateApplyStage.done ? 1 : null,
+                      value: _stage == UpdateApplyStage.done ? 1 : _fraction,
                       backgroundColor: const Color(0xFF13263A),
                       valueColor: const AlwaysStoppedAnimation<Color>(
                         Color(0xFFFFB347),

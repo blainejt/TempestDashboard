@@ -253,6 +253,11 @@ jobs:
   update-github-pages:
     needs: [release]
     runs-on: ubuntu-latest
+    # FB Changed (20261225): share the github-pages-sync group with the sync
+    # and SD image jobs so only one job writes to github_pages at a time.
+    concurrency:
+      group: github-pages-sync
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
@@ -305,4 +310,7 @@ jobs:
           VERSION="${VERSION%%-*}"
           git add -A
           git commit -m "Update GitHub Pages for Tempest Dashboard ${VERSION}"
+          # FB Changed (20261225): rebase on the branch tip first, so a sync
+          # push from main does not make this push fail.
+          git pull --rebase origin github_pages
           git push origin "HEAD:github_pages"

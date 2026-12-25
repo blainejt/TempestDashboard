@@ -36,8 +36,12 @@
 # are kept, commented, for history.
 # version: "0.7.0"
 # version_label: "v0.7.0 Beta"
-version: "0.7.1"
-version_label: "v0.7.1 Beta"
+# FB Changed (20261225): the seed release values are 0.7.2 now. The old lines
+# are kept, commented, for history.
+# version: "0.7.1"
+# version_label: "v0.7.1 Beta"
+version: "0.7.2"
+version_label: "v0.7.2 Beta"
 # FB Changed (20261223): the seed Pi image values point at the current image release, pi-image-release-2026-12-23. The old lines are kept, commented, for history.
 # pi_image_tag: "pi-image-release-2026-12-20"
 # pi_image_date: "2026-12-20"
@@ -50,5 +54,8 @@ version_label: "v0.7.1 Beta"
 # FB Changed (20261224): the seed Pi image values point at the new image release, pi-image-release-2026-12-24-0.6.7. The old lines are kept, commented, for history.
 # pi_image_tag: "pi-image-release-2026-12-24-0.6.6"
 # pi_image_date: "2026-12-24"
-pi_image_tag: "pi-image-release-2026-12-24-0.6.7"
-pi_image_date: "2026-12-24"
+# FB Changed (20261225): the seed Pi image values point at the new image release, pi-image-release-2026-12-25-0.7.1. The old lines are kept, commented, for history.
+# pi_image_tag: "pi-image-release-2026-12-24-0.6.7"
+# pi_image_date: "2026-12-24"
+pi_image_tag: "pi-image-release-2026-12-25-0.7.1"
+pi_image_date: "2026-12-25"

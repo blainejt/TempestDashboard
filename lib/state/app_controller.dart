@@ -5519,6 +5519,26 @@ class AppController extends ChangeNotifier {
     await profile.save(File('${paths.supportDir.path}/profile.json'));
   }
 
+  // FB Changed (20261225): records that the owner closed the What's new dialog
+  // for the current version, so it opens only once per version. A save or
+  // notify error is logged and does not stop the app.
+  Future<void> markWhatsNewSeen() async {
+    if (profile.whatsNewSeenVersion == appVersion) {
+      return;
+    }
+    profile.whatsNewSeenVersion = appVersion;
+    try {
+      await _saveProfile();
+    } catch (error) {
+      AppLog.instance.warn("What's new seen save failed: $error");
+    }
+    try {
+      notifyListeners();
+    } catch (_) {
+      // A listener error must not stop the app after the dialog closes.
+    }
+  }
+
   static String _safeThemeId(String id) {
     final lower = id.toLowerCase();
     return lower
@@ -5707,10 +5727,17 @@ class AppController extends ChangeNotifier {
         return 'Checking the file…';
       case UpdateInstallStage.unpacking:
         return 'Unpacking…';
+      // FB Changed (20261225): the desktop update closes the dashboard and
+      // hands the download and install steps to the separate installer window.
+      // The old stage labels are kept, commented, for history.
+      // case UpdateInstallStage.starting:
+      //   return 'Restarting…';
+      // case UpdateInstallStage.installing:
+      //   return 'Opening the installer…';
       case UpdateInstallStage.starting:
-        return 'Restarting…';
+        return 'Starting the installer…';
       case UpdateInstallStage.installing:
-        return 'Opening the installer…';
+        return 'Preparing the installer…';
     }
   }
 

@@ -71,7 +71,12 @@ void main() {
     // expect(discRect.right, lessThanOrEqualTo(tileRect.right + 0.5));
     // expect(discRect.center.dx, greaterThan(tileRect.center.dx));
     expect(discRect.width, closeTo(discRect.height, 1.0));
-    expect(discRect.height, greaterThan(100.0));
+    // FB Changed (20261225): the disc now keeps the full 128 px on every
+    // date, and only the caption under it scales when it is too wide. The
+    // old 100 px check passed only on dates with short phase text. The old
+    // line is kept, commented, for history.
+    // expect(discRect.height, greaterThan(100.0));
+    expect(discRect.height, greaterThan(120.0));
     expect(discRect.center.dx, closeTo(tileRect.center.dx, 1.5));
     expect(discRect.left, greaterThan(tileRect.left));
     expect(discRect.right, lessThan(tileRect.right));
@@ -130,12 +135,21 @@ void main() {
     final discRect = tester.getRect(
       find.byKey(const ValueKey('moon-disc')),
     );
+    // FB Changed (20261225): the disc no longer shrinks with the caption
+    // text. It keeps the full 94 px in this content size on every date, and
+    // only the caption scales down in the wide test font. The old comment
+    // is kept, commented, for history.
+    /*
     // FB Changed (20261215): the test font is wider than the app font, so
     // the centre stack scales down a little here. The real tile gives about
     // 94 px for this content size. The old 80 px check assumed the narrower
     // app font and is kept, commented, for history.
     // expect(discRect.height, greaterThan(80.0));
-    expect(discRect.height, greaterThan(60.0));
+    */
+    // FB Changed (20261225): the old 60 px check passed only on dates with
+    // short phase text. The old line is kept, commented, for history.
+    // expect(discRect.height, greaterThan(60.0));
+    expect(discRect.height, greaterThan(85.0));
     expect(discRect.center.dx, closeTo(tileRect.center.dx, 1.5));
     expect(tester.getCenter(find.text('NEW')).dx, lessThan(discRect.left));
     expect(tester.getCenter(find.text('FULL')).dx, greaterThan(discRect.right));

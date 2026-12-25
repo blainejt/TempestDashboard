@@ -260,8 +260,13 @@ class _UpdateDialogState extends State<UpdateDialog> {
               ],
               if (restarting) ...<Widget>[
                 const SizedBox(height: 12),
+                // FB Changed (20261225): the dashboard now closes and the
+                // separate installer window opens to finish the update. The old
+                // text is kept, commented, for history.
+                // 'Restarting to finish the update…',
                 const Text(
-                  'Restarting to finish the update…',
+                  'Closing. The installer window will open and finish the '
+                  'update…',
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
               ],

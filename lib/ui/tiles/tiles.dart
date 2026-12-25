@@ -6567,6 +6567,14 @@ class _MoonTile extends StatelessWidget {
                       24.0,
                       math.min(inner.maxWidth, inner.maxHeight - 42.0),
                     );
+                    // FB Changed (20261225): the two text lines under the
+                    // disc now scale on their own when they are wider than
+                    // the middle room. Before, a wide caption (for example
+                    // "99% lit · full in 28 days" in the wide test font) made
+                    // the FittedBox scale the disc down too, so the disc size
+                    // changed with the moon phase. The old block is kept,
+                    // commented, for history.
+                    /*
                     return Center(
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
@@ -6587,6 +6595,47 @@ class _MoonTile extends StatelessWidget {
                               '${toFull.toStringAsFixed(0)} days',
                               textAlign: TextAlign.center,
                               style: _labelStyle(context, size: 12),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                    */
+                    return Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            disc(discSide),
+                            const SizedBox(height: 2),
+                            // FB Changed (20261225): the caption box keeps the
+                            // full middle width, and only the text scales down
+                            // when the words are wider than that room.
+                            SizedBox(
+                              width: inner.maxWidth,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      Solar.moonName(phase),
+                                      textAlign: TextAlign.center,
+                                      style: _labelStyle(
+                                        context,
+                                        size: 15,
+                                      ).copyWith(fontWeight: FontWeight.w600),
+                                    ),
+                                    Text(
+                                      '${lit.toStringAsFixed(0)}% lit · full in '
+                                      '${toFull.toStringAsFixed(0)} days',
+                                      textAlign: TextAlign.center,
+                                      style: _labelStyle(context, size: 12),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -9253,6 +9302,10 @@ class _SantaTileState extends State<_SantaTile> {
     );
   }
 
+  // FB Changed (20261225): the narrow map block is retired. Every narrow tile
+  // now uses the map block that fills the room above the words. The old
+  // method is kept, commented, for history.
+  /*
   // FB Changed (20261225): the narrow map block keeps the 2 to 1 map and puts
   // the caption below it, so the map never takes the full height of the tile.
   // FB Changed (20261225): on a short one column tile the map now fills the
@@ -9286,6 +9339,7 @@ class _SantaTileState extends State<_SantaTile> {
       ],
     );
   }
+  */
 
   // FB Changed (20261225): the words keep their own size, follow the tile Text
   // size, wrap onto more lines and scroll when they are taller than the area.
@@ -9321,7 +9375,16 @@ class _SantaTileState extends State<_SantaTile> {
           child: fillHeight
               ? ConstrainedBox(
                   constraints: BoxConstraints(minHeight: maxHeight),
-                  child: Align(alignment: Alignment.centerLeft, child: info),
+                  // FB Changed (20261225): the words keep their natural width
+                  // in a wide tile, so the map fills the strip the words do
+                  // not need. The old Align line is kept, commented, for
+                  // history.
+                  // child: Align(alignment: Alignment.centerLeft, child: info),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: 1.0,
+                    child: info,
+                  ),
                 )
               : info,
         );
@@ -9396,6 +9459,10 @@ class _SantaTileState extends State<_SantaTile> {
   //     ],
   //   );
   // }
+  // FB Changed (20261225): every narrow tile now puts the map first and lets
+  // it fill the room above the words, including a short one column tile, so
+  // the map is never pushed below the fold. The old short tile layout is kept,
+  // commented, for history.
   Widget _santaNarrowArea(
     BuildContext context, {
     required Widget map,
@@ -9403,6 +9470,7 @@ class _SantaTileState extends State<_SantaTile> {
     required Widget info,
     required double innerHeight,
   }) {
+    /*
     final bool short = innerHeight < 140.0;
     if (short) {
       // FB Changed (20261225): the short narrow tile keeps the scroll column
@@ -9420,10 +9488,9 @@ class _SantaTileState extends State<_SantaTile> {
         ),
       );
     }
-    // FB Changed (20261225): a taller narrow tile lets the map fill all the
-    // room under the words, so the picture is not a thin strip. The words
-    // keep their natural height up to a little under half the tile, so the
-    // map always gets the bigger share.
+    */
+    // FB Changed (20261225): the map fills the room above the words, and the
+    // words keep their natural height up to a little under half the tile.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -9449,6 +9516,8 @@ class _SantaTileState extends State<_SantaTile> {
     required String headline,
     required Key headlineKey,
     required String headlineCaption,
+    // FB Changed (20261225): the arrival line at the saved location is new.
+    String? arrival,
     String? detail,
     String? presents,
     String? note,
@@ -9476,6 +9545,19 @@ class _SantaTileState extends State<_SantaTile> {
           headlineCaption,
           style: _labelStyle(context, size: 11),
         ),
+        // FB Changed (20261225): show the time until Santa reaches the saved
+        // latitude and longitude, or that he is at that place now.
+        if (arrival != null && arrival.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 2),
+          Text(
+            arrival,
+            key: const ValueKey('santa-arrival'),
+            style: _labelStyle(
+              context,
+              size: 12,
+            ).copyWith(fontWeight: FontWeight.w600),
+          ),
+        ],
         if (detail != null && detail.isNotEmpty) ...<Widget>[
           const SizedBox(height: 4),
           Text(
@@ -9622,12 +9704,52 @@ class _SantaTileState extends State<_SantaTile> {
           presents = null;
           mapCaption = 'North Pole';
         }
+        // FB Changed (20261225): the tile says when Santa reaches the latitude
+        // and longitude in use. After the trip, or after the last pass of this
+        // trip, it uses the next year's route.
+        final point = controller.stationPoint;
+        String? arrivalText;
+        if (point != null) {
+          final place =
+              '${point.latitude.toStringAsFixed(2)}, '
+              '${point.longitude.toStringAsFixed(2)}';
+          var arrivalStops = phase == SantaPhase.delivered
+              ? controller.santaStopsForYear(santaNextStartUtc(nowUtc).year)
+              : stops;
+          var lead = phase == SantaPhase.delivered
+              ? 'Next trip: reaches'
+              : 'Santa reaches';
+          var arrival = santaArrivalAt(
+            stops: arrivalStops,
+            nowUtc: nowUtc,
+            latitude: point.latitude,
+            longitude: point.longitude,
+          );
+          if (arrival == null && phase == SantaPhase.tracking) {
+            arrivalStops = controller.santaStopsForYear(
+              santaNextStartUtc(nowUtc).year,
+            );
+            lead = 'Next trip: reaches';
+            arrival = santaArrivalAt(
+              stops: arrivalStops,
+              nowUtc: nowUtc,
+              latitude: point.latitude,
+              longitude: point.longitude,
+            );
+          }
+          if (arrival != null) {
+            arrivalText = arrival.hereNow
+                ? 'Santa is at $place now'
+                : '$lead $place in ${issCountdownLabel(arrival.until)}';
+          }
+        }
         final info = _santaInfo(
           context,
           label: label,
           headline: headline,
           headlineKey: headlineKey,
           headlineCaption: headlineCaption,
+          arrival: arrivalText,
           detail: detail,
           presents: presents,
           note: controller.santaMessage,
@@ -9640,9 +9762,15 @@ class _SantaTileState extends State<_SantaTile> {
             final double maxHeight = box.maxHeight.isFinite
                 ? box.maxHeight
                 : 200.0;
+            // FB Changed (20261225): a two column tile also uses the stacked
+            // layout, so the map fills the tile width instead of about half
+            // of it. The old one column limit is kept, commented, for history.
+            // final bool narrow =
+            //     maxWidth < 300 &&
+            //     (widget.columns < 1.5 || maxWidth < 146.0);
             final bool narrow =
                 maxWidth < 300 &&
-                (widget.columns < 1.5 || maxWidth < 146.0);
+                (widget.columns < 2.5 || maxWidth < 146.0);
             final map = _santaMap(
               context,
               trail,
@@ -9704,7 +9832,11 @@ class _SantaTileState extends State<_SantaTile> {
                 //   child: _santaDetailsArea(context, info),
                 // ),
                 ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: maxWidth * 0.48),
+                  // FB Changed (20261225): the words take at most 42 percent
+                  // of a wide tile, so the map fills the rest. The old 48
+                  // percent limit is kept, commented, for history.
+                  // constraints: BoxConstraints(maxWidth: maxWidth * 0.48),
+                  constraints: BoxConstraints(maxWidth: maxWidth * 0.42),
                   child: _santaDetailsArea(context, info),
                 ),
                 const SizedBox(width: 8),

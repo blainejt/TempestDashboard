@@ -441,6 +441,94 @@ void main() {
     expect(santaBearingDeg(5.0, 5.0, 5.0, 5.0), 0.0);
   });
 
+  // FB Changed (20261225): the arrival time at the latitude and longitude in
+  // use comes from the closest point of the route ahead to that place.
+  test('the Santa arrival time finds the next pass closest to a location', () {
+    final stops = fallbackSantaStops(2026);
+    // Provideniya runs from 11:00 to 11:40 UTC and Anchorage from 12:15 to
+    // 12:55 UTC. At 11:20 UTC the next arrival at Anchorage is 55 minutes away.
+    final anchorage = santaArrivalAt(
+      stops: stops,
+      nowUtc: DateTime.utc(2026, 12, 24, 11, 20),
+      latitude: 61.218056,
+      longitude: -149.900277,
+    );
+    expect(anchorage, isNotNull);
+    expect(anchorage!.atUtc, DateTime.utc(2026, 12, 24, 12, 15));
+    expect(anchorage.until, const Duration(minutes: 55));
+    expect(anchorage.distanceKm, lessThan(1.0));
+    expect(anchorage.hereNow, isFalse);
+    // While Santa stays in Anchorage the place is "here now".
+    final staying = santaArrivalAt(
+      stops: stops,
+      nowUtc: DateTime.utc(2026, 12, 24, 12, 20),
+      latitude: 61.218056,
+      longitude: -149.900277,
+    );
+    expect(staying, isNotNull);
+    expect(staying!.hereNow, isTrue);
+    expect(staying.until, Duration.zero);
+    // A place on the great circle halfway between the two cities is reached
+    // halfway through the 35 minute flight from 11:40 to 12:15 UTC.
+    final midpoint = santaSlerp(
+      const SantaPoint(64.436249, -173.233337),
+      const SantaPoint(61.218056, -149.900277),
+      0.5,
+    );
+    final overMidpoint = santaArrivalAt(
+      stops: stops,
+      nowUtc: DateTime.utc(2026, 12, 24, 11, 40),
+      latitude: midpoint.latitude,
+      longitude: midpoint.longitude,
+    );
+    expect(overMidpoint, isNotNull);
+    expect(overMidpoint!.distanceKm, lessThan(1.0));
+    expect(overMidpoint.until.inSeconds, closeTo(17 * 60 + 30, 2));
+    // A place passed on the current flight leg is not "here now". At 12:00
+    // UTC Santa has just passed the midpoint of the Provideniya to Anchorage
+    // leg, so the result is ahead of him and not now.
+    final passed = santaArrivalAt(
+      stops: stops,
+      nowUtc: DateTime.utc(2026, 12, 24, 12, 0),
+      latitude: midpoint.latitude,
+      longitude: midpoint.longitude,
+    );
+    expect(passed, isNotNull);
+    expect(passed!.hereNow, isFalse);
+    expect(passed.until, greaterThan(Duration.zero));
+    expect(passed.distanceKm, greaterThan(santaLocationReachKm));
+    // A place far from the route still gives a time, and is not "now".
+    final offRoute = santaArrivalAt(
+      stops: stops,
+      nowUtc: DateTime.utc(2026, 12, 24, 10, 30),
+      latitude: 0,
+      longitude: 0,
+    );
+    expect(offRoute, isNotNull);
+    expect(offRoute!.hereNow, isFalse);
+    expect(offRoute.until, greaterThan(Duration.zero));
+    expect(offRoute.distanceKm, greaterThan(santaLocationReachKm));
+    // A bad place or a short route gives no arrival time.
+    expect(
+      santaArrivalAt(
+        stops: stops,
+        nowUtc: DateTime.utc(2026, 12, 24, 11, 20),
+        latitude: 100,
+        longitude: 0,
+      ),
+      isNull,
+    );
+    expect(
+      santaArrivalAt(
+        stops: stops.sublist(0, 1),
+        nowUtc: DateTime.utc(2026, 12, 24, 11, 20),
+        latitude: 10,
+        longitude: 10,
+      ),
+      isNull,
+    );
+  });
+
   test('the presents label is short and readable', () {
     expect(santaPresentsLabel(0), '0');
     expect(santaPresentsLabel(-5), '0');

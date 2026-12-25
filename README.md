@@ -30,7 +30,10 @@ The current version is **0.6.7**. The top bar shows it as `v0.6.7 Beta`.
 <!-- FB Changed (20261225): the current version is 0.7.1 now. The old line is kept, commented, for history.
 The current version is **0.7.0**. The top bar shows it as `v0.7.0 Beta`.
 -->
+<!-- FB Changed (20261225): the current version is 0.7.2 now. The old lines are kept, commented, for history.
 The current version is **0.7.1**. The top bar shows it as `v0.7.1 Beta`.
+-->
+The current version is **0.7.2**. The top bar shows it as `v0.7.2 Beta`.
 
 The user guide with screenshots is at [tempestdashboard.thenerdgroup.net](https://tempestdashboard.thenerdgroup.net/).
 
@@ -99,12 +102,20 @@ the file for your platform:
 | Raspberry Pi | `tempest-dashboard-0.7.0-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
 | Android | `tempest-dashboard-0.7.0-android.apk` | Android 7.0 (API level 24) or newer |
 -->
+<!-- FB Changed (20261225): the release file names are 0.7.2 now. The old table is kept, commented, for history.
 | Platform | File | Runs on |
 | --- | --- | --- |
 | Windows | `tempest-dashboard-0.7.1-windows-x64.zip` | Windows 10 or 11, 64-bit |
 | Linux PC | `tempest-dashboard-0.7.1-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
 | Raspberry Pi | `tempest-dashboard-0.7.1-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
 | Android | `tempest-dashboard-0.7.1-android.apk` | Android 7.0 (API level 24) or newer |
+-->
+| Platform | File | Runs on |
+| --- | --- | --- |
+| Windows | `tempest-dashboard-0.7.2-windows-x64.zip` | Windows 10 or 11, 64-bit |
+| Linux PC | `tempest-dashboard-0.7.2-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
+| Raspberry Pi | `tempest-dashboard-0.7.2-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
+| Android | `tempest-dashboard-0.7.2-android.apk` | Android 7.0 (API level 24) or newer |
 
 The release file names hold the version number. A newer release has its own
 version in the file names.
@@ -132,7 +143,10 @@ version in the file names.
 <!-- FB Changed (20261225): the Windows file name is 0.7.1 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.7.0-windows-x64.zip`.
 -->
+<!-- FB Changed (20261225): the Windows file name is 0.7.2 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.7.1-windows-x64.zip`.
+-->
+1. Download `tempest-dashboard-0.7.2-windows-x64.zip`.
 2. Unpack the zip. Keep the whole folder together. It holds
    `tempest_dashboard.exe`, the `.dll` files and the `data` folder.
 3. Run `tempest_dashboard.exe`.
@@ -165,7 +179,10 @@ it also runs on a PC without the Visual C++ Redistributable.
 <!-- FB Changed (20261225): the Linux PC file name is 0.7.1 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.7.0-linux-x64.tar.gz`.
 -->
+<!-- FB Changed (20261225): the Linux PC file name is 0.7.2 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.7.1-linux-x64.tar.gz`.
+-->
+1. Download `tempest-dashboard-0.7.2-linux-x64.tar.gz`.
 2. Install the system libraries (Ubuntu and Debian):
    ```sh
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
@@ -200,8 +217,12 @@ it also runs on a PC without the Visual C++ Redistributable.
    # commands are kept, commented, for history.
    # tar -xzf tempest-dashboard-0.7.0-linux-x64.tar.gz
    # cd tempest-dashboard-0.7.0-linux-x64
-   tar -xzf tempest-dashboard-0.7.1-linux-x64.tar.gz
-   cd tempest-dashboard-0.7.1-linux-x64
+   # FB Changed (20261225): the Linux PC file names are 0.7.2 now. The old
+   # commands are kept, commented, for history.
+   # tar -xzf tempest-dashboard-0.7.1-linux-x64.tar.gz
+   # cd tempest-dashboard-0.7.1-linux-x64
+   tar -xzf tempest-dashboard-0.7.2-linux-x64.tar.gz
+   cd tempest-dashboard-0.7.2-linux-x64
    ./tempest_dashboard
    ```
 4. Keep the whole folder together. The `lib` and `data` folders must stay next
@@ -252,7 +273,10 @@ ways. See [image/README.md](image/README.md) for the full steps.
 <!-- FB Changed (20261225): the Raspberry Pi file name is 0.7.1 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.7.0-linux-arm64.tar.gz`.
 -->
+<!-- FB Changed (20261225): the Raspberry Pi file name is 0.7.2 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.7.1-linux-arm64.tar.gz`.
+-->
+1. Download `tempest-dashboard-0.7.2-linux-arm64.tar.gz`.
 2. Install the system libraries and start the app the same way as on Linux:
    ```sh
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
@@ -284,8 +308,12 @@ ways. See [image/README.md](image/README.md) for the full steps.
    # commands are kept, commented, for history.
    # tar -xzf tempest-dashboard-0.7.0-linux-arm64.tar.gz
    # cd tempest-dashboard-0.7.0-linux-arm64
-   tar -xzf tempest-dashboard-0.7.1-linux-arm64.tar.gz
-   cd tempest-dashboard-0.7.1-linux-arm64
+   # FB Changed (20261225): the Raspberry Pi file names are 0.7.2 now. The old
+   # commands are kept, commented, for history.
+   # tar -xzf tempest-dashboard-0.7.1-linux-arm64.tar.gz
+   # cd tempest-dashboard-0.7.1-linux-arm64
+   tar -xzf tempest-dashboard-0.7.2-linux-arm64.tar.gz
+   cd tempest-dashboard-0.7.2-linux-arm64
    ./tempest_dashboard
    ```
 
@@ -312,7 +340,11 @@ ways. See [image/README.md](image/README.md) for the full steps.
 <!-- FB Changed (20261225): the Android file name is 0.7.1 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.7.0-android.apk` on the phone, or copy the
 -->
+<!-- FB Changed (20261225): the Android file name is 0.7.2 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.7.1-android.apk` on the phone, or copy the
+   file to the phone.
+-->
+1. Download `tempest-dashboard-0.7.2-android.apk` on the phone, or copy the
    file to the phone.
 2. Open the file. If Android asks, allow this app or browser to install apps.
 3. Open **Tempest Dashboard**.
@@ -330,10 +362,17 @@ The app needs internet access on every platform.
 
 ## What the app shows
 
+<!-- FB Changed (20261225): the gear icon now opens a menu with Settings, About and What's new. The old paragraph is kept, commented, for history.
 The top bar holds the app icon, the station name, buttons for each page, a
 title line with the date and the clock with seconds, the version, an **Edit
 layout** button and a **Settings** button. On Windows and Linux it also has a full screen button that switches
-between a normal window and full screen. Until a station is saved, the top bar
+between a normal window and full screen.
+-->
+The top bar holds the app icon, the station name, buttons for each page, a
+title line with the date and the clock with seconds, the version, an **Edit
+layout** button and a **gear** button. The gear button opens a menu with
+**Settings**, **About** and **What's new**. On Windows and Linux it also has a
+full screen button that switches between a normal window and full screen. Until a station is saved, the top bar
 shows the app name. The strip at the bottom of the screen starts with the data
 age on the far left, before the update times of every data source. At the
 bottom right corner is the scroll bar button, with a large tap target for
@@ -352,24 +391,15 @@ it, when a newer release exists, is **Click to update**.
 <!-- FB Changed (20261224): the ISS row now explains the NASA Spot the Station pass rule, the V magnitude and the pass labels. The old ISS row is kept, commented, for history.
 | ISS spotting | The next visible pass of the International Space Station, with a countdown to the start. Over 24 hours the countdown shows days, hours and minutes; under 24 hours it shows hours, minutes and seconds. While a pass is in view the tile counts up from its start time. A small station icon crosses the top right corner. A world map shows where the station is now, its ground track, your point, and the day and night sides. About 10 minutes before a pass, the visible part of the path is yellow. |
 -->
-| Tile | What it shows |
-| --- | --- |
-| Temperature | Outside temperature, feels like, dew point, today's high and low, the 24 hour difference, and the 10 minute and 1 hour trends. An optional 3h rate is off by default. |
 <!-- FB Changed (20261224): the Wind row now says the compass fills the tile height. The old Wind row is kept, commented, for history.
 | Wind | Wind speed, wind direction, the highest gust today, and a wind compass with one wind sock as its pointer. |
 -->
 <!-- FB Changed (20261224): "grows with the tile" says it more truly, since a narrow tile caps the compass width. The old line is kept, commented, for history.
 | Wind | Wind speed, wind direction, the highest gust today, and a wind compass with one wind sock as its pointer. The compass fills the height of the tile. |
 -->
-| Wind | Wind speed, wind direction, the highest gust today, and a wind compass with one wind sock as its pointer. The compass grows with the tile. |
-| Pressure | Sea level pressure, the 1 hour and 3 hour trends, and today's high and low. The display is a line graph or a round gauge. Inches of mercury use three decimal places. |
-| Rain | A rain gauge and a sky icon, with today's rain total from the WeatherFlow REST forecast current data. The WebSocket daily rain value is not used. The WeatherFlow nearcast (Rain Check) totals are an option in Settings. |
-| Lightning | Lightning strikes near your station today, the distance and time of the last strike, and a count by distance. A bolt flashes when a new strike arrives. |
 <!-- FB Changed (20261224): the lighter night shade was too light to tell day from night. The night side is dark again, with the land and water still visible a little. The old Sun row is kept, commented, for history.
 | Sun | Sunrise, sunset, day length, the UV index and solar radiation, plus an Earth picture with the daylight side bright and the night side shaded so the land and water still show. |
 -->
-| Sun | Sunrise, sunset, day length, the UV index and solar radiation, plus an Earth picture with the daylight side bright and the night side dark. The land and water still show a little at night. |
-| Moon | The moon phase, moonrise, moonset and the next moon phases. |
 <!-- FB Changed (20261224): the ISS row now explains the pass list on the tile, the count button, the view switch and the default view setting. The old ISS row is kept, commented, for history.
 | ISS spotting | The next visible pass of the International Space Station, with a countdown to the start. Over 24 hours the countdown shows days, hours and minutes; under 24 hours it shows hours, minutes and seconds. While a pass is in view the tile counts up from its start time. A small station icon crosses the top right corner. A world map shows where the station is now, its ground track, your point, and the day and night sides. About 10 minutes before a pass, the visible part of the path is yellow. Passes follow the NASA Spot the Station rule: the visible part is in sunlight and more than 5° above the horizon. Each pass shows the height and direction where it appears and disappears, the visible time, the highest point and the estimated brightness (V mag). |
 -->
@@ -393,7 +423,6 @@ it, when a newer release exists, is **Click to update**.
 | ISS spotting | The next visible pass of the International Space Station, with a countdown to the start. Over 24 hours the countdown shows days, hours and minutes; under 24 hours it shows hours, minutes and seconds. While a pass is in view the tile counts up from its start time. A small station icon crosses the top right corner. A world map shows where the station is now, its ground track, your point, and the day and night sides. Under the map, a caption says **Current ISS position**. About 10 minutes before a pass, the visible part of the path is yellow, and the caption says **Upcoming spotting**; while the pass is in view it says **Spotting now**. Passes follow the NASA Spot the Station rule: the visible part is in sunlight and more than 5° above the horizon. When more than one pass is ahead, the tile has a button that shows the number of upcoming passes, for example **3 upcoming**. Press it to switch the tile text to the pass list, with each pass start time, maximum height, visible time and V mag; the world map stays on the tile. Press **Next pass** to return to the next pass details. With one pass the tile shows its details only. The default view, **Next pass** or **Pass list**, is set in the ISS location and days dialog. In a one column tile the tile title sits above the update time. The caption and the text keep a readable size and wrap onto more lines. Each value, such as the maximum height or the pass direction, stays whole and the text wraps only between values. A wide value scales down to fit a very narrow tile, and on the smallest window the direction wraps after the arrow. The pass list count and the map caption wrap by words and scale a long word down instead of splitting it. On a tile two rows high the tile text comes first, and a **Map below** sign shows that scrolling leads to the caption and the map. The sign hides at the end of the scroll, where the map and its caption are in view. On a taller tile the map sits above the text. The tile scrolls when the text is taller than the tile. On the wide and tall tiles the world map fills the room above its caption. The next pass details keep their own size and scroll inside the tile when the text is taller than the space. The tile Text size changes the next pass details: the labels, the countdown, the max height value and the pass list. |
 | ISS spotting | The next visible pass of the International Space Station, with a countdown to the start. Over 24 hours the countdown shows days, hours and minutes; under 24 hours it shows hours, minutes and seconds. While a pass is in view the tile counts up from its start time. A small station icon crosses the top right corner. A world map shows where the station is now, its ground track, your point, and the day and night sides. Under the map, a caption says **Current ISS position**. About 10 minutes before a pass, the visible part of the path is yellow, and the caption says **Upcoming spotting**; while the pass is in view it says **Spotting now**. Passes follow the NASA Spot the Station rule: the visible part is in sunlight and more than 5° above the horizon. When more than one pass is ahead, the tile has a button that shows the number of upcoming passes, for example **3 upcoming**. Press it to switch the tile text to the pass list, with each pass start time, maximum height, visible time and V mag; the world map stays on the tile. Press **Next pass** to return to the next pass details. With one pass the tile shows its details only. The default view, **Next pass** or **Pass list**, is set in the ISS location and days dialog. In a one column tile the tile title sits above the update time. The caption and the text keep a readable size and wrap onto more lines. Each value, such as the maximum height or the pass direction, stays whole and the text wraps only between values. A wide value scales down to fit a very narrow tile, and on the smallest window the direction wraps after the arrow. The pass list count and the map caption wrap by words and scale a long word down instead of splitting it. On a tile two rows high the tile text comes first, and a **Map below** sign shows that scrolling leads to the caption and the map. The sign hides at the end of the scroll, where the map and its caption are in view. On a taller tile the map sits above the text. The tile scrolls when the text is taller than the tile. On the wide and tall tiles the world map fills the room above its caption. The next pass details fit the space at the normal Text size and below. With a larger Text size, the next pass details keep their own size and scroll inside the tile when the text is taller than the space. The tile Text size changes the next pass details: the labels, the countdown, the max height value and the pass list. |
 -->
-| ISS spotting | The next visible pass of the International Space Station, with a countdown to the start. Over 24 hours the countdown shows days, hours and minutes; under 24 hours it shows hours, minutes and seconds. While a pass is in view the tile counts up from its start time. A small station icon crosses the top right corner. A world map shows where the station is now, its ground track, your point, and the day and night sides. Under the map, a caption says **Current ISS position**. About 10 minutes before a pass, the visible part of the path is yellow, and the caption says **Upcoming spotting**; while the pass is in view it says **Spotting now**. Passes follow the NASA Spot the Station rule: the visible part is in sunlight and more than 5° above the horizon. When more than one pass is ahead, the tile has a button that shows the number of upcoming passes, for example **3 upcoming**. Press it to switch the tile text to the pass list, with each pass start time, maximum height, visible time and V mag; the world map stays on the tile. Press **Next pass** to return to the next pass details. With one pass the tile shows its details only. The default view, **Next pass** or **Pass list**, is set in the ISS location and days dialog. In a one column tile the tile title sits above the update time. The caption and the text keep a readable size and wrap onto more lines. Each value, such as the maximum height or the pass direction, stays whole and the text wraps only between values. A wide value scales down to fit a very narrow tile, and on the smallest window the direction wraps after the arrow. The pass list count and the map caption wrap by words and scale a long word down instead of splitting it. On a tile two rows high the tile text comes first, and a **Map below** sign shows that scrolling leads to the caption and the map. The sign hides at the end of the scroll, where the map and its caption are in view. On a taller tile the map sits above the text. The tile scrolls when the text is taller than the tile. On the wide and tall tiles the world map fills the room above its caption. The next pass details fit the space at the normal Text size and below. With a larger Text size, the next pass details keep their own size and scroll inside the tile when the text is taller than the space. The tile Text size changes the next pass details: the labels, the countdown, the max height value and the pass list. In a one column tile the countdown stays on one line at the normal Text size and below, and wraps between its values at a larger Text size. |
 <!-- FB Changed (20261225): added the Santa tracker tile row. -->
 <!-- FB Changed (20261225): the Santa row now says the tile shows a note when the saved or built-in route is in use. The old row is kept, commented, for history.
 | Santa tracker | Santa Claus on a world map. Before the trip starts, the tile shows Santa at the North Pole with a countdown to takeoff. The trip starts at 10:00 UTC on 24 December, when 25 December begins in the first time zone, and lasts 25 hours. During the trip the tile shows Santa where he is now, the city he is in or the next city, a countdown to his arrival or departure, and the presents delivered. After the trip the tile shows Santa back at the North Pole with the presents delivered. The position is calculated on this device from the Google Santa Tracker route. A built-in route keeps the tile working when the feed is not available. |
@@ -404,7 +433,21 @@ it, when a newer release exists, is **Click to update**.
 <!-- FB Changed (20261225): the Santa row now says the times use your clock. The old row is kept, commented, for history.
 | Santa tracker | Santa Claus on a world map. Before the trip starts, the tile shows Santa at the North Pole with a countdown to takeoff. The trip starts at 10:00 UTC on 24 December, when 25 December begins in the first time zone, and lasts 25 hours. During the trip the tile shows Santa where he is now, the city he is in or the next city, the clock time he leaves the city or arrives at the next city, a countdown to his arrival or departure, and the presents delivered. After the trip the tile shows Santa back at the North Pole with the presents delivered and the time of the next takeoff. The map fills all the room the words do not need. The position is calculated on this device from the Google Santa Tracker route. A short note under the values says when the saved route or the built-in route is in use. A built-in route keeps the tile working when the feed is not available. |
 -->
+<!-- FB Changed (20261225): the Santa row now says the time until Santa reaches the latitude and longitude in use, and that the map fills the room above the words on every tile shape. The old row is kept, commented, for history.
 | Santa tracker | Santa Claus on a world map. Before the trip starts, the tile shows Santa at the North Pole with a countdown to takeoff. The trip starts at 10:00 UTC on 24 December, when 25 December begins in the first time zone, and lasts 25 hours. During the trip the tile shows Santa where he is now, the city he is in or the next city, the time he leaves the city and the time he arrives at the next city in your clock, a countdown to his arrival or departure, and the presents delivered. After the trip the tile shows Santa back at the North Pole with the presents delivered and the time of the next takeoff. The map fills all the room the words do not need. The position is calculated on this device from the Google Santa Tracker route. A short note under the values says when the saved route or the built-in route is in use. A built-in route keeps the tile working when the feed is not available. |
+-->
+
+| Tile | What it shows |
+| --- | --- |
+| Temperature | Outside temperature, feels like, dew point, today's high and low, the 24 hour difference, and the 10 minute and 1 hour trends. An optional 3h rate is off by default. |
+| Wind | Wind speed, wind direction, the highest gust today, and a wind compass with one wind sock as its pointer. The compass grows with the tile. |
+| Pressure | Sea level pressure, the 1 hour and 3 hour trends, and today's high and low. The display is a line graph or a round gauge. Inches of mercury use three decimal places. |
+| Rain | A rain gauge and a sky icon, with today's rain total from the WeatherFlow REST forecast current data. The WebSocket daily rain value is not used. The WeatherFlow nearcast (Rain Check) totals are an option in Settings. |
+| Lightning | Lightning strikes near your station today, the distance and time of the last strike, and a count by distance. A bolt flashes when a new strike arrives. |
+| Sun | Sunrise, sunset, day length, the UV index and solar radiation, plus an Earth picture with the daylight side bright and the night side dark. The land and water still show a little at night. |
+| Moon | The moon phase, moonrise, moonset and the next moon phases. |
+| ISS spotting | The next visible pass of the International Space Station, with a countdown to the start. Over 24 hours the countdown shows days, hours and minutes; under 24 hours it shows hours, minutes and seconds. While a pass is in view the tile counts up from its start time. A small station icon crosses the top right corner. A world map shows where the station is now, its ground track, your point, and the day and night sides. Under the map, a caption says **Current ISS position**. About 10 minutes before a pass, the visible part of the path is yellow, and the caption says **Upcoming spotting**; while the pass is in view it says **Spotting now**. Passes follow the NASA Spot the Station rule: the visible part is in sunlight and more than 5° above the horizon. When more than one pass is ahead, the tile has a button that shows the number of upcoming passes, for example **3 upcoming**. Press it to switch the tile text to the pass list, with each pass start time, maximum height, visible time and V mag; the world map stays on the tile. Press **Next pass** to return to the next pass details. With one pass the tile shows its details only. The default view, **Next pass** or **Pass list**, is set in the ISS location and days dialog. In a one column tile the tile title sits above the update time. The caption and the text keep a readable size and wrap onto more lines. Each value, such as the maximum height or the pass direction, stays whole and the text wraps only between values. A wide value scales down to fit a very narrow tile, and on the smallest window the direction wraps after the arrow. The pass list count and the map caption wrap by words and scale a long word down instead of splitting it. On a tile two rows high the tile text comes first, and a **Map below** sign shows that scrolling leads to the caption and the map. The sign hides at the end of the scroll, where the map and its caption are in view. On a taller tile the map sits above the text. The tile scrolls when the text is taller than the tile. On the wide and tall tiles the world map fills the room above its caption. The next pass details fit the space at the normal Text size and below. With a larger Text size, the next pass details keep their own size and scroll inside the tile when the text is taller than the space. The tile Text size changes the next pass details: the labels, the countdown, the max height value and the pass list. In a one column tile the countdown stays on one line at the normal Text size and below, and wraps between its values at a larger Text size. |
+| Santa tracker | Santa Claus on a world map. Before the trip starts, the tile shows Santa at the North Pole with a countdown to takeoff. The trip starts at 10:00 UTC on 24 December, when 25 December begins in the first time zone, and lasts 25 hours. During the trip the tile shows Santa where he is now, the city he is in or the next city, the time he leaves the city and the time he arrives at the next city in your clock, a countdown to his arrival or departure, and the presents delivered. After the trip the tile shows Santa back at the North Pole with the presents delivered and the time of the next takeoff. When a latitude and longitude is in use, the tile says the time until Santa reaches that place, or says when Santa is at that place now. The time uses the closest point of the route ahead to that place, and after the trip it uses the next trip. The map fills all the room the words do not need on every tile shape, and on a short one column tile the map sits above the words. The position is calculated on this device from the Google Santa Tracker route. A short note under the values says when the saved route or the built-in route is in use. A built-in route keeps the tile working when the feed is not available. |
 | Forecast | The WeatherFlow forecast for the next 1 to 7 days. |
 | Alerts | Active weather alerts for your area. Press an alert to open its official page in your browser. |
 | Radar | A radar loop for a national or regional view. Press the tile for a large view. |
@@ -434,9 +477,17 @@ it, when a newer release exists, is **Click to update**.
 
 ### Settings
 
+<!-- FB Changed (20261225): the gear icon now opens a menu; What's new is in that menu and opens on the first start of a version. The old line is kept, commented, for history.
 Press the gear icon to open Settings. Most changes take effect after you press
 **Save and close**. If you try to close with unsaved changes, the app asks
-first. The sections are:
+first.
+-->
+Press the gear icon to open the menu, then press **Settings**. The menu also has
+**About** and **What's new**. **What's new** opens a dialog with the changes in
+every version, newest first, and marks the current version as seen. The same
+dialog opens by itself on the first start of a new version. Most changes take
+effect after you press **Save and close**. If you try to close with unsaved
+changes, the app asks first. The sections are:
 
 - **Report a problem or idea**: at the top of Settings. Opens one report window for bug reports, change requests and new feature ideas. See [Report a problem or idea](#report-a-problem-or-idea).
 - **Station and credentials**: station number, WeatherFlow token, optional
@@ -517,6 +568,8 @@ page, copies the report and asks you to paste it.
 The app reads public weather services. It has no user account or cloud service
 of its own. It needs an internet connection.
 
+<!-- FB Changed (20261225): added the Santa tracker data source row. -->
+
 | Data | Source |
 | --- | --- |
 | Station data, forecast, station statistics, nearcast rain | WeatherFlow Tempest API (REST and WebSocket). Needs your WeatherFlow token. |
@@ -526,7 +579,6 @@ of its own. It needs an internet connection.
 | Alerts | NWS (US) and ECCC (Canada). The MeteoAlarm entry in the alert source file is off and has no feed yet. |
 | Tropical storms | GDACS and NHC. |
 | ISS passes | CelesTrak orbit record (NORAD 25544), calculated on this device. |
-<!-- FB Changed (20261225): added the Santa tracker data source row. -->
 | Santa tracker | Google Santa Tracker route feed (the feed used by the open source Google Santa Tracker web app), calculated on this device. NORAD has no public tracking API. A built-in route is used when the feed is not available. |
 | Map outlines, roads and Earth picture | Natural Earth outlines, U.S. Census Bureau TIGERweb major road and county line overlays, NASA Blue Marble Earth picture. |
 
@@ -589,7 +641,10 @@ example `tempestwx.com/station/12345`. Use digits only.
 
 ### Step 4: Enter your station and token
 
+<!-- FB Changed (20261225): the gear icon now opens a menu with Settings first. The old line is kept, commented, for history.
 1. Press the gear icon (**Settings**) at the top right of the app.
+-->
+1. Press the gear icon at the top right of the app, then press **Settings**.
 2. In **Station and credentials**, type your station number in **Station
    number**.
 3. Paste the token in **WeatherFlow token**. The eye button shows or hides
@@ -628,7 +683,10 @@ To get your latitude and longitude:
 
 Then save them in the app:
 
+<!-- FB Changed (20261225): the gear icon now opens a menu with Settings first. The old line is kept, commented, for history.
 1. Press the gear icon (**Settings**) at the top right of the app.
+-->
+1. Press the gear icon at the top right of the app, then press **Settings**.
 2. In **Location**, paste the first number into **Latitude** and the second
    number into **Longitude**. They are decimal degrees: **Latitude** from -90
    to 90 and **Longitude** from -180 to 180. South and west are negative, for
@@ -882,10 +940,11 @@ not through Google Play.
 ## Project layout
 
 <!-- FB Changed (20261223): added the docs/ folder and the GitHub Pages update helper to the project layout. -->
+<!-- FB Changed (20261225): added the GitHub Pages sync workflow; docs/ and the helper now run on every main change. -->
 
 | Path | Contents |
 | --- | --- |
-| `.github/workflows/` | The release workflow that builds the apps on a version tag, and the workflow that builds the SD card images. |
+| `.github/workflows/` | The release workflow that builds the apps on a version tag, the workflow that builds the SD card images, and the workflow that syncs the help pages to `github_pages` on every push to `main`. |
 | `image/` | The Raspberry Pi image build files, the installer for an existing Pi, and the image guide. |
 | `lib/main.dart` | App start, window setup and error guards. |
 | `lib/app/` | Root app widget and dialog scopes. |
@@ -899,8 +958,8 @@ not through Google Play.
 | `assets/` | App icon, Earth map and map outline files. |
 | `test/` | Unit and widget tests. |
 | `tool/smoke.dart` | Optional network smoke check. |
-| `docs/` | Source files for the GitHub Pages help site and its seed release data. The release workflow syncs this folder to the `github_pages` branch and updates `_data/release.yml` on that branch. |
-| `tool/update_github_pages.py` | Updates the release values in the GitHub Pages `_data/release.yml` file during a release. |
+| `docs/` | Source files for the GitHub Pages help site and its seed release data. The sync workflow copies this folder to the `github_pages` branch on every push to `main`, and the release workflow updates `_data/release.yml` on that branch. |
+| `tool/update_github_pages.py` | Updates the release values in the GitHub Pages `_data/release.yml` file during a release and on every `main` sync. |
 | `LICENSE` | The full text of the GNU General Public License v3.0. |
 | `windows/`, `linux/`, `android/` | Runner folders for the Flutter build. |
 
@@ -955,8 +1014,12 @@ The GitHub release title uses the same stage, for example
 The GitHub release title uses the same stage, for example
 **Tempest Dashboard 0.7.0 Beta**.
 -->
+<!-- FB Changed (20261225): the release title example is 0.7.2 Beta now. The old lines are kept, commented, for history.
 The GitHub release title uses the same stage, for example
 **Tempest Dashboard 0.7.1 Beta**.
+-->
+The GitHub release title uses the same stage, for example
+**Tempest Dashboard 0.7.2 Beta**.
 
 ## How releases are made
 
@@ -1001,9 +1064,11 @@ To make a release:
 3. Update the help pages in `docs/` when a user-facing behavior or help text
    changes. The help site source lives in `docs/` on `main`; edit the page
    there, not on the `github_pages` branch. The release workflow copies
-   `docs/` to `github_pages` and writes the version, stage and current Pi
-   image release into `_data/release.yml` on the `github_pages` branch; the
-   help pages build the download names from that version. The seed in
+   `docs/` to `github_pages` on every push to `main` (and by hand with
+   `workflow_dispatch`), so the help site stays current with every change.
+   The release workflow also writes the version, stage and current Pi image
+   release into `_data/release.yml` on the `github_pages` branch; the help
+   pages build the download names from that version. The seed in
    `docs/_data/release.yml` is for local previews and to seed a missing branch
    file. Do not edit `_data/release.yml` on `github_pages` by hand.
 4. Commit and push the changes to `main`.
@@ -1038,8 +1103,12 @@ To make a release:
    # are kept, commented, for history.
    # git tag -a v0.7.0 -m "Tempest Dashboard 0.7.0 Beta"
    # git push origin v0.7.0
-   git tag -a v0.7.1 -m "Tempest Dashboard 0.7.1 Beta"
-   git push origin v0.7.1
+   # FB Changed (20261225): the tag example is v0.7.2 now. The old commands
+   # are kept, commented, for history.
+   # git tag -a v0.7.1 -m "Tempest Dashboard 0.7.1 Beta"
+   # git push origin v0.7.1
+   git tag -a v0.7.2 -m "Tempest Dashboard 0.7.2 Beta"
+   git push origin v0.7.2
    ```
 
 6. GitHub builds four files and creates the release with a title that shows
@@ -1065,13 +1134,19 @@ To make a release:
    <!-- FB Changed (20261225): the release title example is 0.7.1 now. The old line is kept, commented, for history.
    **Tempest Dashboard 0.7.0 Beta**.
    -->
+   <!-- FB Changed (20261225): the release title example is 0.7.2 now. The old line is kept, commented, for history.
    **Tempest Dashboard 0.7.1 Beta**.
+   -->
+   **Tempest Dashboard 0.7.2 Beta**.
 7. After the release job succeeds, the `update-github-pages` job copies `docs/`
    to the `github_pages` branch and updates its release values. It sets the
    current version and stage, the download file names on the site (from the
    same version), and the latest `pi-image-release-` tag on the Install page.
-   The workflow pushes the result to `github_pages`; GitHub Pages then builds
-   the site from that branch. No manual edit of the `github_pages` branch is
+   The sync workflow also runs on each push to `main`, so later help page
+   edits reach the site without a release. The release, sync and SD image jobs
+   share the `github-pages-sync` group and rebase before they push, so only
+   one job writes to `github_pages` at a time. GitHub Pages then builds the
+   site from that branch. No manual edit of the `github_pages` branch is
    needed.
 8. After the release is published, point the Raspberry Pi installer and image
    files at the new `v<version>` arm64 file and its SHA-256 value from the
@@ -1116,8 +1191,12 @@ To make a release:
    # are kept, commented, for history.
    # git tag -f -a v0.7.0 -m "Tempest Dashboard 0.7.0 Beta"
    # git push --force origin v0.7.0
-   git tag -f -a v0.7.1 -m "Tempest Dashboard 0.7.1 Beta"
-   git push --force origin v0.7.1
+   # FB Changed (20261225): the tag example is v0.7.2 now. The old commands
+   # are kept, commented, for history.
+   # git tag -f -a v0.7.1 -m "Tempest Dashboard 0.7.1 Beta"
+   # git push --force origin v0.7.1
+   git tag -f -a v0.7.2 -m "Tempest Dashboard 0.7.2 Beta"
+   git push --force origin v0.7.2
    ```
 
 <!-- FB Changed (20261223): the example tag and title are for 0.6.2 now. The old paragraph is kept, commented, for history.
@@ -1169,11 +1248,18 @@ used again, even after the release is deleted. To fix a released version,
 make a new release with a new tag name, for example `v0.7.0-beta`. The title
 still shows the version and stage: **Tempest Dashboard 0.7.0 Beta**.
 -->
+<!-- FB Changed (20261225): the example tag and title are for 0.7.2 now. The old paragraph is kept, commented, for history.
 This repository uses immutable releases. After GitHub publishes a release,
 its tag and files cannot be changed. A tag name that had a release cannot be
 used again, even after the release is deleted. To fix a released version,
 make a new release with a new tag name, for example `v0.7.1-beta`. The title
 still shows the version and stage: **Tempest Dashboard 0.7.1 Beta**.
+-->
+This repository uses immutable releases. After GitHub publishes a release,
+its tag and files cannot be changed. A tag name that had a release cannot be
+used again, even after the release is deleted. To fix a released version,
+make a new release with a new tag name, for example `v0.7.2-beta`. The title
+still shows the version and stage: **Tempest Dashboard 0.7.2 Beta**.
 
 The app's update check reads the latest published full release. Mark a
 release as a pre-release on GitHub if the app should not offer it. Keep the
@@ -1231,6 +1317,12 @@ no longer in `docs/`), writes the version, stage and latest
 `pi-image-release-` tag into `_data/release.yml`, and commits and pushes the
 branch. The SD image workflow also updates the Pi image tag in that file when a
 new image pre-release is published.
+
+<!-- FB Changed (20261225): added the workflow that syncs GitHub Pages on every main change. -->
+The separate workflow `.github/workflows/sync-github-pages.yml` runs on every
+push to `main` and by hand. It copies `docs/` to `github_pages` and updates
+the version in `_data/release.yml`, so the help site stays current with every
+change, not only releases.
 
 Each build job passes the commit id to `flutter build` with
 `--dart-define=APP_COMMIT=<commit id>`, so the app shows the commit it was

@@ -746,6 +746,222 @@ List<SantaPoint> santaTrailPoints(
   return points;
 }
 
+/// FB Changed (20261225): how close a city stop must be to the saved latitude
+/// and longitude before Santa counts as at that place while he stays in the
+/// city. About 25 km covers a city and its nearby towns.
+const double santaLocationReachKm = 25.0;
+
+/// FB Changed (20261225): when Santa reaches the latitude and longitude in
+/// use. [atUtc] is the time of the closest approach on the remaining route,
+/// [until] is the time from now to [atUtc], [distanceKm] is how close the
+/// path comes to the place, and [hereNow] is true while Santa stays in the
+/// city at that place.
+class SantaArrival {
+  const SantaArrival({
+    required this.atUtc,
+    required this.until,
+    required this.distanceKm,
+    required this.hereNow,
+  });
+
+  final DateTime atUtc;
+  final Duration until;
+  final double distanceKm;
+  final bool hereNow;
+}
+
+const double _earthRadiusKm = 6371.0088;
+
+/// FB Changed (20261225): the unit vector for a latitude and longitude pair,
+/// so the great circle maths works across the edge of the map.
+List<double> _santaVector(double latitude, double longitude) {
+  const toRad = math.pi / 180.0;
+  final lat = latitude * toRad;
+  final lon = longitude * toRad;
+  final cosLat = math.cos(lat);
+  return <double>[
+    cosLat * math.cos(lon),
+    cosLat * math.sin(lon),
+    math.sin(lat),
+  ];
+}
+
+/// FB Changed (20261225): the dot product of two vectors.
+double _santaDot(List<double> a, List<double> b) {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+/// FB Changed (20261225): the cross product of two vectors.
+List<double> _santaCross(List<double> a, List<double> b) {
+  return <double>[
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
+}
+
+/// FB Changed (20261225): the angle in radians between two unit vectors.
+double _santaAngle(List<double> a, List<double> b) {
+  final dot = _santaDot(a, b).clamp(-1.0, 1.0).toDouble();
+  return math.acos(dot);
+}
+
+/// FB Changed (20261225): the point on the shortest arc from [a] to [b] that
+/// comes closest to [p]. Returns the fraction along the arc, 0 at [a] and 1
+/// at [b], and the angular distance to [p] in radians.
+({double fraction, double distance}) _santaClosestOnArc(
+  List<double> a,
+  List<double> b,
+  List<double> p,
+) {
+  final ab = _santaAngle(a, b);
+  if (ab < 1e-9) {
+    return (fraction: 0.0, distance: _santaAngle(a, p));
+  }
+  final normal = _santaCross(a, b);
+  final normalLength = math.sqrt(_santaDot(normal, normal));
+  if (normalLength < 1e-9) {
+    // Opposite points have no short arc; slerp stays at the start.
+    return (fraction: 0.0, distance: _santaAngle(a, p));
+  }
+  final n = <double>[
+    normal[0] / normalLength,
+    normal[1] / normalLength,
+    normal[2] / normalLength,
+  ];
+  final pn = _santaDot(p, n);
+  final projected = <double>[
+    p[0] - pn * n[0],
+    p[1] - pn * n[1],
+    p[2] - pn * n[2],
+  ];
+  final projectedLength = math.sqrt(_santaDot(projected, projected));
+  if (projectedLength < 1e-9) {
+    // The place is at the pole of the leg's great circle. Every point on the
+    // arc is the same distance away, so the leg start is the first arrival.
+    return (fraction: 0.0, distance: math.pi / 2);
+  }
+  final q = <double>[
+    projected[0] / projectedLength,
+    projected[1] / projectedLength,
+    projected[2] / projectedLength,
+  ];
+  final aq = _santaAngle(a, q);
+  final qb = _santaAngle(q, b);
+  if (aq + qb <= ab + 1e-9) {
+    final fraction = (aq / ab).clamp(0.0, 1.0).toDouble();
+    return (fraction: fraction, distance: _santaAngle(p, q));
+  }
+  final da = _santaAngle(a, p);
+  final db = _santaAngle(b, p);
+  return da <= db
+      ? (fraction: 0.0, distance: da)
+      : (fraction: 1.0, distance: db);
+}
+
+/// FB Changed (20261225): when Santa's route next comes to the latitude and
+/// longitude in use. A place at the city where Santa stays is "here now".
+/// Otherwise every remaining flight leg is checked and the leg with the
+/// closest approach wins; the time of that closest point gives the countdown.
+/// Returns null for a bad route or a place outside the map.
+SantaArrival? santaArrivalAt({
+  required List<SantaStop> stops,
+  required DateTime nowUtc,
+  required double latitude,
+  required double longitude,
+}) {
+  if (stops.length < 2) {
+    return null;
+  }
+  if (!latitude.isFinite || !longitude.isFinite) {
+    return null;
+  }
+  if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+    return null;
+  }
+  if (stops.last.arrivalMs <= stops.first.departureMs) {
+    return null;
+  }
+  final time = nowUtc.toUtc().millisecondsSinceEpoch;
+  final target = _santaVector(latitude, longitude);
+  final reachAngle = santaLocationReachKm / _earthRadiusKm;
+  // While Santa stays in a city at the place, the arrival is now.
+  for (final stop in stops) {
+    if (time < stop.arrivalMs || time > stop.departureMs) {
+      continue;
+    }
+    final angle = _santaAngle(
+      target,
+      _santaVector(stop.latitude, stop.longitude),
+    );
+    if (angle <= reachAngle) {
+      return SantaArrival(
+        atUtc: DateTime.fromMillisecondsSinceEpoch(time, isUtc: true),
+        until: Duration.zero,
+        distanceKm: angle * _earthRadiusKm,
+        hereNow: true,
+      );
+    }
+  }
+  // FB Changed (20261225): the best time is a whole millisecond count.
+  int? bestTime;
+  double bestAngle = double.infinity;
+  for (var index = 1; index < stops.length; index++) {
+    final previous = stops[index - 1];
+    final next = stops[index];
+    final legStart = previous.departureMs;
+    final legEnd = next.arrivalMs;
+    if (legEnd <= legStart || legEnd <= time) {
+      continue;
+    }
+    final fromMs = time > legStart ? time : legStart;
+    final ratio = (fromMs - legStart) / (legEnd - legStart);
+    final aPoint = fromMs <= legStart
+        ? SantaPoint(previous.latitude, previous.longitude)
+        : santaSlerp(
+            SantaPoint(previous.latitude, previous.longitude),
+            SantaPoint(next.latitude, next.longitude),
+            ratio,
+          );
+    final a = _santaVector(aPoint.latitude, aPoint.longitude);
+    final b = _santaVector(next.latitude, next.longitude);
+    final closest = _santaClosestOnArc(a, b, target);
+    final arrivalMs = (fromMs + closest.fraction * (legEnd - fromMs)).round();
+    // FB Changed (20261225): when Santa has already passed the place on the
+    // current leg, the closest point of the rest of that leg is where Santa
+    // is now. That is only an arrival when he is within reach of the place;
+    // otherwise the leg is skipped, so the tile never says "now" for a place
+    // far behind him.
+    if (fromMs == time && arrivalMs <= time) {
+      if (closest.distance <= reachAngle) {
+        return SantaArrival(
+          atUtc: DateTime.fromMillisecondsSinceEpoch(time, isUtc: true),
+          until: Duration.zero,
+          distanceKm: closest.distance * _earthRadiusKm,
+          hereNow: true,
+        );
+      }
+      continue;
+    }
+    final closer = closest.distance < bestAngle - 1e-12;
+    final same = (closest.distance - bestAngle).abs() <= 1e-12;
+    if (closer || (same && (bestTime == null || arrivalMs < bestTime))) {
+      bestAngle = closest.distance;
+      bestTime = arrivalMs;
+    }
+  }
+  if (bestTime == null) {
+    return null;
+  }
+  final atUtc = DateTime.fromMillisecondsSinceEpoch(bestTime, isUtc: true);
+  return SantaArrival(
+    atUtc: atUtc,
+    until: Duration(milliseconds: bestTime > time ? bestTime - time : 0),
+    distanceKm: bestAngle * _earthRadiusKm,
+    hereNow: false,
+  );
+}
+
 String _groupDigits(int value) {
   final text = value.abs().toString();
   final buffer = StringBuffer();

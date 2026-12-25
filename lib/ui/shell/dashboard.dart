@@ -35,6 +35,10 @@ import '../../state/providers.dart';
 // FB Changed (20261222): the footer can show the scrolling alert ticker
 // instead of the age and health text while alerts are active.
 import '../alerts/alert_ticker.dart';
+// FB Changed (20261225): the gear menu opens the About dialog and the What's new
+// dialog as well as Settings.
+import '../about/about_dialog.dart';
+import '../about/whats_new_dialog.dart';
 import '../layout/layout_spec.dart';
 // FB Changed (20261220): the dashboard page now scrolls inside a wide, always
 // visible scrollbar that works on a touch screen.
@@ -328,6 +332,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
               page: _page,
               onPage: (index) => setState(() => _page = index),
               onSettings: _openSettings,
+              // FB Changed (20261225): the gear menu also opens About and What's
+              // new.
+              onAbout: _openAbout,
+              onWhatsNew: _openWhatsNew,
               onLayout: _openLayoutEditor,
               // FB Changed (20261220): the update notice moved from the top
               // bar to the bottom strip. The old top bar lines are kept,
@@ -409,6 +417,36 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
 
   void _openSettings() {
     SettingsScope.maybeOf(context)?.openSettings();
+  }
+
+  // FB Changed (20261225): opens the About dialog from the gear menu. A dialog
+  // error shows a short message and never crashes the dashboard.
+  Future<void> _openAbout() async {
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => const AppAboutDialog(),
+      );
+    } catch (error) {
+      AppLog.instance.warn('About dialog failed: $error');
+    }
+  }
+
+  // FB Changed (20261225): opens the What's new dialog from the gear menu at any
+  // time. A dialog error shows a short message and never crashes the dashboard.
+  Future<void> _openWhatsNew() async {
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        builder: (_) => const WhatsNewDialog(),
+      );
+      // FB Changed (20261225): opening the dialog counts as seen for this
+      // version, so it does not open again on the next start.
+      await ref.read(appControllerProvider).markWhatsNewSeen();
+    } catch (error) {
+      AppLog.instance.warn("What's new dialog failed: $error");
+    }
   }
 
   // FB Changed (20261213): the owner can open the layout editor from the top
@@ -563,6 +601,19 @@ class _TopBar extends StatelessWidget {
     required this.onFullScreen,
   });
   */
+  // FB Changed (20261225): the top bar gets the About and What's new openers
+  // for the gear menu. The old constructor is kept, commented, for history.
+  // const _TopBar({
+  //   required this.station,
+  //   required this.profile,
+  //   required this.pages,
+  //   required this.page,
+  //   required this.onPage,
+  //   required this.onSettings,
+  //   required this.onLayout,
+  //   required this.fullScreen,
+  //   required this.onFullScreen,
+  // });
   const _TopBar({
     required this.station,
     required this.profile,
@@ -570,6 +621,8 @@ class _TopBar extends StatelessWidget {
     required this.page,
     required this.onPage,
     required this.onSettings,
+    required this.onAbout,
+    required this.onWhatsNew,
     required this.onLayout,
     required this.fullScreen,
     required this.onFullScreen,
@@ -581,6 +634,10 @@ class _TopBar extends StatelessWidget {
   final int page;
   final ValueChanged<int> onPage;
   final VoidCallback onSettings;
+  // FB Changed (20261225): openers for the About and What's new entries in the
+  // gear menu.
+  final VoidCallback onAbout;
+  final VoidCallback onWhatsNew;
   final VoidCallback onLayout;
   // FB Changed (20261217): the newer release shown by the orange dot, and the
   // callback that opens the update dialog. Null update keeps the plain
@@ -889,10 +946,66 @@ class _TopBar extends StatelessWidget {
                         icon: const Icon(Icons.dashboard_customize_outlined),
                         tooltip: 'Edit layout',
                       ),
-                      IconButton(
-                        onPressed: onSettings,
+                      // FB Changed (20261225): the gear button opens a menu with
+                      // Settings, About and What's new. The old Settings-only
+                      // button is kept, commented, for history.
+                      // IconButton(
+                      //   onPressed: onSettings,
+                      //   icon: const Icon(Icons.settings_outlined),
+                      //   tooltip: 'Settings',
+                      // ),
+                      PopupMenuButton<String>(
+                        key: const Key('top-menu'),
+                        tooltip: 'Menu',
                         icon: const Icon(Icons.settings_outlined),
-                        tooltip: 'Settings',
+                        onSelected: (value) {
+                          switch (value) {
+                            case 'settings':
+                              onSettings();
+                              break;
+                            case 'about':
+                              onAbout();
+                              break;
+                            case 'whats-new':
+                              onWhatsNew();
+                              break;
+                          }
+                        },
+                        itemBuilder: (context) => const <PopupMenuEntry<String>>[
+                          PopupMenuItem<String>(
+                            key: Key('top-menu-settings'),
+                            value: 'settings',
+                            child: Row(
+                              children: <Widget>[
+                                Icon(Icons.settings_outlined, size: 18),
+                                SizedBox(width: 10),
+                                Text('Settings'),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem<String>(
+                            key: Key('top-menu-about'),
+                            value: 'about',
+                            child: Row(
+                              children: <Widget>[
+                                Icon(Icons.info_outline, size: 18),
+                                SizedBox(width: 10),
+                                Text('About'),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem<String>(
+                            key: Key('top-menu-whats-new'),
+                            value: 'whats-new',
+                            child: Row(
+                              children: <Widget>[
+                                Icon(Icons.new_releases_outlined, size: 18),
+                                SizedBox(width: 10),
+                                Text("What's new"),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                         ],
                       ),

@@ -29,6 +29,9 @@ import 'state/providers.dart';
 // FB Changed (20261221): the Flutter updater window shown while an update is
 // applied. No batch or shell script is used now.
 import 'ui/update/update_helper_app.dart';
+// FB Changed (20261225): the What's new dialog opens once after the first frame
+// on a version the owner has not seen yet.
+import 'ui/about/whats_new_dialog.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -79,6 +82,9 @@ Future<void> main() async {
   // leaves the marker unwritten and the updater restores the old version.
   var startupFailed = false;
   AppPaths? startedPaths;
+  // FB Changed (20261225): keep the controller so the startup code can open the
+  // What's new dialog and save the seen version after the first frame.
+  AppController? startedController;
   Widget app = const _BootApp();
 
   await runZonedGuarded<Future<void>>(() async {
@@ -95,6 +101,9 @@ Future<void> main() async {
     // FB Changed (20261224): keep the app paths so the first frame can write
     // the update started marker when the updater started this copy.
     startedPaths = paths;
+    // FB Changed (20261225): keep the controller for the What's new startup
+    // check below.
+    startedController = controller;
     app = ProviderScope(
       overrides: [
         appControllerProvider.overrideWith((ref) => controller),
@@ -125,6 +134,17 @@ Future<void> main() async {
       // object. The old line is kept, commented, for history.
       // unawaited(markUpdateStarted(startedPaths!));
       unawaited(markUpdateStarted(startedPaths!.supportDir));
+    });
+  }
+  // FB Changed (20261225): open the What's new dialog once after the dashboard
+  // first shows on a version the owner has not seen. A dialog error is only
+  // logged, so startup keeps running.
+  if (!startupFailed && startedController != null) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final context = appNavigatorKey.currentContext;
+      if (context != null) {
+        unawaited(maybeShowWhatsNewOnFirstOpen(context, startedController!));
+      }
     });
   }
 }

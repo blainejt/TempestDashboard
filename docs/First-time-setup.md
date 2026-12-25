@@ -85,7 +85,10 @@ Use digits only.
 
 ## Step 4: Enter your station and token
 
+<!-- FB Changed (20261225): the gear icon now opens a menu with Settings first. The old line is kept, commented, for history.
 1. Press the gear icon (**Settings**) at the top right of the app.
+-->
+1. Press the gear icon at the top right of the app, then press **Settings**.
 2. In **Station and credentials**, type your station number in **Station number**.
 3. Paste the token in **WeatherFlow token**. The eye button shows or hides the token. The copy button copies it. **Forget saved token** deletes the token from this PC.
 4. Press **Save and close**.
@@ -116,7 +119,10 @@ To get your latitude and longitude:
 
 Then save them in the app:
 
+<!-- FB Changed (20261225): the gear icon now opens a menu with Settings first. The old line is kept, commented, for history.
 1. Press the gear icon (**Settings**) at the top right of the app.
+-->
+1. Press the gear icon at the top right of the app, then press **Settings**.
 2. In **Location**, paste the first number into **Latitude** and the second number into **Longitude**. They are decimal degrees: **Latitude** from -90 to 90 and **Longitude** from -180 to 180. South and west are negative, for example `-33.8688` and `151.2093` for Sydney.
 3. Press **Save and close**.
 

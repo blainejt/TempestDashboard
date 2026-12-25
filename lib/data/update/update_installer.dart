@@ -130,6 +130,18 @@ class _UpdateInstallException implements Exception {
   final String message;
 }
 
+// FB Changed (20261225): public install error with a plain message, so the
+// separate installer process can show the same text in its window and in the
+// error note for the next start.
+class UpdateInstallException implements Exception {
+  const UpdateInstallException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 class _UpdateCancelled implements Exception {
   const _UpdateCancelled();
 }
@@ -210,6 +222,10 @@ class UpdateInstallService {
     } on _UpdateCancelled {
       return const UpdateInstallOutcome.cancelled();
     } on _UpdateInstallException catch (error) {
+      return UpdateInstallOutcome.failed(error.message);
+    // FB Changed (20261225): the shared download function throws the public
+    // install error. Show its plain message in the dialog too.
+    } on UpdateInstallException catch (error) {
       return UpdateInstallOutcome.failed(error.message);
     } on TimeoutException {
       return const UpdateInstallOutcome.failed('The download took too long.');
@@ -309,6 +325,15 @@ class UpdateInstallService {
       }
       await _deleteDirIfExistsWhenReady(waitingDir);
       await _deleteDirIfExists(backupDir);
+      // FB Changed (20261225): the separate installer copy and the installer
+      // download folder are removed after the installer process exits too.
+      // Retry when the folder is still locked, like the waiting folder.
+      await _deleteDirIfExistsWhenReady(
+        Directory(_join(updatesDir.path, 'installer')),
+      );
+      await _deleteDirIfExistsWhenReady(
+        Directory(_join(updatesDir.path, 'download')),
+      );
       await _deleteIfExists(pendingFile);
       await _deleteIfExists(errorFile);
       // FB Changed (20261224): remove the new app start marker with the other
@@ -321,6 +346,13 @@ class UpdateInstallService {
     }
   }
 
+  // FB Changed (20261225): the desktop update no longer downloads in the
+  // dashboard. The dashboard copies its app folder to the updates folder,
+  // writes the job with the release file details and starts a separate
+  // installer process from that copy. The installer window downloads, checks
+  // and unpacks the new version, then swaps the files after the dashboard
+  // closes. The old method is kept, commented, for history.
+  /*
   Future<UpdateInstallOutcome> _installDesktop(
     UpdateInfo update,
     String key, {
@@ -492,6 +524,171 @@ class UpdateInstallService {
     }
   }
 
+  */
+  // FB Changed (20261225): prepares the separate installer copy, writes the
+  // job with the download details and starts the installer window. The
+  // dashboard closes after the installer starts; the installer finishes the
+  // update and puts the old files back on any failure.
+  Future<UpdateInstallOutcome> _installDesktop(
+    UpdateInfo update,
+    String key, {
+    required AppPaths paths,
+    required UpdateInstallCancelToken cancel,
+    required void Function(UpdateInstallProgress progress) onProgress,
+  }) async {
+    final targetAppDir = appDir ?? File(Platform.resolvedExecutable).parent;
+    final asset = update.asset;
+    final expected = asset.sha256;
+    if (expected == null ||
+        !RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(expected)) {
+      throw const _UpdateInstallException(
+        'The update file could not be checked. Open the release page to '
+        'download it.',
+      );
+    }
+    final uri = Uri.tryParse(asset.downloadUrl);
+    if (uri == null || !uri.isScheme('https')) {
+      throw const _UpdateInstallException('The update address is not valid.');
+    }
+    if (asset.size <= 0) {
+      throw const _UpdateInstallException(
+        'The update file could not be checked. Open the release page to '
+        'download it.',
+      );
+    }
+    if (cancel.isCancelled) {
+      throw const _UpdateCancelled();
+    }
+    if (!await _isWritable(targetAppDir)) {
+      throw const _UpdateInstallException(
+        'The app folder cannot be changed. Open the release page to download '
+        'the new version.',
+      );
+    }
+    final updatesDir = Directory(_join(paths.supportDir.path, 'updates'));
+    final installerDir = Directory(_join(updatesDir.path, 'installer'));
+    final waitingDir = Directory(_join(updatesDir.path, 'waiting'));
+    final backupDir = Directory(_join(updatesDir.path, 'backup'));
+    final windows = key == 'windows-x64';
+    final pendingFile = File(_join(updatesDir.path, 'pending_update.json'));
+    final errorFile = File(_join(updatesDir.path, 'update_error.txt'));
+    final startedFile = File(updateStartedMarkerPath(updatesDir.path));
+    try {
+      if (!await updatesDir.exists()) {
+        await updatesDir.create(recursive: true);
+      }
+      onProgress(const UpdateInstallProgress(UpdateInstallStage.installing));
+      await _copyAppForInstaller(targetAppDir, installerDir);
+      final exeName = windows ? 'tempest_dashboard.exe' : 'tempest_dashboard';
+      final helperPath = _join(installerDir.path, exeName);
+      if (!await File(helperPath).exists()) {
+        throw const _UpdateInstallException(
+          'The installer could not be prepared. The old version is still in '
+          'use.',
+        );
+      }
+      if (!windows) {
+        await _makeExecutable(File(helperPath));
+      }
+      if (cancel.isCancelled) {
+        throw const _UpdateCancelled();
+      }
+      await _deleteIfExists(startedFile);
+      final job = UpdateJob(
+        version: update.version,
+        waitingDir: waitingDir.path,
+        backupDir: backupDir.path,
+        appDir: targetAppDir.path,
+        errorFile: errorFile.path,
+        executable: exeName,
+        pid: pid,
+        downloadUrl: asset.downloadUrl,
+        sha256: expected,
+        assetSize: asset.size,
+        assetName: asset.name,
+        platformKey: key,
+      );
+      await pendingFile.writeAsString(
+        const JsonEncoder.withIndent('  ').convert(<String, dynamic>{
+          'schema': 'tempest.update_pending/2',
+          ...job.toJson(),
+          'startedUtc': DateTime.now().toUtc().toIso8601String(),
+        }),
+        flush: true,
+      );
+      if (cancel.isCancelled) {
+        throw const _UpdateCancelled();
+      }
+      onProgress(const UpdateInstallProgress(UpdateInstallStage.starting));
+      try {
+        await _launchHelper(helperPath, pendingFile.path);
+      } catch (_) {
+        await _deleteIfExists(pendingFile);
+        throw const _UpdateInstallException('The update could not start.');
+      }
+      _exitApp(0);
+      return const UpdateInstallOutcome.ok(
+        restarting: true,
+        message: 'The installer window will finish the update.',
+      );
+    } on _UpdateCancelled {
+      // FB Changed (20261225): a Cancel before the installer starts removes the
+      // job, the start marker, the waiting folder and the installer copy.
+      await _deleteIfExists(pendingFile);
+      await _deleteIfExists(startedFile);
+      await _deleteDirIfExists(waitingDir);
+      await _deleteDirIfExists(installerDir);
+      rethrow;
+    }
+  }
+
+  // FB Changed (20261225): copies the app folder into the installer folder,
+  // without the userdata folder, so the running dashboard can start this copy
+  // as the separate installer process while it closes.
+  Future<void> _copyAppForInstaller(
+    Directory appDir,
+    Directory installerDir,
+  ) async {
+    await _deleteDirIfExists(installerDir);
+    await installerDir.create(recursive: true);
+    await for (final entity in appDir.list(followLinks: false)) {
+      final name = _pathBaseName(entity.path);
+      if (name.isEmpty ||
+          name.toLowerCase() == portableDataFolderName.toLowerCase()) {
+        continue;
+      }
+      if (entity is Link) {
+        continue;
+      }
+      if (entity is Directory) {
+        await _copyInstallerDir(
+          entity,
+          Directory(_join(installerDir.path, name)),
+        );
+      } else if (entity is File) {
+        await entity.copy(_join(installerDir.path, name));
+      }
+    }
+  }
+
+  Future<void> _copyInstallerDir(Directory source, Directory target) async {
+    await target.create(recursive: true);
+    await for (final entity in source.list(followLinks: false)) {
+      final name = _pathBaseName(entity.path);
+      if (name.isEmpty || entity is Link) {
+        continue;
+      }
+      if (entity is Directory) {
+        await _copyInstallerDir(
+          entity,
+          Directory(_join(target.path, name)),
+        );
+      } else if (entity is File) {
+        await entity.copy(_join(target.path, name));
+      }
+    }
+  }
+
   Future<UpdateInstallOutcome> _installAndroid(
     UpdateInfo update, {
     required AppPaths paths,
@@ -534,6 +731,10 @@ class UpdateInstallService {
     );
   }
 
+  // FB Changed (20261225): the old download code moved into the top-level
+  // downloadUpdateFile function, so the installer process and the Android
+  // install share it. The old method is kept, commented, for history.
+  /*
   Future<File> _downloadAndVerify(
     UpdateInfo update,
     Directory downloadDir, {
@@ -641,6 +842,152 @@ class UpdateInstallService {
         } catch (_) {
           // Closing a client that is already closed is not an app error.
         }
+      }
+    }
+  }
+  */
+  // FB Changed (20261225): Android install uses the shared download function.
+  Future<File> _downloadAndVerify(
+    UpdateInfo update,
+    Directory downloadDir, {
+    required UpdateInstallCancelToken cancel,
+    required void Function(UpdateInstallProgress progress) onProgress,
+  }) async {
+    final asset = update.asset;
+    final expected = asset.sha256;
+    if (expected == null) {
+      throw const UpdateInstallException(
+        'The update file could not be checked. Open the release page to '
+        'download it.',
+      );
+    }
+    return downloadUpdateFile(
+      downloadUrl: asset.downloadUrl,
+      sha256Hex: expected,
+      expectedSize: asset.size,
+      assetName: asset.name,
+      currentVersion: currentVersion,
+      downloadDir: downloadDir,
+      cancel: cancel,
+      onProgress: onProgress,
+      httpClient: _httpClient,
+    );
+  }
+}
+
+// FB Changed (20261225): downloads, checks and verifies one release file. The
+// installer process runs this in its own window; Android install uses it too.
+// A wrong size, wrong SHA-256 or too large file removes the file and throws an
+// UpdateInstallException with a plain message.
+Future<File> downloadUpdateFile({
+  required String downloadUrl,
+  required String sha256Hex,
+  required int expectedSize,
+  required String assetName,
+  required String currentVersion,
+  required Directory downloadDir,
+  required UpdateInstallCancelToken cancel,
+  required void Function(UpdateInstallProgress progress) onProgress,
+  http.Client? httpClient,
+}) async {
+  final uri = Uri.tryParse(downloadUrl);
+  if (uri == null || !uri.isScheme('https')) {
+    throw const UpdateInstallException('The update address is not valid.');
+  }
+  if (!RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(sha256Hex)) {
+    throw const UpdateInstallException(
+      'The update file could not be checked. Open the release page to '
+      'download it.',
+    );
+  }
+  if (!await downloadDir.exists()) {
+    await downloadDir.create(recursive: true);
+  }
+  final file = File(_join(downloadDir.path, _safeFileName(assetName)));
+  await _deleteIfExists(file);
+  final client = httpClient ?? http.Client();
+  final ownClient = httpClient == null;
+  IOSink? sink;
+  try {
+    final request = http.Request('GET', uri);
+    request.headers['User-Agent'] = 'TempestDashboard/$currentVersion';
+    request.headers['Accept'] = 'application/octet-stream';
+    final response = await client.send(request).timeout(updateDownloadTimeout);
+    if (response.statusCode != 200) {
+      throw UpdateInstallException(
+        'GitHub answered with code ${response.statusCode}.',
+      );
+    }
+    final total =
+        response.contentLength ?? (expectedSize > 0 ? expectedSize : null);
+    if (expectedSize > 0 &&
+        response.contentLength != null &&
+        response.contentLength != expectedSize) {
+      throw const UpdateInstallException(
+        'The update file size does not match.',
+      );
+    }
+    if (total != null && total > updateMaxDownloadBytes) {
+      throw const UpdateInstallException('The update file is too large.');
+    }
+    sink = file.openWrite();
+    var received = 0;
+    onProgress(
+      UpdateInstallProgress(
+        UpdateInstallStage.downloading,
+        received: 0,
+        total: total,
+      ),
+    );
+    await for (final chunk in response.stream.timeout(updateDownloadTimeout)) {
+      if (cancel.isCancelled) {
+        throw const _UpdateCancelled();
+      }
+      received += chunk.length;
+      if (received > updateMaxDownloadBytes ||
+          (expectedSize > 0 && received > expectedSize)) {
+        throw const UpdateInstallException('The update file is too large.');
+      }
+      sink.add(chunk);
+      onProgress(
+        UpdateInstallProgress(
+          UpdateInstallStage.downloading,
+          received: received,
+          total: total,
+        ),
+      );
+    }
+    await sink.flush();
+    await sink.close();
+    sink = null;
+    if (cancel.isCancelled) {
+      throw const _UpdateCancelled();
+    }
+    if (expectedSize > 0 && received != expectedSize) {
+      throw const UpdateInstallException('The update file is not complete.');
+    }
+    onProgress(const UpdateInstallProgress(UpdateInstallStage.checking));
+    final actual = await sha256.bind(file.openRead()).first;
+    if (actual.toString().toLowerCase() != sha256Hex.toLowerCase()) {
+      throw const UpdateInstallException(
+        'The update file did not pass the security check.',
+      );
+    }
+    return file;
+  } catch (_) {
+    try {
+      await sink?.close();
+    } catch (_) {
+      // The partial file is removed below.
+    }
+    await _deleteIfExists(file);
+    rethrow;
+  } finally {
+    if (ownClient) {
+      try {
+        client.close();
+      } catch (_) {
+        // Closing a client that is already closed is not an app error.
       }
     }
   }
@@ -975,6 +1322,17 @@ String _join(String a, String b) {
     return '$a$b';
   }
   return '$a${Platform.pathSeparator}$b';
+}
+
+// FB Changed (20261225): the last path part, used when the installer copy of
+// the app folder is made and the userdata folder is skipped.
+String _pathBaseName(String path) {
+  final parts = path
+      .replaceAll('\\', '/')
+      .split('/')
+      .where((part) => part.isNotEmpty)
+      .toList();
+  return parts.isEmpty ? '' : parts.last;
 }
 
 String _safeFileName(String name) {

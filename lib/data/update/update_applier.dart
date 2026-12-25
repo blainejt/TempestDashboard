@@ -43,7 +43,20 @@ const Duration updateHelperMinimumVisible = Duration(seconds: 3);
 const Duration updateHelperFinishDelay = Duration(milliseconds: 250);
 
 /// FB Changed (20261221): the steps shown in the update helper window.
-enum UpdateApplyStage { waiting, backingUp, copying, starting, done }
+/// FB Changed (20261225): the installer window also shows the download, check
+/// and unpack steps before the file swap. The old enum line is kept, commented,
+/// for history.
+// enum UpdateApplyStage { waiting, backingUp, copying, starting, done }
+enum UpdateApplyStage {
+  downloading,
+  checking,
+  unpacking,
+  waiting,
+  backingUp,
+  copying,
+  starting,
+  done,
+}
 
 /// FB Changed (20261221): a plain error message for the update helper window
 /// and for the next app start.
@@ -60,6 +73,18 @@ class UpdateApplyException implements Exception {
 /// holds the old app process id, the waiting folder with the new files, the
 /// backup folder, the app folder and the executable name.
 class UpdateJob {
+  // FB Changed (20261225): the job also carries the download details for the
+  // separate installer process. The old constructor is kept, commented, for
+  // history.
+  // const UpdateJob({
+  //   required this.version,
+  //   required this.waitingDir,
+  //   required this.backupDir,
+  //   required this.appDir,
+  //   required this.errorFile,
+  //   required this.executable,
+  //   required this.pid,
+  // });
   const UpdateJob({
     required this.version,
     required this.waitingDir,
@@ -68,6 +93,13 @@ class UpdateJob {
     required this.errorFile,
     required this.executable,
     required this.pid,
+    // FB Changed (20261225): the installer process downloads, checks and
+    // unpacks this file before it copies the new version in place.
+    this.downloadUrl = '',
+    this.sha256 = '',
+    this.assetSize = 0,
+    this.assetName = '',
+    this.platformKey = '',
   });
 
   final String version;
@@ -77,6 +109,41 @@ class UpdateJob {
   final String errorFile;
   final String executable;
   final int pid;
+  // FB Changed (20261225): the release file the installer downloads. An empty
+  // downloadUrl keeps the old install-only job that is already unpacked.
+  final String downloadUrl;
+  final String sha256;
+  final int assetSize;
+  final String assetName;
+  final String platformKey;
+
+  // FB Changed (20261225): true when the job asks the installer to download the
+  // release file first.
+  bool get hasDownload =>
+      downloadUrl.isNotEmpty ||
+      sha256.isNotEmpty ||
+      assetSize > 0 ||
+      assetName.isNotEmpty ||
+      platformKey.isNotEmpty;
+
+  // FB Changed (20261225): returns a copy of the job with the unpacked app
+  // folder as the waiting folder, which is where the applier copies from.
+  UpdateJob withWaitingDir(String path) {
+    return UpdateJob(
+      version: version,
+      waitingDir: path,
+      backupDir: backupDir,
+      appDir: appDir,
+      errorFile: errorFile,
+      executable: executable,
+      pid: pid,
+      downloadUrl: downloadUrl,
+      sha256: sha256,
+      assetSize: assetSize,
+      assetName: assetName,
+      platformKey: platformKey,
+    );
+  }
 
   /// FB Changed (20261221): writes the job fields for pending_update.json.
   /// The writer and the reader share this list, so they cannot drift apart.
@@ -89,7 +156,55 @@ class UpdateJob {
       'pid': pid,
       'errorFile': errorFile,
       'executable': executable,
+      // FB Changed (20261225): write the download details for the installer
+      // process.
+      'downloadUrl': downloadUrl,
+      'sha256': sha256,
+      'assetSize': assetSize,
+      'assetName': assetName,
+      'platformKey': platformKey,
     };
+  }
+
+  // FB Changed (20261225): checks the download details. A job without download
+  // details is an old install-only job and stays valid. A job with download
+  // details must have a secure https address, a 64 hex digit SHA-256 value, a
+  // positive size within the download limit, a plain file name and a known
+  // platform key, so a damaged or crafted job cannot download another file or
+  // write outside the download folder.
+  bool hasValidDownload() {
+    if (!hasDownload) {
+      return true;
+    }
+    if (downloadUrl.isEmpty ||
+        sha256.isEmpty ||
+        assetSize <= 0 ||
+        assetName.isEmpty ||
+        platformKey.isEmpty) {
+      return false;
+    }
+    if (assetSize > 1024 * 1024 * 1024) {
+      return false;
+    }
+    if (!RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(sha256)) {
+      return false;
+    }
+    if (platformKey != 'windows-x64' &&
+        platformKey != 'linux-x64' &&
+        platformKey != 'linux-arm64') {
+      return false;
+    }
+    if (assetName == '.' ||
+        assetName == '..' ||
+        assetName.contains('/') ||
+        assetName.contains('\\')) {
+      return false;
+    }
+    final uri = Uri.tryParse(downloadUrl);
+    if (uri == null || !uri.isScheme('https')) {
+      return false;
+    }
+    return true;
   }
 
   /// FB Changed (20261221): checks that the folder layout is the one the
@@ -140,6 +255,18 @@ class UpdateJob {
     final errorFile = json['errorFile'];
     final executable = json['executable'];
     final pid = json['pid'];
+    // FB Changed (20261225): read the optional download details. An old job
+    // without these keys keeps empty values.
+    final downloadUrl =
+        json['downloadUrl'] is String ? (json['downloadUrl'] as String).trim() : '';
+    final sha256 =
+        json['sha256'] is String ? (json['sha256'] as String).trim() : '';
+    final assetSize = json['assetSize'] is int ? json['assetSize'] as int : 0;
+    final assetName =
+        json['assetName'] is String ? (json['assetName'] as String).trim() : '';
+    final platformKey = json['platformKey'] is String
+        ? (json['platformKey'] as String).trim()
+        : '';
     if (version is! String ||
         version.trim().isEmpty ||
         waiting is! String ||
@@ -164,11 +291,18 @@ class UpdateJob {
       errorFile: errorFile,
       executable: executable,
       pid: pid,
+      // FB Changed (20261225): pass the optional download details on.
+      downloadUrl: downloadUrl,
+      sha256: sha256,
+      assetSize: assetSize,
+      assetName: assetName,
+      platformKey: platformKey,
     );
     // FB Changed (20261221): a job with a broken folder layout is rejected.
     // The old return line is kept, commented, for history.
     // return UpdateJob(...);
-    return job.hasValidLayout() ? job : null;
+    // FB Changed (20261225): bad download details are rejected too.
+    return job.hasValidLayout() && job.hasValidDownload() ? job : null;
   }
 
   /// FB Changed (20261221): reads the job file. Any read or format problem
@@ -832,6 +966,19 @@ Future<void> _deleteAppContentsExceptUserData(Directory appDir) async {
       continue;
     }
     await entity.delete(recursive: true);
+  }
+}
+
+// FB Changed (20261225): writes the error note for the next app start. The
+// installer process uses this when a download or install step fails before
+// the applier writes its own note.
+Future<void> writeUpdateErrorNote(String errorFile, String message) async {
+  try {
+    final file = File(errorFile);
+    await file.parent.create(recursive: true);
+    await file.writeAsString(message, flush: true);
+  } catch (_) {
+    // A note that cannot be saved must not hide the update error.
   }
 }
 
