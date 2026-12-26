@@ -2,6 +2,9 @@
 // FB Changed (20261225): created this file. It checks the lunar phase shape
 // and the Moon disc painter used by the Moon tile.
 
+// FB Changed (20261226): Completer keeps a Moon picture load open for the
+// widget state test.
+import 'dart:async';
 // FB Changed (20261225): the pixel tests read the raw image bytes and use
 // math for the sample checks.
 import 'dart:math' as math;
@@ -405,6 +408,71 @@ void main() {
     expect(loaded.surface, isNotNull);
     expect(loaded.showDrawnFallback, isFalse);
     expect(loaded.phase, 0.5);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  // FB Changed (20261226): drive the real MoonDisc widget through the loading
+  // state and the picture load failure, so the placeholder and drawn fallback
+  // paths are checked through the widget and not only the painter.
+  testWidgets('the Moon disc widget shows the placeholder then the fallback', (
+    WidgetTester tester,
+  ) async {
+    MoonDiscPainter readPainter() {
+      final CustomPaint paint = tester.widget<CustomPaint>(
+        find.descendant(
+          of: find.byType(MoonDisc),
+          matching: find.byType(CustomPaint),
+        ),
+      );
+      return paint.painter! as MoonDiscPainter;
+    }
+
+    final Completer<ui.Image> pending = Completer<ui.Image>();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 120,
+            height: 120,
+            child: MoonDisc(
+              key: const ValueKey<String>('moon-loading'),
+              phase: 0.5,
+              surfaceLoader: () => pending.future,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final MoonDiscPainter loading = readPainter();
+    expect(loading.surface, isNull);
+    expect(loading.showDrawnFallback, isFalse);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 120,
+            height: 120,
+            child: MoonDisc(
+              key: const ValueKey<String>('moon-failed'),
+              phase: 0.5,
+              surfaceLoader: () async {
+                throw StateError('missing Moon picture');
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    final MoonDiscPainter failed = readPainter();
+    expect(failed.surface, isNull);
+    expect(failed.showDrawnFallback, isTrue);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
   });

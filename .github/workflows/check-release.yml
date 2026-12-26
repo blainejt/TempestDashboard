@@ -1,0 +1,82 @@
+# FB Changed (20261226): added this manual read-only workflow. It runs the
+# release smoke check again for a published app tag or Pi image tag without
+# changing main, the release files or the GitHub Pages branch.
+name: Check release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Published tag: v<version> or pi-image-release-<date>-<version>'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-check:
+    name: Smoke check a published release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      # FB Changed (20261226): accept either a v<version> app tag or a
+      # pi-image-release-<date>-<version> tag, and derive the release kind and
+      # version for the smoke command.
+      - name: Identify the release kind
+        id: release
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          TAG="$(printf '%s' "${INPUT_TAG}" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          if printf '%s\n' "${TAG}" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9._-]+)?$'; then
+            VERSION="${TAG#v}"
+            VERSION="${VERSION%%-*}"
+            echo "kind=app" >> "${GITHUB_OUTPUT}"
+            echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+            echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+          elif printf '%s\n' "${TAG}" | grep -Eq '^pi-image-release-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9._-]+)?$'; then
+            VERSION="$(printf '%s' "${TAG}" | sed -E 's/^pi-image-release-[0-9]{4}-[0-9]{2}-[0-9]{2}-//')"
+            echo "kind=pi" >> "${GITHUB_OUTPUT}"
+            echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+            echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+          else
+            echo "The tag '${TAG}' must look like v<version> or pi-image-release-<date>-<version>." >&2
+            exit 1
+          fi
+      # FB Changed (20261226): the app release check reads the published files
+      # and archives, the Pi files on main and the GitHub Pages release values.
+      - name: Smoke check the published app release
+        if: steps.release.outputs.kind == 'app'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          python3 tool/smoke_release.py app-release \
+            --repo "${GITHUB_REPOSITORY}" \
+            --tag "${RELEASE_TAG}" \
+            --repo-root . \
+            --pages-branch github_pages
+      # FB Changed (20261226): the Pi image release check reads the published
+      # metadata, checksum manifest, image asset details and GitHub Pages values.
+      - name: Smoke check the published Pi image release
+        if: steps.release.outputs.kind == 'pi'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          APP_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          python3 tool/smoke_release.py pi-release \
+            --repo "${GITHUB_REPOSITORY}" \
+            --tag "${RELEASE_TAG}" \
+            --version "${APP_VERSION}" \
+            --pages-branch github_pages \
+            --seed-file docs/_data/release.yml

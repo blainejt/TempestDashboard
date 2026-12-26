@@ -1,0 +1,64 @@
+# FB Changed (20261226): added this workflow. It runs the Python tests, Flutter
+# analyze and Flutter tests on each push to main and each pull request to main,
+# so a regression fails before a release tag is made.
+name: Tests
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.50.3
+
+jobs:
+  python-tests:
+    name: Python tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # FB Changed (20261226): the workflow tests read the YAML files with
+      # PyYAML. Install it only when the runner does not have it.
+      - name: Install PyYAML when missing
+        run: |
+          set -euo pipefail
+          if ! python3 -c "import yaml" >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y python3-yaml
+          fi
+      - name: Run the Python tests
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tool/tests -v
+
+  flutter-checks:
+    name: Flutter analyze and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # FB Changed (20261226): use the same pinned Flutter action and version
+      # as the release workflow, so release builds and tests use one SDK.
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Install Flutter packages
+        run: |
+          set -euo pipefail
+          flutter pub get
+      - name: Analyze the Dart code
+        run: |
+          set -euo pipefail
+          flutter analyze --no-pub
+      - name: Run the Flutter tests
+        run: |
+          set -euo pipefail
+          flutter test --no-pub

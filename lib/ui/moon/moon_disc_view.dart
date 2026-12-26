@@ -78,12 +78,31 @@ class MoonDisc extends StatefulWidget {
   // for the southern hemisphere. The old constructor line is kept, commented,
   // for history.
   // const MoonDisc({super.key, required this.phase});
-  const MoonDisc({super.key, required this.phase, this.southern = false});
+  // FB Changed (20261226): the old constructor line is kept, commented, for
+  // history.
+  // const MoonDisc({super.key, required this.phase, this.southern = false});
+  // FB Changed (20261226): an optional picture loader lets tests show the
+  // loading placeholder and the load-failure fallback with the real widget.
+  // The default keeps the bundled NASA picture.
+  const MoonDisc({
+    super.key,
+    required this.phase,
+    this.southern = false,
+    this.surfaceLoader = loadMoonSurface,
+  });
 
-  final double phase;
+  // FB Changed (20261226): the old field block is kept, commented, for
+  // history because the new constructor sits above it.
+  // final double phase;
   // FB Changed (20261225): true turns the Moon half a circle for the southern
   // hemisphere.
+  // final bool southern;
+  // FB Changed (20261226): the phase, hemisphere and picture loader fields are
+  // declared below the constructor.
+  final double phase;
   final bool southern;
+  // FB Changed (20261226): loads the Moon picture. Null means loadMoonSurface.
+  final Future<ui.Image> Function() surfaceLoader;
 
   @override
   State<MoonDisc> createState() => _MoonDiscState();
@@ -104,7 +123,11 @@ class _MoonDiscState extends State<MoonDisc> {
 
   Future<void> _load() async {
     try {
-      final ui.Image image = await loadMoonSurface();
+      // FB Changed (20261226): use the widget's picture loader so tests can
+      // show the placeholder and the load-failure fallback. The old line is
+      // kept, commented, for history.
+      // final ui.Image image = await loadMoonSurface();
+      final ui.Image image = await widget.surfaceLoader();
       if (!mounted) {
         return;
       }

@@ -1074,6 +1074,38 @@ python3 -m unittest discover -s tool/tests -v
   The release, SD image and finish-release workflows run that tool after each
   release, so a bad archive, published file, Pi file or GitHub Pages value
   fails the workflow run.
+<!-- FB Changed (20261226): the Python tests now include the README and workflow checks, and the workflows now run automatically. -->
+- The same command also runs the README code block checks and the release
+  workflow checks. The workflow checks need PyYAML (`python3 -m pip install
+  pyyaml` or `sudo apt-get install python3-yaml` on Linux).
+- The `.github/workflows/test.yml` workflow runs the Python tests,
+  `flutter analyze` and `flutter test` on every push to `main` and every pull
+  request to `main`.
+<!-- FB Changed (20261226): the old tolerance bullet is kept, commented, for history.
+- The golden image tests allow a small pixel difference of up to 1% so the
+  same approved images work on Windows and Linux. A real visual change still
+  fails. They also compare the Moon loading placeholder and the drawn fallback
+  Moon that shows if the bundled picture fails to load.
+-->
+<!-- FB Changed (20261226): describe the 1% tolerance without claiming the golden images were tested on Linux. -->
+- The golden image tests allow a small pixel difference of up to 1% to reduce
+  small drawing differences between Windows and Linux. A real visual change
+  still fails. They also compare the Moon loading placeholder and the drawn
+  fallback Moon that shows if the bundled picture fails to load.
+<!-- FB Changed (20261226): the old release check bullet is kept, commented, for history.
+- To check a published release again without changing files, start the
+  **Check release** workflow (`.github/workflows/check-release.yml`) with the
+  published tag, for example `v0.7.4` or `pi-image-release-<date>-0.7.4`.
+  The workflow runs the matching `app-release` or `pi-release` smoke check.
+-->
+<!-- FB Changed (20261226): the manual check compares main and live Pages with the release, so limit it to the current release tag. -->
+- To check the current published release again without changing files, start
+  the **Check release** workflow (`.github/workflows/check-release.yml`) with
+  the published tag, for example `v0.7.4` or `pi-image-release-<date>-0.7.4`.
+  The workflow runs the matching `app-release` or `pi-release` smoke check. It
+  checks the Pi files on `main` and the live GitHub Pages values, so use the
+  current release tag. An older tag can fail after `main` moves to a newer
+  version.
 - With the archives from a release build, run
   `python3 tool/smoke_release.py archives --dist dist --version <version>`.
   The `app-release` and `pi-release` subcommands check a published release and

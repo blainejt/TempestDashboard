@@ -13,6 +13,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tempest_dashboard/ui/moon/moon_disc.dart';
 import 'package:tempest_dashboard/ui/moon/moon_disc_view.dart';
+// FB Changed (20261226): use the shared comparator that allows a small pixel
+// difference between operating systems.
+import 'golden_support.dart';
 
 // FB Changed (20261226): the dark tile colour behind the Moon in the approved
 // images. The Moon disc itself is transparent outside its round edge.
@@ -62,6 +65,36 @@ class _MoonCell extends StatelessWidget {
   }
 }
 
+// FB Changed (20261226): one square cell for the Moon loading placeholder and
+// the drawn fallback Moon. showDrawnFallback false draws the neutral grey
+// placeholder while the NASA picture loads; true draws the old Moon surface
+// when the bundled picture cannot load.
+class _MoonStateCell extends StatelessWidget {
+  const _MoonStateCell({
+    required this.phase,
+    required this.showDrawnFallback,
+    this.size = 180.0,
+  });
+
+  final double phase;
+  final bool showDrawnFallback;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: MoonDiscPainter(
+          phase: phase,
+          showDrawnFallback: showDrawnFallback,
+        ),
+      ),
+    );
+  }
+}
+
 // FB Changed (20261226): loads the bundled NASA picture inside runAsync, since
 // the image decode is real async work during a widget test.
 Future<ui.Image> _loadMoonSurfaceForGolden(WidgetTester tester) async {
@@ -84,6 +117,8 @@ Future<void> _expectMoonGolden(
   required Widget child,
   required String goldenPath,
 }) async {
+  // FB Changed (20261226): use the shared comparator for these golden tests.
+  useTempestGoldenComparator(Uri.parse('test/moon_golden_test.dart'));
   const Key boundaryKey = ValueKey<String>('moon-golden-image');
   await tester.pumpWidget(
     Directionality(
@@ -158,6 +193,32 @@ void main() {
       tester,
       child: sheet,
       goldenPath: 'goldens/moon_southern_hemisphere.png',
+    );
+  });
+
+  // FB Changed (20261226): compare the Moon loading placeholder and the drawn
+  // error fallback with their approved image. The left cell is the neutral
+  // grey placeholder shown while the NASA picture loads; the right cell is the
+  // drawn Moon shown if the bundled picture cannot load.
+  testWidgets('the Moon loading placeholder and fallback match the approved image', (
+    WidgetTester tester,
+  ) async {
+    final Widget sheet = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: const <Widget>[
+        // FB Changed (20261226): pass the cell size so the optional size
+        // parameter has a caller. The old lines are kept, commented, for
+        // history.
+        // _MoonStateCell(phase: 0.5, showDrawnFallback: false),
+        // _MoonStateCell(phase: 0.5, showDrawnFallback: true),
+        _MoonStateCell(phase: 0.5, showDrawnFallback: false, size: 180.0),
+        _MoonStateCell(phase: 0.5, showDrawnFallback: true, size: 180.0),
+      ],
+    );
+    await _expectMoonGolden(
+      tester,
+      child: sheet,
+      goldenPath: 'goldens/moon_placeholder_fallback.png',
     );
   });
 }

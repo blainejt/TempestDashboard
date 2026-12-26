@@ -38,7 +38,11 @@ class TempestApp extends ConsumerWidget {
       // title: 'Tempest Console',
       title: appName,
       debugShowCheckedModeBanner: false,
-      theme: _materialTheme(theme),
+      // FB Changed (20261226): use the public theme builder so golden tests
+      // can use the app's real default tile theme. The old line is kept,
+      // commented, for history.
+      // theme: _materialTheme(theme),
+      theme: tempestMaterialTheme(theme),
       // FB Changed (20261220): on Linux a drag scrolls even when a touch
       // screen reports the finger as a mouse. ScrollArea draws its own wide,
       // always visible bar; other scroll views keep the default bar.
@@ -88,7 +92,11 @@ class TempestApp extends ConsumerWidget {
     );
   }
 
-  ThemeData _materialTheme(ThemeSpec? spec) {
+  // FB Changed (20261226): the theme builder is public so golden tests use
+  // the app's real default tile theme. The old method line is kept, commented,
+  // for history.
+  // ThemeData _materialTheme(ThemeSpec? spec) {
+  ThemeData tempestMaterialTheme(ThemeSpec? spec) {
     final background = spec?.background ?? const Color(0xFF050B12);
     final accent = spec?.accent ?? const Color(0xFF36C5F0);
     final text = spec?.text ?? const Color(0xFFE6F1FF);
