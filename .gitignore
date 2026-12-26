@@ -64,3 +64,7 @@ key.properties
 # FB Changed (20261213): old name of the plugin list. The current name is
 # ignored above; this line also covers older Flutter projects.
 .flutter-plugins
+
+# FB Changed (20261226): ignore the golden image diff files that Flutter writes
+# when a golden test fails. The approved golden images are under test/goldens/.
+/test/failures/

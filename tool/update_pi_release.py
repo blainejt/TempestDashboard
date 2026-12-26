@@ -30,7 +30,10 @@ STAGE_CHROOT = "image/pi-gen/stage-console/00-setup/01-run-chroot.sh"
 START_HERE = "image/pi-gen/stage-console/00-setup/files/START-HERE.txt"
 VERIFY_ROOTFS = "image/verify-rootfs.sh"
 IMAGE_README = "image/README.md"
-SD_WORKFLOW = ".github/workflows/sd-image.yml"
+# FB Changed (20261226): the SD image workflow reads the app version from
+# pubspec.yaml, so this helper no longer edits .github/workflows/sd-image.yml.
+# The old line is kept, commented, for history.
+# SD_WORKFLOW = ".github/workflows/sd-image.yml"
 
 # FB Changed (20261225): active shell assignment lines in the Pi files.
 TEMPEST_VERSION_LINE = re.compile(r'^TEMPEST_VERSION="([^"]+)"$')
@@ -470,49 +473,52 @@ def update_image_readme(root: Path, old: str, new: str, date: str) -> None:
     _write(path, lines, newline)
 
 
-def update_sd_workflow(root: Path, old: str, new: str, date: str) -> None:
-    """Update the version text in the SD image workflow."""
-    path = root / SD_WORKFLOW
-    lines, newline = _read(path)
-
-    header_old = (
-        f"# Pi OS SD card images with Tempest Dashboard {old} and WeatherFlow PiConsole"
-    )
-    header = _find(lines, header_old, path, "SD image workflow header line")
-    lines = _insert_after(
-        path,
-        lines,
-        header,
-        [
-            f"# FB Changed ({date}): the images hold Tempest Dashboard {new} now. The old",
-            "# line is kept, commented, for history.",
-            f"# Pi OS SD card images with Tempest Dashboard {new} and WeatherFlow PiConsole",
-        ],
-    )
-
-    note_old = (
-        f'echo "Tempest Dashboard {old} and WeatherFlow PiConsole, preinstalled on Raspberry Pi OS 64-bit Desktop."'
-    )
-    note_index, _ = _find_re(
-        lines,
-        re.compile(r'^(\s*)' + re.escape(note_old) + r"$"),
-        path,
-        "release notes version echo line",
-    )
-    note_line = lines[note_index]
-    indent = _indent_of(note_line)
-    lines = _replace_block(
-        path,
-        lines,
-        note_index,
-        1,
-        [
-            f"{indent}# FB Changed ({date}): the images hold Tempest Dashboard {new} now. The old line is kept, commented, for history.",
-            f"{indent}# {note_old}",
-            f'{indent}echo "Tempest Dashboard {new} and WeatherFlow PiConsole, preinstalled on Raspberry Pi OS 64-bit Desktop."',
-        ],
-    )
-    _write(path, lines, newline)
+# FB Changed (20261226): this helper no longer edits the SD image workflow.
+# The workflow reads the Tempest Dashboard version from pubspec.yaml, so the
+# old function is kept, commented, for history.
+# def update_sd_workflow(root: Path, old: str, new: str, date: str) -> None:
+#     """Update the version text in the SD image workflow."""
+#     path = root / SD_WORKFLOW
+#     lines, newline = _read(path)
+#
+#     header_old = (
+#         f"# Pi OS SD card images with Tempest Dashboard {old} and WeatherFlow PiConsole"
+#     )
+#     header = _find(lines, header_old, path, "SD image workflow header line")
+#     lines = _insert_after(
+#         path,
+#         lines,
+#         header,
+#         [
+#             f"# FB Changed ({date}): the images hold Tempest Dashboard {new} now. The old",
+#             "# line is kept, commented, for history.",
+#             f"# Pi OS SD card images with Tempest Dashboard {new} and WeatherFlow PiConsole",
+#         ],
+#     )
+#
+#     note_old = (
+#         f'echo "Tempest Dashboard {old} and WeatherFlow PiConsole, preinstalled on Raspberry Pi OS 64-bit Desktop."'
+#     )
+#     note_index, _ = _find_re(
+#         lines,
+#         re.compile(r'^(\s*)' + re.escape(note_old) + r"$"),
+#         path,
+#         "release notes version echo line",
+#     )
+#     note_line = lines[note_index]
+#     indent = _indent_of(note_line)
+#     lines = _replace_block(
+#         path,
+#         lines,
+#         note_index,
+#         1,
+#         [
+#             f"{indent}# FB Changed ({date}): the images hold Tempest Dashboard {new} now. The old line is kept, commented, for history.",
+#             f"{indent}# {note_old}",
+#             f'{indent}echo "Tempest Dashboard {new} and WeatherFlow PiConsole, preinstalled on Raspberry Pi OS 64-bit Desktop."',
+#         ],
+#     )
+#     _write(path, lines, newline)
 
 
 def update(root: Path, version: str, sha256: str, date: str) -> bool:
@@ -541,7 +547,10 @@ def update(root: Path, version: str, sha256: str, date: str) -> bool:
     update_start_here(root, old_version, version, date)
     update_verify_rootfs(root, old_version, version, date)
     update_image_readme(root, old_version, version, date)
-    update_sd_workflow(root, old_version, version, date)
+    # FB Changed (20261226): the SD image workflow gets the app version from
+    # pubspec.yaml, so this helper no longer edits it. The old call is kept,
+    # commented, for history.
+    # update_sd_workflow(root, old_version, version, date)
     print(
         f"Updated the Pi installer and SD image files from Tempest Dashboard "
         f"{old_version} to {version}."

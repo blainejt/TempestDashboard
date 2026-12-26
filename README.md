@@ -222,6 +222,10 @@ it also runs on a PC without the Visual C++ Redistributable.
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
    ```
 3. Unpack the file and start the app:
+   <!-- FB Changed (20261226): the old Linux install code block had history
+   comments inside it, so Markdown showed them as directions. The old block is
+   kept, commented, for history. The new block below holds only the commands to
+   run.
    ```sh
    # FB Changed (20261223): the Linux PC file names are 0.6.2 now. The old
    # commands are kept, commented, for history.
@@ -263,6 +267,12 @@ it also runs on a PC without the Visual C++ Redistributable.
    # commands are kept, commented, for history.
    # tar -xzf tempest-dashboard-0.7.3-linux-x64.tar.gz
    # cd tempest-dashboard-0.7.3-linux-x64
+   tar -xzf tempest-dashboard-0.7.4-linux-x64.tar.gz
+   cd tempest-dashboard-0.7.4-linux-x64
+   ./tempest_dashboard
+   ```
+   -->
+   ```sh
    tar -xzf tempest-dashboard-0.7.4-linux-x64.tar.gz
    cd tempest-dashboard-0.7.4-linux-x64
    ./tempest_dashboard
@@ -326,6 +336,10 @@ ways. See [image/README.md](image/README.md) for the full steps.
 -->
 1. Download `tempest-dashboard-0.7.4-linux-arm64.tar.gz`.
 2. Install the system libraries and start the app the same way as on Linux:
+   <!-- FB Changed (20261226): the old Raspberry Pi install code block had
+   history comments inside it, so Markdown showed them as directions. The old
+   block is kept, commented, for history. The new block below holds only the
+   commands to run.
    ```sh
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
    # FB Changed (20261223): the Raspberry Pi file names are 0.6.2 now. The old
@@ -368,6 +382,13 @@ ways. See [image/README.md](image/README.md) for the full steps.
    # commands are kept, commented, for history.
    # tar -xzf tempest-dashboard-0.7.3-linux-arm64.tar.gz
    # cd tempest-dashboard-0.7.3-linux-arm64
+   tar -xzf tempest-dashboard-0.7.4-linux-arm64.tar.gz
+   cd tempest-dashboard-0.7.4-linux-arm64
+   ./tempest_dashboard
+   ```
+   -->
+   ```sh
+   sudo apt-get install libgtk-3-0 libblkid1 liblzma5
    tar -xzf tempest-dashboard-0.7.4-linux-arm64.tar.gz
    cd tempest-dashboard-0.7.4-linux-arm64
    ./tempest_dashboard
@@ -1018,13 +1039,45 @@ The release workflow copies the runtime DLLs into the zip for you.
 
 ### Checks
 
+<!-- FB Changed (20261226): the old Checks code block had a history note inside
+it, so Markdown showed it as a shell comment. The old block is kept, commented,
+for history. The new block below holds only the commands to run.
 ```sh
 flutter analyze
 flutter test
+# FB Changed (20261226): run the Python release tool tests too. The old commands stay above.
+python3 -m unittest discover -s tool/tests -v
+```
+-->
+```sh
+flutter analyze
+flutter test
+python3 -m unittest discover -s tool/tests -v
 ```
 
 - `flutter analyze` checks the Dart code for errors and style problems.
 - `flutter test` runs the unit and widget tests in `test/`.
+- The `test/version_consistency_test.dart` test runs with `flutter test`. It
+  checks the version in all release files and in the tests.
+<!-- FB Changed (20261226): added the golden image test note. -->
+- The golden image tests in `test/moon_golden_test.dart` and
+  `test/globe_golden_test.dart` compare the drawn Moon phases, the southern
+  hemisphere Moon view, the North Pole globe view and the normal globe with the
+  approved PNG images in `test/goldens/`. After a deliberate visual change,
+  check the new pictures and update them with `flutter test --update-goldens`.
+<!-- FB Changed (20261226): added the Python test command for the release tools. -->
+- `python3 -m unittest discover -s tool/tests -v` runs the Python tests for
+  `tool/update_pi_release.py` and `tool/update_github_pages.py`. On Windows, use
+  `py -3` in place of `python3`.
+<!-- FB Changed (20261226): the Python tests now include the release smoke checks too. -->
+- The same command also runs the smoke check tests for `tool/smoke_release.py`.
+  The release, SD image and finish-release workflows run that tool after each
+  release, so a bad archive, published file, Pi file or GitHub Pages value
+  fails the workflow run.
+- With the archives from a release build, run
+  `python3 tool/smoke_release.py archives --dist dist --version <version>`.
+  The `app-release` and `pi-release` subcommands check a published release and
+  the live GitHub Pages values; see `python3 tool/smoke_release.py --help`.
 - Optional network check: `dart run tool/smoke.dart`. It calls real data
   endpoints (GDACS, NHC, NASA GIBS, DWD, EUMETSAT) and prints the result for
   each one. It needs internet access and is not part of the app.
@@ -1082,6 +1135,7 @@ not through Google Play.
 <!-- FB Changed (20261223): added the docs/ folder and the GitHub Pages update helper to the project layout. -->
 <!-- FB Changed (20261225): added the GitHub Pages sync workflow; docs/ and the helper now run on every main change. -->
 
+<!-- FB Changed (20261226): added the smoke_release.py row to the project layout table. -->
 | Path | Contents |
 | --- | --- |
 | `.github/workflows/` | The release workflow that builds the apps on a version tag, the workflow that builds the SD card images, and the workflow that syncs the help pages to `github_pages` on every push to `main`. |
@@ -1101,6 +1155,7 @@ not through Google Play.
 | `docs/` | Source files for the GitHub Pages help site and its seed release data. The sync workflow copies this folder to the `github_pages` branch on every push to `main`, and the release workflow updates `_data/release.yml` on that branch. |
 | `tool/update_github_pages.py` | The shared GitHub Pages publish script: copies `docs/` to `github_pages`, seeds and updates `_data/release.yml`, commits, rebases and pushes. The release, SD image and sync workflows call it. |
 | `tool/update_pi_release.py` | Points the Raspberry Pi installer and SD image files at the new arm64 file and SHA-256 after each release. |
+| `tool/smoke_release.py` | Checks the app archive contents (including the Moon picture and map data), the published app files, the Pi installer and image files, the published Pi image files and the GitHub Pages release values after each release. |
 | `LICENSE` | The full text of the GNU General Public License v3.0. |
 | `windows/`, `linux/`, `android/` | Runner folders for the Flutter build. |
 
@@ -1110,11 +1165,19 @@ not through Google Play.
 
 ## Version and release stage
 
+<!-- FB Changed (20261226): the version check now covers all release files and tests. The old paragraph is kept, commented, for history.
 The app version is kept in `lib/core/app_info.dart` and `pubspec.yaml`. A test
 checks that the two values match. The fallback version in
 `windows/runner/Runner.rc` should match too. `appReleaseDate` in
 `lib/core/app_info.dart` holds the release date shown in the About dialog.
 Update it on every release.
+-->
+The version check in `test/version_consistency_test.dart` checks that the
+version and release date match in `pubspec.yaml`, `lib/core/app_info.dart`,
+`windows/runner/Runner.rc`, `lib/core/changelog.dart`,
+`docs/_data/release.yml`, this README and the test expectations.
+`appReleaseDate` in `lib/core/app_info.dart` holds the release date shown in
+the About dialog. Update it on every release.
 
 The top bar shows the version with a release stage:
 
@@ -1181,9 +1244,17 @@ GitHub Actions builds the apps and creates the release. The workflow file is
 
 To make a release:
 
+<!-- FB Changed (20261226): the release version check now covers more files. The old step text is kept, commented, for history.
 1. Set the same version in `pubspec.yaml`, `lib/core/app_info.dart` and
    `windows/runner/Runner.rc`. Set `appReleaseDate` in
    `lib/core/app_info.dart` to the release date.
+-->
+1. Set the same version in `pubspec.yaml`, `lib/core/app_info.dart`,
+   `windows/runner/Runner.rc`, `lib/core/changelog.dart`,
+   `docs/_data/release.yml`, this README and the test expectations. Set
+   `appReleaseDate` in `lib/core/app_info.dart` and the first date in
+   `lib/core/changelog.dart` to the release date. Run the checks before you tag
+   the release.
 <!-- FB Changed (20261223): the help site source now lives in docs/ on main, and the release workflow updates the GitHub Pages branch after each release. The old steps are kept, commented, for history.
 2. Update the version and file names in this README.
 3. Commit and push the changes to `main`.
@@ -1227,6 +1298,10 @@ To make a release:
 4. Commit and push the changes to `main`.
 5. Make a tag that starts with `v` and push it:
 
+   <!-- FB Changed (20261226): the old release tag code block had history
+   comments inside it, so Markdown showed them as directions. The old block is
+   kept, commented, for history. The new block below holds only the commands to
+   run.
    ```sh
    # FB Changed (20261223): the tag example is v0.6.2 now. The old commands
    # are kept, commented, for history.
@@ -1268,6 +1343,11 @@ To make a release:
    # are kept, commented, for history.
    # git tag -a v0.7.3 -m "Tempest Dashboard 0.7.3 Beta"
    # git push origin v0.7.3
+   git tag -a v0.7.4 -m "Tempest Dashboard 0.7.4 Beta"
+   git push origin v0.7.4
+   ```
+   -->
+   ```sh
    git tag -a v0.7.4 -m "Tempest Dashboard 0.7.4 Beta"
    git push origin v0.7.4
    ```
@@ -1327,6 +1407,9 @@ To make a release:
    When a `pi-image-release-` tag is published, its workflow also updates the
    Pi image link in `_data/release.yml` on `github_pages`.
 -->
+<!-- FB Changed (20261226): the update-pi-images job no longer edits
+.github/workflows/sd-image.yml. The SD image workflow reads the app version
+from pubspec.yaml. The old step is kept, commented, for history.
 8. The `update-pi-images` job runs after each release on its own. It gets the
    new `v<version>` arm64 file and its SHA-256 value from the release, runs
    `tool/update_pi_release.py` to update `image/install-pi-apps.sh`,
@@ -1340,10 +1423,34 @@ To make a release:
    with no manual Pi commit or tag. When the Pi image pre-release is
    published, its workflow also updates the Pi image link in
    `_data/release.yml` on `github_pages`.
+-->
+8. The `update-pi-images` job runs after each release on its own. It gets the
+   new `v<version>` arm64 file and its SHA-256 value from the release, runs
+   `tool/update_pi_release.py` to update `image/install-pi-apps.sh`,
+   `image/pi-gen/stage-console/00-setup/00-run.sh`,
+   `image/pi-gen/stage-console/00-setup/01-run-chroot.sh`,
+   `image/pi-gen/stage-console/00-setup/files/START-HERE.txt`,
+   `image/verify-rootfs.sh` and `image/README.md`, then commits and pushes
+   those changes to `main`, tags `pi-image-release-<date>-<version>` and
+   starts the SD image build. The job does not edit
+   `.github/workflows/sd-image.yml`. The SD image workflow reads the Tempest
+   Dashboard version from `pubspec.yaml` for the release notes, so the job
+   token needs only `contents: write` and `actions: write`, not workflow file
+   access.
+   Both Pi OS images are rebuilt and published for every app release, with no
+   manual Pi commit or tag. When the Pi image pre-release is published, its
+   workflow also updates the Pi image link in `_data/release.yml` on
+   `github_pages`. It also updates the seed Pi image values in
+   `docs/_data/release.yml` on `main`, so local help previews show the same
+   image release.
 9. If a build fails, no release is made. Fix the problem and push the fix to
    `main`. Then move the tag to the new commit and push the tag again. Move a
    tag only when no release was made for it:
 
+   <!-- FB Changed (20261226): the old tag recovery code block had history
+   comments inside it, so Markdown showed them as directions. The old block is
+   kept, commented, for history. The new block below holds only the commands to
+   run.
    ```sh
    # FB Changed (20261223): the tag example is v0.6.2 now. The old commands
    # are kept, commented, for history.
@@ -1388,6 +1495,20 @@ To make a release:
    git tag -f -a v0.7.4 -m "Tempest Dashboard 0.7.4 Beta"
    git push --force origin v0.7.4
    ```
+   -->
+   ```sh
+   git tag -f -a v0.7.4 -m "Tempest Dashboard 0.7.4 Beta"
+   git push --force origin v0.7.4
+   ```
+
+<!-- FB Changed (20261226): added the smoke check step after each release. -->
+10. After each app release and each Pi image release, the workflows run
+    `tool/smoke_release.py`. The release job checks all four app archives
+    before upload, including the Moon picture, the map data and the other
+    bundled app files. The final `smoke-release` jobs in `release.yml`,
+    `sd-image.yml` and `finish-release.yml` check the published app and Pi
+    image files, the Pi installer and image files on `main`, and the live
+    GitHub Pages release values. A failed check fails the workflow run.
 
 <!-- FB Changed (20261223): the example tag and title are for 0.6.2 now. The old paragraph is kept, commented, for history.
 This repository uses immutable releases. After GitHub publishes a release,
@@ -1539,6 +1660,22 @@ files at it, commits and pushes those changes to `main`, tags
 `pi-image-release-<date>-<version>` and starts the SD image workflow at that
 tag. Both Pi OS images are rebuilt and published for every app release, with
 no manual Pi commit or tag.
+
+<!-- FB Changed (20261226): explain the manual finish-release recovery workflow. -->
+If a post-release job fails after the release is published, start the manual
+**Finish release** workflow (`.github/workflows/finish-release.yml`) with the
+release tag, for example `v0.7.4`. You can start it on GitHub under
+**Actions**, **Finish release**, **Run workflow**, or with:
+
+```sh
+gh workflow run finish-release.yml --ref main -f tag=v0.7.4
+```
+
+It checks that `main` still has that release version in `pubspec.yaml` and
+that the release holds the arm64 file. It runs the GitHub Pages update and the
+Pi file update again. It reuses an existing
+`pi-image-release-...-<version>` tag and starts the SD image build only when
+no build for that tag exists yet.
 
 <!-- FB Changed (20261225): explain the one shared GitHub Pages publish script. -->
 The release, SD image and sync workflows all call

@@ -212,12 +212,25 @@ jobs:
     permissions:
       contents: write
     steps:
+      # FB Changed (20261226): check out the tools so the release files can be
+      # checked before publishing.
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
       - name: List the release files
         run: ls -l dist
+      # FB Changed (20261226): check the archive contents before any file is
+      # published: the Moon picture, map data and app files must be present.
+      - name: Smoke check the archive contents
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          VERSION="${VERSION%%-*}"
+          python3 tool/smoke_release.py archives --dist dist --version "${VERSION}"
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -339,16 +352,29 @@ jobs:
   update-pi-images:
     needs: [release]
     runs-on: ubuntu-latest
+    # FB Changed (20261226): share this concurrency group with the manual
+    # finish-release workflow so only one job updates the Pi files, Pi tag and
+    # SD image build at a time. The old job had no concurrency group.
+    concurrency:
+      group: pi-release-update
+      cancel-in-progress: false
     # FB Changed (20261225): the Pi commit updates .github/workflows/sd-image.yml,
     # so the job token also needs workflows write. The old permissions lines are
     # kept, commented, for history.
     # permissions:
     #   contents: write
     #   actions: write
+    # FB Changed (20261226): GITHUB_TOKEN has no workflows permission, and this
+    # job no longer edits .github/workflows/sd-image.yml. The SD image workflow
+    # reads the app version from pubspec.yaml now. The old permissions block below,
+    # which held the invalid workflows: write line, is kept commented for history.
+    # permissions:
+    #   contents: write
+    #   actions: write
+    #   workflows: write
     permissions:
       contents: write
       actions: write
-      workflows: write
     steps:
       - name: Check out main
         uses: actions/checkout@v4
@@ -391,13 +417,23 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # FB Changed (20261226): the Pi commit no longer updates
+          # .github/workflows/sd-image.yml, so the job token does not need
+          # permission to change workflow files. The old git add lines are kept,
+          # commented, for history.
+          # git add image/install-pi-apps.sh \
+          #   image/pi-gen/stage-console/00-setup/00-run.sh \
+          #   image/pi-gen/stage-console/00-setup/01-run-chroot.sh \
+          #   image/pi-gen/stage-console/00-setup/files/START-HERE.txt \
+          #   image/verify-rootfs.sh \
+          #   image/README.md \
+          #   .github/workflows/sd-image.yml
           git add image/install-pi-apps.sh \
             image/pi-gen/stage-console/00-setup/00-run.sh \
             image/pi-gen/stage-console/00-setup/01-run-chroot.sh \
             image/pi-gen/stage-console/00-setup/files/START-HERE.txt \
             image/verify-rootfs.sh \
-            image/README.md \
-            .github/workflows/sd-image.yml
+            image/README.md
           if [ -z "$(git status --porcelain)" ]; then
             echo "The Pi files already point at Tempest Dashboard ${APP_VERSION} and this SHA-256."
             exit 0
@@ -421,3 +457,29 @@ jobs:
           gh workflow run sd-image.yml \
             --repo "${GITHUB_REPOSITORY}" \
             --ref "${PI_TAG}"
+
+  # FB Changed (20261226): added this job. It checks the published app files,
+  # the archive contents, the main Pi input files and the GitHub Pages release
+  # values after the release and update jobs finish. A bad file fails the run.
+  smoke-release:
+    name: Smoke check the published app release
+    needs: [release, update-github-pages, update-pi-images]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Smoke check the published app release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          python3 tool/smoke_release.py app-release \
+            --repo "${GITHUB_REPOSITORY}" \
+            --tag "${RELEASE_TAG}" \
+            --repo-root . \
+            --pages-branch github_pages

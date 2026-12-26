@@ -54,6 +54,9 @@
 # FB Changed (20261225): the images hold Tempest Dashboard 0.7.4 now. The old
 # line is kept, commented, for history.
 # Pi OS SD card images with Tempest Dashboard 0.7.4 and WeatherFlow PiConsole
+# FB Changed (20261226): the release job no longer edits this workflow file.
+# The publish step reads the Tempest Dashboard version from pubspec.yaml, so
+# the version headings above are kept as history only.
 # preinstalled:
 #   - Trixie: current Raspberry Pi OS 64-bit Desktop
 #   - Bookworm: Legacy Raspberry Pi OS 64-bit Desktop
@@ -245,14 +248,28 @@ jobs:
     permissions:
       contents: write
     steps:
+      # FB Changed (20261226): the release notes read the Tempest Dashboard
+      # version from pubspec.yaml, so check out the repository files first.
+      - name: Check out the version file
+        uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
 
       - name: Build the checksum file and release notes
+        # FB Changed (20261226): the release notes read the Tempest Dashboard
+        # version from pubspec.yaml, so the release job does not edit this file.
         run: |
           set -euo pipefail
+          # FB Changed (20261226): read the version from pubspec.yaml. The build
+          # number after + is not part of the shown version.
+          VERSION_LINE="$(grep -m1 '^version:' pubspec.yaml || true)"
+          APP_VERSION="$(printf '%s\n' "${VERSION_LINE}" | tr -d '\r' | sed 's/^version:[[:space:]]*//' | cut -d+ -f1)"
+          if ! echo "${APP_VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "pubspec.yaml has no valid app version." >&2
+            exit 1
+          fi
           cd dist
           cat SHA256SUMS-*.txt > SHA256SUMS.txt
           rm -f SHA256SUMS-*.txt
@@ -292,7 +309,11 @@ jobs:
             # echo "Tempest Dashboard 0.7.2 and WeatherFlow PiConsole, preinstalled on Raspberry Pi OS 64-bit Desktop."
             # FB Changed (20261225): the images hold Tempest Dashboard 0.7.4 now. The old line is kept, commented, for history.
             # echo "Tempest Dashboard 0.7.3 and WeatherFlow PiConsole, preinstalled on Raspberry Pi OS 64-bit Desktop."
-            echo "Tempest Dashboard 0.7.4 and WeatherFlow PiConsole, preinstalled on Raspberry Pi OS 64-bit Desktop."
+            # FB Changed (20261226): the release notes read the version from
+            # pubspec.yaml now. The old fixed version line is kept, commented,
+            # for history.
+            # echo "Tempest Dashboard 0.7.4 and WeatherFlow PiConsole, preinstalled on Raspberry Pi OS 64-bit Desktop."
+            echo "Tempest Dashboard ${APP_VERSION} and WeatherFlow PiConsole, preinstalled on Raspberry Pi OS 64-bit Desktop."
             echo
             echo "## Files"
             echo
@@ -307,7 +328,10 @@ jobs:
             done
             echo "The SHA-256 values are in SHA256SUMS.txt."
             echo
-            echo "If a file has parts with the suffix .part-aa, .part-ab and so on, join the parts before flashing:"
+            # FB Changed (20261226): split runs with -d -a 2, so the part names are
+            # .part-00, .part-01 and so on. The old line is kept, commented, for history.
+            # echo "If a file has parts with the suffix .part-aa, .part-ab and so on, join the parts before flashing:"
+            echo "If a file has parts with the suffix .part-00, .part-01 and so on, join the parts before flashing:"
             echo
             echo '```sh'
             echo 'cat tempest-console-trixie-arm64.img.xz.part-* > tempest-console-trixie-arm64.img.xz'
@@ -386,6 +410,13 @@ jobs:
         with:
           ref: github_pages
           path: pages
+      # FB Changed (20261226): check out main too, so the seed release file on
+      # main can show the new Pi image tag and date after each image release.
+      - name: Check out main for the seed update
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main
       # FB Changed (20261225): the copy, Pi image value update, commit and
       # push steps moved into tool/update_github_pages.py, the one shared
       # GitHub Pages publish script that the release, SD image and sync
@@ -430,3 +461,63 @@ jobs:
             --pages-dir pages \
             --docs-dir docs \
             --pi-image-tag "${GITHUB_REF_NAME}"
+      # FB Changed (20261226): keep the seed release file on main current too, so
+      # local help previews show the same Pi image release as the live site.
+      - name: Update the seed Pi image release values on main
+        run: |
+          set -euo pipefail
+          python3 tool/update_github_pages.py \
+            --seed-file main/docs/_data/release.yml \
+            --pi-image-tag "${GITHUB_REF_NAME}"
+      - name: Commit and push the seed Pi image update
+        working-directory: main
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "The seed Pi image release values are already current."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/_data/release.yml
+          git commit -m "Point the seed Pi image release values at ${GITHUB_REF_NAME}"
+          git pull --rebase origin main
+          git push origin "HEAD:main"
+
+  # FB Changed (20261226): added this job. It checks the published Pi image
+  # release files, the image metadata, checksum manifest and GitHub Pages Pi
+  # image values after the publish and Pages jobs finish.
+  smoke-release:
+    name: Smoke check the published Pi image release
+    needs: [publish, update-github-pages]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the Pi image tag files
+        uses: actions/checkout@v4
+      # FB Changed (20261226): check out main too, so the seed release values
+      # updated by update-github-pages can be checked.
+      - name: Check out main for the seed release values
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main
+      - name: Smoke check the published Pi image release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PI_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION_LINE="$(grep -m1 '^version:' pubspec.yaml || true)"
+          APP_VERSION="$(printf '%s\n' "${VERSION_LINE}" | tr -d '\r' | sed 's/^version:[[:space:]]*//' | cut -d+ -f1)"
+          if ! printf '%s\n' "${APP_VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "pubspec.yaml has no valid app version." >&2
+            exit 1
+          fi
+          python3 tool/smoke_release.py pi-release \
+            --repo "${GITHUB_REPOSITORY}" \
+            --tag "${PI_TAG}" \
+            --version "${APP_VERSION}" \
+            --pages-branch github_pages \
+            --seed-file main/docs/_data/release.yml

@@ -95,8 +95,13 @@ Each release has two compressed images and a `SHA256SUMS.txt` file:
 | `tempest-console-trixie-arm64.img.xz` | Raspberry Pi OS 64-bit Trixie Desktop (current) | First choice for a 64-bit Pi. Gets security updates. |
 | `tempest-console-bookworm-arm64.img.xz` | Raspberry Pi OS 64-bit Bookworm Desktop (Legacy) | Trixie has a problem with your Pi or your hardware. |
 
+<!-- FB Changed (20261226): split runs with -d -a 2, so the part names are
+.part-00, .part-01 and so on. The old lines are kept, commented, for history.
 If an image file is over 2 GB, the release holds it in parts named
 `.part-aa`, `.part-ab` and so on. Join the parts first:
+-->
+If an image file is over 2 GB, the release holds it in parts named
+`.part-00`, `.part-01` and so on. Join the parts first:
 
 ```sh
 cat tempest-console-trixie-arm64.img.xz.part-* > tempest-console-trixie-arm64.img.xz

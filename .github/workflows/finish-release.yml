@@ -1,0 +1,312 @@
+# FB Changed (20261226): added this manual recovery workflow. When a
+# post-release job in release.yml fails after an app release is published,
+# start this workflow by hand with the release tag (for example v0.7.4). It
+# runs the GitHub Pages update and the Raspberry Pi file update, then finds
+# or creates the Pi image tag and starts the SD image build. It reuses an
+# existing Pi image tag and skips an SD image build that already exists, so a
+# partly finished release can be completed again in one step without duplicates.
+name: Finish release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Published app release tag, for example v0.7.4'
+        required: true
+        type: string
+
+# FB Changed (20261226): read-only by default. Each job below asks only for the
+# write permissions it needs.
+permissions:
+  contents: read
+
+jobs:
+  # FB Changed (20261226): check the input tag, the release asset and the main
+  # version before any job writes to the repository.
+  validate:
+    name: Validate the release tag
+    runs-on: ubuntu-latest
+    outputs:
+      release_tag: ${{ steps.release.outputs.release_tag }}
+      app_version: ${{ steps.release.outputs.app_version }}
+      arm64_asset: ${{ steps.release.outputs.arm64_asset }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Check the tag, release asset and main version
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          TAG="$(printf '%s' "${INPUT_TAG}" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          if ! printf '%s\n' "${TAG}" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9._-]+)?$'; then
+            echo "The release tag '${TAG}' must look like v<major>.<minor>.<patch>." >&2
+            exit 1
+          fi
+          VERSION="${TAG#v}"
+          VERSION="${VERSION%%-*}"
+          VERSION_LINE="$(grep -m1 '^version:' pubspec.yaml || true)"
+          PUBSPEC_VERSION="$(printf '%s\n' "${VERSION_LINE}" | tr -d '\r' | sed 's/^version:[[:space:]]*//' | cut -d+ -f1)"
+          if ! printf '%s\n' "${PUBSPEC_VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "pubspec.yaml on main has no valid app version." >&2
+            exit 1
+          fi
+          if [ "${PUBSPEC_VERSION}" != "${VERSION}" ]; then
+            echo "pubspec.yaml on main is ${PUBSPEC_VERSION}, but ${TAG} is version ${VERSION}. Finish the release before main moves to a newer version." >&2
+            exit 1
+          fi
+          ASSET="tempest-dashboard-${VERSION}-linux-arm64.tar.gz"
+          if ! DRAFT="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json isDraft --jq '.isDraft')"; then
+            echo "The GitHub release ${TAG} does not exist or cannot be read." >&2
+            exit 1
+          fi
+          if [ "${DRAFT}" != "false" ]; then
+            echo "The GitHub release ${TAG} is a draft or has no draft state." >&2
+            exit 1
+          fi
+          if ! gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json assets --jq '.assets[].name' | grep -Fxq "${ASSET}"; then
+            echo "The GitHub release ${TAG} does not hold ${ASSET}." >&2
+            exit 1
+          fi
+          {
+            echo "release_tag=${TAG}"
+            echo "app_version=${VERSION}"
+            echo "arm64_asset=${ASSET}"
+          } >> "${GITHUB_OUTPUT}"
+
+  # FB Changed (20261226): run the same GitHub Pages publish script as the
+  # release, SD image and sync workflows. The script is idempotent: it makes a
+  # commit only when the branch needs a change.
+  update-github-pages:
+    name: Update GitHub Pages
+    needs: [validate]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: github-pages-sync
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ needs.validate.outputs.release_tag }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Check out the GitHub Pages branch
+        uses: actions/checkout@v4
+        with:
+          ref: github_pages
+          path: pages
+      - name: Publish the GitHub Pages update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 tool/update_github_pages.py \
+            --pages-dir pages \
+            --docs-dir docs \
+            --tag "${RELEASE_TAG}" \
+            --latest-pi-image-tag
+
+  # FB Changed (20261226): update the Pi files from the published arm64 file,
+  # then reuse or create the Pi image tag and start the SD build only when no
+  # build for that tag exists.
+  update-pi-images:
+    name: Update the Pi files and start the SD image build
+    needs: [validate]
+    runs-on: ubuntu-latest
+    concurrency:
+      # FB Changed (20261226): share the Pi release concurrency group with
+      # release.yml so the manual run and the automatic post-release job do not
+      # update the Pi files, tags or SD build at the same time. The old group is
+      # kept, commented, for history.
+      # group: finish-release-pi
+      group: pi-release-update
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: write
+    env:
+      RELEASE_TAG: ${{ needs.validate.outputs.release_tag }}
+      APP_VERSION: ${{ needs.validate.outputs.app_version }}
+      ARM64_ASSET: ${{ needs.validate.outputs.arm64_asset }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Get the arm64 file SHA-256
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          WORK="${RUNNER_TEMP}/pi-release"
+          rm -rf "${WORK}"
+          mkdir -p "${WORK}"
+          gh release download "${RELEASE_TAG}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --pattern "${ARM64_ASSET}" \
+            --dir "${WORK}"
+          if [ ! -f "${WORK}/${ARM64_ASSET}" ]; then
+            echo "The release file ${ARM64_ASSET} was not downloaded." >&2
+            exit 1
+          fi
+          SHA="$(sha256sum "${WORK}/${ARM64_ASSET}" | awk '{print $1}')"
+          if ! printf '%s\n' "${SHA}" | grep -Eq '^[0-9a-f]{64}$'; then
+            echo "The arm64 file SHA-256 value is not valid." >&2
+            exit 1
+          fi
+          echo "ARM64_SHA256=${SHA}" >> "${GITHUB_ENV}"
+      - name: Update the Pi installer and SD image files
+        run: |
+          set -euo pipefail
+          python3 tool/update_pi_release.py \
+            --version "${APP_VERSION}" \
+            --sha256 "${ARM64_SHA256}"
+      - name: Commit and push the Pi update
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add image/install-pi-apps.sh \
+            image/pi-gen/stage-console/00-setup/00-run.sh \
+            image/pi-gen/stage-console/00-setup/01-run-chroot.sh \
+            image/pi-gen/stage-console/00-setup/files/START-HERE.txt \
+            image/verify-rootfs.sh \
+            image/README.md
+          if git diff --cached --quiet; then
+            echo "The Pi files already point at Tempest Dashboard ${APP_VERSION} and this SHA-256."
+          else
+            git commit -m "Point the Pi installer and SD images at Tempest Dashboard ${APP_VERSION}"
+            git pull --rebase origin main
+            git push origin "HEAD:main"
+          fi
+      # FB Changed (20261226): reuse an existing Pi image tag for this app
+      # version. If none exists, create the usual date and version tag. The
+      # step reports whether it created the tag, so the next step can wait for
+      # a tag push run before it starts a manual run.
+      - name: Find an existing Pi image tag or create one
+        id: pi-tag
+        run: |
+          set -euo pipefail
+          DATE="$(date -u +%Y-%m-%d)"
+          RAW_TAGS="$(git ls-remote --tags --refs origin "refs/tags/pi-image-release-*-${APP_VERSION}")"
+          EXISTING_TAGS="$(printf '%s\n' "${RAW_TAGS}" | sed 's#.*refs/tags/##' | grep -E '^pi-image-release-[0-9]{4}-[0-9]{2}-[0-9]{2}(-[A-Za-z0-9][A-Za-z0-9._-]*)?$' | sort -r || true)"
+          if [ -n "${EXISTING_TAGS}" ]; then
+            PI_TAG="${EXISTING_TAGS%%$'\n'*}"
+            echo "The Pi image tag ${PI_TAG} already exists. It is reused and not created again."
+            TAG_CREATED=0
+          else
+            PI_TAG="pi-image-release-${DATE}-${APP_VERSION}"
+            if [ -n "$(git ls-remote --tags origin "refs/tags/${PI_TAG}")" ]; then
+              echo "The Pi image tag ${PI_TAG} already exists. It is reused and not created again."
+              TAG_CREATED=0
+            else
+              git tag -a "${PI_TAG}" -m "Raspberry Pi OS 64-bit SD images - ${DATE}-${APP_VERSION}"
+              git push origin "${PI_TAG}"
+              echo "Created and pushed the Pi image tag ${PI_TAG}."
+              TAG_CREATED=1
+            fi
+          fi
+          if ! printf '%s\n' "${PI_TAG}" | grep -Eq '^pi-image-release-[0-9]{4}-[0-9]{2}-[0-9]{2}(-[A-Za-z0-9][A-Za-z0-9._-]*)?$'; then
+            echo "The Pi image tag name is not valid: ${PI_TAG}" >&2
+            exit 1
+          fi
+          {
+            echo "pi_tag=${PI_TAG}"
+            echo "tag_created=${TAG_CREATED}"
+          } >> "${GITHUB_OUTPUT}"
+      # FB Changed (20261226): look for an SD image workflow run on the Pi
+      # image tag. If one exists, skip the build. If the tag was new, wait a
+      # short time so a run made by the tag push is seen before starting one.
+      - name: Start the SD image build if it does not exist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PI_TAG: ${{ steps.pi-tag.outputs.pi_tag }}
+          TAG_CREATED: ${{ steps.pi-tag.outputs.tag_created }}
+        run: |
+          set -euo pipefail
+          RUNS_FILE="${RUNNER_TEMP}/sd-image-runs.json"
+          check_runs() {
+            if ! gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/sd-image.yml/runs?branch=${PI_TAG}&per_page=100" > "${RUNS_FILE}"; then
+              echo "Cannot read the SD image workflow runs for ${PI_TAG}." >&2
+              return 1
+            fi
+            python3 - "${RUNS_FILE}" "${PI_TAG}" <<'PY'
+          import json
+          import sys
+
+          path, tag = sys.argv[1], sys.argv[2]
+          try:
+              with open(path, encoding="utf-8") as handle:
+                  data = json.load(handle)
+          except (OSError, ValueError) as exc:
+              print(f"Cannot read the SD image workflow runs: {exc}", file=sys.stderr)
+              raise SystemExit(1)
+          runs = data.get("workflow_runs") if isinstance(data, dict) else None
+          if not isinstance(runs, list):
+              print("The SD image workflow runs answer has no list.", file=sys.stderr)
+              raise SystemExit(1)
+          for run in runs:
+              if isinstance(run, dict) and run.get("head_branch") == tag:
+                  print(
+                      f"{run.get('id')} {run.get('status')} "
+                      f"{run.get('conclusion') or 'pending'} {run.get('html_url')}"
+                  )
+                  break
+          PY
+          }
+          EXISTING_RUN=""
+          if ! EXISTING_RUN="$(check_runs)"; then
+            echo "Cannot check the SD image workflow runs for ${PI_TAG}." >&2
+            exit 1
+          fi
+          if [ -z "${EXISTING_RUN}" ] && [ "${TAG_CREATED}" = "1" ]; then
+            for _ in 1 2 3 4 5 6; do
+              sleep 2
+              if ! EXISTING_RUN="$(check_runs)"; then
+                echo "Cannot check the SD image workflow runs for ${PI_TAG}." >&2
+                exit 1
+              fi
+              if [ -n "${EXISTING_RUN}" ]; then
+                break
+              fi
+            done
+          fi
+          if [ -n "${EXISTING_RUN}" ]; then
+            echo "The SD image build for ${PI_TAG} already exists: ${EXISTING_RUN}. It is not started again."
+          else
+            gh workflow run sd-image.yml --repo "${GITHUB_REPOSITORY}" --ref "${PI_TAG}"
+            echo "Started the SD image build for ${PI_TAG}."
+          fi
+
+  # FB Changed (20261226): added this job. After the recovery jobs finish, it
+  # checks the published app files, archive contents, main Pi files and GitHub
+  # Pages release values for the input tag.
+  smoke-release:
+    name: Smoke check the finished release
+    needs: [validate, update-github-pages, update-pi-images]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Smoke check the published app release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.validate.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          python3 tool/smoke_release.py app-release \
+            --repo "${GITHUB_REPOSITORY}" \
+            --tag "${RELEASE_TAG}" \
+            --repo-root . \
+            --pages-branch github_pages

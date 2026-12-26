@@ -5,6 +5,8 @@
 # The release workflows copy docs/ to the github_pages branch and run this
 # helper, so the help pages, download names and Pi image link stay current.
 # Every file or validation error stops the step with a clear message.
+# FB Changed (20261226): this helper also updates the Pi image tag and date in
+# the main seed docs/_data/release.yml file after each Pi image release.
 
 """Update the release values in the GitHub Pages _data/release.yml file."""
 
@@ -190,6 +192,78 @@ def update(pages_dir: Path, tag: str, pi_image_tag: str) -> bool:
         f"{release_file}: version={current_values['version']}, "
         f"version_label={current_values['version_label']}, "
         f"pi_image_tag={current_values['pi_image_tag']}."
+    )
+    return True
+
+
+# FB Changed (20261226): added this seed update function. After a Pi image
+# release, the seed docs/_data/release.yml on main must show the same image tag
+# and date as the live GitHub Pages file. This function changes only the Pi
+# image lines and keeps the old lines as comments. The update() function above
+# stays for the github_pages branch.
+def update_seed_pi_release(seed_file: Path, pi_image_tag: str) -> bool:
+    """Update the Pi image tag and date in a seed release.yml file.
+
+    FB Changed (20261226): the app version lines are not changed. The old Pi
+    image lines are kept, commented, for history. Return True when the file
+    changed.
+    """
+    tag_text = pi_image_tag.strip()
+    if not tag_text:
+        raise UpdateError("Pass --pi-image-tag with --seed-file.")
+    if not seed_file.is_file():
+        raise UpdateError(f"The seed release file does not exist: {seed_file}")
+    old_values = read_release_values(seed_file)
+    missing = [
+        key
+        for key in ("version", "version_label", "pi_image_tag", "pi_image_date")
+        if not old_values.get(key)
+    ]
+    if missing:
+        raise UpdateError(
+            f"{seed_file}: missing active release values: " + ", ".join(missing)
+        )
+    parsed_tag, parsed_date = parse_pi_tag(tag_text)
+    if (
+        old_values.get("pi_image_tag") == parsed_tag
+        and old_values.get("pi_image_date") == parsed_date
+    ):
+        print(f"The seed Pi image values are already current: {parsed_tag}.")
+        return False
+    try:
+        old_lines = seed_file.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError) as exc:
+        raise UpdateError(f"Cannot read {seed_file}: {exc}") from exc
+    new_lines: list[str] = []
+    commented = 0
+    for line in old_lines:
+        match = VALUE_RE.fullmatch(line)
+        if match and match.group(1) in ("pi_image_tag", "pi_image_date"):
+            new_lines.append(f"# {line}")
+            commented += 1
+        else:
+            new_lines.append(line)
+    if commented != 2:
+        raise UpdateError(
+            f"{seed_file}: expected one active pi_image_tag line and one "
+            f"active pi_image_date line, found {commented}."
+        )
+    today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d")
+    new_lines.extend(
+        [
+            f"# FB Changed ({today}): the seed Pi image values point at the new image release, {parsed_tag}. The old lines are kept, commented, for history.",
+            f'pi_image_tag: "{yaml_quote(parsed_tag)}"',
+            f'pi_image_date: "{yaml_quote(parsed_date)}"',
+        ]
+    )
+    try:
+        with seed_file.open("w", encoding="utf-8", newline="\n") as handle:
+            handle.write("\n".join(new_lines) + "\n")
+    except OSError as exc:
+        raise UpdateError(f"Cannot write {seed_file}: {exc}") from exc
+    print(
+        f"Updated {seed_file}: pi_image_tag={parsed_tag}, "
+        f"pi_image_date={parsed_date}."
     )
     return True
 
@@ -470,13 +544,42 @@ def publish(
 def main(argv: list[str] | None = None) -> int:
     """Parse arguments and run the update with top-level error handling."""
     parser = argparse.ArgumentParser(
-        description="Update the release values in the GitHub Pages help site."
+        # FB Changed (20261226): the script also updates the main seed release
+        # file now. The old description line is kept, commented, for history.
+        # description="Update the release values in the GitHub Pages help site.",
+        description=(
+            "Update the release values in the GitHub Pages help site or the "
+            "main seed release file."
+        ),
     )
+    # FB Changed (20261226): --pages-dir is optional now, because --seed-file
+    # updates only the seed release file on main. The old argument lines are
+    # kept, commented, for history.
+    # parser.add_argument(
+    #     "--pages-dir",
+    #     type=Path,
+    #     required=True,
+    #     help="Folder with the checked out github_pages branch files.",
+    # )
     parser.add_argument(
         "--pages-dir",
         type=Path,
-        required=True,
-        help="Folder with the checked out github_pages branch files.",
+        default=None,
+        help=(
+            "Folder with the checked out github_pages branch files. Required "
+            "unless --seed-file is used."
+        ),
+    )
+    # FB Changed (20261226): added this option to keep the seed
+    # docs/_data/release.yml on main current after each Pi image release.
+    parser.add_argument(
+        "--seed-file",
+        type=Path,
+        default=None,
+        help=(
+            "Seed docs/_data/release.yml file. Update only its Pi image tag and "
+            "date, then exit without copying docs or touching github_pages."
+        ),
     )
     parser.add_argument(
         "--tag",
@@ -550,6 +653,35 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
+        # FB Changed (20261226): --seed-file updates only the seed release file
+        # on main and does not copy docs or touch the github_pages branch. The
+        # old publish-only path is kept below, after this new check.
+        if args.seed_file is not None:
+            if args.pages_dir is not None:
+                raise UpdateError("Use --seed-file or --pages-dir, not both.")
+            # FB Changed (20261226): seed mode uses only --pi-image-tag. Reject
+            # the other publish options, so the caller cannot expect them to
+            # take effect.
+            if (
+                args.tag.strip()
+                or args.latest_pi_image_tag
+                or args.docs_dir is not None
+                or args.pubspec is not None
+                or args.commit_message.strip()
+                or args.branch != "github_pages"
+                or args.skip_push
+                or args.skip_sync
+            ):
+                raise UpdateError(
+                    "--seed-file uses only --pi-image-tag. Remove the other options."
+                )
+            update_seed_pi_release(args.seed_file, args.pi_image_tag)
+            return 0
+        if args.pages_dir is None:
+            raise UpdateError(
+                "Pass --pages-dir to publish GitHub Pages, or pass --seed-file "
+                "to update the seed release file."
+            )
         # FB Changed (20261225): the old call updated release.yml only. The
         # workflows ran the copy, commit and push steps themselves. The shared
         # publish call below owns all of those steps now. The old call is kept,
