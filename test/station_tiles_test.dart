@@ -83,15 +83,28 @@ void main() {
       expect(tester.takeException(), isNull, reason: type);
       expect(find.text(_needsStation), findsOneWidget, reason: type);
     }
-    // A token alone is not enough.
+    // FB Changed (20261226): with the station source rule, a saved token or a
+    // saved station number binds the legacy station runtime, so the tile shows
+    // its waiting text instead of the needs-a-station message. The old lines
+    // are kept, commented, for history.
+    // // A token alone is not enough.
+    // controller.token = 'test-token';
+    // await pumpTile(tester, controller, 'temperature');
+    // expect(find.text(_needsStation), findsOneWidget);
     controller.token = 'test-token';
     await pumpTile(tester, controller, 'temperature');
-    expect(find.text(_needsStation), findsOneWidget);
-    // A station number alone is not enough either.
+    expect(find.text('No observation yet'), findsOneWidget);
+    // FB Changed (20261226): a station number alone binds the legacy runtime
+    // too. The old expectation is kept, commented, for history.
+    // // A station number alone is not enough either.
+    // controller.token = null;
+    // controller.profile.stationId = '123';
+    // await pumpTile(tester, controller, 'temperature');
+    // expect(find.text(_needsStation), findsOneWidget);
     controller.token = null;
     controller.profile.stationId = '123';
     await pumpTile(tester, controller, 'temperature');
-    expect(find.text(_needsStation), findsOneWidget);
+    expect(find.text('No observation yet'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

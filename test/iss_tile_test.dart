@@ -1142,7 +1142,11 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('No visible ISS passes in the next days'), findsOneWidget);
+    // FB Changed (20261226): a location tile with no point now asks for a
+    // location on the tile. The old expectation is kept, commented, for
+    // history.
+    // expect(find.text('No visible ISS passes in the next days'), findsOneWidget);
+    expect(find.text('Set a location on this tile'), findsOneWidget);
     // FB Changed (20261224): no pass means no count or list switch.
     expect(find.byKey(const ValueKey('iss-view-toggle')), findsNothing);
     expect(find.byKey(const ValueKey('iss-pass-list')), findsNothing);
@@ -1153,13 +1157,17 @@ void main() {
     expect(tester.takeException(), isNull);
     // FB Changed (20261221): the no-pass tile also ignores a tap and opens
     // nothing.
-    await tester.tap(find.text('No visible ISS passes in the next days'));
+    // FB Changed (20261226): the no-point text is the location prompt now.
+    // The old lines are kept, commented, for history.
+    // await tester.tap(find.text('No visible ISS passes in the next days'));
+    await tester.tap(find.text('Set a location on this tile'));
     // FB Changed (20261221): the moving icon needs a fixed pump in place of
     // pumpAndSettle. The old line is kept, commented, for history.
     // await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(IssDialog), findsNothing);
-    expect(find.text('No visible ISS passes in the next days'), findsOneWidget);
+    // expect(find.text('No visible ISS passes in the next days'), findsOneWidget);
+    expect(find.text('Set a location on this tile'), findsOneWidget);
     expect(tester.takeException(), isNull);
     // FB Changed (20261221): stop the one second timer and the icon motion.
     await tester.pumpWidget(const SizedBox());
@@ -1230,6 +1238,12 @@ void main() {
     expect(find.text('Layout editor'), findsOneWidget);
     final button = find.byKey(const Key('iss-open-settings'));
     expect(button, findsOneWidget);
+    // FB Changed (20261226): the new location editor makes the ISS row taller,
+    // so the row scrolls the dialog button into view before the tap. The old
+    // direct tap is kept, commented, for history.
+    // await tester.tap(button);
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(find.byType(IssDialog), findsOneWidget);

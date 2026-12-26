@@ -54,6 +54,10 @@ class _MemoryUpdateCache extends UpdateCache {
 
 // FB Changed (20261222): a controller with a layout that has no Alerts tile,
 // so the ticker tests prove the footer works without that tile.
+// FB Changed (20261226): the ticker now follows the Alerts tiles. The test
+// layout puts an Alerts tile on the second page, so the first page stays
+// empty for the dialog tests, and the profile has the default location that
+// the tile uses. The old helper note is kept, commented, for history.
 AppController _controller(Directory support) {
   for (final name in <String>[
     'layouts',
@@ -68,6 +72,11 @@ AppController _controller(Directory support) {
     paths: AppPaths(supportDir: support, cacheDir: support),
     bundle: rootBundle,
   );
+  // FB Changed (20261226): the Alerts tile on page two uses this default
+  // location, the same point the test alerts are written to.
+  controller.profile
+    ..latitude = 40.0
+    ..longitude = -89.0;
   controller.layout = const LayoutSpec(
     id: 'test',
     name: 'Test',
@@ -85,6 +94,25 @@ AppController _controller(Directory support) {
             y: 0,
             w: 12,
             h: 1,
+          ),
+        ],
+      ),
+      // FB Changed (20261226): the Alerts tile that feeds the footer ticker.
+      // It sits on the second page so the first page keeps its old look.
+      // FB Changed (20261226): the page name avoids the text 'Alerts' and the
+      // text 'age ' so the old dashboard checks keep working.
+      PageSpec(
+        id: 'alerts-page',
+        name: 'Second',
+        tiles: <TileSpec>[
+          TileSpec(
+            id: 'alerts',
+            type: 'alerts',
+            title: 'Alerts',
+            x: 0,
+            y: 0,
+            w: 12,
+            h: 5,
           ),
         ],
       ),
@@ -179,7 +207,9 @@ const UpdateInfo _demoUpdate = UpdateInfo(
   // tag: 'v0.7.3-beta',
   // FB Changed (20261225): the app version is 0.7.4 now, so the demo update is 0.7.5 to stay newer than the app. The old line is kept, commented, for history.
   // tag: 'v0.7.4-beta',
-  tag: 'v0.7.5-beta',
+  // FB Changed (20261226): the app version is 0.8.0 now, so the current and next values change. The old line is kept, commented, for history.
+  // tag: 'v0.7.5-beta',
+  tag: 'v0.8.1-beta',
   // version: '0.5.1',
   // FB Changed (20261222): the version is 0.6.1 now. The old line is kept,
   // commented, for history.
@@ -208,7 +238,9 @@ const UpdateInfo _demoUpdate = UpdateInfo(
   // version: '0.7.3',
   // FB Changed (20261225): the app version is 0.7.4 now, so the demo update is 0.7.5 to stay newer than the app. The old line is kept, commented, for history.
   // version: '0.7.4',
-  version: '0.7.5',
+  // FB Changed (20261226): the app version is 0.8.0 now, so the current and next values change. The old line is kept, commented, for history.
+  // version: '0.7.5',
+  version: '0.8.1',
   notes: 'Test update',
   releasePageUrl:
       // FB Changed (20261222): the app version is 0.5.1 now, so the demo update is 0.5.2 to stay newer than the app. The old line is kept, commented, for history.
@@ -239,7 +271,9 @@ const UpdateInfo _demoUpdate = UpdateInfo(
       // 'https://github.com/blainejt/TempestDashboard/releases/tag/v0.7.3-beta',
       // FB Changed (20261225): the app version is 0.7.4 now, so the demo update is 0.7.5 to stay newer than the app. The old line is kept, commented, for history.
       // 'https://github.com/blainejt/TempestDashboard/releases/tag/v0.7.4-beta',
-      'https://github.com/blainejt/TempestDashboard/releases/tag/v0.7.5-beta',
+      // FB Changed (20261226): the app version is 0.8.0 now, so the current and next values change. The old line is kept, commented, for history.
+      // 'https://github.com/blainejt/TempestDashboard/releases/tag/v0.7.5-beta',
+      'https://github.com/blainejt/TempestDashboard/releases/tag/v0.8.1-beta',
   asset: UpdateAsset(
     // FB Changed (20261222): the app version is 0.5.1 now, so the demo update is 0.5.2 to stay newer than the app. The old line is kept, commented, for history.
     // name: 'tempest-dashboard-0.5.1-windows-x64.zip',
@@ -269,7 +303,9 @@ const UpdateInfo _demoUpdate = UpdateInfo(
     // name: 'tempest-dashboard-0.7.3-windows-x64.zip',
     // FB Changed (20261225): the app version is 0.7.4 now, so the demo update is 0.7.5 to stay newer than the app. The old line is kept, commented, for history.
     // name: 'tempest-dashboard-0.7.4-windows-x64.zip',
-    name: 'tempest-dashboard-0.7.5-windows-x64.zip',
+    // FB Changed (20261226): the app version is 0.8.0 now, so the current and next values change. The old line is kept, commented, for history.
+    // name: 'tempest-dashboard-0.7.5-windows-x64.zip',
+    name: 'tempest-dashboard-0.8.1-windows-x64.zip',
     // downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.5.1-beta/tempest-dashboard-0.5.1-windows-x64.zip',
     // FB Changed (20261222): the version is 0.6.1 now. The old line is kept,
     // commented, for history.
@@ -298,7 +334,9 @@ const UpdateInfo _demoUpdate = UpdateInfo(
     // downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.7.3-beta/tempest-dashboard-0.7.3-windows-x64.zip',
     // FB Changed (20261225): the app version is 0.7.4 now, so the demo update is 0.7.5 to stay newer than the app. The old line is kept, commented, for history.
     // downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.7.4-beta/tempest-dashboard-0.7.4-windows-x64.zip',
-    downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.7.5-beta/tempest-dashboard-0.7.5-windows-x64.zip',
+    // FB Changed (20261226): the app version is 0.8.0 now, so the current and next values change. The old line is kept, commented, for history.
+    // downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.7.5-beta/tempest-dashboard-0.7.5-windows-x64.zip',
+    downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.8.1-beta/tempest-dashboard-0.8.1-windows-x64.zip',
     size: 10,
   ),
 );
@@ -349,7 +387,12 @@ void main() {
   // of the update link and scroll bar button.
   // FB Changed (20261222): the footer badge now shows only the total count,
   // not the type counts.
-  testWidgets('active alerts scroll in the footer without an Alerts tile', (
+  // FB Changed (20261226): the ticker follows the Alerts tiles in the layout
+  // now, so this test uses a layout with an Alerts tile on the second page.
+  // The old test name (without an Alerts tile) is kept, commented, for
+  // history.
+  // testWidgets('active alerts scroll in the footer without an Alerts tile', (
+  testWidgets('active alerts scroll in the footer from the Alerts tile', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(760, 500);

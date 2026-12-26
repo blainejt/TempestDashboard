@@ -4,6 +4,8 @@
 // and never logs the value.
 
 import 'dart:io';
+// FB Changed (20261226): temporary debug import, kept commented for history.
+// import 'package:flutter/foundation.dart';
 
 import 'log.dart';
 
@@ -29,7 +31,10 @@ class SecretStore {
       await parent.create(recursive: true);
     }
     await file.writeAsString(value.trim(), flush: true);
+    // FB Changed (20261226): temporary debug lines, kept commented for history.
+    // debugPrint('DBG secret: file written');
     await _restrict(file, parent);
+    // debugPrint('DBG secret: restricted');
   }
 
   Future<void> clear(File file) async {

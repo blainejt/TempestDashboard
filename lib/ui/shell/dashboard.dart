@@ -324,9 +324,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
               // the app name, Tempest Dashboard. The old text is kept,
               // commented, for history.
               // ? 'Tempest Console'
-              station: controller.profile.stationName.isEmpty
-                  ? appName
-                  : controller.profile.stationName,
+              // FB Changed (20261226): the caption always shows the app name.
+              // Station names show on the tiles and tile titles now. The old
+              // station name lines are kept, commented, for history.
+              // station: controller.profile.stationName.isEmpty
+              //     ? appName
+              //     : controller.profile.stationName,
+              station: appName,
               profile: controller.profile,
               pages: pages,
               page: _page,
@@ -384,7 +388,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
               // saved ticker choice, the clock style and the dialog opener.
               // The alerts poll runs on every page, so the ticker works even
               // when no Alerts tile is on the layout.
+              // FB Changed (20261226): the ticker now follows the Alerts tiles
+              // in the layout. The old note above and the old single alerts
+              // line are kept, commented, for history.
+              // alerts: controller.alerts,
               alerts: controller.alerts,
+              locatedAlerts: controller.tickerAlerts,
               hour12: controller.profile.hour12,
               // FB Changed (20261222): the footer ticker X hides the ticker
               // only for this session; the footer alert button brings it back.
@@ -500,7 +509,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
   // message, never a crash.
   Future<void> _openAlertsDialog() async {
     final controller = ref.read(appControllerProvider);
-    final alerts = controller.alerts;
+    // FB Changed (20261226): the dialog follows the layout's Alerts tiles, the
+    // same list as the ticker. The old line is kept, commented, for history.
+    // final alerts = controller.alerts;
+    final located = controller.tickerAlerts;
+    final alerts = located
+        .map((entry) => entry.alert)
+        .toList(growable: false);
     // FB Changed (20261222): the ticker also opens details for one alert.
     // The old guard is kept, commented, for history.
     // if (alerts.length < 2 || !mounted) {
@@ -531,16 +546,26 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
         builder: (_) => AnimatedBuilder(
           animation: controller,
           builder: (context, _) {
-            final current = controller.alerts;
+            // FB Changed (20261226): use the located ticker alerts, so an
+            // alert that expires or changes stays in step with the layout
+            // and its location label. The old lines are kept, commented, for
+            // history.
+            // final current = controller.alerts;
+            final currentLocated = controller.tickerAlerts;
+            final current = currentLocated
+                .map((entry) => entry.alert)
+                .toList(growable: false);
             if (current.length == 1) {
               return AlertDetailDialog(
                 alert: current.first,
                 hour12: controller.profile.hour12,
+                locationLabel: currentLocated.first.locationLabel,
               );
             }
             return AlertListDialog(
               alerts: current,
               hour12: controller.profile.hour12,
+              locatedAlerts: currentLocated,
             );
           },
         ),
@@ -1179,7 +1204,11 @@ class _GridPage extends StatelessWidget {
                         ? const SizedBox.shrink()
                         : TileFrame(
                             title: tile.title,
-                            updatedAt: controller.updatedForTile(tile.type),
+                            // FB Changed (20261226): station tiles show their
+                            // own runtime data time. The old line is kept,
+                            // commented, for history.
+                            // updatedAt: controller.updatedForTile(tile.type),
+                            updatedAt: controller.updatedForSource(tile),
                             child: TileBuilder(
                               tile: tile,
                               controller: controller,
@@ -1212,6 +1241,10 @@ class _StatusStrip extends StatelessWidget {
     // saved ticker switch, the clock style and the callback that opens the
     // full alert list. Empty alerts keep the old footer layout.
     this.alerts = const <WeatherAlert>[],
+    // FB Changed (20261226): alerts from the layout's Alerts tiles. When this
+    // is given, an empty list means no Alerts tile or no alerts, so no ticker
+    // shows. Null keeps the old footer rule over alerts.
+    this.locatedAlerts,
     this.hour12 = false,
     this.showAlertTicker = false,
     this.onOpenAlerts,
@@ -1236,6 +1269,9 @@ class _StatusStrip extends StatelessWidget {
   // FB Changed (20261222): the active alerts, clock style, ticker switch and
   // dialog opener for the footer ticker.
   final List<WeatherAlert> alerts;
+  // FB Changed (20261226): alerts from the layout's Alerts tiles, with their
+  // location labels. Null keeps the old footer behavior.
+  final List<LocatedAlert>? locatedAlerts;
   final bool hour12;
   final bool showAlertTicker;
   final VoidCallback? onOpenAlerts;
@@ -1284,7 +1320,14 @@ class _StatusStrip extends StatelessWidget {
         final badItems = health.badItems;
         final worstState = health.worstState;
         final statusSummary = health.statusSummary;
-        final tickerActive = showAlertTicker && alerts.isNotEmpty;
+        // FB Changed (20261226): the ticker follows the located alerts when
+        // they are given, so a layout without an Alerts tile shows no ticker.
+        // The old line is kept, commented, for history.
+        // final tickerActive = showAlertTicker && alerts.isNotEmpty;
+        final hasAlerts = locatedAlerts != null
+            ? locatedAlerts!.isNotEmpty
+            : alerts.isNotEmpty;
+        final tickerActive = showAlertTicker && hasAlerts;
         return Container(
           // FB Changed (20261220): taller footer for finger friendly controls.
           // The old height is kept, commented, for history.
@@ -1360,6 +1403,9 @@ class _StatusStrip extends StatelessWidget {
                 Expanded(
                   child: AlertTicker(
                     alerts: alerts,
+                    // FB Changed (20261226): pass the located alerts so the
+                    // ticker shows the location labels when needed.
+                    locatedAlerts: locatedAlerts,
                     hour12: hour12,
                     // FB Changed (20261222): the ticker also opens the details
                     // dialog for one alert, so the callback is always passed.
@@ -1496,7 +1542,11 @@ class _StatusStrip extends StatelessWidget {
               // switch off, onShowTicker is null and the footer has no alert
               // button. The old condition is kept, commented, for history.
               // if (alerts.isNotEmpty)
-              if (alerts.isNotEmpty && onShowTicker != null)
+              // FB Changed (20261226): the alert button follows the same
+              // located alert rule as the ticker. The old condition is kept,
+              // commented, for history.
+              // if (alerts.isNotEmpty && onShowTicker != null)
+              if (hasAlerts && onShowTicker != null)
                 IconButton(
                   key: const Key('footer-show-ticker'),
                   onPressed: onShowTicker,

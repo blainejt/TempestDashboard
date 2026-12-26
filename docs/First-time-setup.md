@@ -31,7 +31,10 @@ On the first run, the app copies the built-in layouts, themes and source files t
 
 <!-- FB Changed (20261223): the first-run banner now accepts a latitude and longitude too, and this text matches the app. The old line is kept, commented, for history. -->
 <!-- **Add your station number and WeatherFlow token in Settings.** -->
+<!-- FB Changed (20261226): the setup banner now names weather stations and tile locations. The old line is kept, commented, for history.
 **Add your station number and WeatherFlow token, or your latitude and longitude, in Settings.**
+-->
+**Add a weather station in Settings, or set a location on each tile.**
 
 <!-- FB Changed (20261223): added how the banner goes away. -->
 The banner goes away when you save a station and token that work, or a latitude and longitude.
@@ -83,8 +86,9 @@ The Station ID is always a five-digit number.
 
 Use digits only.
 
-## Step 4: Enter your station and token
+## Step 4: Add your weather station account
 
+<!-- FB Changed (20261226): weather station accounts replace the typed station number and single token. The old steps are kept, commented, for history.
 <!-- FB Changed (20261225): the gear icon now opens a menu with Settings first. The old line is kept, commented, for history.
 1. Press the gear icon (**Settings**) at the top right of the app.
 -->
@@ -96,6 +100,16 @@ Use digits only.
 The app looks up your station with the token. When it finds the station, the top bar shows the station name, and the weather tiles start to fill.
 
 If the station number or token is wrong, a banner shows the reason. The status strip at the bottom and **Settings**, **Source health** show the state of each data source.
+-->
+1. Press the gear icon at the top right of the app, then press **Settings**.
+2. In **Weather stations**, press **Add weather station**.
+3. Pick the brand and the model (**Tempest Home** or **Tempest One**). Type a name and paste the WeatherFlow token. Press **Add weather station** to save it.
+4. Press **Save and close**. The app reads the station list from the official API of that model and shows the stations in **Weather stations**.
+5. Open the layout editor. Each Tempest tile has a **Station** picker that lists the stations from your saved accounts. Pick the station for the tile and press **Save layout**. A new Tempest tile takes the only station automatically.
+
+The weather tiles start to fill with the data of their station. You can add more accounts with different tokens and put two Tempest stations on one page.
+
+If the token is rejected, the account shows the WeatherFlow error: make a new token in your Tempest account, press **Edit** on the account and paste it. The status strip and **Settings**, **Source health** show the state of each data source.
 
 ## Step 5: Optional settings
 
@@ -136,7 +150,10 @@ The banner goes away. These tiles work at the saved point:
 - Tropical storms
 - Air quality (also needs the free OpenAQ key)
 
+<!-- FB Changed (20261226): each location tile can set its own point in the layout editor, and saved locations can be picked by name. The old paragraph is kept, commented, for history.
 The **Tempest station data** tiles (temperature, wind, rain, pressure, lightning and forecast) still need a station, and they say **Needs a Tempest station** when no station is set. Remove the tiles you do not need in the layout editor. If you add a station later and the Location fields are empty, the station lookup fills them in. A location you typed stays. To clear the location, empty both fields and press **Save and close**.
+-->
+The **Tempest station data** tiles (temperature, wind, rain, pressure, lightning and forecast) still need a station: add a weather station account and pick the station on the tile in the layout editor. Location tiles can use the default location or their own point set on the tile. In the layout editor, a location tile has Latitude and Longitude fields, a saved locations list and **Use station location**. Type a name in **Save as** and press **Save** to keep a point for other tiles. A tile without any point says **Set a location on this tile**.
 
 ## Optional: Air quality key
 

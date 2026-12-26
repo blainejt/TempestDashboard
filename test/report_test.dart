@@ -215,7 +215,9 @@ void main() {
     // expect(piFacts.appLine, contains('v0.7.2 Beta'));
     // FB Changed (20261225): the app version is 0.7.4 Beta with build 25 now. The old lines are kept, commented, for history.
     // expect(piFacts.appLine, contains('v0.7.3 Beta'));
-    expect(piFacts.appLine, contains('v0.7.4 Beta'));
+    // FB Changed (20261226): the app version is 0.8.0 now, so the current and next values change. The old line is kept, commented, for history.
+    // expect(piFacts.appLine, contains('v0.7.4 Beta'));
+    expect(piFacts.appLine, contains('v0.8.0 Beta'));
     // expect(piFacts.appLine, contains('build 11'));
     // FB Changed (20261222): the build number is 13 now. The old line is kept,
     // commented, for history.
@@ -238,7 +240,9 @@ void main() {
     // expect(piFacts.appLine, contains('build 23'));
     // FB Changed (20261225): the build number is 25 now. The old line is kept, commented, for history.
     // expect(piFacts.appLine, contains('build 24'));
-    expect(piFacts.appLine, contains('build 25'));
+    // FB Changed (20261226): the build number is 26 now. The old line is kept, commented, for history.
+    // expect(piFacts.appLine, contains('build 25'));
+    expect(piFacts.appLine, contains('build 26'));
 
     final pcFacts = ReportFacts.capture(
       operatingSystem: 'linux',
@@ -835,10 +839,14 @@ void main() {
     await _openSettings(tester, controller);
     expect(tester.takeException(), isNull);
     expect(find.text('REPORT A PROBLEM OR IDEA'), findsOneWidget);
-    expect(find.text('STATION AND CREDENTIALS'), findsOneWidget);
+    // FB Changed (20261226): the Station and credentials section is now Weather stations. The old line is kept, commented, for history.
+    // expect(find.text('STATION AND CREDENTIALS'), findsOneWidget);
+    expect(find.text('WEATHER STATIONS'), findsOneWidget);
     final reportTop = tester.getTopLeft(find.text('REPORT A PROBLEM OR IDEA')).dy;
     final stationTop =
-        tester.getTopLeft(find.text('STATION AND CREDENTIALS')).dy;
+        // FB Changed (20261226): the section is Weather stations now. The old line is kept, commented, for history.
+        // tester.getTopLeft(find.text('STATION AND CREDENTIALS')).dy;
+        tester.getTopLeft(find.text('WEATHER STATIONS')).dy;
     expect(reportTop, lessThan(stationTop));
     final button = find.byKey(const Key('report-button'));
     expect(button, findsOneWidget);
@@ -888,7 +896,9 @@ void main() {
     final noticeTop = tester.getTopLeft(find.byKey(const Key('saved-report-notice'))).dy;
     expect(reportTop, lessThan(noticeTop));
     final stationTop =
-        tester.getTopLeft(find.text('STATION AND CREDENTIALS')).dy;
+        // FB Changed (20261226): the section is Weather stations now. The old line is kept, commented, for history.
+        // tester.getTopLeft(find.text('STATION AND CREDENTIALS')).dy;
+        tester.getTopLeft(find.text('WEATHER STATIONS')).dy;
     expect(noticeTop, lessThan(stationTop));
 
     await tester.tap(find.byKey(const Key('open-saved-report')));

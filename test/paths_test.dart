@@ -412,6 +412,24 @@ void main() {
     );
   });
 
+  // FB Changed (20261226): station account secret files stay inside the secrets
+  // folder, and bad ids are refused before a path is built.
+  test('station secret files stay in the secrets folder', () {
+    final temp = Directory.systemTemp.createTempSync('tempest_secret');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final paths = AppPaths(supportDir: temp, cacheDir: temp);
+    final file = paths.stationSecretFile('wf-1', 'token');
+    expect(file.path.endsWith('/secrets/station_wf-1_token.key'), isTrue);
+    expect(
+      () => paths.stationSecretFile('../x', 'token'),
+      throwsFormatException,
+    );
+    expect(
+      () => paths.stationSecretFile('wf-1', '../token'),
+      throwsFormatException,
+    );
+  });
+
   test('old global data candidates use the old shared folder names', () {
     final candidates = oldGlobalDataCandidates(
       Directory('/tmp/tempest_support'),

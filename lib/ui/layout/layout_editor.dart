@@ -15,6 +15,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/validate.dart';
+// FB Changed (20261226): the station picker, the location editor and the tile
+// station/location option keys of Task 4/8/11.
+import '../../state/app_controller.dart';
+import '../../state/tile_resolution.dart';
 import '../../state/providers.dart';
 import '../help/help_window.dart';
 // FB Changed (20261220): the ISS tile row has a button that opens the ISS
@@ -23,6 +27,10 @@ import '../iss/iss_dialog.dart';
 // FB Changed (20261220): the tile list now scrolls inside a wide, always
 // visible scrollbar that works on a touch screen.
 import '../scroll_area.dart';
+// FB Changed (20261226): the row shows the station picker and the location
+// editor for station and location tiles.
+import 'location_editor.dart';
+import 'station_picker.dart';
 import 'layout_spec.dart';
 
 class LayoutEditorScreen extends ConsumerStatefulWidget {
@@ -245,7 +253,11 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
       // h: size.$2,
       w: size.$1.toDouble(),
       h: size.$2.toDouble(),
-      options: _defaultOptions(type),
+      // FB Changed (20261226): the default options take the controller now, so
+      // a single listed Tempest station binds a new tile. The old line is kept,
+      // commented, for history.
+      // options: _defaultOptions(type),
+      options: _defaultOptions(type, ref.read(appControllerProvider)),
     );
     _nextId++;
     _titles[id] = TextEditingController(text: tile.title);
@@ -287,14 +299,25 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
           // h: size.$2,
           w: size.$1.toDouble(),
           h: size.$2.toDouble(),
-          options: _defaultOptions(type),
+          // FB Changed (20261226): a type change takes the same station default
+          // as a new tile. The old line is kept, commented, for history.
+          // options: _defaultOptions(type),
+          options: _defaultOptions(type, ref.read(appControllerProvider)),
         );
       }).toList(),
     );
   }
 
   void _setOption(TileSpec tile, String key, Object? value) {
-    final options = Map<String, dynamic>.from(tile.options);
+    // FB Changed (20261226): read the newest tile options, so two option
+    // writes in one change (latitude and longitude, or source and station id)
+    // keep each other. The old line is kept, commented, for history.
+    // final options = Map<String, dynamic>.from(tile.options);
+    final current = _currentPage.tiles.firstWhere(
+      (item) => item.id == tile.id,
+      orElse: () => tile,
+    );
+    final options = Map<String, dynamic>.from(current.options);
     if (value == null) {
       options.remove(key);
     } else {
@@ -425,11 +448,27 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
   // FB Changed (20261220): opens the ISS settings dialog from the tile setup
   // row, so the location override and day count are easy to reach on a touch
   // screen. An error shows a short message, never a crash.
-  Future<void> _openIssDialog() async {
+  // FB Changed (20261226): the dialog edits the selected tile's options now,
+  // not the profile. The old signature line is kept, commented, for history.
+  // Future<void> _openIssDialog() async {
+  Future<void> _openIssDialog(TileSpec tile) async {
     try {
       await showDialog<void>(
         context: context,
-        builder: (_) => IssDialog(controller: ref.read(appControllerProvider)),
+        builder: (_) => IssDialog.forTile(
+          controller: ref.read(appControllerProvider),
+          tile: tile,
+          // FB Changed (20261226): the result is written to the tile options
+          // through _setOption; the old builder line stays above, commented in
+          // the note, for history.
+          // builder: (_) => IssDialog(controller: ref.read(appControllerProvider)),
+          onApply: (latitude, longitude, days, listView) {
+            _setOption(tile, tileLatitudeKey, latitude);
+            _setOption(tile, tileLongitudeKey, longitude);
+            _setOption(tile, tileIssDaysKey, days);
+            _setOption(tile, tileIssListViewKey, listView);
+          },
+        ),
       );
     } catch (error) {
       if (mounted) {
@@ -637,15 +676,38 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
     return cut < 0 ? label : label.substring(0, cut);
   }
 
-  static Map<String, dynamic> _defaultOptions(String type) {
-    switch (type) {
-      case 'pressure':
-        return <String, dynamic>{'style': 'line'};
-      case 'clock':
-        return <String, dynamic>{'showSeconds': false};
-      default:
-        return <String, dynamic>{};
+  // FB Changed (20261226): the default options take the controller now. A new
+  // Tempest station tile takes the only listed station. The old signature and
+  // switch lines are kept, commented, for history.
+  // static Map<String, dynamic> _defaultOptions(String type) {
+  //   switch (type) {
+  //     case 'pressure':
+  //       return <String, dynamic>{'style': 'line'};
+  //     case 'clock':
+  //       return <String, dynamic>{'showSeconds': false};
+  //     default:
+  //       return <String, dynamic>{};
+  //   }
+  // }
+  static Map<String, dynamic> _defaultOptions(
+    String type,
+    AppController controller,
+  ) {
+    final Map<String, dynamic> options;
+    if (type == 'pressure') {
+      options = <String, dynamic>{'style': 'line'};
+    } else if (type == 'clock') {
+      options = <String, dynamic>{'showSeconds': false};
+    } else {
+      options = <String, dynamic>{};
     }
+    final stations = controller.tempestStations;
+    if (tempestStationTileTypes.contains(type) && stations.length == 1) {
+      final key = stations.first.key;
+      options[tileStationSourceKey] = key.sourceId;
+      options[tileStationIdKey] = '${key.stationId}';
+    }
+    return options;
   }
 
   @override
@@ -855,6 +917,10 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
                         return _TileRow(
                           key: ValueKey<String>(tile.id),
                           tile: tile,
+                          // FB Changed (20261226): the row gets the controller,
+                          // so the station picker, the location editor and the
+                          // saved location list follow controller changes.
+                          controller: ref.watch(appControllerProvider),
                           title: _titles.putIfAbsent(
                             tile.id,
                             () => TextEditingController(text: tile.title),
@@ -883,6 +949,8 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
                               _setOption(tile, key, value),
                           // FB Changed (20261220): the ISS row opens the ISS
                           // settings dialog from its tile setup.
+                          // FB Changed (20261226): the callback gets this tile,
+                          // so the dialog stores its values in tile options.
                           onOpenIss: _openIssDialog,
                           // FB Changed (20261220): the Tile shows field opens the
                           // tile data picker dialog from the editor.
@@ -1013,6 +1081,9 @@ class _TileRow extends StatelessWidget {
   const _TileRow({
     super.key,
     required this.tile,
+    // FB Changed (20261226): the row gets the controller for the station
+    // picker and the location editor.
+    required this.controller,
     required this.title,
     required this.first,
     required this.last,
@@ -1035,6 +1106,8 @@ class _TileRow extends StatelessWidget {
   });
 
   final TileSpec tile;
+  // FB Changed (20261226): the controller of the row's pickers and editor.
+  final AppController controller;
   final TextEditingController title;
   final bool first;
   final bool last;
@@ -1051,7 +1124,10 @@ class _TileRow extends StatelessWidget {
   final VoidCallback onRemove;
   final void Function(String key, Object? value) onOption;
   // FB Changed (20261220): opens the ISS settings dialog for this ISS tile.
-  final VoidCallback onOpenIss;
+  // FB Changed (20261226): the callback gets the tile. The old type line is
+  // kept, commented, for history.
+  // final VoidCallback onOpenIss;
+  final ValueChanged<TileSpec> onOpenIss;
   // FB Changed (20261220): opens the tile data picker for this tile type.
   final Future<String?> Function(String current) onPickType;
   // FB Changed (20261223): the largest W (grid columns) and H (rows).
@@ -1585,9 +1661,12 @@ class _TileRow extends StatelessWidget {
     'pressure',
   }.contains(type);
 
+  // FB Changed (20261226): every Tempest station tile shows the station picker
+  // and every location tile shows the location editor, so their rows always
+  // have options. Clock keeps its seconds switch. The old set lines are kept,
+  // commented, for history.
+  /*
   static bool _hasOptions(String type) => const <String>{
-    // FB Changed (20261214): the Now tile is retired.
-    // 'current',
     'temperature',
     'wind',
     'rain',
@@ -1595,16 +1674,47 @@ class _TileRow extends StatelessWidget {
     'forecast',
     'alerts',
     'radar',
-    // FB Changed (20261213): the local radar tile has the same loop controls.
     'localRadar',
     'satellite',
     'clock',
-    // FB Changed (20261220): the ISS tile has an option button that opens
-    // the ISS settings dialog.
     'iss',
   }.contains(type);
+  */
+  static bool _hasOptions(String type) =>
+      tempestStationTileTypes.contains(type) ||
+      locationTileTypes.contains(type) ||
+      type == 'clock';
 
+  // FB Changed (20261226): the station picker and the location editor sit at
+  // the top of the option list. The old options body is now _typeOptions and
+  // stays as it was.
   List<Widget> _options(BuildContext context) {
+    return <Widget>[
+      if (tempestStationTileTypes.contains(tile.type))
+        StationPicker(
+          controller: controller,
+          tile: tile,
+          onChanged: (sourceId, stationId) {
+            onOption(tileStationSourceKey, sourceId);
+            onOption(tileStationIdKey, stationId);
+          },
+        ),
+      if (locationTileTypes.contains(tile.type))
+        LocationEditor(
+          controller: controller,
+          tile: tile,
+          onChanged: (latitude, longitude) {
+            onOption(tileLatitudeKey, latitude);
+            onOption(tileLongitudeKey, longitude);
+          },
+        ),
+      ..._typeOptions(context),
+    ];
+  }
+
+  // FB Changed (20261226): old header line kept, commented, for history.
+  // List<Widget> _options(BuildContext context) {
+  List<Widget> _typeOptions(BuildContext context) {
     switch (tile.type) {
       // FB Changed (20261214): the Now tile is retired. The old block is kept
       // for history.
@@ -1846,7 +1956,10 @@ class _TileRow extends StatelessWidget {
         return <Widget>[
           OutlinedButton.icon(
             key: const Key('iss-open-settings'),
-            onPressed: onOpenIss,
+            // FB Changed (20261226): the dialog gets this tile. The old line is
+            // kept, commented, for history.
+            // onPressed: onOpenIss,
+            onPressed: () => onOpenIss(tile),
             icon: const Icon(Icons.satellite_alt_outlined, size: 16),
             label: const Text('ISS location and days…'),
           ),

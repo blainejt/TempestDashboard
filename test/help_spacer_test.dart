@@ -225,10 +225,15 @@ void main() {
     // the content scrolls.
     final closeBefore = tester.getRect(find.byIcon(Icons.close));
     final saveBefore = tester.getRect(save);
-    final headingBefore = tester.getRect(find.text('STATION AND CREDENTIALS'));
+    // FB Changed (20261226): the Station and credentials section is now the
+    // Weather stations section. The old heading is kept, commented, for
+    // history.
+    // final headingBefore = tester.getRect(find.text('STATION AND CREDENTIALS'));
+    final headingBefore = tester.getRect(find.text('WEATHER STATIONS'));
     await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -260));
     await tester.pumpAndSettle();
-    final headingAfter = tester.getRect(find.text('STATION AND CREDENTIALS'));
+    // final headingAfter = tester.getRect(find.text('STATION AND CREDENTIALS'));
+    final headingAfter = tester.getRect(find.text('WEATHER STATIONS'));
     expect(headingAfter.top, lessThan(headingBefore.top));
     expect(tester.getRect(find.byIcon(Icons.close)), closeBefore);
     expect(tester.getRect(save), saveBefore);
@@ -252,16 +257,30 @@ void main() {
     expect(find.text('Settings'), findsNWidgets(2));
     expect(find.text('Save and close'), findsWidgets);
 
-    // The dialog under the help window still takes input: type in the
-    // station field while the help window stays open.
-    final station = find.widgetWithText(TextField, 'Station number');
-    await tester.ensureVisible(station);
+    // FB Changed (20261226): the Station number field is gone, so the test
+    // types in the theme code field while the help window stays open. The old
+    // station field lines are kept, commented, for history.
+    // // The dialog under the help window still takes input: type in the
+    // // station field while the help window stays open.
+    // final station = find.widgetWithText(TextField, 'Station number');
+    // await tester.ensureVisible(station);
+    // await tester.pumpAndSettle();
+    // await tester.tap(station);
+    // await tester.pump();
+    // await tester.enterText(station, '123456');
+    // await tester.pump();
+    // expect(find.text('123456'), findsOneWidget);
+    final themeCode = find.widgetWithText(
+      TextField,
+      'Paste a WX1 code to add a theme',
+    );
+    await tester.ensureVisible(themeCode);
     await tester.pumpAndSettle();
-    await tester.tap(station);
+    await tester.tap(themeCode);
     await tester.pump();
-    await tester.enterText(station, '123456');
+    await tester.enterText(themeCode, 'WX1-test-code');
     await tester.pump();
-    expect(find.text('123456'), findsOneWidget);
+    expect(find.text('WX1-test-code'), findsOneWidget);
     expect(find.byType(SelectableText), findsNWidgets(2));
 
     await tester.tap(find.byTooltip('Close help'));
@@ -281,7 +300,11 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(find.text('Settings'), findsNothing);
-    expect(controller.profile.stationId, '123456');
+    // FB Changed (20261226): the old station field typed 123456 here. The old
+    // expectation is kept, commented, for history. Settings no longer changes
+    // the old station number.
+    // expect(controller.profile.stationId, '123456');
+    expect(controller.profile.stationId, isEmpty);
   });
 
   testWidgets('layout editor puts Save layout in the fixed header', (

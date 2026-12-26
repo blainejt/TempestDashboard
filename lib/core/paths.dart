@@ -12,6 +12,9 @@ import 'package:path_provider/path_provider.dart';
 // the app log and protects copied secret files.
 import 'log.dart';
 import 'secrets.dart';
+// FB Changed (20261226): station secret file names check the account and field
+// ids before building a path.
+import 'weather_station_source.dart';
 
 /// FB Changed (20261220): the folder inside the app folder that holds the
 /// saved files for one Windows or Linux install. Each copy of the app keeps
@@ -49,6 +52,20 @@ class AppPaths {
   File get tokenFile => File('${secretsDir.path}/weatherflow.token');
   File get openAqKeyFile => File('${secretsDir.path}/openaq.key');
   File get planFile => File('${supportDir.path}/README.txt');
+
+  // FB Changed (20261226): the secret file for one field of one weather station
+  // account, for example secrets/station_wf-1_token.key. Both ids must pass
+  // their strict pattern, so a bad id cannot escape the secrets folder. The old
+  // single token file stays for the legacy path and migration.
+  File stationSecretFile(String sourceId, String fieldId) {
+    if (!isValidStationSourceId(sourceId)) {
+      throw const FormatException('Invalid weather station account id.');
+    }
+    if (!isValidCredentialFieldId(fieldId)) {
+      throw const FormatException('Invalid weather station credential field.');
+    }
+    return File('${secretsDir.path}/station_${sourceId}_$fieldId.key');
+  }
 
   // FB Changed (20261220): desktop installs keep every saved file inside the
   // app folder now. The old lines are kept, commented, for history. They read

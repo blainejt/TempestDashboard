@@ -26,6 +26,26 @@ class AppRelease {
 /// decreasing version order, so the newest changes are at the top of the
 /// What's new dialog. Add the new version at the top on each release.
 const List<AppRelease> appReleases = <AppRelease>[
+  // FB Changed (20261226): added the 0.8.0 release notes for multiple Tempest
+  // stations, weather station accounts, per-tile stations and locations,
+  // saved locations, the Alerts tile ticker and the layout migration.
+  AppRelease(
+    version: '0.8.0',
+    date: '2026-12-26',
+    changes: <String>[
+      'Show several Tempest stations at the same time, one station per '
+          'Tempest tile.',
+      'Add several WeatherFlow weather station accounts and pick a station '
+          'from the API list in the layout editor.',
+      'Give each location tile its own latitude and longitude, or copy a '
+          'weather station point.',
+      'Save named locations and pick them in tile setup.',
+      'The footer alert ticker now follows the Alerts tiles and names the '
+          'location when alerts come from more than one place.',
+      'Existing layouts move to the new station and location model on the '
+          'first start.',
+    ],
+  ),
   // FB Changed (20261225): added the 0.7.4 release notes for the real Moon
   // picture, the southern hemisphere Moon view and the globe maps.
   AppRelease(

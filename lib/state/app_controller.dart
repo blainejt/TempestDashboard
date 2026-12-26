@@ -30,6 +30,21 @@ import '../core/santa.dart';
 import '../core/secrets.dart';
 import '../core/time_format.dart';
 import '../core/units.dart';
+// FB Changed (20261226): weather station accounts, saved model constants,
+// saved named locations, the station catalog and the tile source helpers.
+import '../core/weather_station_source.dart';
+import '../core/saved_location.dart';
+import 'station_catalog.dart';
+// FB Changed (20261226): the pure one-time profile and layout migration.
+import 'source_migration.dart';
+// FB Changed (20261226): one runtime per station, so each Tempest station keeps its own live state.
+import 'station_state.dart';
+// FB Changed (20261226): one runtime per location point for the location
+// tiles and the legacy default location fields.
+import 'location_state.dart';
+// FB Changed (20261226): the tile option keys and tile type sets for station
+// and location sources.
+import 'tile_resolution.dart';
 import '../data/map/land.dart';
 // FB Changed (20261225): the controller now gets the bundled border data from
 // the shared map data cache, so the direct border loader import is no longer
@@ -77,9 +92,25 @@ import '../ui/theme/theme_spec.dart';
 // FB Changed (20261222): the setup banner for a missing station and a missing
 // location. The station lookup fills the latitude and longitude when they are
 // empty, so a saved location clears this banner.
+// FB Changed (20261226): the setup banner points to weather station accounts
+// and tile locations now. The old text lines are kept, commented, for history.
+// const String _stationSetupMessage =
+//     'Add your station number and WeatherFlow token, or your latitude and '
+//     'longitude, in Settings.';
 const String _stationSetupMessage =
-    'Add your station number and WeatherFlow token, or your latitude and '
-    'longitude, in Settings.';
+    'Add a weather station in Settings, or set a location on each tile.';
+
+// FB Changed (20261226): a test can build the account socket with this factory
+// type, so a test can check that the socket starts without a real WebSocket
+// connection. The app uses the WeatherFlowSocket constructor directly.
+typedef WeatherStationSocketBuilder = WeatherFlowSocket Function({
+  required String token,
+  required List<int> deviceIds,
+  required void Function(int deviceId, Observation) onObservation,
+  required void Function(int deviceId, RapidWind) onRapidWind,
+  required void Function(int deviceId, Strike) onStrike,
+  required void Function(SocketState state, String? message) onState,
+});
 
 class AppController extends ChangeNotifier {
   // FB Changed (20261215): a test can pass a fake WeatherFlow client factory,
@@ -130,7 +161,18 @@ class AppController extends ChangeNotifier {
     // test can show the controller and the globes share one load. The app uses
     // the one shared cache instance by default.
     MapDataCache? mapCache,
-  }) : _weatherFlowClientFor =
+    // FB Changed (20261226): a test can pass a model-aware WeatherFlow client
+    // factory, so station account tests need no network. The old single-token
+    // factory stays for the legacy path and existing tests.
+    this.weatherStationClientFor,
+    // FB Changed (20261226): a test can pass a secret store that skips the
+    // Windows process calls, which do not finish inside a widget test clock.
+    SecretStore? secretStore,
+    // FB Changed (20261226): a test can pass an account socket builder, so a
+    // socket start check needs no network connection. The app leaves it null.
+    this.weatherStationSocketFor,
+  }) : _secrets = secretStore ?? SecretStore(),
+       _weatherFlowClientFor =
            weatherFlowClientFor ??
            ((token) => WeatherFlowClient(token: token)),
        _updateClient = updateClient ?? UpdateClient(),
@@ -145,10 +187,24 @@ class AppController extends ChangeNotifier {
        // The comma joins it to the new map cache field.
        // _injectedAlertsClient = alertsClient;
        _injectedAlertsClient = alertsClient,
+       // FB Changed (20261226): the model-aware client factory joins the
+       // initializer list. The old last initializer line and its comment stay
+       // for history.
+       // _mapCache = mapCache ?? MapDataCache.instance;
        _mapCache = mapCache ?? MapDataCache.instance;
 
   // FB Changed (20261215): builds the WeatherFlow client for a token.
   final WeatherFlowClient Function(String token) _weatherFlowClientFor;
+
+  // FB Changed (20261226): optional model-aware WeatherFlow client factory for
+  // weather station accounts. Null in the app, where the client is built with
+  // WeatherFlowClient(stationModel: ...).
+  final WeatherFlowClient Function(String token, String stationModel)?
+      weatherStationClientFor;
+
+  // FB Changed (20261226): optional account socket builder for tests. Null in
+  // the app, where each account socket is a real WeatherFlowSocket.
+  final WeatherStationSocketBuilder? weatherStationSocketFor;
 
   // FB Changed (20261217): the update check and its saved answer. Tests can
   // replace both; the real cache file sits in the updates folder under the
@@ -171,8 +227,138 @@ class AppController extends ChangeNotifier {
   final MapDataCache _mapCache;
 
   final HealthRegistry health = HealthRegistry();
-  final SecretStore _secrets = SecretStore();
+  // FB Changed (20261226): the secret store is set in the constructor, so a
+  // test can pass its own. The old field line is kept, commented, for history.
+  // final SecretStore _secrets = SecretStore();
+  final SecretStore _secrets;
   final RainTracker _rain = RainTracker();
+  // FB Changed (20261226): the in-memory station catalog, filled from each
+  // account's model API response. profile.stationSources owns the accounts.
+  final StationCatalog stationCatalog = StationCatalog();
+
+  // FB Changed (20261226): the runtime map. The legacy runtime is the old
+  // single-station state, so direct controller field writes keep working.
+  final Map<String, StationRuntime> _stationRuntimes = <String, StationRuntime>{};
+
+  // FB Changed (20261226): the legacy runtime is made once and kept, so a
+  // station id change in the profile cannot switch direct field writes to a
+  // second empty runtime. The field is new.
+  StationRuntime? _legacyRuntime;
+
+  StationRuntime get legacyStationRuntime =>
+      _legacyRuntime ??= runtimeFor(
+        StationKey(
+          sourceId: '',
+          stationId: int.tryParse(profile.stationId) ?? 0,
+        ),
+      );
+
+  StationRuntime runtimeFor(StationKey key) {
+    return _stationRuntimes.putIfAbsent(
+      key.id,
+      () => StationRuntime(
+        key: key,
+        health: health,
+        now: _now,
+        showNearcastRain: () => profile.showNearcastRain,
+      ),
+    );
+  }
+
+  Station? get station => legacyStationRuntime.station;
+  set station(Station? value) => legacyStationRuntime.setStation(value);
+  Observation? get observation => legacyStationRuntime.observation;
+  set observation(Observation? value) =>
+      legacyStationRuntime.observation = value;
+  Forecast? get forecast => legacyStationRuntime.forecast;
+  set forecast(Forecast? value) => legacyStationRuntime.forecast = value;
+  DateTime? get forecastTime => legacyStationRuntime.forecastTime;
+  set forecastTime(DateTime? value) =>
+      legacyStationRuntime.forecastTime = value;
+  RapidWind? get rapidWind => legacyStationRuntime.rapidWind;
+  set rapidWind(RapidWind? value) => legacyStationRuntime.rapidWind = value;
+  Strike? get lastStrike => legacyStationRuntime.lastStrike;
+  set lastStrike(Strike? value) => legacyStationRuntime.lastStrike = value;
+  LightningStats? get lightningStats => legacyStationRuntime.lightningStats;
+  set lightningStats(LightningStats? value) =>
+      legacyStationRuntime.lightningStats = value;
+  DateTime? get lightningStatsTime => legacyStationRuntime.lightningStatsTime;
+  set lightningStatsTime(DateTime? value) =>
+      legacyStationRuntime.lightningStatsTime = value;
+  String? get lightningStatsMessage =>
+      legacyStationRuntime.lightningStatsMessage;
+  set lightningStatsMessage(String? value) =>
+      legacyStationRuntime.lightningStatsMessage = value;
+  double? get rainRate => legacyStationRuntime.rainRate;
+  set rainRate(double? value) => legacyStationRuntime.rainRate = value;
+  bool get _sawRainToday => legacyStationRuntime.sawRainTodayFlag;
+  set _sawRainToday(bool value) =>
+      legacyStationRuntime.sawRainTodayFlag = value;
+  DateTime? get _sawRainDay => legacyStationRuntime.sawRainDay;
+  set _sawRainDay(DateTime? value) =>
+      legacyStationRuntime.sawRainDay = value;
+  int? get _lastStrikes1h => legacyStationRuntime.lastStrikes1h;
+  set _lastStrikes1h(int? value) =>
+      legacyStationRuntime.lastStrikes1h = value;
+  int? get _lastStrikes3h => legacyStationRuntime.lastStrikes3h;
+  set _lastStrikes3h(int? value) =>
+      legacyStationRuntime.lastStrikes3h = value;
+  DateTime? get _lastStrikes1hAt => legacyStationRuntime.lastStrikes1hAt;
+  set _lastStrikes1hAt(DateTime? value) =>
+      legacyStationRuntime.lastStrikes1hAt = value;
+  DateTime? get _lastStrikes3hAt => legacyStationRuntime.lastStrikes3hAt;
+  set _lastStrikes3hAt(DateTime? value) =>
+      legacyStationRuntime.lastStrikes3hAt = value;
+  DateTime? get _lastStrikeAt => legacyStationRuntime.lastStrikeAt;
+  set _lastStrikeAt(DateTime? value) =>
+      legacyStationRuntime.lastStrikeAt = value;
+  double? get _lastStrikeKm => legacyStationRuntime.lastStrikeKm;
+  set _lastStrikeKm(double? value) =>
+      legacyStationRuntime.lastStrikeKm = value;
+  double? get _lastSeaLevelPressure =>
+      legacyStationRuntime.lastSeaLevelPressure;
+  set _lastSeaLevelPressure(double? value) =>
+      legacyStationRuntime.lastSeaLevelPressure = value;
+  List<PressurePoint> get pressureHistory =>
+      legacyStationRuntime.pressureHistory;
+  List<PressurePoint> get pressureDayHistory =>
+      legacyStationRuntime.pressureDayHistory;
+  List<PressurePoint> get temperatureHistory =>
+      legacyStationRuntime.temperatureHistory;
+  double? get temperature24hAgo => legacyStationRuntime.temperature24hAgo;
+  set temperature24hAgo(double? value) =>
+      legacyStationRuntime.temperature24hAgo = value;
+  List<PressurePoint> get temperature24hSamples =>
+      legacyStationRuntime.temperature24hSamples;
+  DayExtreme? get todayHighMeasured =>
+      legacyStationRuntime.todayHighMeasured;
+  set todayHighMeasured(DayExtreme? value) =>
+      legacyStationRuntime.todayHighMeasured = value;
+  DayExtreme? get todayLowMeasured => legacyStationRuntime.todayLowMeasured;
+  set todayLowMeasured(DayExtreme? value) =>
+      legacyStationRuntime.todayLowMeasured = value;
+  SocketState get socketState => legacyStationRuntime.socketState;
+  set socketState(SocketState value) =>
+      legacyStationRuntime.socketState = value;
+  String? get socketMessage => legacyStationRuntime.socketMessage;
+  set socketMessage(String? value) =>
+      legacyStationRuntime.socketMessage = value;
+  String? get setupMessage => legacyStationRuntime.setupMessage;
+  set setupMessage(String? value) =>
+      legacyStationRuntime.setupMessage = value;
+  bool get _busyWeather => legacyStationRuntime.busyWeather;
+  set _busyWeather(bool value) => legacyStationRuntime.busyWeather = value;
+  bool get _busyForecast => legacyStationRuntime.busyForecast;
+  set _busyForecast(bool value) => legacyStationRuntime.busyForecast = value;
+  bool get _busyLightning => legacyStationRuntime.busyLightning;
+  set _busyLightning(bool value) =>
+      legacyStationRuntime.busyLightning = value;
+  int get _historyRetryCount => legacyStationRuntime.historyRetryCount;
+  set _historyRetryCount(int value) =>
+      legacyStationRuntime.historyRetryCount = value;
+  int get _statsRetryCount => legacyStationRuntime.statsRetryCount;
+  set _statsRetryCount(int value) =>
+      legacyStationRuntime.statsRetryCount = value;
 
   Profile profile = Profile();
   String? token;
@@ -195,29 +381,42 @@ class AppController extends ChangeNotifier {
   List<ThemeSpec> themes = <ThemeSpec>[];
   final Map<String, SourceRegistry> registries = <String, SourceRegistry>{};
 
-  Observation? observation;
-  Forecast? forecast;
-  RapidWind? rapidWind;
-  Strike? lastStrike;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // Observation? observation;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // Forecast? forecast;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // RapidWind? rapidWind;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // Strike? lastStrike;
   // FB Changed (20261214): the official daily, monthly and yearly strike
   // totals, plus when they were read. The live counts come from the station.
-  LightningStats? lightningStats;
-  DateTime? lightningStatsTime;
-  String? lightningStatsMessage;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // LightningStats? lightningStats;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // DateTime? lightningStatsTime;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // String? lightningStatsMessage;
   // FB Changed (20261214): when the last good forecast arrived. The forecast
   // tile shows it in the frame as its update time.
-  DateTime? forecastTime;
-  double? rainRate;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // DateTime? forecastTime;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // double? rainRate;
   // FB Changed (20261213): a day that saw rain or snow keeps that fact, so a
   // wet day below the measurable amount can still say Trace when it is dry
   // again. The flag drops when the local date changes.
-  bool _sawRainToday = false;
-  DateTime? _sawRainDay;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // bool _sawRainToday = false;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // DateTime? _sawRainDay;
   // FB Changed (20261214): the live socket sends obs_st, which has no lightning
   // fields. Keep the last values from the REST station report here, so a socket
   // report cannot erase the last strike time, its distance or the 1h/3h counts.
-  int? _lastStrikes1h;
-  int? _lastStrikes3h;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // int? _lastStrikes1h;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // int? _lastStrikes3h;
   // FB Changed (20261223): the time of the REST report that gave the 1h and
   // 3h strike counts. The daily total check uses it to see if those windows
   // are inside today, so a missed midnight rollover cannot make today too low.
@@ -225,14 +424,19 @@ class AppController extends ChangeNotifier {
   // report with only one count cannot pair the other with an older count or a
   // forecast fallback. The old single time is kept, commented, for history.
   // DateTime? _lastStrikesAt;
-  DateTime? _lastStrikes1hAt;
-  DateTime? _lastStrikes3hAt;
-  DateTime? _lastStrikeAt;
-  double? _lastStrikeKm;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // DateTime? _lastStrikes1hAt;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // DateTime? _lastStrikes3hAt;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // DateTime? _lastStrikeAt;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // double? _lastStrikeKm;
   // FB Changed (20261215): the last sea level pressure from the station
   // endpoint. A socket obs_st has only station pressure, so this value stays
   // in use until the next station report gives a new one.
-  double? _lastSeaLevelPressure;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // double? _lastSeaLevelPressure;
   // FB Changed (20261223): the measured rain total now comes only from the
   // REST forecast current block. The WebSocket daily rain baseline is gone.
   // The old fields are kept, commented, for history.
@@ -915,75 +1119,401 @@ class AppController extends ChangeNotifier {
     return _lastStrikeKm ?? observation?.strikeDistance;
   }
 
-  List<WeatherAlert> alerts = <WeatherAlert>[];
+  // FB Changed (20261226): old state lines are kept, commented, for history.
+  // They now forward to the default location runtime.
+  // List<WeatherAlert> alerts = <WeatherAlert>[];
+  List<WeatherAlert> get alerts => defaultLocationRuntime.alerts;
+  set alerts(List<WeatherAlert> value) =>
+      defaultLocationRuntime.alerts = value;
   List<Storm> storms = <Storm>[];
   final Map<String, StormTrack> stormTracks = <String, StormTrack>{};
-  AirQuality? air;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // AirQuality? air;
+  AirQuality? get air => defaultLocationRuntime.air;
+  set air(AirQuality? value) => defaultLocationRuntime.air = value;
 
-  List<ImageFrame> radarFrames = <ImageFrame>[];
-  List<ImageFrame> satelliteFrames = <ImageFrame>[];
-  LatLngBounds? radarBounds;
-  LatLngBounds? satelliteBounds;
+  // FB Changed (20261226): the key of the default location. When the profile
+  // has a valid latitude and longitude it is that point; otherwise none.
+  LocationKey get defaultLocationKey {
+    final lat = profile.latitude;
+    final lon = profile.longitude;
+    if (lat != null &&
+        lon != null &&
+        isValidLatitude(lat) &&
+        isValidLongitude(lon)) {
+      return LocationKey.fromPoint(LatLng(lat, lon));
+    }
+    return LocationKey.none;
+  }
+
+  /// FB Changed (20261226): the runtime of the default location, for the old
+  /// single-location controller fields and wrappers.
+  LocationRuntime get defaultLocationRuntime =>
+      _locationRuntimeFor(defaultLocationKey);
+
+  LocationRuntime _locationRuntimeFor(LocationKey key) {
+    return _locationRuntimes.putIfAbsent(
+      key.id,
+      () => LocationRuntime(key: key, now: _now),
+    );
+  }
+
+  /// FB Changed (20261226): the point a location tile uses. A valid tile option
+  /// pair wins; otherwise the profile default; otherwise null.
+  LatLng? locationPointForTile(TileSpec tile) =>
+      tileLocation(tile, profile);
+
+  /// FB Changed (20261226): never null. A tile with a point gets that point's
+  /// runtime; a tile with no point gets the default runtime, so legacy tests
+  /// that write controller.alerts keep working.
+  LocationRuntime locationRuntimeForTile(TileSpec tile) {
+    final point = locationPointForTile(tile);
+    if (point == null) {
+      return defaultLocationRuntime;
+    }
+    return _locationRuntimeFor(LocationKey.fromPoint(point));
+  }
+
+  // FB Changed (20261226): the image feed state of one location, kind and
+  // tile source option. The entry is created on first use, so the tile and
+  // its poller share the same object.
+  ImageFeedState _feedStateFor(
+    LocationRuntime location,
+    String kind,
+    String sourceOption,
+  ) {
+    final key = imageFeedKey(kind, location.key, sourceOption);
+    if (kind == 'radar') {
+      return location.radarFeeds.putIfAbsent(key, ImageFeedState.new);
+    }
+    return location.satelliteFeeds.putIfAbsent(key, ImageFeedState.new);
+  }
+
+  // FB Changed (20261226): the legacy image fields forward to the default
+  // location runtime feed with an empty source option.
+  ImageFeedState get _legacyRadarFeed =>
+      _feedStateFor(defaultLocationRuntime, 'radar', '');
+  ImageFeedState get _legacySatelliteFeed =>
+      _feedStateFor(defaultLocationRuntime, 'satellite', '');
+  ImageFeedState get _legacyLocalRadarFeed =>
+      defaultLocationRuntime.localRadarFeed;
+
+  /// FB Changed (20261226): the radar feed of one tile. The tile location and
+  /// the source option select the feed; an empty option means the first
+  /// enabled source that covers the point.
+  ImageFeedState radarFeedForTile(TileSpec tile) {
+    final location = locationRuntimeForTile(tile);
+    return _feedStateFor(location, 'radar', tile.optionString('source', ''));
+  }
+
+  /// FB Changed (20261226): the satellite feed of one tile.
+  ImageFeedState satelliteFeedForTile(TileSpec tile) {
+    final location = locationRuntimeForTile(tile);
+    return _feedStateFor(
+      location,
+      'satellite',
+      tile.optionString('source', ''),
+    );
+  }
+
+  /// FB Changed (20261226): the local radar feed of one tile. Local radar has
+  /// one feed and one overlay set per location runtime.
+  ImageFeedState localRadarFeedForTile(TileSpec tile) =>
+      locationRuntimeForTile(tile).localRadarFeed;
+
+  /// FB Changed (20261226): the alerts of every Alerts tile in the layout, in
+  /// tile order, each with the label of its location. Alerts with no tile
+  /// point are skipped. The same alert on several tiles shows once with the
+  /// labels joined, so the ticker follows the Alerts tiles and names the
+  /// locations when there are two or more. No Alerts tile gives an empty
+  /// list, so no ticker shows.
+  List<LocatedAlert> get tickerAlerts {
+    final current = layout;
+    if (current == null) {
+      return const <LocatedAlert>[];
+    }
+    final order = <String>[];
+    final alertByKey = <String, WeatherAlert>{};
+    final labelsByKey = <String, List<String>>{};
+    for (final page in current.pages) {
+      for (final tile in page.tiles) {
+        if (tile.type != 'alerts') {
+          continue;
+        }
+        final point = tileLocation(tile, profile);
+        if (point == null) {
+          continue;
+        }
+        final runtime = locationRuntimeForTile(tile);
+        final label = tileLocationLabel(tile, profile).trim();
+        for (final alert in runtime.alerts) {
+          final identity = alert.id.trim().isNotEmpty
+              ? alert.id.trim()
+              : '${alert.source}|${alert.title}|${alert.sent}|${alert.area}';
+          if (!alertByKey.containsKey(identity)) {
+            alertByKey[identity] = alert;
+            labelsByKey[identity] = <String>[];
+            order.add(identity);
+          }
+          final labels = labelsByKey[identity]!;
+          if (label.isNotEmpty && !labels.contains(label)) {
+            labels.add(label);
+          }
+        }
+      }
+    }
+    return <LocatedAlert>[
+      for (final identity in order)
+        LocatedAlert(
+          alert: alertByKey[identity]!,
+          locationLabel: labelsByKey[identity]!.join(', '),
+        ),
+    ];
+  }
+
+  /// FB Changed (20261226): the ISS passes for one tile, filtered by the tile
+  /// days option and the profile ISS days default.
+  List<IssPass> issPassesForTile(TileSpec tile) {
+    final runtime = locationRuntimeForTile(tile);
+    final days = tile
+        .optionInt(tileIssDaysKey, profile.issDays)
+        .clamp(1, 14)
+        .toInt();
+    final now = DateTime.now().toUtc();
+    final limit = now.add(Duration(days: days));
+    return runtime.issPasses
+        .where(
+          (pass) =>
+              pass.setUtc.isAfter(now) && pass.riseUtc.isBefore(limit),
+        )
+        .toList(growable: false);
+  }
+
+  /// FB Changed (20261226): the location runtimes the timers serve: the
+  /// default runtime and every runtime of a location tile in the layout.
+  List<LocationRuntime> _activeLocationRuntimes() {
+    final result = <LocationRuntime>[defaultLocationRuntime];
+    final current = layout;
+    if (current != null) {
+      for (final page in current.pages) {
+        for (final tile in page.tiles) {
+          if (!locationTileTypes.contains(tile.type)) {
+            continue;
+          }
+          final runtime = locationRuntimeForTile(tile);
+          if (!result.contains(runtime)) {
+            result.add(runtime);
+          }
+        }
+      }
+    }
+    return result;
+  }
+
+  /// FB Changed (20261226): keeps the location runtimes in step with the
+  /// current layout and starts the first keyed polls of each new location.
+  void _syncLocationRuntimes() {
+    final keys = <String, LocationKey>{
+      defaultLocationRuntime.key.id: defaultLocationRuntime.key,
+    };
+    final current = layout;
+    if (current != null) {
+      for (final page in current.pages) {
+        for (final tile in page.tiles) {
+          if (!locationTileTypes.contains(tile.type)) {
+            continue;
+          }
+          final runtime = locationRuntimeForTile(tile);
+          keys[runtime.key.id] = runtime.key;
+        }
+      }
+    }
+    for (final key in keys.values) {
+      _locationRuntimeFor(key);
+    }
+    for (final id in _locationRuntimes.keys.toList()) {
+      if (keys.containsKey(id)) {
+        continue;
+      }
+      final removed = _locationRuntimes.remove(id);
+      if (removed != null) {
+        // FB Changed (20261226): the old clearing lines are kept, commented,
+        // for history. The runtime clear also drops the image feeds and bumps
+        // their run counters, so a late reply for the removed point is lost.
+        // removed.issRecompute?.cancel();
+        // removed.alertsRun++;
+        // removed.busyAlerts = false;
+        // removed.airRun++;
+        // removed.busyAir = false;
+        // removed.issRun++;
+        // removed.issBusy = false;
+        removed.clearForLocationChange();
+      }
+      _startedLocationPolls.remove(id);
+    }
+    for (final id in keys.keys) {
+      if (!_startedLocationPolls.add(id)) {
+        continue;
+      }
+      final runtime = _locationRuntimes[id];
+      if (runtime == null) {
+        continue;
+      }
+      unawaited(pollAlertsFor(runtime));
+      unawaited(pollAirFor(runtime));
+      if (issWanted) {
+        unawaited(pollIssFor(runtime));
+      }
+    }
+  }
+
+  // FB Changed (20261226): old state lines are kept, commented, for history.
+  // They now forward to the image feed of the default location runtime, so
+  // every location tile keeps its own frames, bounds, overlays and messages.
+  // List<ImageFrame> radarFrames = <ImageFrame>[];
+  List<ImageFrame> get radarFrames => _legacyRadarFeed.frames;
+  set radarFrames(List<ImageFrame> value) => _legacyRadarFeed.frames = value;
+  // List<ImageFrame> satelliteFrames = <ImageFrame>[];
+  List<ImageFrame> get satelliteFrames => _legacySatelliteFeed.frames;
+  set satelliteFrames(List<ImageFrame> value) =>
+      _legacySatelliteFeed.frames = value;
+  // LatLngBounds? radarBounds;
+  LatLngBounds? get radarBounds => _legacyRadarFeed.bounds;
+  set radarBounds(LatLngBounds? value) => _legacyRadarFeed.bounds = value;
+  // LatLngBounds? satelliteBounds;
+  LatLngBounds? get satelliteBounds => _legacySatelliteFeed.bounds;
+  set satelliteBounds(LatLngBounds? value) =>
+      _legacySatelliteFeed.bounds = value;
   // FB Changed (20261213): the local radar tile keeps its own frame and label,
   // so it can show the nearest station while the national mosaic stays too.
-  List<ImageFrame> localRadarFrames = <ImageFrame>[];
+  // FB Changed (20261226): old line, kept commented, for history.
+  // List<ImageFrame> localRadarFrames = <ImageFrame>[];
+  List<ImageFrame> get localRadarFrames => _legacyLocalRadarFeed.frames;
+  set localRadarFrames(List<ImageFrame> value) =>
+      _legacyLocalRadarFeed.frames = value;
   // FB Changed (20261213): the white state line overlay for the super-res
   // local radar. A GIF with its own map does not use it.
-  ImageFrame? localRadarBorder;
+  // FB Changed (20261226): old line, kept commented, for history. The overlay
+  // lives on the location runtime now.
+  // ImageFrame? localRadarBorder;
+  ImageFrame? get localRadarBorder => defaultLocationRuntime.localRadarBorder;
+  set localRadarBorder(ImageFrame? value) =>
+      defaultLocationRuntime.localRadarBorder = value;
   // FB Changed (20261213): the white major road overlay for the local radar.
   // The US Census service supplies it; it is kept until the station changes.
-  ImageFrame? localRadarRoads;
+  // ImageFrame? localRadarRoads;
+  ImageFrame? get localRadarRoads => defaultLocationRuntime.localRadarRoads;
+  set localRadarRoads(ImageFrame? value) =>
+      defaultLocationRuntime.localRadarRoads = value;
   // FB Changed (20261221): the county line overlay for the US local radar.
   // The Census service supplies it; it is kept until the station changes.
-  ImageFrame? localRadarCounties;
-  LatLngBounds? localRadarBounds;
-  String? localRadarLabel;
-  final List<PressurePoint> pressureHistory = <PressurePoint>[];
+  // ImageFrame? localRadarCounties;
+  ImageFrame? get localRadarCounties =>
+      defaultLocationRuntime.localRadarCounties;
+  set localRadarCounties(ImageFrame? value) =>
+      defaultLocationRuntime.localRadarCounties = value;
+  // LatLngBounds? localRadarBounds;
+  LatLngBounds? get localRadarBounds => _legacyLocalRadarFeed.bounds;
+  set localRadarBounds(LatLngBounds? value) =>
+      _legacyLocalRadarFeed.bounds = value;
+  // String? localRadarLabel;
+  String? get localRadarLabel => defaultLocationRuntime.localRadarLabel;
+  set localRadarLabel(String? value) =>
+      defaultLocationRuntime.localRadarLabel = value;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // final List<PressurePoint> pressureHistory = <PressurePoint>[];
   // FB Changed (20261214): today's pressure rows, so the tile can show the
   // day's high and low with the time each happened.
-  final List<PressurePoint> pressureDayHistory = <PressurePoint>[];
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // final List<PressurePoint> pressureDayHistory = <PressurePoint>[];
   // FB Changed (20261213): keep the temperature too, so the temperature tile
   // can show a measured 24-hour change even before the forecast loads.
-  final List<PressurePoint> temperatureHistory = <PressurePoint>[];
-  double? temperature24hAgo;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // final List<PressurePoint> temperatureHistory = <PressurePoint>[];
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // double? temperature24hAgo;
   // FB Changed (20261216): the station rows from the hour around the same
   // time yesterday. The 24 hour difference picks the row nearest the current
   // reading time minus 24 hours, so it keeps the right minute between the half
   // hour history refreshes. The old single value above stays as the fallback.
-  final List<PressurePoint> temperature24hSamples = <PressurePoint>[];
-  DayExtreme? todayHighMeasured;
-  DayExtreme? todayLowMeasured;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // final List<PressurePoint> temperature24hSamples = <PressurePoint>[];
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // DayExtreme? todayHighMeasured;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // DayExtreme? todayLowMeasured;
 
   // FB Changed (20261214): each image tile shows the last successful fetch and
   // warns when the newest image has not changed. A small hash of the newest
   // frame tells a real new scan from a repeated copy.
-  ImageFreshness radarFreshness = const ImageFreshness();
-  ImageFreshness localRadarFreshness = const ImageFreshness();
-  ImageFreshness satelliteFreshness = const ImageFreshness();
-  int? _radarImageHash;
-  int? _localRadarImageHash;
-  int? _satelliteImageHash;
-  String? radarMessage;
-  String? satelliteMessage;
+  // FB Changed (20261226): old state lines are kept, commented, for history.
+  // They now forward to the default location runtime image feeds.
+  // ImageFreshness radarFreshness = const ImageFreshness();
+  ImageFreshness get radarFreshness => _legacyRadarFeed.freshness;
+  set radarFreshness(ImageFreshness value) =>
+      _legacyRadarFeed.freshness = value;
+  // ImageFreshness localRadarFreshness = const ImageFreshness();
+  ImageFreshness get localRadarFreshness =>
+      _legacyLocalRadarFeed.freshness;
+  set localRadarFreshness(ImageFreshness value) =>
+      _legacyLocalRadarFeed.freshness = value;
+  // ImageFreshness satelliteFreshness = const ImageFreshness();
+  ImageFreshness get satelliteFreshness => _legacySatelliteFeed.freshness;
+  set satelliteFreshness(ImageFreshness value) =>
+      _legacySatelliteFeed.freshness = value;
+  // FB Changed (20261226): the image hashes moved into the feed states. The old
+  // lines are kept, commented, for history.
+  // int? _radarImageHash;
+  // int? _localRadarImageHash;
+  // int? _satelliteImageHash;
+  // String? radarMessage;
+  String? get radarMessage => _legacyRadarFeed.message;
+  set radarMessage(String? value) => _legacyRadarFeed.message = value;
+  // String? satelliteMessage;
+  String? get satelliteMessage => _legacySatelliteFeed.message;
+  set satelliteMessage(String? value) => _legacySatelliteFeed.message = value;
   // FB Changed (20261213): a message just for the local radar tile.
-  String? localRadarMessage;
+  // String? localRadarMessage;
+  String? get localRadarMessage => _legacyLocalRadarFeed.message;
+  set localRadarMessage(String? value) =>
+      _legacyLocalRadarFeed.message = value;
   // FB Changed (20261220): the ISS spotting tile. The passes are calculated
   // on this device from the saved CelesTrak orbit record for the station
   // location or the custom point in the ISS dialog.
-  List<IssPass> issPasses = <IssPass>[];
-  DateTime? issPassesAt;
+  // FB Changed (20261226): old ISS state lines are kept, commented, for
+  // history. They now forward to the default location runtime, and each
+  // location runtime keeps its own ISS passes and timers.
+  // List<IssPass> issPasses = <IssPass>[];
+  List<IssPass> get issPasses => defaultLocationRuntime.issPasses;
+  set issPasses(List<IssPass> value) =>
+      defaultLocationRuntime.issPasses = value;
+  // DateTime? issPassesAt;
+  DateTime? get issPassesAt => defaultLocationRuntime.issPassesAt;
+  set issPassesAt(DateTime? value) =>
+      defaultLocationRuntime.issPassesAt = value;
   DateTime? issTleEpochUtc;
-  String? issMessage;
-  bool issBusy = false;
+  // String? issMessage;
+  String? get issMessage => defaultLocationRuntime.issMessage;
+  set issMessage(String? value) => defaultLocationRuntime.issMessage = value;
+  // bool issBusy = false;
+  bool get issBusy => defaultLocationRuntime.issBusy;
+  set issBusy(bool value) => defaultLocationRuntime.issBusy = value;
   IssTle? _issTle;
   DateTime? _issTleFetchedAt;
-  bool _busyIss = false;
-  int _issRun = 0;
-  bool _issPending = false;
+  // FB Changed (20261226): the orbit fetch in progress. Concurrent ISS polls
+  // for different locations share this future, so CelesTrak is asked once.
+  Future<IssTle>? _issTleFetch;
+  // FB Changed (20261226): old private ISS guard lines are kept, commented,
+  // for history. Each location runtime carries its own busy flag and run.
+  // bool _busyIss = false;
+  // int _issRun = 0;
+  // bool _issPending = false;
   // FB Changed (20261220): one-shot timer that calculates the pass list again
   // after the next pass sets. It uses the saved orbit record, so this needs
   // no network call.
-  Timer? _issRecompute;
+  // FB Changed (20261226): old timer line, kept commented, for history. Each
+  // location runtime now has its own issRecompute timer.
+  // Timer? _issRecompute;
   // FB Changed (20261225): the Santa tracker tile. The route comes from the
   // Google Santa Tracker feed and is saved for six hours. Santa's position and
   // presents are calculated on this device from the route.
@@ -994,13 +1524,23 @@ class AppController extends ChangeNotifier {
   List<SantaStop> _santaRawStops = const <SantaStop>[];
   bool _busySanta = false;
   int _santaRun = 0;
-  String? alertsMessage;
+  // FB Changed (20261226): old state lines are kept, commented, for history.
+  // They now forward to the default location runtime.
+  // String? alertsMessage;
+  String? get alertsMessage => defaultLocationRuntime.alertsMessage;
+  set alertsMessage(String? value) =>
+      defaultLocationRuntime.alertsMessage = value;
   String? stormMessage;
-  String? airMessage;
+  // String? airMessage;
+  String? get airMessage => defaultLocationRuntime.airMessage;
+  set airMessage(String? value) => defaultLocationRuntime.airMessage = value;
 
-  SocketState socketState = SocketState.stopped;
-  String? socketMessage;
-  String? setupMessage;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // SocketState socketState = SocketState.stopped;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // String? socketMessage;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // String? setupMessage;
   bool ready = false;
   // FB Changed (20261217): the update state shown by the orange dot in the
   // top bar and the Updates section in Settings. availableUpdate is the newer
@@ -1035,10 +1575,41 @@ class AppController extends ChangeNotifier {
   String? updateInstallMessage;
   UpdateInstallCancelToken? _installCancel;
 
-  Station? station;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // Station? station;
 
   WeatherFlowClient? _wf;
   WeatherFlowSocket? _socket;
+  // FB Changed (20261226): one live socket per weather station account, keyed
+  // by account id. Each entry keeps the device ids it listens to and the token
+  // it was built with, so a change stops the old socket and starts a new one.
+  final Map<String, WeatherFlowSocket> _sourceSockets =
+      <String, WeatherFlowSocket>{};
+  final Map<String, List<int>> _sourceSocketDevices = <String, List<int>>{};
+  final Map<String, String> _sourceSocketTokens = <String, String>{};
+  // FB Changed (20261226): account tokens and WeatherFlow clients kept in
+  // memory for the account sockets and the keyed pollers.
+  final Map<String, String> _sourceTokens = <String, String>{};
+  final Map<String, WeatherFlowClient> _sourceClients =
+      <String, WeatherFlowClient>{};
+  // FB Changed (20261226): station runtimes whose first keyed poll started,
+  // and their short retry timers.
+  final Set<String> _startedStationPolls = <String>{};
+  final Map<String, Timer> _stationHistoryRetries = <String, Timer>{};
+  final Map<String, Timer> _stationStatsRetries = <String, Timer>{};
+  // FB Changed (20261226): test socket that handleMessageForTest sends raw
+  // frames into.
+  WeatherFlowSocket? _testSocket;
+  // FB Changed (20261226): account ids whose socket was prepared by the test
+  // hook. The socket sync keeps those sockets, so a lazy token load cannot
+  // replace a prepared test socket.
+  final Set<String> _preparedTestSources = <String>{};
+  // FB Changed (20261226): one runtime per location point used by the location
+  // tiles, plus the default location runtime for the legacy controller fields.
+  final Map<String, LocationRuntime> _locationRuntimes =
+      <String, LocationRuntime>{};
+  // FB Changed (20261226): location runtime ids whose first keyed poll started.
+  final Set<String> _startedLocationPolls = <String>{};
   // FB Changed (20261222): the alert client from a test or the real client.
   // The injected value is kept so bootstrap can choose it.
   AlertsClient? _alertsClient;
@@ -1053,10 +1624,12 @@ class AppController extends ChangeNotifier {
   // tilt 1 loop and the last volume key and target. A new scan adds to the
   // loop; the same key reuses it without a download.
   NexradLevel2Client? _nexradClient;
-  final List<ImageFrame> _nexradLoop = <ImageFrame>[];
-  String? _nexradLastKey;
-  String? _nexradStation;
-  String? _nexradBoundsKey;
+  // FB Changed (20261226): the NEXRAD loop is per location now. The old lines
+  // are kept, commented, for history.
+  // final List<ImageFrame> _nexradLoop = <ImageFrame>[];
+  // String? _nexradLastKey;
+  // String? _nexradStation;
+  // String? _nexradBoundsKey;
   // FB Changed (20261220): the CelesTrak orbit record client for the ISS.
   IssTleClient? _issClient;
   // FB Changed (20261225): the Santa Tracker route client.
@@ -1068,52 +1641,76 @@ class AppController extends ChangeNotifier {
   // minutes apart, so the tile returns to one minute rows sooner than the
   // half hour refresh.
   Timer? _historyRetry;
-  int _historyRetryCount = 0;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // int _historyRetryCount = 0;
   // FB Changed (20261223): a short retry for the station statistics. A failed
   // first load at startup used to wait for the 30 minute timer, so the
   // lightning tile stayed blank or at zero. This retry loads the stats again
   // after 1, 2 and then 5 minutes between tries.
   Timer? _statsRetry;
-  int _statsRetryCount = 0;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // int _statsRetryCount = 0;
   // FB Changed (20261212): a source that answers 429 is not called again
   // before the time it gave in Retry-After.
   final Map<String, DateTime> _pauseUntil = <String, DateTime>{};
   DateTime? _configStamp;
+  // FB Changed (20261226): the file each loaded layout came from, so migration
+  // writes a changed layout back to its own file. _configLoadOk says the last
+  // config load read every file, so migration runs only after a good load.
+  final Map<String, File> _layoutFileById = <String, File>{};
+  bool _configLoadOk = false;
   // FB Changed (20261224): guard so the 5 second config check cannot start a
   // second config load while the first one is still reading files. This field
   // is new.
   bool _busyConfig = false;
-  bool _busyWeather = false;
-  bool _busyForecast = false;
-  bool _busyAlerts = false;
+  // FB Changed (20261226): guard so a config reload cannot start a second
+  // migration while one is still writing its files.
+  bool _busyMigrate = false;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // bool _busyWeather = false;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // bool _busyForecast = false;
+  // FB Changed (20261226): old alert guard lines are kept, commented, for
+  // history. Each location runtime carries its own busy flag and run.
+  // bool _busyAlerts = false;
   // FB Changed (20261222): each station change starts a new alert run. An
   // answer from an old point checks this number and is thrown away.
-  int _alertsRun = 0;
-  bool _busyRadar = false;
-  bool _busySatellite = false;
+  // int _alertsRun = 0;
+  // FB Changed (20261226): old image guard lines are kept, commented, for
+  // history. Each image feed state carries its own busy flag, run, pending
+  // flag and hash, so one location or source cannot drop another's reply.
+  // bool _busyRadar = false;
+  // bool _busySatellite = false;
   // FB Changed (20261214): guard for the station statistics call.
-  bool _busyLightning = false;
+  // FB Changed (20261226): old state line, kept commented, for history.
+  // bool _busyLightning = false;
   bool _busyStorms = false;
-  bool _busyAir = false;
+  // FB Changed (20261226): old air guard lines are kept, commented, for
+  // history. Each location runtime carries its own busy flag and run.
+  // bool _busyAir = false;
   // FB Changed (20261222): each location change starts a new air run. An
   // answer from an old point checks this number and is thrown away.
-  int _airRun = 0;
+  // int _airRun = 0;
   // FB Changed (20261213): a source change invalidates an in-flight image
   // request. One pending request runs after the old one finishes.
-  int _radarRun = 0;
-  int _satelliteRun = 0;
-  bool _radarPending = false;
-  bool _satellitePending = false;
+  // FB Changed (20261226): old image guard lines are kept, commented, for
+  // history.
+  // int _radarRun = 0;
+  // int _satelliteRun = 0;
+  // bool _radarPending = false;
+  // bool _satellitePending = false;
   // FB Changed (20261213): guards for the local radar worker.
-  bool _busyLocalRadar = false;
-  int _localRadarRun = 0;
+  // bool _busyLocalRadar = false;
+  // int _localRadarRun = 0;
   // FB Changed (20261213): a failed road fetch waits 30 minutes, so a broken
   // Census service is not called again on every four-minute radar poll.
-  DateTime? _roadsFailedAt;
+  // FB Changed (20261226): the old stamp lines are kept, commented, for
+  // history. Each location runtime keeps its own stamps.
+  // DateTime? _roadsFailedAt;
   // FB Changed (20261221): the same 30 minute wait for a failed county line
   // fetch.
-  DateTime? _countiesFailedAt;
-  bool _localRadarPending = false;
+  // DateTime? _countiesFailedAt;
+  // bool _localRadarPending = false;
 
   // FB Changed (20261222): this unused getter treated a saved latitude and
   // longitude as a station, which is wrong. The station tiles use the new
@@ -1135,6 +1732,658 @@ class AppController extends ChangeNotifier {
       return null;
     }
     return LatLng(lat, lon);
+  }
+
+  // FB Changed (20261226): station account and catalog methods. The tile
+  // station picker lists tempestStations; each listing keeps its source
+  // label, brand and model so the user can tell accounts apart.
+  List<StationListing> get tempestStations =>
+      stationCatalog.listingsForBrand('weatherflow');
+
+  StationListing? stationListing(StationKey key) =>
+      stationCatalog.listingFor(key);
+
+  String? stationSourceError(String sourceId) =>
+      stationCatalog.errorFor(sourceId);
+
+  /// FB Changed (20261226): reads one secret field of an account, for the
+  /// edit dialog. A bad id returns null and never throws.
+  Future<String?> readWeatherStationSecret(
+    String sourceId,
+    String fieldId,
+  ) async {
+    try {
+      return await _secrets.read(paths.stationSecretFile(sourceId, fieldId));
+    } on FormatException catch (error) {
+      AppLog.instance.warn(
+        'Weather station secret read skipped: ${error.message}',
+      );
+      return null;
+    } catch (error) {
+      AppLog.instance.warn('Weather station secret read failed: $error');
+      return null;
+    }
+  }
+
+  WeatherFlowClient _weatherFlowClientForSource(
+    WeatherStationSource source,
+    String sourceToken,
+  ) {
+    final injected = weatherStationClientFor;
+    if (injected != null) {
+      return injected(sourceToken, source.model);
+    }
+    return WeatherFlowClient(token: sourceToken, stationModel: source.model);
+  }
+
+  Future<List<Station>> _fetchSourceStations(
+    WeatherStationSource source,
+    String sourceToken,
+  ) async {
+    final client = _weatherFlowClientForSource(source, sourceToken);
+    try {
+      return await client.stations();
+    } finally {
+      if (weatherStationClientFor == null) {
+        client.close();
+      }
+    }
+  }
+
+  String _validSourceLabel(String label) {
+    final trimmed = label.trim();
+    if (trimmed.isEmpty) {
+      throw const WeatherStationSourceException(
+        'Enter a name for the weather station.',
+      );
+    }
+    if (trimmed.length > 60) {
+      throw const WeatherStationSourceException(
+        'The name must be 60 characters or less.',
+      );
+    }
+    return trimmed;
+  }
+
+  Map<String, String> _requiredSourceCredentials(
+    WeatherStationModelSpec spec,
+    Map<String, String> credentials,
+  ) {
+    final values = <String, String>{};
+    for (final field in spec.credentials) {
+      final value = (credentials[field.id] ?? '').trim();
+      if (value.isEmpty) {
+        throw WeatherStationSourceException('Enter the ${field.label}.');
+      }
+      values[field.id] = value;
+    }
+    return values;
+  }
+
+  String _sourceCredentialToken(
+    WeatherStationModelSpec spec,
+    Map<String, String> values,
+  ) {
+    if (spec.credentials.isEmpty) {
+      return '';
+    }
+    return values[spec.credentials.first.id] ?? '';
+  }
+
+  String _nextSourceId(String brand) {
+    final raw = brand.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), '');
+    final prefix = brand == 'weatherflow'
+        ? 'wf'
+        : (raw.isEmpty ? 'ws' : raw.substring(0, raw.length > 4 ? 4 : raw.length));
+    var number = 1;
+    while (true) {
+      final candidate = '$prefix-$number';
+      if (!profile.stationSources.any((source) => source.id == candidate)) {
+        return candidate;
+      }
+      number++;
+    }
+  }
+
+  Future<void> _writeSourceSecrets(
+    WeatherStationSource source,
+    Map<String, String> values,
+  ) async {
+    final spec = weatherStationModelFor(source.brand, source.model);
+    if (spec == null) {
+      throw const WeatherStationSourceException(
+        'Choose a supported weather station model.',
+      );
+    }
+    final written = <File>[];
+    try {
+      for (final field in spec.credentials) {
+        final value = values[field.id] ?? '';
+        final file = paths.stationSecretFile(source.id, field.id);
+        await _secrets.write(file, value);
+        written.add(file);
+      }
+    } on FormatException catch (error) {
+      await _clearSecretFiles(written);
+      throw WeatherStationSourceException(error.message);
+    } catch (error) {
+      AppLog.instance.error('Weather station secret save failed', error);
+      await _clearSecretFiles(written);
+      throw const WeatherStationSourceException(
+        'Could not save the weather station.',
+      );
+    }
+  }
+
+  Future<void> _clearSecretFiles(Iterable<File> files) async {
+    for (final file in files) {
+      await _secrets.clear(file);
+    }
+  }
+
+  WeatherStationSourceException _sourceErrorFrom(Object error) {
+    if (error is WeatherStationSourceException) {
+      return error;
+    }
+    if (error is WeatherFlowException) {
+      return WeatherStationSourceException(error.message);
+    }
+    if (error is RateLimited) {
+      return WeatherStationSourceException(error.message);
+    }
+    if (error is FormatException) {
+      return WeatherStationSourceException(error.message);
+    }
+    return const WeatherStationSourceException(
+      'Could not read the station list.',
+    );
+  }
+
+  /// FB Changed (20261226): adds a weather station account of a brand and
+  /// model. The station list is fetched first, so a bad credential writes no
+  /// secret and adds no account. On success the secret goes into its own file
+  /// and the account record goes into the profile without any secret value.
+  Future<WeatherStationSource> addWeatherStation({
+    required String brand,
+    required String model,
+    required String label,
+    required Map<String, String> credentials,
+  }) async {
+    try {
+      final spec = weatherStationModelFor(brand, model);
+      if (spec == null) {
+        throw const WeatherStationSourceException(
+          'Choose a supported weather station model.',
+        );
+      }
+      final name = _validSourceLabel(label);
+      final values = _requiredSourceCredentials(spec, credentials);
+      final source = WeatherStationSource(
+        id: _nextSourceId(brand),
+        brand: brand,
+        model: model,
+        label: name,
+      );
+      // FB Changed (20261226): temporary debug lines, kept commented for history.
+      // debugPrint('DBG add: fetching');
+      // FB Changed (20261226): keep the account token in memory for the
+      // account socket and the keyed pollers. The token is never logged. The
+      // old call lines are kept, commented, for history.
+      // final stations = await _fetchSourceStations(
+      //   source,
+      //   _sourceCredentialToken(spec, values),
+      // );
+      final sourceToken = _sourceCredentialToken(spec, values);
+      final stations = await _fetchSourceStations(
+        source,
+        sourceToken,
+      );
+      // debugPrint('DBG add: fetched ${stations.length}');
+      await _writeSourceSecrets(source, values);
+      // debugPrint('DBG add: secrets written');
+      _sourceTokens[source.id] = sourceToken;
+      profile.stationSources.add(source);
+      stationCatalog.replaceStations(source, stations);
+      await _saveProfile();
+      _syncActiveStationRuntimes();
+      notifyListeners();
+      return source;
+    } on WeatherStationSourceException {
+      rethrow;
+    } catch (error) {
+      AppLog.instance.warn('Weather station add failed: $error');
+      throw _sourceErrorFrom(error);
+    }
+  }
+
+  /// FB Changed (20261226): changes an account label or its credentials. New
+  /// credentials are checked with the station API before any secret is written.
+  Future<void> updateWeatherStation(
+    String sourceId, {
+    String? label,
+    Map<String, String>? credentials,
+  }) async {
+    try {
+      final index = profile.stationSources.indexWhere(
+        (source) => source.id == sourceId,
+      );
+      if (index < 0) {
+        throw const WeatherStationSourceException(
+          'The weather station is not saved.',
+        );
+      }
+      final existing = profile.stationSources[index];
+      final spec = weatherStationModelFor(existing.brand, existing.model);
+      if (spec == null) {
+        throw const WeatherStationSourceException(
+          'Choose a supported weather station model.',
+        );
+      }
+      final name = label == null ? existing.label : _validSourceLabel(label);
+      final updated = existing.copyWith(label: name);
+      if (credentials != null) {
+        final values = _requiredSourceCredentials(spec, credentials);
+        // FB Changed (20261226): keep the new token for the account socket and
+        // the keyed pollers, and drop the old client and socket. The old call
+        // lines are kept, commented, for history.
+        // final stations = await _fetchSourceStations(
+        //   updated,
+        //   _sourceCredentialToken(spec, values),
+        // );
+        final sourceToken = _sourceCredentialToken(spec, values);
+        final stations = await _fetchSourceStations(
+          updated,
+          sourceToken,
+        );
+        await _writeSourceSecrets(updated, values);
+        stationCatalog.replaceStations(updated, stations);
+        _sourceTokens[sourceId] = sourceToken;
+        _stopSourceSocket(sourceId);
+        _closeSourceClient(sourceId);
+      } else {
+        stationCatalog.replaceStations(
+          updated,
+          stationCatalog.stationsForSource(sourceId),
+        );
+      }
+      profile.stationSources[index] = updated;
+      await _saveProfile();
+      _syncActiveStationRuntimes();
+      notifyListeners();
+    } on WeatherStationSourceException {
+      rethrow;
+    } catch (error) {
+      AppLog.instance.warn('Weather station update failed: $error');
+      throw _sourceErrorFrom(error);
+    }
+  }
+
+  /// FB Changed (20261226): removes an account, stops its catalog entry and
+  /// clears its secret files. Tiles that used the account keep their saved
+  /// station option keys and show the missing-station state in tile setup.
+  Future<void> removeWeatherStation(String sourceId) async {
+    try {
+      final index = profile.stationSources.indexWhere(
+        (source) => source.id == sourceId,
+      );
+      if (index < 0) {
+        return;
+      }
+      final source = profile.stationSources[index];
+      final spec = weatherStationModelFor(source.brand, source.model);
+      stationCatalog.removeSource(sourceId);
+      if (spec != null) {
+        for (final field in spec.credentials) {
+          try {
+            await _secrets.clear(
+              paths.stationSecretFile(sourceId, field.id),
+            );
+          } on FormatException catch (error) {
+            AppLog.instance.warn(
+              'Weather station secret clear skipped: ${error.message}',
+            );
+          } catch (error) {
+            AppLog.instance.warn('Weather station secret clear failed: $error');
+          }
+        }
+      }
+      profile.stationSources.removeAt(index);
+      // FB Changed (20261226): a removed account stops its socket, client and
+      // saved token in memory.
+      _stopSourceSocket(sourceId);
+      _closeSourceClient(sourceId);
+      _sourceTokens.remove(sourceId);
+      await _saveProfile();
+      _syncActiveStationRuntimes();
+      notifyListeners();
+    } catch (error) {
+      AppLog.instance.warn('Weather station remove failed: $error');
+      throw _sourceErrorFrom(error);
+    }
+  }
+
+  /// FB Changed (20261226): reads the station list of every saved account (or
+  /// one account). Errors stay per account, so one bad account does not hide
+  /// the stations of another. This method never throws to its caller.
+  Future<void> refreshWeatherStations({String? sourceId}) async {
+    final sources = sourceId == null
+        ? List<WeatherStationSource>.from(profile.stationSources)
+        : profile.stationSources
+              .where((source) => source.id == sourceId)
+              .toList();
+    for (final source in sources) {
+      stationCatalog.registerSource(source);
+      final spec = weatherStationModelFor(source.brand, source.model);
+      if (spec == null) {
+        stationCatalog.setError(source.id, 'Choose a supported weather station model');
+        continue;
+      }
+      final fieldLabel = spec.credentials.isEmpty
+          ? 'WeatherFlow token'
+          : spec.credentials.first.label;
+      String? sourceToken;
+      try {
+        sourceToken = await _secrets.read(
+          paths.stationSecretFile(source.id, spec.credentials.first.id),
+        );
+      } on FormatException catch (error) {
+        AppLog.instance.warn(
+          'Weather station secret path skipped: ${error.message}',
+        );
+      } catch (error) {
+        AppLog.instance.warn('Weather station secret read failed: $error');
+      }
+      if (sourceToken == null || sourceToken.trim().isEmpty) {
+        stationCatalog.setError(source.id, 'Add the $fieldLabel again');
+        continue;
+      }
+      // FB Changed (20261226): keep the account token in memory for the account
+      // socket and the keyed pollers.
+      _sourceTokens[source.id] = sourceToken;
+      try {
+        final stations = await _fetchSourceStations(source, sourceToken);
+        stationCatalog.replaceStations(source, stations);
+      } on WeatherFlowException catch (error) {
+        stationCatalog.setError(source.id, error.message);
+      } on RateLimited catch (error) {
+        stationCatalog.setError(source.id, error.message);
+      } on FormatException catch (error) {
+        stationCatalog.setError(source.id, error.message);
+      } catch (error) {
+        AppLog.instance.warn(
+          'Weather station refresh failed for ${source.id}: $error',
+        );
+        stationCatalog.setError(source.id, 'Could not read the station list');
+      }
+    }
+    _syncActiveStationRuntimes();
+    notifyListeners();
+  }
+
+  // FB Changed (20261226): the four-step station rule for a tile from the
+  // approved plan. Explicit options must name a saved account and a positive
+  // station id. With no option, a Tempest tile uses the only listed station,
+  // or asks when there are two or more. With no accounts at all, the legacy
+  // station stays available for old data and tests.
+  StationKey? stationKeyForTile(TileSpec tile) {
+    final rawSource = tile.options[tileStationSourceKey];
+    final rawId = tile.options[tileStationIdKey];
+    if (rawSource != null || rawId != null) {
+      if (rawSource is! String || !isValidStationSourceId(rawSource)) {
+        return null;
+      }
+      final stationId = rawId is int
+          ? rawId
+          : (rawId is String ? int.tryParse(rawId.trim()) : null);
+      if (stationId == null || stationId <= 0) {
+        return null;
+      }
+      final exists = profile.stationSources.any(
+        (source) => source.id == rawSource,
+      );
+      if (!exists) {
+        return null;
+      }
+      return StationKey(sourceId: rawSource, stationId: stationId);
+    }
+    if (tempestStationTileTypes.contains(tile.type)) {
+      final listings = tempestStations;
+      if (listings.length == 1) {
+        return listings.first.key;
+      }
+      if (listings.length > 1) {
+        return null;
+      }
+    }
+    if (profile.stationSources.isEmpty) {
+      final legacy = legacyStationRuntime;
+      final legacyConfigured =
+          token != null ||
+          int.tryParse(profile.stationId) != null ||
+          legacy.station != null ||
+          legacy.observation != null ||
+          legacy.forecast != null ||
+          legacy.forecastTime != null ||
+          legacy.rapidWind != null ||
+          legacy.lightningStats != null;
+      if (legacyConfigured) {
+        return legacy.key;
+      }
+    }
+    return null;
+  }
+
+  /// FB Changed (20261226): the runtime for a Tempest station tile, or null
+  /// when the tile has no station to bind to.
+  StationRuntime? stationRuntimeForTile(TileSpec tile) {
+    final key = stationKeyForTile(tile);
+    if (key == null) {
+      return null;
+    }
+    return runtimeFor(key);
+  }
+
+  /// FB Changed (20261226): keeps the active station runtimes in step with the
+  /// current layout and the station catalog. The legacy runtime is always
+  /// kept, because old tests write its fields directly.
+  void _syncActiveStationRuntimes() {
+    final active = <String, StationKey>{};
+    final current = layout;
+    if (current != null) {
+      for (final page in current.pages) {
+        for (final tile in page.tiles) {
+          if (!tempestStationTileTypes.contains(tile.type)) {
+            continue;
+          }
+          final key = stationKeyForTile(tile);
+          if (key != null) {
+            active[key.id] = key;
+          }
+        }
+      }
+    }
+    for (final entry in active.entries) {
+      final runtime = runtimeFor(entry.value);
+      final listing = stationCatalog.listingFor(entry.value);
+      if (listing != null) {
+        runtime.setStation(listing.station);
+      } else if (entry.value.sourceId.isNotEmpty) {
+        runtime.setStation(null);
+      }
+    }
+    // FB Changed (20261226): a runtime that left the layout stops its retry
+    // timers and its first poll mark. The old prune lines are kept,
+    // commented, for history.
+    // _stationRuntimes.removeWhere(
+    //   (id, runtime) =>
+    //       runtime != _legacyRuntime && !active.containsKey(id),
+    // );
+    _stationRuntimes.removeWhere(
+      (id, runtime) =>
+          runtime != _legacyRuntime && !active.containsKey(id),
+    );
+    for (final id in _startedStationPolls.toList()) {
+      if (!active.containsKey(id)) {
+        _startedStationPolls.remove(id);
+        _stationHistoryRetries.remove(id)?.cancel();
+        _stationStatsRetries.remove(id)?.cancel();
+      }
+    }
+    // FB Changed (20261226): the account sockets follow the active stations,
+    // and a station that just became active gets its first keyed poll.
+    _syncSourceSockets();
+    for (final entry in active.entries) {
+      final key = entry.value;
+      if (key.sourceId.isEmpty) {
+        continue;
+      }
+      final runtime = runtimeFor(key);
+      if (runtime.station == null) {
+        continue;
+      }
+      if (!_startedStationPolls.add(key.id)) {
+        continue;
+      }
+      unawaited(pollWeatherFor(runtime));
+      unawaited(pollForecastFor(runtime));
+      unawaited(loadTemperatureHistoryFor(runtime));
+      if (_statsWantedForRuntime(runtime)) {
+        unawaited(loadLightningStatsFor(runtime));
+      }
+    }
+  }
+
+  /// FB Changed (20261226): the data time a tile shows in its frame. Station
+  /// tiles use their own runtime; other tiles keep the old rule.
+  DateTime? updatedForSource(TileSpec tile) {
+    if (tempestStationTileTypes.contains(tile.type)) {
+      final runtime = stationRuntimeForTile(tile);
+      if (runtime == null) {
+        return null;
+      }
+      return runtime.forecastTime ?? runtime.observation?.time;
+    }
+    return updatedForTile(tile.type);
+  }
+
+  // FB Changed (20261226): the one-time migration of the old profile and
+  // layouts to weather station accounts and per-tile sources. Layout files are
+  // written first, then the old token is copied to its account secret file,
+  // then the schema becomes 2. Any failure restores the in-memory sources and
+  // keeps schema 1, so the next start or a later good config load retries.
+  // This wrapper keeps one migration at a time and never throws to its caller.
+  // The old signature line is kept, commented, for history.
+  // Future<void> _migrateToSourceModel() async {
+  Future<void> _migrateToSourceModel() async {
+    if (_busyMigrate) {
+      return;
+    }
+    _busyMigrate = true;
+    try {
+      await _migrateToSourceModelCore();
+    } catch (error) {
+      AppLog.instance.warn('Profile migration failed: $error');
+    } finally {
+      _busyMigrate = false;
+    }
+  }
+
+  Future<void> _migrateToSourceModelCore() async {
+    if (profile.schema == migratedProfileSchema) {
+      return;
+    }
+    if (!_configLoadOk) {
+      AppLog.instance.warn(
+        'Profile migration skipped: the config load failed',
+      );
+      return;
+    }
+    final oldSources = List<WeatherStationSource>.from(profile.stationSources);
+    // FB Changed (20261226): an empty token counts as no legacy token, and the
+    // string type keeps the null check off the copy path.
+    final legacyToken = token ?? '';
+    final hasLegacyToken = legacyToken.isNotEmpty;
+    final outcome = migrateProfileAndLayouts(
+      profile: profile,
+      layouts: List<LayoutSpec>.from(layouts),
+      hasLegacyToken: hasLegacyToken,
+    );
+    void restoreSources() {
+      profile.stationSources
+        ..clear()
+        ..addAll(oldSources);
+    }
+    for (final item in outcome.layouts) {
+      if (!outcome.changedLayoutIds.contains(item.id)) {
+        continue;
+      }
+      final file = _layoutFileById[item.id];
+      if (file == null) {
+        AppLog.instance.warn(
+          'Profile migration skipped: no file for layout ${item.id}',
+        );
+        restoreSources();
+        return;
+      }
+      try {
+        await file.writeAsString(
+          const JsonEncoder.withIndent('  ').convert(item.toJson()),
+          flush: true,
+        );
+      } on FileSystemException catch (error) {
+        AppLog.instance.warn('Migrated layout write failed: ${error.message}');
+        restoreSources();
+        return;
+      } on FormatException catch (error) {
+        AppLog.instance.warn('Migrated layout encode failed: ${error.message}');
+        restoreSources();
+        return;
+      } catch (error) {
+        AppLog.instance.warn('Migrated layout write failed: $error');
+        restoreSources();
+        return;
+      }
+    }
+    if (outcome.addedLegacySource) {
+      if (!hasLegacyToken) {
+        restoreSources();
+        return;
+      }
+      try {
+        await _secrets.write(
+          paths.stationSecretFile(
+            legacyWeatherStationSourceId,
+            'token',
+          ),
+          legacyToken,
+        );
+      } on FormatException catch (error) {
+        AppLog.instance.warn(
+          'Migrated token path skipped: ${error.message}',
+        );
+        restoreSources();
+        return;
+      } catch (error) {
+        AppLog.instance.warn('Migrated token copy failed: $error');
+        restoreSources();
+        return;
+      }
+    }
+    // FB Changed (20261226): schema 2 is set only after every file write
+    // succeeded. The old token file stays where it is.
+    profile.schema = migratedProfileSchema;
+    try {
+      await _saveProfile();
+    } catch (error) {
+      AppLog.instance.warn('Migration profile save failed: $error');
+      profile.schema = 'tempest.profile/1';
+      restoreSources();
+      return;
+    }
+    if (outcome.layouts.isNotEmpty) {
+      layouts = outcome.layouts;
+      layout = _pickLayout(layouts, profile.layoutId);
+    }
   }
 
   Future<void> bootstrap() async {
@@ -1179,6 +2428,9 @@ class AppController extends ChangeNotifier {
     _registerHealth();
     await _loadConfig();
     _registerHealth();
+    // FB Changed (20261226): run the one-time profile and layout migration on
+    // a good config load, before station refresh or tile polls start.
+    await _migrateToSourceModel();
     _images = ImageSourceLoader();
     // FB Changed (20261222): use the injected alert client in tests when one
     // is given. The old line is kept, commented, for history.
@@ -1193,9 +2445,31 @@ class AppController extends ChangeNotifier {
     _issClient = IssTleClient();
     // FB Changed (20261225): the Santa Tracker route client.
     _santaClient = SantaRouteClient();
+    // FB Changed (20261226): load the station lists of the saved accounts and
+    // sync the station and location runtimes, sockets and polls. The refresh
+    // does not throw; the try/catch keeps a start failure from stopping the
+    // app.
+    try {
+      await refreshWeatherStations();
+    } catch (error) {
+      AppLog.instance.warn('Weather station start failed: $error');
+    }
+    _syncActiveStationRuntimes();
+    _syncLocationRuntimes();
+    _syncSourceSockets();
     ready = true;
     notifyListeners();
-    if (token == null || profile.stationId.isEmpty) {
+    // FB Changed (20261226): saved accounts own the station data now, so the
+    // legacy single-station start is skipped. The old condition line is kept,
+    // commented, for history.
+    // if (token == null || profile.stationId.isEmpty) {
+    if (profile.stationSources.isNotEmpty) {
+      // FB Changed (20261226): a saved account clears the old setup banner and
+      // keeps the legacy path off.
+      if (setupMessage == _stationSetupMessage) {
+        setupMessage = null;
+      }
+    } else if (token == null || profile.stationId.isEmpty) {
       // FB Changed (20261222): the station banner shows only when no latitude
       // and longitude is saved too. A saved location serves the location
       // tiles, so the banner stays hidden. The old lines are kept, commented,
@@ -1260,6 +2534,9 @@ class AppController extends ChangeNotifier {
     final newLayouts = <LayoutSpec>[];
     final newThemes = <ThemeSpec>[];
     final newRegistries = <String, SourceRegistry>{};
+    // FB Changed (20261226): remember the file of every loaded layout for the
+    // one-time migration.
+    final loadedLayoutFiles = <String, File>{};
     // FB Changed (20261224): the catch now names the bad config file, so the
     // footer error says which file to fix. This local is new; the loops below
     // set it before each file is read.
@@ -1271,7 +2548,13 @@ class AppController extends ChangeNotifier {
         loadingFile = _configFileLabel(file);
         final decoded = jsonDecode(await file.readAsString());
         if (decoded is Map<String, dynamic>) {
-          newLayouts.add(LayoutSpec.fromJson(decoded));
+          // FB Changed (20261226): keep the file each layout came from, so
+          // migration writes a changed layout back to its own file. The old
+          // line is kept, commented, for history.
+          // newLayouts.add(LayoutSpec.fromJson(decoded));
+          final layoutSpec = LayoutSpec.fromJson(decoded);
+          newLayouts.add(layoutSpec);
+          loadedLayoutFiles[layoutSpec.id] = file;
         }
       }
       for (final file in _jsonFiles(paths.themesDir)) {
@@ -1293,6 +2576,9 @@ class AppController extends ChangeNotifier {
           newRegistries[registry.kind] = registry;
         }
       }
+      // FB Changed (20261226): every config file was read, so the one-time
+      // migration is allowed to run.
+      _configLoadOk = true;
       health.markOk(
         'config',
         message:
@@ -1309,11 +2595,18 @@ class AppController extends ChangeNotifier {
           ? 'A config file is wrong'
           : 'Config file $loadingFile is wrong';
       health.markError('config', '$where: $error');
+      // FB Changed (20261226): a failed config load keeps migration off, so an
+      // old layout file is never rewritten from a partial read.
+      _configLoadOk = false;
       // FB Changed (20261224): release the config load guard after a failed
       // load. This line is new.
       _busyConfig = false;
       return;
     }
+    // FB Changed (20261226): keep the layout file map of this good load.
+    _layoutFileById
+      ..clear()
+      ..addAll(loadedLayoutFiles);
     if (newLayouts.isNotEmpty) {
       layouts = newLayouts;
       layout = _pickLayout(newLayouts, profile.layoutId);
@@ -1342,6 +2635,28 @@ class AppController extends ChangeNotifier {
     // FB Changed (20261224): release the config load guard after a good load.
     // This line is new.
     _busyConfig = false;
+    // FB Changed (20261226): a later good config load retries the one-time
+    // migration in the same session when the first load failed. The old code
+    // waited for the next app start. After a successful migration the station
+    // list, runtimes and sockets follow the new account.
+    if (ready && _configLoadOk && profile.schema != migratedProfileSchema) {
+      await _migrateToSourceModel();
+      if (profile.schema == migratedProfileSchema) {
+        try {
+          await refreshWeatherStations();
+        } catch (error) {
+          AppLog.instance.warn(
+            'Weather station refresh after migration failed: $error',
+          );
+        }
+        // FB Changed (20261226): the tail of this method syncs the station and
+        // location runtimes, so only the sockets need a sync here. The old
+        // lines are kept, commented, for history.
+        // _syncActiveStationRuntimes();
+        // _syncLocationRuntimes();
+        _syncSourceSockets();
+      }
+    }
     notifyListeners();
     // FB Changed (20261214): a new layout may add or remove the lightning
     // tile, so start or stop the statistics worker now.
@@ -1365,6 +2680,11 @@ class AppController extends ChangeNotifier {
       health.ensure('lightning', 'Station statistics');
       health.markDisabled('lightning', 'No lightning or rain tile');
     }
+    // FB Changed (20261226): a new layout can bind or drop stations.
+    _syncActiveStationRuntimes();
+    // FB Changed (20261226): a new layout can add, move or drop location
+    // tiles, so the location runtimes follow the new layout.
+    _syncLocationRuntimes();
   }
 
   LayoutSpec _pickLayout(List<LayoutSpec> list, String id) {
@@ -1508,8 +2828,15 @@ class AppController extends ChangeNotifier {
   }
 
   void _startSocket(Station found) {
-    final deviceId = found.deviceId;
-    if (deviceId == null || token == null) {
+    // FB Changed (20261226): the station can hold several devices. The old
+    // single device lines are kept, commented, for history.
+    // final deviceId = found.deviceId;
+    // if (deviceId == null || token == null) {
+    //   socketState = SocketState.stopped;
+    //   return;
+    // }
+    final deviceIds = found.deviceIds;
+    if (deviceIds.isEmpty || token == null) {
       socketState = SocketState.stopped;
       return;
     }
@@ -1537,25 +2864,53 @@ class AppController extends ChangeNotifier {
     //     notifyListeners();
     //   },
     // );
-    _socket = _makeSocket(deviceId);
+    // FB Changed (20261226): the legacy socket listens to all device ids of
+    // the station. The old single device call is kept, commented, for history.
+    // _socket = _makeSocket(deviceId);
+    _socket = _makeSocket(deviceIds);
     _socket!.start();
   }
 
   // FB Changed (20261223): build a socket wired to the same controller
   // callbacks that production uses. The test hook below calls this without
   // opening a network connection.
-  WeatherFlowSocket _makeSocket(int deviceId) {
+  // FB Changed (20261226): the socket takes every device id and passes the
+  // device id back to each callback. The old single device version is kept,
+  // commented, for history.
+  // WeatherFlowSocket _makeSocket(int deviceId) {
+  //   return WeatherFlowSocket(
+  //     token: token!,
+  //     deviceId: deviceId,
+  //     onObservation: (observation) {
+  //       _applyObservation(observation);
+  //     },
+  //     onRapidWind: (wind) {
+  //       rapidWind = wind;
+  //       notifyListeners();
+  //     },
+  //     onStrike: (strike) {
+  //       lastStrike = strike;
+  //       notifyListeners();
+  //     },
+  //     onState: (state, message) {
+  //       socketState = state;
+  //       socketMessage = message;
+  //       notifyListeners();
+  //     },
+  //   );
+  // }
+  WeatherFlowSocket _makeSocket(List<int> deviceIds) {
     return WeatherFlowSocket(
       token: token!,
-      deviceId: deviceId,
-      onObservation: (observation) {
+      deviceIds: deviceIds,
+      onObservation: (deviceId, observation) {
         _applyObservation(observation);
       },
-      onRapidWind: (wind) {
+      onRapidWind: (deviceId, wind) {
         rapidWind = wind;
         notifyListeners();
       },
-      onStrike: (strike) {
+      onStrike: (deviceId, strike) {
         lastStrike = strike;
         notifyListeners();
       },
@@ -1572,13 +2927,417 @@ class AppController extends ChangeNotifier {
   // The test sends raw frames through the socket's real message handler.
   @visibleForTesting
   WeatherFlowSocket? prepareSocketForTest(Station found) {
-    final deviceId = found.deviceId;
-    if (deviceId == null || token == null) {
+    // FB Changed (20261226): the test socket listens to every device id of the
+    // station. The old single device lines are kept, commented, for history.
+    // final deviceId = found.deviceId;
+    // if (deviceId == null || token == null) {
+    //   return null;
+    // }
+    // _socket?.stop();
+    // _socket = _makeSocket(deviceId);
+    // return _socket;
+    final deviceIds = found.deviceIds;
+    if (deviceIds.isEmpty || token == null) {
       return null;
     }
     _socket?.stop();
-    _socket = _makeSocket(deviceId);
+    _socket = _makeSocket(deviceIds);
+    _testSocket = _socket;
     return _socket;
+  }
+
+  // FB Changed (20261226): the active station runtimes of saved accounts, in
+  // account and station id order, used by the account sockets and the keyed
+  // timers.
+  List<StationRuntime> _activeSourceRuntimes() {
+    final sources = profile.stationSources.map((source) => source.id).toSet();
+    final result = _stationRuntimes.values
+        .where(
+          (runtime) =>
+              !runtime.isLegacy &&
+              runtime.station != null &&
+              sources.contains(runtime.key.sourceId),
+        )
+        .toList();
+    result.sort((a, b) {
+      final source = a.key.sourceId.compareTo(b.key.sourceId);
+      return source != 0
+          ? source
+          : a.key.stationId.compareTo(b.key.stationId);
+    });
+    return result;
+  }
+
+  // FB Changed (20261226): the distinct device ids of the active stations on
+  // one account. A station with several devices adds all of them.
+  List<int> _deviceIdsForSource(String sourceId) {
+    final ids = <int>[];
+    for (final runtime in _activeSourceRuntimes()) {
+      if (runtime.key.sourceId != sourceId) {
+        continue;
+      }
+      for (final id in runtime.station?.deviceIds ?? const <int>[]) {
+        if (id > 0 && !ids.contains(id)) {
+          ids.add(id);
+        }
+      }
+    }
+    return ids;
+  }
+
+  bool _sameDeviceIds(List<int> a, List<int> b) {
+    if (a.length != b.length) {
+      return false;
+    }
+    for (var index = 0; index < a.length; index++) {
+      if (a[index] != b[index]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  void _stopSourceSocket(String sourceId) {
+    final socket = _sourceSockets.remove(sourceId);
+    _sourceSocketDevices.remove(sourceId);
+    _sourceSocketTokens.remove(sourceId);
+    // FB Changed (20261226): a stopped account no longer keeps a prepared test
+    // socket mark.
+    _preparedTestSources.remove(sourceId);
+    if (socket == null) {
+      return;
+    }
+    try {
+      socket.stop();
+    } catch (error) {
+      AppLog.instance.warn('WeatherFlow socket stop failed: $error');
+    }
+  }
+
+  // FB Changed (20261226): the runtime that owns a device id on one account.
+  // When bad data gives one device to two stations, the first station id in
+  // order gets the frame and a warning is logged.
+  StationRuntime? _runtimeForDevice(String sourceId, int deviceId) {
+    final matches = _stationRuntimes.values
+        .where(
+          (runtime) =>
+              runtime.key.sourceId == sourceId &&
+              runtime.station != null &&
+              runtime.station!.deviceIds.contains(deviceId),
+        )
+        .toList();
+    if (matches.isEmpty) {
+      return null;
+    }
+    matches.sort((a, b) => a.key.stationId.compareTo(b.key.stationId));
+    if (matches.length > 1) {
+      AppLog.instance.warn(
+        'WeatherFlow device $deviceId on $sourceId is on more than one '
+        'station; using station ${matches.first.key.stationId}',
+      );
+    }
+    return matches.first;
+  }
+
+  // FB Changed (20261226): build the account socket. Each callback finds the
+  // station runtime of the frame's device id, so a station with several
+  // devices and several stations on one account all get their own data.
+  // FB Changed (20261226): the old inline callback block and direct
+  // constructor are kept, commented, for history. The new body uses named
+  // callbacks so the optional test socket builder gets the same routing.
+  /*
+  WeatherFlowSocket _makeSourceSocket(String sourceId, List<int> deviceIds) {
+    return WeatherFlowSocket(
+      token: _sourceTokens[sourceId] ?? '',
+      deviceIds: deviceIds,
+      onObservation: (deviceId, observation) {
+        try {
+          final runtime = _runtimeForDevice(sourceId, deviceId);
+          if (runtime == null) {
+            return;
+          }
+          runtime.applyObservation(observation);
+          if (!_disposed) {
+            notifyListeners();
+          }
+        } catch (error) {
+          AppLog.instance.warn('WeatherFlow socket observation failed: $error');
+        }
+      },
+      onRapidWind: (deviceId, wind) {
+        try {
+          final runtime = _runtimeForDevice(sourceId, deviceId);
+          if (runtime == null) {
+            return;
+          }
+          runtime.rapidWind = wind;
+          if (!_disposed) {
+            notifyListeners();
+          }
+        } catch (error) {
+          AppLog.instance.warn('WeatherFlow socket wind failed: $error');
+        }
+      },
+      onStrike: (deviceId, strike) {
+        try {
+          final runtime = _runtimeForDevice(sourceId, deviceId);
+          if (runtime == null) {
+            return;
+          }
+          runtime.lastStrike = strike;
+          if (!_disposed) {
+            notifyListeners();
+          }
+        } catch (error) {
+          AppLog.instance.warn('WeatherFlow socket strike failed: $error');
+        }
+      },
+      onState: (state, message) {
+        for (final runtime in _stationRuntimes.values) {
+          if (runtime.key.sourceId != sourceId) {
+            continue;
+          }
+          runtime.socketState = state;
+          runtime.socketMessage = message;
+        }
+        if (!_disposed) {
+          notifyListeners();
+        }
+      },
+    );
+  }
+  */
+  WeatherFlowSocket _makeSourceSocket(String sourceId, List<int> deviceIds) {
+    // FB Changed (20261226): the callbacks are named locals now, so the test
+    // socket builder and the real WeatherFlowSocket share the same routing.
+    void onObservation(int deviceId, Observation observation) {
+      try {
+        final runtime = _runtimeForDevice(sourceId, deviceId);
+        if (runtime == null) {
+          return;
+        }
+        runtime.applyObservation(observation);
+        if (!_disposed) {
+          notifyListeners();
+        }
+      } catch (error) {
+        AppLog.instance.warn('WeatherFlow socket observation failed: $error');
+      }
+    }
+
+    void onRapidWind(int deviceId, RapidWind wind) {
+      try {
+        final runtime = _runtimeForDevice(sourceId, deviceId);
+        if (runtime == null) {
+          return;
+        }
+        runtime.rapidWind = wind;
+        if (!_disposed) {
+          notifyListeners();
+        }
+      } catch (error) {
+        AppLog.instance.warn('WeatherFlow socket wind failed: $error');
+      }
+    }
+
+    void onStrike(int deviceId, Strike strike) {
+      try {
+        final runtime = _runtimeForDevice(sourceId, deviceId);
+        if (runtime == null) {
+          return;
+        }
+        runtime.lastStrike = strike;
+        if (!_disposed) {
+          notifyListeners();
+        }
+      } catch (error) {
+        AppLog.instance.warn('WeatherFlow socket strike failed: $error');
+      }
+    }
+
+    void onState(SocketState state, String? message) {
+      for (final runtime in _stationRuntimes.values) {
+        if (runtime.key.sourceId != sourceId) {
+          continue;
+        }
+        runtime.socketState = state;
+        runtime.socketMessage = message;
+      }
+      if (!_disposed) {
+        notifyListeners();
+      }
+    }
+
+    final token = _sourceTokens[sourceId] ?? '';
+    // FB Changed (20261226): a test builder gets the same arguments as the
+    // real socket, so the test can record the socket start with no network.
+    final injected = weatherStationSocketFor;
+    if (injected != null) {
+      return injected(
+        token: token,
+        deviceIds: deviceIds,
+        onObservation: onObservation,
+        onRapidWind: onRapidWind,
+        onStrike: onStrike,
+        onState: onState,
+      );
+    }
+    return WeatherFlowSocket(
+      token: token,
+      deviceIds: deviceIds,
+      onObservation: onObservation,
+      onRapidWind: onRapidWind,
+      onStrike: onStrike,
+      onState: onState,
+    );
+  }
+
+  // FB Changed (20261226): keep one socket for each account. A socket is reused
+  // while its device id list and token stay the same, and stopped and rebuilt
+  // when either changes. No account opens more than one socket.
+  void _syncSourceSockets() {
+    final wanted = <String, List<int>>{};
+    for (final runtime in _activeSourceRuntimes()) {
+      final sourceId = runtime.key.sourceId;
+      final ids = wanted.putIfAbsent(sourceId, () => <int>[]);
+      for (final id in runtime.station?.deviceIds ?? const <int>[]) {
+        if (id > 0 && !ids.contains(id)) {
+          ids.add(id);
+        }
+      }
+    }
+    for (final sourceId in _sourceSockets.keys.toList()) {
+      // FB Changed (20261226): a socket prepared by the test hook stays as it
+      // is, so a sync cannot replace it or detach it from the frame hook.
+      if (_preparedTestSources.contains(sourceId)) {
+        continue;
+      }
+      final ids = wanted[sourceId];
+      final token = _sourceTokens[sourceId] ?? '';
+      final same =
+          ids != null &&
+          ids.isNotEmpty &&
+          token.isNotEmpty &&
+          _sameDeviceIds(
+            _sourceSocketDevices[sourceId] ?? const <int>[],
+            ids,
+          ) &&
+          _sourceSocketTokens[sourceId] == token;
+      if (!same) {
+        _stopSourceSocket(sourceId);
+      }
+    }
+    for (final entry in wanted.entries) {
+      final sourceId = entry.key;
+      // FB Changed (20261226): a prepared test socket already exists for this
+      // account, so the sync keeps it and builds no other socket.
+      if (_preparedTestSources.contains(sourceId)) {
+        continue;
+      }
+      if (entry.value.isEmpty || _sourceSockets.containsKey(sourceId)) {
+        continue;
+      }
+      final token = _sourceTokens[sourceId] ?? '';
+      if (token.isEmpty) {
+        continue;
+      }
+      try {
+        final socket = _makeSourceSocket(sourceId, entry.value);
+        _sourceSockets[sourceId] = socket;
+        _sourceSocketDevices[sourceId] = List<int>.unmodifiable(entry.value);
+        _sourceSocketTokens[sourceId] = token;
+        socket.start();
+      } catch (error) {
+        AppLog.instance.warn(
+          'WeatherFlow socket start failed for $sourceId: $error',
+        );
+        // FB Changed (20261226): a failed start drops the socket entry, so a
+        // later sync tries the account socket again. Before this fix the
+        // stored entry stayed and blocked every retry.
+        _stopSourceSocket(sourceId);
+        const message = 'Could not start the live feed';
+        stationCatalog.setError(sourceId, message);
+        for (final runtime in _stationRuntimes.values) {
+          if (runtime.key.sourceId == sourceId) {
+            runtime.health.markError(runtime.dataHealthId, message);
+          }
+        }
+        if (!_disposed) {
+          notifyListeners();
+        }
+      }
+    }
+  }
+
+  // FB Changed (20261226): test hook. Builds the account socket without a
+  // connection and makes the account's catalog stations into runtimes, so raw
+  // frames route by device id to them.
+  @visibleForTesting
+  void prepareSourceSocketForTest(String sourceId, List<int> deviceIds) {
+    _ensureSourceRuntimes(sourceId);
+    _stopSourceSocket(sourceId);
+    final clean = <int>[];
+    for (final id in deviceIds) {
+      if (id > 0 && !clean.contains(id)) {
+        clean.add(id);
+      }
+    }
+    final socket = _makeSourceSocket(sourceId, clean);
+    _sourceSockets[sourceId] = socket;
+    _sourceSocketDevices[sourceId] = List<int>.unmodifiable(clean);
+    _sourceSocketTokens[sourceId] = _sourceTokens[sourceId] ?? '';
+    // FB Changed (20261226): mark the account socket as prepared by the test
+    // hook, so the socket sync keeps it after a later token load.
+    _preparedTestSources.add(sourceId);
+    _testSocket = socket;
+  }
+
+  void _ensureSourceRuntimes(String sourceId) {
+    for (final station in stationCatalog.stationsForSource(sourceId)) {
+      final runtime = runtimeFor(
+        StationKey(sourceId: sourceId, stationId: station.id),
+      );
+      runtime.setStation(station);
+    }
+  }
+
+  // FB Changed (20261226): the device ids the account socket must listen to,
+  // for the focused multi-device test.
+  @visibleForTesting
+  List<int> sourceDeviceIdsForTest(String sourceId) {
+    _ensureSourceRuntimes(sourceId);
+    return _deviceIdsForSource(sourceId);
+  }
+
+  // FB Changed (20261226): sends a raw frame through the test socket. When
+  // `sourceId` is given, the frame goes to that account's socket.
+  @visibleForTesting
+  void handleMessageForTest(dynamic raw, {String? sourceId}) {
+    // FB Changed (20261226): this test hook forwards a raw frame into the
+    // socket test hook. The calls are marked here because they sit in lib code.
+    if (sourceId != null) {
+      // FB Changed (20261226): a missing account socket now fails the test with
+      // a clear message instead of doing nothing. The old line is kept,
+      // commented, for history.
+      // _sourceSockets[sourceId]?.handleMessageForTest(raw);
+      final socket = _sourceSockets[sourceId];
+      if (socket == null) {
+        throw StateError('No account socket prepared for $sourceId');
+      }
+      // ignore: invalid_use_of_visible_for_testing_member
+      socket.handleMessageForTest(raw);
+      return;
+    }
+    // FB Changed (20261226): a missing test socket now fails the test with a
+    // clear message instead of doing nothing. The old line is kept, commented,
+    // for history.
+    // _testSocket?.handleMessageForTest(raw);
+    final socket = _testSocket;
+    if (socket == null) {
+      throw StateError('No test socket prepared');
+    }
+    // ignore: invalid_use_of_visible_for_testing_member
+    socket.handleMessageForTest(raw);
   }
 
   void _applyObservation(Observation observation) {
@@ -2034,6 +3793,206 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  // FB Changed (20261226): the WeatherFlow client for one station account,
+  // built from the account's saved token and model. The client is cached, so
+  // every poller of the account shares it. A bad account gives null and keeps
+  // its error in the station catalog.
+  Future<WeatherFlowClient?> _clientForSource(String sourceId) async {
+    final cached = _sourceClients[sourceId];
+    if (cached != null) {
+      return cached;
+    }
+    final index = profile.stationSources.indexWhere(
+      (source) => source.id == sourceId,
+    );
+    if (index < 0) {
+      return null;
+    }
+    final source = profile.stationSources[index];
+    final spec = weatherStationModelFor(source.brand, source.model);
+    if (spec == null) {
+      stationCatalog.setError(
+        sourceId,
+        'Choose a supported weather station model',
+      );
+      return null;
+    }
+    final fieldLabel = spec.credentials.isEmpty
+        ? 'WeatherFlow token'
+        : spec.credentials.first.label;
+    final fieldId = spec.credentials.isEmpty
+        ? 'token'
+        : spec.credentials.first.id;
+    var tokenValue = _sourceTokens[sourceId];
+    if (tokenValue == null || tokenValue.trim().isEmpty) {
+      try {
+        tokenValue = await _secrets.read(
+          paths.stationSecretFile(sourceId, fieldId),
+        );
+      } on FormatException catch (error) {
+        AppLog.instance.warn(
+          'Weather station secret path skipped: ${error.message}',
+        );
+        tokenValue = null;
+      } catch (error) {
+        AppLog.instance.warn('Weather station secret read failed: $error');
+        tokenValue = null;
+      }
+      if (tokenValue == null || tokenValue.trim().isEmpty) {
+        stationCatalog.setError(sourceId, 'Add the $fieldLabel again');
+        return null;
+      }
+      // FB Changed (20261226): the app can close while the secret file is read.
+      // No new client or socket is kept after that.
+      if (_disposed) {
+        return null;
+      }
+      _sourceTokens[sourceId] = tokenValue;
+      // FB Changed (20261226): a token that was missing from memory is now
+      // loaded, so the account socket can start. Before this fix the keyed
+      // poller read the token but the socket stayed stopped until a layout or
+      // station refresh ran.
+      try {
+        if (!_disposed) {
+          _syncSourceSockets();
+        }
+      } catch (error) {
+        AppLog.instance.warn('WeatherFlow socket sync failed: $error');
+      }
+    }
+    final client = _weatherFlowClientForSource(source, tokenValue);
+    _sourceClients[sourceId] = client;
+    return client;
+  }
+
+  // FB Changed (20261226): close and forget the cached client of an account.
+  // An injected test client shares its mock, so only the app's own client is
+  // closed.
+  void _closeSourceClient(String sourceId) {
+    final client = _sourceClients.remove(sourceId);
+    if (client == null) {
+      return;
+    }
+    if (weatherStationClientFor == null) {
+      try {
+        client.close();
+      } catch (error) {
+        AppLog.instance.warn('WeatherFlow client close failed: $error');
+      }
+    }
+  }
+
+  // FB Changed (20261226): a 401 or 403 on one account marks that account and
+  // its station runtimes only. Other accounts keep working.
+  void _markSourceAuthError(String sourceId, String message) {
+    stationCatalog.setError(sourceId, message);
+    for (final runtime in _stationRuntimes.values) {
+      if (runtime.key.sourceId != sourceId) {
+        continue;
+      }
+      runtime.health.markError(runtime.dataHealthId, message);
+      runtime.health.markError(runtime.statsHealthId, message);
+    }
+  }
+
+  // FB Changed (20261226): true while this exact runtime still sits in the
+  // runtime map, so a late reply for a removed runtime is dropped.
+  bool _runtimeIsCurrent(StationRuntime runtime) {
+    return identical(_stationRuntimes[runtime.key.id], runtime);
+  }
+
+  // FB Changed (20261226): polls the latest observation of one bound station.
+  // The busy flag and the health entry belong to that runtime only, and a 429
+  // pauses only that station's account. The legacy pollWeather above stays for
+  // the old single station path.
+  Future<void> pollWeatherFor(StationRuntime runtime) async {
+    if (runtime.isLegacy) {
+      await pollWeather();
+      return;
+    }
+    final sourceId = runtime.key.sourceId;
+    final pauseKey = 'weatherflow:$sourceId';
+    if (runtime.busyWeather || _isPaused(pauseKey)) {
+      return;
+    }
+    runtime.busyWeather = true;
+    try {
+      final client = await _clientForSource(sourceId);
+      if (client == null) {
+        return;
+      }
+      final latest = await client.latestObservation(runtime.key.stationId);
+      if (latest != null) {
+        runtime.applyObservation(latest);
+        if (!_disposed) {
+          notifyListeners();
+        }
+      }
+    } on RateLimited catch (error) {
+      _pauseFor(pauseKey, error);
+    } on WeatherFlowException catch (error) {
+      runtime.health.markError(runtime.dataHealthId, error.message);
+      if (error.fatal) {
+        _markSourceAuthError(sourceId, error.message);
+      }
+      if (!_disposed) {
+        notifyListeners();
+      }
+    } catch (error) {
+      AppLog.instance.error('Observation poll failed', error);
+      runtime.health.markError(
+        runtime.dataHealthId,
+        'Observation request failed',
+      );
+      if (!_disposed) {
+        notifyListeners();
+      }
+    } finally {
+      runtime.busyWeather = false;
+    }
+  }
+
+  // FB Changed (20261226): polls the forecast of one bound station with its
+  // account client. The legacy pollForecast above stays for the old single
+  // station path.
+  Future<void> pollForecastFor(StationRuntime runtime) async {
+    if (runtime.isLegacy) {
+      await pollForecast();
+      return;
+    }
+    final sourceId = runtime.key.sourceId;
+    final pauseKey = 'weatherflow:$sourceId';
+    if (runtime.busyForecast || _isPaused(pauseKey)) {
+      return;
+    }
+    runtime.busyForecast = true;
+    try {
+      final client = await _clientForSource(sourceId);
+      if (client == null) {
+        return;
+      }
+      final loaded = await client.forecast(runtime.key.stationId);
+      runtime.applyForecast(loaded, _now());
+      if (!_disposed) {
+        notifyListeners();
+      }
+    } on RateLimited catch (error) {
+      _pauseFor(pauseKey, error);
+    } on WeatherFlowException catch (error) {
+      runtime.health.markError(runtime.dataHealthId, error.message);
+      if (error.fatal) {
+        _markSourceAuthError(sourceId, error.message);
+      }
+      if (!_disposed) {
+        notifyListeners();
+      }
+    } catch (error) {
+      AppLog.instance.warn('Forecast poll failed: $error');
+    } finally {
+      runtime.busyForecast = false;
+    }
+  }
+
   // FB Changed (20261223): install a loaded REST forecast. The measured rain
   // total reads only this forecast current block, so no live WebSocket rain
   // baseline is captured. The old baseline block is kept, commented, for
@@ -2114,6 +4073,10 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  // FB Changed (20261226): the old single-location body is kept, commented,
+  // for history. The keyed poller below serves every location runtime; the
+  // wrapper after it keeps the legacy default location behavior.
+  /*
   Future<void> pollAlerts() async {
     // FB Changed (20261212): skip while a 429 pause is active.
     if (_busyAlerts || _alertsClient == null || _isPaused('alerts')) {
@@ -2223,6 +4186,99 @@ class AppController extends ChangeNotifier {
       }
     }
   }
+  */
+
+  // FB Changed (20261226): polls the alerts of one location runtime. The body
+  // is the old single-location body with the runtime busy flag, run counter
+  // and lists. A late answer for an old point is dropped.
+  Future<void> pollAlertsFor(LocationRuntime location) async {
+    if (location.busyAlerts || _alertsClient == null || _isPaused('alerts')) {
+      return;
+    }
+    final point = location.point;
+    if (point == null) {
+      return;
+    }
+    final run = location.alertsRun;
+    location.busyAlerts = true;
+    try {
+      final registry = registries['alerts'];
+      final collected = <WeatherAlert>[];
+      var used = 0;
+      var paused = false;
+      if (registry != null) {
+        for (final source in registry.enabled) {
+          if (source.bounds != null && !source.bounds!.contains(point)) {
+            continue;
+          }
+          try {
+            if (source.adapter == 'nws') {
+              final fetched = await _alertsClient!.fetchNws(point);
+              if (run != location.alertsRun) {
+                return;
+              }
+              collected.addAll(fetched);
+              used++;
+            } else if (source.adapter == 'eccc') {
+              final box =
+                  source.bounds ??
+                  LatLngBounds(
+                    south: point.latitude - 2,
+                    west: point.longitude - 2,
+                    north: point.latitude + 2,
+                    east: point.longitude + 2,
+                  );
+              final fetched = await _alertsClient!.fetchEccc(box);
+              if (run != location.alertsRun) {
+                return;
+              }
+              collected.addAll(fetched);
+              used++;
+            }
+          } on RateLimited catch (error) {
+            if (run != location.alertsRun) {
+              return;
+            }
+            AppLog.instance.warn('Alert source ${source.id} paused: $error');
+            _pauseFor('alerts', error);
+            paused = true;
+            break;
+          } catch (error) {
+            if (run != location.alertsRun) {
+              return;
+            }
+            AppLog.instance.warn('Alert source ${source.id} failed: $error');
+          }
+        }
+      }
+      if (run != location.alertsRun || _locationRuntimes[location.key.id] != location) {
+        return;
+      }
+      location.alerts = collected;
+      if (!paused) {
+        location.alertsMessage = used == 0
+            ? 'No alert feed covers this station'
+            : null;
+        if (used > 0) {
+          health.markOk('alerts', message: '${collected.length} active');
+        } else {
+          health.markDisabled('alerts', 'No feed for this region');
+        }
+      }
+      if (!_disposed) {
+        notifyListeners();
+      }
+    } finally {
+      if (run == location.alertsRun) {
+        location.busyAlerts = false;
+      }
+    }
+  }
+
+  // FB Changed (20261226): legacy wrapper for the default location.
+  Future<void> pollAlerts() async {
+    await pollAlertsFor(defaultLocationRuntime);
+  }
 
   Future<void> pollStorms() async {
     // FB Changed (20261212): skip while a 429 pause is active.
@@ -2312,6 +4368,10 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  // FB Changed (20261226): the old single-location body is kept, commented,
+  // for history. The keyed poller below serves every location runtime; the
+  // wrapper after it keeps the legacy default location behavior.
+  /*
   Future<void> pollAir() async {
     // FB Changed (20261212): skip while a 429 pause is active.
     if (_busyAir || _airClient == null || _isPaused('air')) {
@@ -2378,7 +4438,81 @@ class AppController extends ChangeNotifier {
       }
     }
   }
+  */
 
+  // FB Changed (20261226): polls the air quality of one location runtime. The
+  // body is the old single-location body with the runtime busy flag, run
+  // counter and values. A late answer for an old point is dropped.
+  Future<void> pollAirFor(LocationRuntime location) async {
+    if (location.busyAir || _airClient == null || _isPaused('air')) {
+      return;
+    }
+    final point = location.point;
+    final key = openAqKey;
+    if (key == null) {
+      location.airMessage = 'Add a free OpenAQ key in Settings';
+      health.markDisabled('air', location.airMessage!);
+      return;
+    }
+    if (point == null) {
+      return;
+    }
+    final run = ++location.airRun;
+    location.busyAir = true;
+    try {
+      final fetched = await _airClient!.fetch(point, key);
+      if (run != location.airRun ||
+          _locationRuntimes[location.key.id] != location) {
+        return;
+      }
+      location.air = fetched;
+      location.airMessage = fetched == null
+          ? 'No OpenAQ station within 25 km'
+          : null;
+      if (fetched != null) {
+        health.markOk('air', message: fetched.stationName);
+      } else {
+        health.markDisabled('air', location.airMessage!);
+      }
+      if (!_disposed) {
+        notifyListeners();
+      }
+    } on RateLimited catch (error) {
+      if (run != location.airRun) {
+        return;
+      }
+      _pauseFor('air', error);
+    } on AirException catch (error) {
+      if (run != location.airRun) {
+        return;
+      }
+      health.markError('air', error.message);
+      location.airMessage = error.message;
+      if (!_disposed) {
+        notifyListeners();
+      }
+    } catch (error) {
+      if (run != location.airRun) {
+        return;
+      }
+      AppLog.instance.error('Air poll failed', error);
+      health.markError('air', 'Air request failed');
+    } finally {
+      if (run == location.airRun) {
+        location.busyAir = false;
+      }
+    }
+  }
+
+  // FB Changed (20261226): legacy wrapper for the default location.
+  Future<void> pollAir() async {
+    await pollAirFor(defaultLocationRuntime);
+  }
+
+  // FB Changed (20261226): the old single-location radar body is kept,
+  // commented, for history. The keyed pollers below serve every location and
+  // source feed. The legacy pollRadar wrapper stays at the end of the block.
+  /*
   Future<void> pollRadar() async {
     // FB Changed (20261212): skip while a 429 pause is active.
     if (_images == null || _isPaused('radar')) {
@@ -2507,6 +4641,211 @@ class AppController extends ChangeNotifier {
         unawaited(pollRadar());
       }
     }
+  }
+  */
+
+  // FB Changed (20261226): the radar poller of one location feed. The kind is
+  // passed for the shared feed poller; radar callers pass 'radar'.
+  Future<void> pollRadarFor(
+    LocationRuntime location,
+    String sourceOption,
+    String kind,
+  ) async {
+    await _pollImageFeed(location, kind, sourceOption);
+  }
+
+  // FB Changed (20261226): the satellite poller of one location feed.
+  Future<void> pollSatelliteFor(
+    LocationRuntime location,
+    String sourceOption,
+  ) async {
+    await _pollImageFeed(location, 'satellite', sourceOption);
+  }
+
+  // FB Changed (20261226): shared radar and satellite feed poller. Each feed
+  // state carries its own busy flag, run, pending flag, hash, freshness and
+  // message, so two tiles at different points or sources never overwrite each
+  // other. A 429 pauses only the source that answered.
+  Future<void> _pollImageFeed(
+    LocationRuntime location,
+    String kind,
+    String sourceOption,
+  ) async {
+    final loader = _images;
+    if (loader == null) {
+      return;
+    }
+    final feed = _feedStateFor(location, kind, sourceOption);
+    if (feed.busy) {
+      feed.run++;
+      feed.pending = true;
+      return;
+    }
+    final point = location.point;
+    if (point == null) {
+      return;
+    }
+    // FB Changed (20261226): an empty tile source option keeps the profile
+    // default source choice when one is set, then the first source that
+    // covers the point. The old line passed no wanted source at all.
+    // wanted: sourceOption.isEmpty ? null : sourceOption,
+    final profileSource = kind == 'radar'
+        ? profile.radarSource
+        : profile.satelliteSource;
+    final source = _sourceFor(
+      kind,
+      point: point,
+      wanted: sourceOption.isEmpty ? profileSource : sourceOption,
+    );
+    if (source == null) {
+      feed.frames = <ImageFrame>[];
+      feed.freshness = const ImageFreshness();
+      feed.imageHash = null;
+      feed.message = kind == 'radar'
+          ? 'Not available in this region'
+          : 'No satellite view covers this station';
+      health.markDisabled(kind, feed.message!);
+      if (!_disposed) {
+        notifyListeners();
+      }
+      return;
+    }
+    if (kind == 'radar' && source.adapter == 'edr-geotiff') {
+      feed.frames = <ImageFrame>[];
+      feed.freshness = const ImageFreshness();
+      feed.imageHash = null;
+      feed.message = 'OPERA composite needs a free MeteoGate key';
+      health.markDisabled(kind, feed.message!);
+      if (!_disposed) {
+        notifyListeners();
+      }
+      return;
+    }
+    final pauseKey = '$kind:${source.id}';
+    if (_isPaused(pauseKey) || (sourceOption.isEmpty && _isPaused(kind))) {
+      return;
+    }
+    final run = ++feed.run;
+    feed.busy = true;
+    try {
+      final LatLngBounds bounds;
+      final int width;
+      final int height;
+      final Duration latency;
+      if (kind == 'radar') {
+        bounds = LatLngBounds(
+          south: (point.latitude - 2.4).clamp(-85, 85),
+          west: point.longitude - 3.2,
+          north: (point.latitude + 2.4).clamp(-85, 85),
+          east: point.longitude + 3.2,
+        );
+        width = 900;
+        height = 620;
+        latency = Duration.zero;
+      } else {
+        bounds = LatLngBounds(
+          south: (point.latitude - 9).clamp(-75, 75),
+          west: point.longitude - 13,
+          north: (point.latitude + 9).clamp(-75, 75),
+          east: point.longitude + 13,
+        );
+        width = 960;
+        height = 640;
+        latency = source.options['latencyMinutes'] is num
+            ? Duration(
+                minutes: (source.options['latencyMinutes'] as num).toInt(),
+              )
+            : const Duration(minutes: 45);
+      }
+      final count = source.frames <= 1 ? 1 : source.frames;
+      final times = WmsUrl.frames(
+        count: count,
+        stepMinutes: source.frameStepMinutes,
+        latency: latency,
+      );
+      final frames = <ImageFrame>[];
+      for (final time in times) {
+        try {
+          final frame = await loader.load(
+            source: source,
+            bounds: bounds,
+            width: width,
+            height: height,
+            time: kind == 'radar'
+                ? (source.urlTemplate.contains('{time}') ? time : null)
+                : time,
+          );
+          if (kind == 'satellite' &&
+              frame.bytes.length < _satelliteBlankBytes) {
+            AppLog.instance.warn(
+              'Satellite frame is a blank placeholder and was dropped: $time',
+            );
+            continue;
+          }
+          frames.add(frame);
+        } on RateLimited {
+          rethrow;
+        } catch (error) {
+          AppLog.instance.warn('$kind frame failed: $error');
+          break;
+        }
+      }
+      if (frames.isEmpty) {
+        throw SourceHttpException('${source.name} sent no frame');
+      }
+      if (run != feed.run) {
+        return;
+      }
+      feed.frames = frames;
+      feed.bounds = kind == 'radar'
+          ? (source.adapter == 'image' ? null : bounds)
+          : bounds;
+      feed.message = null;
+      final freshness = _freshnessAfterFetch(
+        feed.freshness,
+        feed.imageHash,
+        frames.last,
+        source.refreshSeconds,
+      );
+      feed.freshness = freshness.$1;
+      feed.imageHash = freshness.$2;
+      health.markOk(kind, message: source.name);
+      if (!_disposed) {
+        notifyListeners();
+      }
+    } on RateLimited catch (error) {
+      if (run == feed.run) {
+        _pauseFor(pauseKey, error);
+        if (sourceOption.isEmpty) {
+          _pauseFor(kind, error);
+        }
+      }
+    } catch (error) {
+      if (run == feed.run) {
+        feed.freshness = feed.freshness.copyWith(fetchFailed: true);
+        feed.message = '$error';
+        health.markError(kind, feed.message!);
+        if (!_disposed) {
+          notifyListeners();
+        }
+      }
+    } finally {
+      feed.busy = false;
+      if (feed.pending) {
+        feed.pending = false;
+        unawaited(_pollImageFeed(location, kind, sourceOption));
+      }
+    }
+  }
+
+  // FB Changed (20261226): legacy radar poller over the default location feed.
+  Future<void> pollRadar() async {
+    await pollRadarFor(defaultLocationRuntime, '', 'radar');
+  }
+
+  // FB Changed (20261226): legacy satellite poller over the default feed.
+  Future<void> pollSatellite() async {
+    await pollSatelliteFor(defaultLocationRuntime, '');
   }
 
   /// FB Changed (20261214): true when the current layout has a lightning tile.
@@ -2768,6 +5107,9 @@ class AppController extends ChangeNotifier {
   /// (the lowest elevation cut) and draws the frames itself. If that fails,
   /// the RIDGE GIF and the smallest regional registry source stay as the
   /// fallbacks. The national mosaic tile does not change.
+  // FB Changed (20261226): the old single-location local radar body is kept,
+  // commented, for history. The keyed poller below serves every location.
+  /*
   Future<void> pollLocalRadar() async {
     if (_images == null || _isPaused('localRadar') || !localRadarWanted) {
       return;
@@ -3073,6 +5415,263 @@ class AppController extends ChangeNotifier {
       }
     }
   }
+  */
+
+  // FB Changed (20261226): the local radar poller of one location runtime. The
+  // feed, overlays, retry stamps and nearest station all belong to the
+  // location, so two local radar tiles never show each other's data.
+  Future<void> pollLocalRadarFor(LocationRuntime location) async {
+    final loader = _images;
+    if (loader == null || _isPaused('localRadar')) {
+      return;
+    }
+    final feed = location.localRadarFeed;
+    if (feed.busy) {
+      feed.run++;
+      feed.pending = true;
+      return;
+    }
+    final point = location.point;
+    if (point == null) {
+      return;
+    }
+    final run = ++feed.run;
+    feed.busy = true;
+    String? lastSourceId;
+    try {
+      SourceSpec? source;
+      String? label;
+      RadarSite? site;
+      if (_inNwsCoverage(point)) {
+        try {
+          final sites = await _radarSitesNow();
+          site = nearestRadarSite(sites, point);
+          if (site != null &&
+              radarDistanceKm(
+                    point.latitude,
+                    point.longitude,
+                    site.latitude,
+                    site.longitude,
+                  ) <=
+                  460) {
+            source = nexradLevel2SourceFor(site, point);
+            label = '${site.id} · ${site.name} · NEXRAD Level 2 tilt 1';
+          }
+        } catch (error) {
+          AppLog.instance.warn(
+            'NWS radar station list failed (${error.runtimeType})',
+          );
+        }
+      }
+      source ??= smallestLocalRadarSource(
+        registries['radar']?.enabled ?? const <SourceSpec>[],
+        point,
+      );
+      if (source == null) {
+        feed.frames = <ImageFrame>[];
+        location.localRadarBorder = null;
+        location.localRadarRoads = null;
+        location.localRadarCounties = null;
+        feed.bounds = null;
+        location.localRadarLabel = null;
+        feed.freshness = const ImageFreshness();
+        feed.imageHash = null;
+        feed.message = 'No local radar covers this station';
+        health.ensure('localRadar', 'Local radar');
+        health.markDisabled('localRadar', feed.message!);
+        if (!_disposed) {
+          notifyListeners();
+        }
+        return;
+      }
+      var bounds = _localRadarBoundsFor(source, point);
+      final primary = source;
+      final candidates = <SourceSpec>[primary];
+      final labels = <String, String>{primary.id: label ?? primary.name};
+      if (site != null) {
+        final ridge = ridgeSourceFor(site);
+        candidates.add(ridge);
+        labels[ridge.id] = '${site.id} · ${site.name}';
+      }
+      final regional = smallestLocalRadarSource(
+        registries['radar']?.enabled ?? const <SourceSpec>[],
+        point,
+      );
+      if (regional != null &&
+          !candidates.any((item) => item.id == regional.id)) {
+        candidates.add(regional);
+        labels[regional.id] = regional.name;
+      }
+      List<ImageFrame>? frames;
+      SourceSpec? chosen;
+      Object? lastError;
+      for (final candidate in candidates) {
+        if (_isPaused('localRadar:${candidate.id}')) {
+          continue;
+        }
+        lastSourceId = candidate.id;
+        final candidateBounds = _localRadarBoundsFor(candidate, point);
+        try {
+          // FB Changed (20261226): the active call passes the location
+          // runtime. The old call is kept, commented, for history.
+          // frames = candidate.adapter == 'nexrad-l2' && site != null
+          //     ? await _loadNexradLocalRadarFrames(
+          //         candidate,
+          //         candidateBounds,
+          //         site.id,
+          //       )
+          //     : await _loadLocalRadarFrames(candidate, candidateBounds);
+          frames = candidate.adapter == 'nexrad-l2' && site != null
+              ? await _loadNexradLocalRadarFrames(
+                  candidate,
+                  candidateBounds,
+                  site.id,
+                  location,
+                )
+              : await _loadLocalRadarFrames(candidate, candidateBounds);
+          chosen = candidate;
+          bounds = candidateBounds;
+          break;
+        } on RateLimited {
+          rethrow;
+        } catch (error) {
+          lastError = error;
+          AppLog.instance.warn(
+            'Local radar ${candidate.id} failed (${error.runtimeType})',
+          );
+        }
+      }
+      if (frames == null || frames.isEmpty || chosen == null) {
+        throw lastError ??
+            SourceHttpException('No local radar source answered');
+      }
+      ImageFrame? border;
+      if (_isNexradOverlaySource(chosen.id) && _inNwsCoverage(point)) {
+        border = location.localRadarBorder;
+        if (border == null) {
+          try {
+            border = await loader.load(
+              source: nwsStateBoundarySource(),
+              bounds: bounds,
+              width: 900,
+              height: _radarFrameHeight(bounds),
+            );
+          } catch (error) {
+            AppLog.instance.warn('Local radar state lines failed ($error)');
+          }
+        }
+      }
+      if (run != feed.run) {
+        return;
+      }
+      feed.frames = frames;
+      location.localRadarBorder = border;
+      feed.bounds = chosen.adapter == 'image' ? null : bounds;
+      feed.message = null;
+      location.localRadarLabel = labels[chosen.id] ?? chosen.name;
+      final freshness = _freshnessAfterFetch(
+        feed.freshness,
+        feed.imageHash,
+        frames.last,
+        chosen.refreshSeconds,
+      );
+      feed.freshness = freshness.$1;
+      feed.imageHash = freshness.$2;
+      health.ensure('localRadar', 'Local radar');
+      health.markOk('localRadar', message: location.localRadarLabel);
+      if (!_disposed) {
+        notifyListeners();
+      }
+      if (_isNexradOverlaySource(chosen.id) && _inNwsCoverage(point)) {
+        var roads = location.localRadarRoads;
+        if (roads == null && !_roadsPausedFor(location)) {
+          try {
+            roads = await loader.load(
+              source: censusRoadsSourceFor(bounds),
+              bounds: bounds,
+              width: 900,
+              height: _radarFrameHeight(bounds),
+            );
+            location.roadsFailedAt = null;
+          } catch (error) {
+            location.roadsFailedAt = DateTime.now();
+            AppLog.instance.warn('Local radar roads failed ($error)');
+          }
+        }
+        if (run == feed.run && roads != null) {
+          location.localRadarRoads = roads;
+          notifyListeners();
+        }
+        var counties = location.localRadarCounties;
+        if (run == feed.run &&
+            counties == null &&
+            !_countiesPausedFor(location)) {
+          try {
+            counties = await loader.load(
+              source: censusCountiesSourceFor(bounds),
+              bounds: bounds,
+              width: 900,
+              height: _radarFrameHeight(bounds),
+            );
+            if (run == feed.run) {
+              location.countiesFailedAt = null;
+            }
+          } catch (error) {
+            if (run == feed.run) {
+              location.countiesFailedAt = DateTime.now();
+            }
+            AppLog.instance.warn('Local radar counties failed ($error)');
+          }
+        }
+        if (run == feed.run &&
+            counties != null &&
+            !identical(counties, location.localRadarCounties)) {
+          location.localRadarCounties = counties;
+          notifyListeners();
+        }
+      }
+    } on RateLimited catch (error) {
+      if (run == feed.run) {
+        health.ensure('localRadar', 'Local radar');
+        final key = lastSourceId == null
+            ? 'localRadar'
+            : 'localRadar:$lastSourceId';
+        _pauseFor(key, error);
+      }
+    } catch (error) {
+      if (run == feed.run) {
+        AppLog.instance.warn('Local radar failed (${error.runtimeType})');
+        feed.frames = <ImageFrame>[];
+        location.localRadarBorder = null;
+        location.localRadarRoads = null;
+        location.localRadarCounties = null;
+        feed.bounds = null;
+        location.localRadarLabel = null;
+        feed.freshness = feed.freshness.copyWith(fetchFailed: true);
+        feed.imageHash = null;
+        feed.message = 'Local radar is not available';
+        health.ensure('localRadar', 'Local radar');
+        health.markError('localRadar', feed.message!);
+        if (!_disposed) {
+          notifyListeners();
+        }
+      }
+    } finally {
+      feed.busy = false;
+      if (feed.pending) {
+        feed.pending = false;
+        unawaited(pollLocalRadarFor(location));
+      }
+    }
+  }
+
+  // FB Changed (20261226): legacy local radar poller over the default location.
+  Future<void> pollLocalRadar() async {
+    if (!localRadarWanted) {
+      return;
+    }
+    await pollLocalRadarFor(defaultLocationRuntime);
+  }
 
   /// The map box for a local radar source. A source with its own bounds wins;
   /// otherwise the box is centred on the owner's station.
@@ -3174,10 +5773,19 @@ class AppController extends ChangeNotifier {
   /// at tilt 1 in a background isolate. The last four decoded scans are kept
   /// for the loop. When the bucket has no newer file, the saved loop comes
   /// back without a new download or decode.
+  // FB Changed (20261226): the call takes the location runtime, so the decoded
+  // loop belongs to one point. The old signature is kept, commented, for
+  // history.
+  // Future<List<ImageFrame>> _loadNexradLocalRadarFrames(
+  //   SourceSpec source,
+  //   LatLngBounds bounds,
+  //   String stationCode,
+  // ) async {
   Future<List<ImageFrame>> _loadNexradLocalRadarFrames(
     SourceSpec source,
     LatLngBounds bounds,
     String stationCode,
+    LocationRuntime location,
   ) async {
     final client = _nexradClient;
     if (client == null) {
@@ -3190,9 +5798,18 @@ class AppController extends ChangeNotifier {
     }
     final boundsKey =
         '${bounds.south},${bounds.west},${bounds.north},${bounds.east}';
-    final sameTarget = _nexradStation == code && _nexradBoundsKey == boundsKey;
-    if (sameTarget && _nexradLastKey == ref.key && _nexradLoop.isNotEmpty) {
-      return List<ImageFrame>.from(_nexradLoop);
+    // FB Changed (20261226): the loop fields are read from the location
+    // runtime. The old lines are kept, commented, for history.
+    // final sameTarget = _nexradStation == code && _nexradBoundsKey == boundsKey;
+    // if (sameTarget && _nexradLastKey == ref.key && _nexradLoop.isNotEmpty) {
+    //   return List<ImageFrame>.from(_nexradLoop);
+    // }
+    final sameTarget =
+        location.nexradStation == code && location.nexradBoundsKey == boundsKey;
+    if (sameTarget &&
+        location.nexradLastKey == ref.key &&
+        location.nexradLoop.isNotEmpty) {
+      return List<ImageFrame>.from(location.nexradLoop);
     }
     final bytes = await client.fetchVolume(ref);
     final height = _radarFrameHeight(bounds);
@@ -3217,17 +5834,30 @@ class AppController extends ChangeNotifier {
       attribution: source.attribution,
       licence: source.licence,
     );
+    // FB Changed (20261226): the loop fields are written on the location
+    // runtime. The old lines are kept, commented, for history.
+    // if (!sameTarget) {
+    //   _nexradLoop.clear();
+    //   _nexradStation = code;
+    //   _nexradBoundsKey = boundsKey;
+    // }
+    // _nexradLastKey = ref.key;
+    // _nexradLoop.add(frame);
+    // while (_nexradLoop.length > 4) {
+    //   _nexradLoop.removeAt(0);
+    // }
+    // return List<ImageFrame>.from(_nexradLoop);
     if (!sameTarget) {
-      _nexradLoop.clear();
-      _nexradStation = code;
-      _nexradBoundsKey = boundsKey;
+      location.nexradLoop.clear();
+      location.nexradStation = code;
+      location.nexradBoundsKey = boundsKey;
     }
-    _nexradLastKey = ref.key;
-    _nexradLoop.add(frame);
-    while (_nexradLoop.length > 4) {
-      _nexradLoop.removeAt(0);
+    location.nexradLastKey = ref.key;
+    location.nexradLoop.add(frame);
+    while (location.nexradLoop.length > 4) {
+      location.nexradLoop.removeAt(0);
     }
-    return List<ImageFrame>.from(_nexradLoop);
+    return List<ImageFrame>.from(location.nexradLoop);
   }
 
   /// FB Changed (20261220): true when the current layout has an ISS spotting
@@ -3251,6 +5881,36 @@ class AppController extends ChangeNotifier {
   /// The Santa tile reads the clock here, so a test can set the time and check
   /// the before, during and after trip views.
   DateTime get nowUtc => _now().toUtc();
+
+  /// FB Changed (20261226): a test can set the alert, air and ISS clients, so
+  /// the keyed location pollers run with no network call. A null value keeps
+  /// the current client.
+  @visibleForTesting
+  void setLocationClientsForTest({
+    AlertsClient? alerts,
+    AirClient? air,
+    IssTleClient? iss,
+    // FB Changed (20261226): image loader and radar station client for the
+    // keyed image feed tests.
+    ImageSourceLoader? images,
+    NwsRadarClient? nwsRadar,
+  }) {
+    if (alerts != null) {
+      _alertsClient = alerts;
+    }
+    if (air != null) {
+      _airClient = air;
+    }
+    if (iss != null) {
+      _issClient = iss;
+    }
+    if (images != null) {
+      _images = images;
+    }
+    if (nwsRadar != null) {
+      _nwsRadar = nwsRadar;
+    }
+  }
 
   /// FB Changed (20261225): a test can put a live route on the controller
   /// without a network call.
@@ -3363,6 +6023,10 @@ class AppController extends ChangeNotifier {
   /// for the station location, or for the custom point in the ISS dialog.
   /// The CelesTrak orbit record is saved for six hours, so the app asks for
   /// it at most once per six hours as CelesTrak asks.
+  // FB Changed (20261226): the old single-location body is kept, commented,
+  // for history. The keyed poller below serves every location runtime; the
+  // wrapper after it keeps the legacy default location behavior.
+  /*
   Future<void> pollIss() async {
     if (_issClient == null || _isPaused('iss') || !issWanted) {
       return;
@@ -3512,14 +6176,218 @@ class AppController extends ChangeNotifier {
       }
     }
   }
+  */
+
+  // FB Changed (20261226): returns the orbit fetch in progress, or starts one
+  // when none is running. Concurrent ISS polls for different locations await
+  // the same future, so CelesTrak is asked once and every caller gets the same
+  // result or error. The future is cleared when it finishes, so a later poll
+  // can fetch again.
+  Future<IssTle> _fetchIssTleShared() {
+    final running = _issTleFetch;
+    if (running != null) {
+      return running;
+    }
+    final client = _issClient;
+    if (client == null) {
+      return Future<IssTle>.error(
+        IssTleException('The ISS orbit data is not available'),
+      );
+    }
+    try {
+      final future = client.fetch();
+      late final Future<IssTle> tracked;
+      // FB Changed (20261226): the shared future saves the orbit cache once,
+      // so concurrent polls cannot write the same cache file together. A
+      // cache write failure is logged and does not fail the orbit result.
+      tracked = future.then((fresh) async {
+        final fetchedAt = DateTime.now().toUtc();
+        await _saveIssTleCache(fetchedAt, fresh);
+        return fresh;
+      }).whenComplete(() {
+        if (identical(_issTleFetch, tracked)) {
+          _issTleFetch = null;
+        }
+      });
+      _issTleFetch = tracked;
+      return tracked;
+    } catch (error) {
+      return Future<IssTle>.error(error);
+    }
+  }
+
+  // FB Changed (20261226): polls the ISS passes of one location runtime. The
+  // passes are calculated for up to 14 days, so each tile can apply its own
+  // days limit. A late answer for an old point is dropped.
+  Future<void> pollIssFor(LocationRuntime location) async {
+    if (_issClient == null || _isPaused('iss') || !issWanted) {
+      return;
+    }
+    if (location.issBusy) {
+      return;
+    }
+    final point = location.point;
+    if (point == null) {
+      location.issPasses = <IssPass>[];
+      location.issMessage =
+          'Add your latitude and longitude in Settings to calculate ISS passes';
+      health.ensure('iss', 'ISS passes');
+      health.markDisabled('iss', location.issMessage!);
+      if (!_disposed) {
+        notifyListeners();
+      }
+      return;
+    }
+    final run = ++location.issRun;
+    location.issBusy = true;
+    if (!_disposed) {
+      notifyListeners();
+    }
+    try {
+      final now = DateTime.now().toUtc();
+      var tle = _issTle;
+      var fetchedAt = _issTleFetchedAt;
+      if (tle == null || fetchedAt == null) {
+        final cached = await _readIssTleCache();
+        if (cached != null) {
+          tle = cached.tle;
+          fetchedAt = cached.fetchedAtUtc;
+          _issTle = tle;
+          _issTleFetchedAt = fetchedAt;
+        }
+      }
+      var note = '';
+      final stale =
+          fetchedAt == null || now.difference(fetchedAt) >= issTleRefresh;
+      if (stale) {
+        try {
+          // FB Changed (20261226): concurrent polls share one orbit fetch. The
+          // old line is kept, commented, for history.
+          // final fresh = await _issClient!.fetch();
+          final fresh = await _fetchIssTleShared();
+          if (run != location.issRun) {
+            return;
+          }
+          tle = fresh;
+          fetchedAt = now;
+          _issTle = fresh;
+          _issTleFetchedAt = now;
+          // FB Changed (20261226): the shared orbit fetch saves the cache once.
+          // The old line is kept, commented, for history.
+          // await _saveIssTleCache(now, fresh);
+        } on RateLimited catch (error) {
+          AppLog.instance.warn('ISS orbit refresh paused: ${error.message}');
+          if (tle == null) {
+            rethrow;
+          }
+          note = 'Orbit data could not refresh; using the saved record.';
+        } on IssTleException catch (error) {
+          AppLog.instance.warn('ISS orbit refresh failed: ${error.message}');
+          if (tle == null) {
+            rethrow;
+          }
+          note = 'Orbit data could not refresh; using the saved record.';
+        } catch (error) {
+          AppLog.instance.warn(
+            'ISS orbit refresh failed (${error.runtimeType})',
+          );
+          if (tle == null) {
+            throw IssTleException('The ISS orbit data is not available');
+          }
+          note = 'Orbit data could not refresh; using the saved record.';
+        }
+      }
+      if (tle == null) {
+        throw IssTleException('The ISS orbit data is not available');
+      }
+      final tleText = '${tle.name}\n${tle.line1}\n${tle.line2}';
+      const days = 14;
+      final startUtc = DateTime.now().toUtc();
+      final passes = await Isolate.run(
+        () => calculateIssPassesFor(
+          tleText: tleText,
+          latitudeDeg: point.latitude,
+          longitudeDeg: point.longitude,
+          startUtcMs: startUtc.millisecondsSinceEpoch,
+          days: days,
+        ),
+      );
+      if (run != location.issRun ||
+          _locationRuntimes[location.key.id] != location) {
+        return;
+      }
+      final finishedAt = DateTime.now().toUtc();
+      location.issPasses = passes;
+      location.issPassesAt = finishedAt;
+      issTleEpochUtc = tle.epochUtc;
+      location.issMessage = note.isEmpty ? null : note;
+      health.ensure('iss', 'ISS passes');
+      health.markOk(
+        'iss',
+        message: passes.isEmpty
+            ? 'No visible passes in $days days'
+            : '${passes.length} visible '
+                  '${passes.length == 1 ? 'pass' : 'passes'} in $days days',
+      );
+      _scheduleIssRecompute(location, passes, finishedAt);
+    } on RateLimited catch (error) {
+      if (run == location.issRun) {
+        AppLog.instance.warn('ISS passes paused: ${error.message}');
+        _pauseFor('iss', error);
+        if (location.issPasses.isEmpty) {
+          location.issMessage =
+              'CelesTrak asked us to slow down. ISS passes will retry later.';
+          health.ensure('iss', 'ISS passes');
+          health.markError('iss', location.issMessage!);
+        }
+      }
+    } catch (error) {
+      if (run == location.issRun) {
+        AppLog.instance.warn('ISS passes failed (${error.runtimeType})');
+        location.issPasses = <IssPass>[];
+        location.issMessage = 'ISS passes are not available';
+        health.ensure('iss', 'ISS passes');
+        health.markError('iss', location.issMessage!);
+      }
+    } finally {
+      if (run == location.issRun) {
+        location.issBusy = false;
+      }
+      if (!_disposed) {
+        notifyListeners();
+      }
+    }
+  }
+
+  // FB Changed (20261226): legacy wrapper for the default location.
+  Future<void> pollIss() async {
+    await pollIssFor(defaultLocationRuntime);
+  }
+
+  // FB Changed (20261226): polls the ISS passes of the location runtime of one
+  // tile.
+  Future<void> pollIssForTile(TileSpec tile) async {
+    await pollIssFor(locationRuntimeForTile(tile));
+  }
 
   /// FB Changed (20261220): sets one timer for the end of the current or next
   /// pass, so the list moves on to the next pass without waiting for the six
   /// hour orbit record refresh. With no pass in sight it waits for the orbit
   /// refresh, which also runs the search again.
-  void _scheduleIssRecompute(List<IssPass> passes, DateTime now) {
-    _issRecompute?.cancel();
-    _issRecompute = null;
+  // FB Changed (20261226): the timer belongs to the location runtime now. The
+  // old signature line is kept, commented, for history.
+  // void _scheduleIssRecompute(List<IssPass> passes, DateTime now) {
+  void _scheduleIssRecompute(
+    LocationRuntime location,
+    List<IssPass> passes,
+    DateTime now,
+  ) {
+    // FB Changed (20261226): old global timer lines kept, commented, for
+    // history. The timer now belongs to the location runtime.
+    // _issRecompute?.cancel();
+    // _issRecompute = null;
+    location.issRecompute?.cancel();
+    location.issRecompute = null;
     final upcoming = passes
         .where((pass) => pass.setUtc.isAfter(now))
         .toList(growable: false);
@@ -3533,9 +6401,18 @@ class AppController extends ChangeNotifier {
         wait = issTleRefresh;
       }
     }
-    _issRecompute = Timer(wait, () {
-      _issRecompute = null;
-      unawaited(pollIss());
+    // FB Changed (20261226): the runtime timer lines replace the old global
+    // timer lines, which are kept, commented, for history.
+    // _issRecompute = Timer(wait, () {
+    //   _issRecompute = null;
+    //   unawaited(pollIss());
+    // });
+    location.issRecompute?.cancel();
+    location.issRecompute = Timer(wait, () {
+      location.issRecompute = null;
+      if (_locationRuntimes[location.key.id] == location) {
+        unawaited(pollIssFor(location));
+      }
     });
   }
 
@@ -3743,16 +6620,29 @@ class AppController extends ChangeNotifier {
   /// The NWS API covers the United States and its territories. The site
   /// distance check still rejects a point that is far from every station.
   // FB Changed (20261213): skip the road call for 30 minutes after a failure.
-  bool get _roadsPaused {
-    final at = _roadsFailedAt;
+  // FB Changed (20261226): the stamp now lives on the location runtime. The old
+  // getter is kept, commented, for history.
+  // bool get _roadsPaused {
+  //   final at = _roadsFailedAt;
+  //   return at != null &&
+  //       DateTime.now().difference(at) < const Duration(minutes: 30);
+  // }
+  bool _roadsPausedFor(LocationRuntime location) {
+    final at = location.roadsFailedAt;
     return at != null &&
         DateTime.now().difference(at) < const Duration(minutes: 30);
   }
 
   // FB Changed (20261221): skip the county line call for 30 minutes after a
   // failure, the same rule as the road overlay.
-  bool get _countiesPaused {
-    final at = _countiesFailedAt;
+  // FB Changed (20261226): the old getter is kept, commented, for history.
+  // bool get _countiesPaused {
+  //   final at = _countiesFailedAt;
+  //   return at != null &&
+  //       DateTime.now().difference(at) < const Duration(minutes: 30);
+  // }
+  bool _countiesPausedFor(LocationRuntime location) {
+    final at = location.countiesFailedAt;
     return at != null &&
         DateTime.now().difference(at) < const Duration(minutes: 30);
   }
@@ -3787,6 +6677,9 @@ class AppController extends ChangeNotifier {
   // frame below this floor is dropped, so the loop never ends on a blank.
   static const int _satelliteBlankBytes = 20000;
 
+  // FB Changed (20261226): the old single-location satellite body is kept,
+  // commented, for history. The keyed poller above serves every location.
+  /*
   Future<void> pollSatellite() async {
     // FB Changed (20261212): skip while a 429 pause is active.
     if (_images == null || _isPaused('satellite')) {
@@ -3916,22 +6809,52 @@ class AppController extends ChangeNotifier {
       }
     }
   }
+  */
 
   /// FB Changed (20261213): two history reads. One gives the temperature near
   /// this time yesterday, the other gives today's temperatures so far. The
   /// daily high and low times then come from real station data, not from a
   /// guess. A failure is silent and the forecast values remain in use.
-  Future<void> _loadTemperatureHistory() async {
-    final wf = _wf;
-    final stationId = int.tryParse(profile.stationId);
+  // FB Changed (20261226): the history loader now serves the legacy station
+  // and every bound station runtime, so the duplicated bound copy is gone.
+  // It takes the target runtime, the client, the station id and a guard that
+  // says whether the reply still belongs to the target. The old signature line
+  // is kept, commented, for history.
+  // Future<void> _loadTemperatureHistory() async {
+  Future<void> _loadTemperatureHistory({
+    StationRuntime? targetRuntime,
+    WeatherFlowClient? client,
+    int? stationIdOverride,
+    bool Function()? stillCurrent,
+  }) async {
+    // FB Changed (20261226): the old local lines are kept, commented, for
+    // history. They now fall back to the legacy station when no target is
+    // given.
+    // final wf = _wf;
+    final wf = client ?? _wf;
+    // final stationId = int.tryParse(profile.stationId);
+    final stationId = stationIdOverride ?? int.tryParse(profile.stationId);
     if (wf == null || stationId == null) {
       return;
     }
+    // FB Changed (20261226): the runtime that receives the history rows.
+    final runtime = targetRuntime ?? legacyStationRuntime;
+    // FB Changed (20261226): the legacy station keeps its profile station id
+    // guard. A bound runtime passes its own current-runtime guard.
+    final isStillCurrent =
+        stillCurrent ?? (() => profile.stationId == '$stationId');
     final now = DateTime.now();
     // FB Changed (20261215): a new load replaces any pending five minute
     // retry.
-    _historyRetry?.cancel();
-    _historyRetry = null;
+    // FB Changed (20261226): a bound runtime also cancels its own retry timer.
+    // The old unconditional legacy lines are kept, commented, for history.
+    // _historyRetry?.cancel();
+    // _historyRetry = null;
+    if (runtime.isLegacy) {
+      _historyRetry?.cancel();
+      _historyRetry = null;
+    }
+    _stationHistoryRetries.remove(runtime.key.id)?.cancel();
     // FB Changed (20261215): set when a one minute read was missing and a
     // less granular row or nothing took its place. The end of the load
     // schedules a retry in five minutes.
@@ -3984,7 +6907,10 @@ class AppController extends ChangeNotifier {
       }
       // FB Changed (20261214): a station change during the request must not
       // write the old station's history over the new one.
-      if (profile.stationId != '$stationId') {
+      // FB Changed (20261226): the old guard line is kept, commented, for
+      // history. The shared loader asks the caller's current check instead.
+      // if (profile.stationId != '$stationId') {
+      if (!isStillCurrent()) {
         return;
       }
       if (yesterday.isEmpty) {
@@ -4004,7 +6930,10 @@ class AppController extends ChangeNotifier {
             '(${error.runtimeType})',
           );
         }
-        if (profile.stationId != '$stationId') {
+        // FB Changed (20261226): the old guard line is kept, commented, for
+        // history. The shared loader asks the caller's current check instead.
+        // if (profile.stationId != '$stationId') {
+        if (!isStillCurrent()) {
           return;
         }
       }
@@ -4017,11 +6946,17 @@ class AppController extends ChangeNotifier {
             closest = sample;
           }
         }
-        temperature24hAgo = closest.value;
+        // FB Changed (20261226): the old legacy line is kept, commented, for
+        // history. The shared loader writes the target runtime instead.
+        // temperature24hAgo = closest.value;
+        runtime.temperature24hAgo = closest.value;
         // FB Changed (20261216): keep every usable row from the window, so the
         // 24 hour change can pick the exact minute for the current reading
         // time on each rebuild. A bad value is skipped.
-        temperature24hSamples
+        // FB Changed (20261226): the old legacy target line is kept,
+        // commented, for history. The shared loader writes the target runtime.
+        // temperature24hSamples
+        runtime.temperature24hSamples
           ..clear()
           ..addAll(
             yesterday
@@ -4093,7 +7028,10 @@ class AppController extends ChangeNotifier {
         );
       }
       // FB Changed (20261214): the same station guard as above.
-      if (profile.stationId != '$stationId') {
+      // FB Changed (20261226): the old guard line is kept, commented, for
+      // history. The shared loader asks the caller's current check instead.
+      // if (profile.stationId != '$stationId') {
+      if (!isStillCurrent()) {
         return;
       }
       final today = <TemperatureSample>[
@@ -4132,7 +7070,10 @@ class AppController extends ChangeNotifier {
             'station_pressure',
           ],
         );
-        if (profile.stationId != '$stationId') {
+        // FB Changed (20261226): the old guard line is kept, commented, for
+        // history. The shared loader asks the caller's current check instead.
+        // if (profile.stationId != '$stationId') {
+        if (!isStillCurrent()) {
           return;
         }
         // FB Changed (20261214): keep only rows whose local date is today.
@@ -4201,7 +7142,10 @@ class AppController extends ChangeNotifier {
               'station_pressure',
             ],
           );
-          if (profile.stationId != '$stationId') {
+          // FB Changed (20261226): the old guard line is kept, commented, for
+          // history. The shared loader asks the caller's current check instead.
+          // if (profile.stationId != '$stationId') {
+          if (!isStillCurrent()) {
             return;
           }
           // FB Changed (20261215): midnightUtc comes from above now.
@@ -4377,8 +7321,12 @@ class AppController extends ChangeNotifier {
       double? historyPressureFor(TemperatureSample sample) =>
           seaLevelPressureForHistorySample(
             sample,
-            elevation: station?.elevation,
-            height: station?.deviceAgl,
+            // FB Changed (20261226): the old legacy station lines are kept,
+            // commented, for history. The shared loader reads the target.
+            // elevation: station?.elevation,
+            // height: station?.deviceAgl,
+            elevation: runtime.station?.elevation,
+            height: runtime.station?.deviceAgl,
           );
       if (uniqueRows.length >= 2) {
         final cutoff = now.toUtc().subtract(
@@ -4396,7 +7344,11 @@ class AppController extends ChangeNotifier {
           // station history has not reached yet, so a refresh does not drop
           // them from the trend or the graph. A later reading in the same UTC
           // minute replaces the earlier row.
-          final live = pressureHistory
+          // FB Changed (20261226): the old legacy target line is kept,
+          // commented, for history. The shared loader writes the target
+          // runtime.
+          // final live = pressureHistory
+          final live = runtime.pressureHistory
               .where(
                 (point) =>
                     point.value.isFinite &&
@@ -4421,7 +7373,11 @@ class AppController extends ChangeNotifier {
             }
           }
           merged.sort((a, b) => a.time.compareTo(b.time));
-          pressureHistory
+          // FB Changed (20261226): the old legacy target line is kept,
+          // commented, for history. The shared loader writes the target
+          // runtime.
+          // pressureHistory
+          runtime.pressureHistory
             ..clear()
             ..addAll(merged);
           // FB Changed (20261215): when the station list has no height, keep
@@ -4432,7 +7388,10 @@ class AppController extends ChangeNotifier {
           // if (_lastSeaLevelPressure == null) {
           //   _lastSeaLevelPressure = seeded.last.value;
           // }
-          _lastSeaLevelPressure ??= seeded.last.value;
+          // FB Changed (20261226): the old legacy line is kept, commented, for
+          // history. The shared loader writes the target runtime.
+          // _lastSeaLevelPressure ??= seeded.last.value;
+          runtime.lastSeaLevelPressure ??= seeded.last.value;
         }
       }
       // FB Changed (20261215): today's high and low also use the sea level
@@ -4459,7 +7418,10 @@ class AppController extends ChangeNotifier {
       }
       */
       if (dayPressure.isNotEmpty) {
-        final liveDay = pressureDayHistory
+        // FB Changed (20261226): the old legacy target line is kept,
+        // commented, for history. The shared loader writes the target runtime.
+        // final liveDay = pressureDayHistory
+        final liveDay = runtime.pressureDayHistory
             .where(
               (point) =>
                   point.value.isFinite &&
@@ -4483,7 +7445,10 @@ class AppController extends ChangeNotifier {
           }
         }
         mergedDay.sort((a, b) => a.time.compareTo(b.time));
-        pressureDayHistory
+        // FB Changed (20261226): the old legacy target line is kept,
+        // commented, for history. The shared loader writes the target runtime.
+        // pressureDayHistory
+        runtime.pressureDayHistory
           ..clear()
           ..addAll(mergedDay);
       }
@@ -4522,20 +7487,30 @@ class AppController extends ChangeNotifier {
       */
       final trendRows = trendHistoryFrom(granular);
       if (trendRows.length >= 2) {
-        final live = temperatureHistory
+        // FB Changed (20261226): the old legacy target lines are kept,
+        // commented, for history. The shared loader writes the target runtime.
+        // final live = temperatureHistory
+        final live = runtime.temperatureHistory
             .where(
               (point) =>
                   (now.toUtc().difference(point.time.toUtc())).abs() <
                   const Duration(minutes: 15),
             )
             .toList(growable: false);
-        temperatureHistory
+        // temperatureHistory
+        //   ..clear()
+        //   ..addAll(trendRows)
+        //   ..addAll(live)
+        //   ..sort((a, b) => a.time.compareTo(b.time));
+        runtime.temperatureHistory
           ..clear()
           ..addAll(trendRows)
           ..addAll(live)
           ..sort((a, b) => a.time.compareTo(b.time));
-        while (temperatureHistory.length > 2000) {
-          temperatureHistory.removeAt(0);
+        // while (temperatureHistory.length > 2000) {
+        while (runtime.temperatureHistory.length > 2000) {
+          // temperatureHistory.removeAt(0);
+          runtime.temperatureHistory.removeAt(0);
         }
       }
       // FB Changed (20261214): the measured high and low come from the station
@@ -4569,16 +7544,24 @@ class AppController extends ChangeNotifier {
       // }
       final high = dayExtremeFrom(points, high: true);
       final low = dayExtremeFrom(points, high: false);
+      // FB Changed (20261226): the old legacy lines are kept, commented, for
+      // history. The shared loader writes the target runtime.
       if (high != null) {
-        todayHighMeasured = high;
+        // todayHighMeasured = high;
+        runtime.todayHighMeasured = high;
       }
       if (low != null) {
-        todayLowMeasured = low;
+        // todayLowMeasured = low;
+        runtime.todayLowMeasured = low;
       }
       // FB Changed (20261215): when a one minute read was missing and the
       // five minute rows took its place, try the one minute rows again in
       // five minutes, up to three times before the half hour refresh. A good
       // load resets the count.
+      // FB Changed (20261226): the legacy station keeps its old timer lines in
+      // the branch below. A bound runtime uses its own retry timer and count.
+      // The old unconditional lines are kept, commented, for history.
+      /*
       if (needOneMinuteRetry) {
         if (_historyRetryCount < 3) {
           _historyRetryCount++;
@@ -4594,12 +7577,419 @@ class AppController extends ChangeNotifier {
         _historyRetryCount = 0;
       }
       notifyListeners();
+      */
+      if (needOneMinuteRetry) {
+        if (runtime.isLegacy) {
+          // FB Changed (20261226): the legacy branch uses the legacy counter
+          // getter and setter, which forward to the legacy runtime.
+          if (_historyRetryCount < 3) {
+            _historyRetryCount++;
+            _historyRetry?.cancel();
+            _historyRetry = Timer(const Duration(minutes: 5), () {
+              _historyRetry = null;
+              if (_wf != null) {
+                unawaited(_loadTemperatureHistory());
+              }
+            });
+          }
+        } else {
+          _scheduleStationHistoryRetry(runtime);
+        }
+      } else {
+        runtime.historyRetryCount = 0;
+      }
+      // FB Changed (20261226): the notify also checks dispose for the legacy
+      // path now.
+      if (!_disposed) {
+        notifyListeners();
+      }
     } catch (error) {
       // Do not log an exception text that may contain the request URL and its
       // token query parameter. The type is enough to diagnose the failure.
       AppLog.instance.warn(
         'Temperature history lookup failed (${error.runtimeType})',
       );
+    }
+  }
+
+  // FB Changed (20261226): the temperature history of one bound station. It
+  // reads with the account client and the station id of the runtime, and it
+  // writes only the runtime's history and today extremes. A reply that comes
+  // after the runtime left the layout is dropped. The legacy loader above
+  // stays for the old single station path.
+  // FB Changed (20261226): the duplicated body is kept, commented, for
+  // history. The bound path now calls the shared loader above with its own
+  // client, station id and current-runtime guard.
+  /*
+  Future<void> loadTemperatureHistoryFor(StationRuntime runtime) async {
+    if (runtime.isLegacy) {
+      await _loadTemperatureHistory();
+      return;
+    }
+    final sourceId = runtime.key.sourceId;
+    final stationId = runtime.key.stationId;
+    _stationHistoryRetries.remove(runtime.key.id)?.cancel();
+    var needOneMinuteRetry = false;
+    try {
+      final client = await _clientForSource(sourceId);
+      if (client == null) {
+        return;
+      }
+      final now = DateTime.now();
+      final yesterdayStart = now.toUtc().subtract(
+        const Duration(hours: 24, minutes: 30),
+      );
+      final yesterdayEnd = now.toUtc().subtract(
+        const Duration(hours: 23, minutes: 30),
+      );
+      var yesterday = const <TemperatureSample>[];
+      try {
+        yesterday = await client.temperaturesBetween(
+          stationId,
+          yesterdayStart,
+          yesterdayEnd,
+          bucket: 1,
+          wantedFields: const <String>['timestamp', 'air_temp'],
+        );
+      } catch (error) {
+        AppLog.instance.warn(
+          'One minute 24 hour temperature lookup failed '
+          '(${error.runtimeType})',
+        );
+        needOneMinuteRetry = true;
+      }
+      if (!_runtimeIsCurrent(runtime)) {
+        return;
+      }
+      if (yesterday.isEmpty) {
+        needOneMinuteRetry = true;
+        try {
+          yesterday = await client.temperaturesBetween(
+            stationId,
+            yesterdayStart,
+            yesterdayEnd,
+          );
+        } catch (error) {
+          AppLog.instance.warn(
+            'Five minute 24 hour temperature lookup failed '
+            '(${error.runtimeType})',
+          );
+        }
+        if (!_runtimeIsCurrent(runtime)) {
+          return;
+        }
+      }
+      if (yesterday.isNotEmpty) {
+        final target = now.toUtc().subtract(const Duration(hours: 24));
+        var closest = yesterday.first;
+        for (final sample in yesterday) {
+          if ((sample.time.difference(target)).abs() <
+              (closest.time.difference(target)).abs()) {
+            closest = sample;
+          }
+        }
+        runtime.temperature24hAgo = closest.value;
+        runtime.temperature24hSamples
+          ..clear()
+          ..addAll(
+            yesterday
+                .where((sample) => sample.value.isFinite)
+                .map((sample) => PressurePoint(sample.time, sample.value)),
+          );
+      }
+      final startOfDay = DateTime(now.year, now.month, now.day);
+      final midnightUtc = startOfDay.toUtc();
+      var window = const <TemperatureSample>[];
+      try {
+        window = await client.temperaturesBetween(
+          stationId,
+          startOfDay.toUtc().subtract(const Duration(hours: 3)),
+          now.toUtc().add(const Duration(minutes: 5)),
+          wantedFields: const <String>[
+            'timestamp',
+            'air_temp',
+            'sea_level_pressure',
+            'station_pressure',
+          ],
+        );
+      } catch (error) {
+        AppLog.instance.warn(
+          'Five minute station history lookup failed '
+          '(${error.runtimeType})',
+        );
+      }
+      if (!_runtimeIsCurrent(runtime)) {
+        return;
+      }
+      final today = <TemperatureSample>[
+        for (final sample in window)
+          if (!sample.time.toUtc().isBefore(startOfDay.toUtc())) sample,
+      ];
+      var measuredToday = today;
+      var exactToday = const <TemperatureSample>[];
+      try {
+        final dayEnd = startOfDay.add(const Duration(days: 1));
+        final wantedEnd = now.toUtc().add(const Duration(minutes: 5));
+        final exact = await client.temperaturesBetween(
+          stationId,
+          startOfDay.toUtc(),
+          wantedEnd.isBefore(dayEnd) ? wantedEnd : dayEnd,
+          bucket: 1,
+          wantedFields: const <String>[
+            'timestamp',
+            'air_temp',
+            'sea_level_pressure',
+            'station_pressure',
+          ],
+        );
+        if (!_runtimeIsCurrent(runtime)) {
+          return;
+        }
+        final rows = <TemperatureSample>[
+          for (final sample in exact)
+            if (_isToday(sample.time)) sample,
+        ];
+        if (rows.isNotEmpty) {
+          exactToday = rows;
+          measuredToday = <TemperatureSample>[...rows, ...today]
+            ..sort((a, b) => a.time.compareTo(b.time));
+        }
+        if (rows.isEmpty) {
+          needOneMinuteRetry = true;
+        }
+      } catch (error) {
+        AppLog.instance.warn(
+          'One minute temperature lookup failed (${error.runtimeType})',
+        );
+        needOneMinuteRetry = true;
+      }
+      var beforeMidnight = const <TemperatureSample>[];
+      if (now.hour < 3) {
+        try {
+          final before = await client.temperaturesBetween(
+            stationId,
+            startOfDay.toUtc().subtract(
+              const Duration(hours: 3, minutes: 30),
+            ),
+            startOfDay.toUtc(),
+            bucket: 1,
+            wantedFields: const <String>[
+              'timestamp',
+              'air_temp',
+              'sea_level_pressure',
+              'station_pressure',
+            ],
+          );
+          if (!_runtimeIsCurrent(runtime)) {
+            return;
+          }
+          beforeMidnight = <TemperatureSample>[
+            for (final sample in before)
+              if (sample.time.toUtc().isBefore(midnightUtc)) sample,
+          ];
+        } catch (error) {
+          AppLog.instance.warn(
+            'One minute midnight temperature lookup failed '
+            '(${error.runtimeType})',
+          );
+          needOneMinuteRetry = true;
+        }
+        if (beforeMidnight.isEmpty) {
+          needOneMinuteRetry = true;
+        }
+      }
+      final windowBeforeMidnight = <TemperatureSample>[
+        for (final sample in window)
+          if (sample.time.toUtc().isBefore(midnightUtc)) sample,
+      ];
+      final granular = <TemperatureSample>[
+        ...exactToday,
+        ...today,
+        ...beforeMidnight,
+        ...windowBeforeMidnight,
+      ];
+      final uniqueRows = minuteSamples(granular);
+      double? historyPressureFor(TemperatureSample sample) =>
+          seaLevelPressureForHistorySample(
+            sample,
+            elevation: runtime.station?.elevation,
+            height: runtime.station?.deviceAgl,
+          );
+      if (uniqueRows.length >= 2) {
+        final cutoff = now.toUtc().subtract(
+          const Duration(hours: 3, minutes: 30),
+        );
+        final seeded = <PressurePoint>[];
+        for (final sample in uniqueRows) {
+          final pressure = historyPressureFor(sample);
+          if (pressure != null && sample.time.toUtc().isAfter(cutoff)) {
+            seeded.add(PressurePoint(sample.time, pressure));
+          }
+        }
+        if (seeded.length >= 2) {
+          final live = runtime.pressureHistory
+              .where(
+                (point) =>
+                    point.value.isFinite &&
+                    point.value > 0 &&
+                    point.time.toUtc().isAfter(cutoff),
+              )
+              .toList(growable: false);
+          final merged = <PressurePoint>[...seeded];
+          for (final point in live) {
+            final minute = point.time.toUtc().millisecondsSinceEpoch ~/ 60000;
+            final index = merged.indexWhere(
+              (row) =>
+                  row.time.toUtc().millisecondsSinceEpoch ~/ 60000 == minute,
+            );
+            if (index >= 0) {
+              if (!point.time.isBefore(merged[index].time)) {
+                merged[index] = point;
+              }
+            } else {
+              merged.add(point);
+            }
+          }
+          merged.sort((a, b) => a.time.compareTo(b.time));
+          runtime.pressureHistory
+            ..clear()
+            ..addAll(merged);
+          runtime.lastSeaLevelPressure ??= seeded.last.value;
+        }
+      }
+      final dayPressure = <PressurePoint>[];
+      for (final sample in uniqueRows) {
+        final pressure = historyPressureFor(sample);
+        if (pressure != null && _isToday(sample.time)) {
+          dayPressure.add(PressurePoint(sample.time, pressure));
+        }
+      }
+      if (dayPressure.isNotEmpty) {
+        final liveDay = runtime.pressureDayHistory
+            .where(
+              (point) =>
+                  point.value.isFinite &&
+                  point.value > 0 &&
+                  _isToday(point.time),
+            )
+            .toList(growable: false);
+        final mergedDay = <PressurePoint>[...dayPressure];
+        for (final point in liveDay) {
+          final minute = point.time.toUtc().millisecondsSinceEpoch ~/ 60000;
+          final index = mergedDay.indexWhere(
+            (row) =>
+                row.time.toUtc().millisecondsSinceEpoch ~/ 60000 == minute,
+          );
+          if (index >= 0) {
+            if (!point.time.isBefore(mergedDay[index].time)) {
+              mergedDay[index] = point;
+            }
+          } else {
+            mergedDay.add(point);
+          }
+        }
+        mergedDay.sort((a, b) => a.time.compareTo(b.time));
+        runtime.pressureDayHistory
+          ..clear()
+          ..addAll(mergedDay);
+      }
+      final trendRows = trendHistoryFrom(granular);
+      if (trendRows.length >= 2) {
+        final live = runtime.temperatureHistory
+            .where(
+              (point) =>
+                  (now.toUtc().difference(point.time.toUtc())).abs() <
+                  const Duration(minutes: 15),
+            )
+            .toList(growable: false);
+        runtime.temperatureHistory
+          ..clear()
+          ..addAll(trendRows)
+          ..addAll(live)
+          ..sort((a, b) => a.time.compareTo(b.time));
+        while (runtime.temperatureHistory.length > 2000) {
+          runtime.temperatureHistory.removeAt(0);
+        }
+      }
+      final points = <TemperatureSample>[...measuredToday];
+      final high = dayExtremeFrom(points, high: true);
+      final low = dayExtremeFrom(points, high: false);
+      if (high != null) {
+        runtime.todayHighMeasured = high;
+      }
+      if (low != null) {
+        runtime.todayLowMeasured = low;
+      }
+      if (needOneMinuteRetry) {
+        _scheduleStationHistoryRetry(runtime);
+      } else {
+        runtime.historyRetryCount = 0;
+      }
+      if (!_disposed) {
+        notifyListeners();
+      }
+    } catch (error) {
+      AppLog.instance.warn(
+        'Temperature history lookup failed (${error.runtimeType})',
+      );
+    }
+  }
+  */
+
+  // FB Changed (20261226): the temperature history of one bound station. It
+  // uses the shared loader above with the account client and the runtime's
+  // station id, and drops a reply that comes after the runtime left the
+  // layout.
+  Future<void> loadTemperatureHistoryFor(StationRuntime runtime) async {
+    if (runtime.isLegacy) {
+      // FB Changed (20261226): the old delegation lines are kept, commented,
+      // for history.
+      // await _loadTemperatureHistory();
+      await _loadTemperatureHistory();
+      return;
+    }
+    final sourceId = runtime.key.sourceId;
+    final stationId = runtime.key.stationId;
+    _stationHistoryRetries.remove(runtime.key.id)?.cancel();
+    try {
+      final client = await _clientForSource(sourceId);
+      if (client == null) {
+        return;
+      }
+      // FB Changed (20261226): the shared loader does the whole history read
+      // and write for this runtime.
+      await _loadTemperatureHistory(
+        targetRuntime: runtime,
+        client: client,
+        stationIdOverride: stationId,
+        stillCurrent: () => _runtimeIsCurrent(runtime),
+      );
+    } catch (error) {
+      AppLog.instance.warn(
+        'Temperature history lookup failed (${error.runtimeType})',
+      );
+    }
+  }
+
+  // FB Changed (20261226): the short one minute history retry of one runtime,
+  // five minutes apart and three tries at most, like the legacy retry.
+  void _scheduleStationHistoryRetry(StationRuntime runtime) {
+    final id = runtime.key.id;
+    _stationHistoryRetries.remove(id)?.cancel();
+    if (_disposed || !_runtimeIsCurrent(runtime)) {
+      return;
+    }
+    if (runtime.historyRetryCount >= 3) {
+      return;
+    }
+    runtime.historyRetryCount++;
+    try {
+      _stationHistoryRetries[id] = Timer(const Duration(minutes: 5), () {
+        _stationHistoryRetries.remove(id);
+        unawaited(loadTemperatureHistoryFor(runtime));
+      });
+    } catch (error) {
+      AppLog.instance.warn('History retry could not start: $error');
     }
   }
 
@@ -4729,6 +8119,155 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  // FB Changed (20261226): reads the station statistics for one bound station
+  // with its account client. The busy flag, the message and the health entry
+  // belong to that runtime only. The legacy _loadLightningStats above stays for
+  // the old single station path.
+  Future<void> loadLightningStatsFor(StationRuntime runtime) async {
+    if (runtime.isLegacy) {
+      await _loadLightningStats();
+      return;
+    }
+    final sourceId = runtime.key.sourceId;
+    final pauseKey = 'weatherflow:$sourceId';
+    if (runtime.busyLightning ||
+        !_statsWantedForRuntime(runtime) ||
+        _isPaused(pauseKey)) {
+      return;
+    }
+    runtime.busyLightning = true;
+    try {
+      final client = await _clientForSource(sourceId);
+      if (client == null) {
+        return;
+      }
+      final stats = await client.stationStats(
+        runtime.key.stationId,
+        timezoneOffsetMinutes: runtime.station?.timezoneOffsetMinutes,
+      );
+      if (!_runtimeIsCurrent(runtime)) {
+        return;
+      }
+      if (stats != null) {
+        _stationStatsRetries.remove(runtime.key.id)?.cancel();
+        runtime.statsRetryCount = 0;
+        runtime.lightningStats = stats;
+        runtime.lightningStatsTime = _now();
+        runtime.lightningStatsMessage = null;
+        runtime.health.markOk(
+          runtime.statsHealthId,
+          message: 'Rain totals and strike counts',
+          staleAfter: const Duration(minutes: 40),
+        );
+      } else {
+        runtime.lightningStatsMessage = 'Lightning statistics are not readable';
+        runtime.health.markError(
+          runtime.statsHealthId,
+          runtime.lightningStatsMessage!,
+        );
+        _scheduleStationStatsRetry(runtime);
+      }
+      if (!_disposed) {
+        notifyListeners();
+      }
+    } on RateLimited catch (error) {
+      _pauseFor(pauseKey, error);
+      final wait = error.retryAt.difference(DateTime.now());
+      _scheduleStationStatsRetry(
+        runtime,
+        after: wait > Duration.zero ? wait + const Duration(seconds: 5) : null,
+      );
+    } on WeatherFlowException catch (error) {
+      AppLog.instance.warn(
+        'Lightning statistics failed (${error.runtimeType})',
+      );
+      runtime.lightningStatsMessage = 'Lightning statistics are not available';
+      runtime.health.markError(
+        runtime.statsHealthId,
+        runtime.lightningStatsMessage!,
+      );
+      if (error.fatal) {
+        _markSourceAuthError(sourceId, error.message);
+      }
+      if (!_disposed) {
+        notifyListeners();
+      }
+      if (!error.fatal) {
+        _scheduleStationStatsRetry(runtime);
+      }
+    } catch (error) {
+      AppLog.instance.warn(
+        'Lightning statistics failed (${error.runtimeType})',
+      );
+      runtime.lightningStatsMessage = 'Lightning statistics are not available';
+      runtime.health.markError(
+        runtime.statsHealthId,
+        runtime.lightningStatsMessage!,
+      );
+      if (!_disposed) {
+        notifyListeners();
+      }
+      _scheduleStationStatsRetry(runtime);
+    } finally {
+      runtime.busyLightning = false;
+    }
+  }
+
+  // FB Changed (20261226): plan a short retry for the statistics of one
+  // station runtime. The wait grows from 1 to 2 and then 5 minutes, like the
+  // legacy retry. The timer stops with the app or when the runtime is gone.
+  void _scheduleStationStatsRetry(StationRuntime runtime, {Duration? after}) {
+    final id = runtime.key.id;
+    _stationStatsRetries.remove(id)?.cancel();
+    if (_disposed ||
+        !_runtimeIsCurrent(runtime) ||
+        !_statsWantedForRuntime(runtime)) {
+      return;
+    }
+    runtime.statsRetryCount++;
+    final backoff = runtime.statsRetryCount <= 1
+        ? const Duration(minutes: 1)
+        : runtime.statsRetryCount == 2
+        ? const Duration(minutes: 2)
+        : const Duration(minutes: 5);
+    final delay = after != null && after > backoff ? after : backoff;
+    try {
+      _stationStatsRetries[id] = Timer(delay, () {
+        _stationStatsRetries.remove(id);
+        unawaited(loadLightningStatsFor(runtime));
+      });
+    } catch (error) {
+      AppLog.instance.warn('Lightning stats retry could not start: $error');
+    }
+  }
+
+  // FB Changed (20261226): true when any active tile bound to this station is a
+  // lightning, rain or wind tile. The legacy getters above stay for the old
+  // single station tests.
+  bool _statsWantedForRuntime(StationRuntime runtime) {
+    if (runtime.isLegacy) {
+      return statsWanted;
+    }
+    final current = layout;
+    if (current == null) {
+      return false;
+    }
+    for (final page in current.pages) {
+      for (final tile in page.tiles) {
+        if (tile.type != 'lightning' &&
+            tile.type != 'rain' &&
+            tile.type != 'wind') {
+          continue;
+        }
+        final key = stationKeyForTile(tile);
+        if (key == runtime.key) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   void _startTimers({bool initial = false}) {
     // FB Changed (20261212): the old fixed timers are kept below for history.
     // Each source now polls at the refreshSeconds in its registry entry, and
@@ -4753,12 +8292,21 @@ class AppController extends ChangeNotifier {
     _timers.add(
       Timer.periodic(const Duration(seconds: 60), (_) {
         unawaited(pollWeather());
+        // FB Changed (20261226): every active station runtime polls its own
+        // station on its own account.
+        for (final runtime in _activeSourceRuntimes()) {
+          unawaited(pollWeatherFor(runtime));
+        }
         health.sweep(const Duration(minutes: 15));
       }),
     );
     _timers.add(
       Timer.periodic(const Duration(minutes: 30), (_) {
         unawaited(_loadTemperatureHistory());
+        // FB Changed (20261226): history for every active station runtime.
+        for (final runtime in _activeSourceRuntimes()) {
+          unawaited(loadTemperatureHistoryFor(runtime));
+        }
       }),
     );
     // FB Changed (20261214): the statistics change slowly, so one read every
@@ -4766,23 +8314,45 @@ class AppController extends ChangeNotifier {
     _timers.add(
       Timer.periodic(const Duration(minutes: 30), (_) {
         unawaited(_loadLightningStats());
+        // FB Changed (20261226): stats for every active station runtime whose
+        // bound tiles need them.
+        for (final runtime in _activeSourceRuntimes()) {
+          if (_statsWantedForRuntime(runtime)) {
+            unawaited(loadLightningStatsFor(runtime));
+          }
+        }
       }),
     );
     _timers.add(
       Timer.periodic(const Duration(minutes: 15), (_) {
         unawaited(pollForecast());
+        // FB Changed (20261226): forecast for every active station runtime.
+        for (final runtime in _activeSourceRuntimes()) {
+          unawaited(pollForecastFor(runtime));
+        }
       }),
     );
     _timers.add(
       Timer.periodic(
         Duration(seconds: _refreshFor('alerts', 300)),
-        (_) => unawaited(pollAlerts()),
+        // FB Changed (20261226): old single-location callback line kept,
+        // commented, for history. Every active location runtime polls its own
+        // alerts now.
+        // (_) => unawaited(pollAlerts()),
+        (_) {
+          for (final location in _activeLocationRuntimes()) {
+            unawaited(pollAlertsFor(location));
+          }
+        },
       ),
     );
     _timers.add(
       Timer.periodic(
         Duration(seconds: _refreshFor('radar', 300)),
-        (_) => unawaited(pollRadar()),
+        // FB Changed (20261226): old single-feed callback line kept,
+        // commented, for history. Every radar tile feed polls its own point.
+        // (_) => unawaited(pollRadar()),
+        (_) => _pollActiveRadarFeeds(),
       ),
     );
     // FB Changed (20261213): old block kept for history. The local loop shared
@@ -4795,13 +8365,19 @@ class AppController extends ChangeNotifier {
     _timers.add(
       Timer.periodic(
         const Duration(seconds: 240),
-        (_) => unawaited(pollLocalRadar()),
+        // FB Changed (20261226): old callback line kept, commented, for
+        // history. Every local radar tile feed polls its own point.
+        // (_) => unawaited(pollLocalRadar()),
+        (_) => _pollActiveLocalRadarFeeds(),
       ),
     );
     _timers.add(
       Timer.periodic(
         Duration(seconds: _refreshFor('satellite', 600)),
-        (_) => unawaited(pollSatellite()),
+        // FB Changed (20261226): old callback line kept, commented, for
+        // history. Every satellite tile feed polls its own point.
+        // (_) => unawaited(pollSatellite()),
+        (_) => _pollActiveSatelliteFeeds(),
       ),
     );
     _timers.add(
@@ -4813,13 +8389,32 @@ class AppController extends ChangeNotifier {
     _timers.add(
       Timer.periodic(
         Duration(seconds: _refreshFor('air', 1800)),
-        (_) => unawaited(pollAir()),
+        // FB Changed (20261226): old single-location callback line kept,
+        // commented, for history. Every active location runtime polls its own
+        // air quality now.
+        // (_) => unawaited(pollAir()),
+        (_) {
+          for (final location in _activeLocationRuntimes()) {
+            unawaited(pollAirFor(location));
+          }
+        },
       ),
     );
     // FB Changed (20261220): the ISS orbit record refreshes every six hours,
     // as CelesTrak asks. Between fetches the pass list uses the saved record.
     _timers.add(
-      Timer.periodic(issTleRefresh, (_) => unawaited(pollIss())),
+      Timer.periodic(
+        issTleRefresh,
+        // FB Changed (20261226): old single-location callback line kept,
+        // commented, for history. Every active location runtime calculates
+        // its own ISS passes now.
+        // (_) => unawaited(pollIss()),
+        (_) {
+          for (final location in _activeLocationRuntimes()) {
+            unawaited(pollIssFor(location));
+          }
+        },
+      ),
     );
     // FB Changed (20261225): the Santa tracker route refreshes every six hours.
     // Santa's position is calculated on the device from the route.
@@ -4832,18 +8427,103 @@ class AppController extends ChangeNotifier {
       }),
     );
     if (initial) {
-      unawaited(pollAlerts());
-      unawaited(pollRadar());
-      unawaited(pollLocalRadar());
+      // FB Changed (20261226): the old single-location start calls are kept,
+      // commented, for history. The loops below poll every active location
+      // runtime once at start.
+      // unawaited(pollAlerts());
+      for (final location in _activeLocationRuntimes()) {
+        unawaited(pollAlertsFor(location));
+      }
+      // FB Changed (20261226): old single-feed start lines are kept,
+      // commented, for history. Every tile feed starts its own poll.
+      // unawaited(pollRadar());
+      // unawaited(pollLocalRadar());
+      _pollActiveRadarFeeds();
+      _pollActiveLocalRadarFeeds();
       // FB Changed (20261220): calculate the ISS pass list at start when the
       // layout has an ISS tile.
-      unawaited(pollIss());
+      // FB Changed (20261226): old start line kept, commented, for history.
+      // unawaited(pollIss());
+      for (final location in _activeLocationRuntimes()) {
+        unawaited(pollIssFor(location));
+      }
       // FB Changed (20261225): load the Santa route at start when the layout
       // has a Santa tile.
       unawaited(pollSanta());
-      unawaited(pollSatellite());
+      // FB Changed (20261226): old start line kept, commented, for history.
+      // unawaited(pollSatellite());
+      _pollActiveSatelliteFeeds();
       unawaited(pollStorms());
-      unawaited(pollAir());
+      // FB Changed (20261226): old start line kept, commented, for history.
+      // unawaited(pollAir());
+      for (final location in _activeLocationRuntimes()) {
+        unawaited(pollAirFor(location));
+      }
+    }
+  }
+
+  // FB Changed (20261226): starts the poll of every distinct radar tile feed.
+  void _pollActiveRadarFeeds() {
+    final current = layout;
+    if (current == null) {
+      return;
+    }
+    final seen = <String>{};
+    for (final page in current.pages) {
+      for (final tile in page.tiles) {
+        if (tile.type != 'radar') {
+          continue;
+        }
+        final runtime = locationRuntimeForTile(tile);
+        final option = tile.optionString('source', '');
+        if (!seen.add(imageFeedKey('radar', runtime.key, option))) {
+          continue;
+        }
+        unawaited(pollRadarFor(runtime, option, 'radar'));
+      }
+    }
+  }
+
+  // FB Changed (20261226): starts the poll of every distinct satellite feed.
+  void _pollActiveSatelliteFeeds() {
+    final current = layout;
+    if (current == null) {
+      return;
+    }
+    final seen = <String>{};
+    for (final page in current.pages) {
+      for (final tile in page.tiles) {
+        if (tile.type != 'satellite') {
+          continue;
+        }
+        final runtime = locationRuntimeForTile(tile);
+        final option = tile.optionString('source', '');
+        if (!seen.add(imageFeedKey('satellite', runtime.key, option))) {
+          continue;
+        }
+        unawaited(pollSatelliteFor(runtime, option));
+      }
+    }
+  }
+
+  // FB Changed (20261226): starts the poll of every distinct local radar feed.
+  void _pollActiveLocalRadarFeeds() {
+    final current = layout;
+    if (current == null) {
+      return;
+    }
+    final seen = <String>{};
+    for (final page in current.pages) {
+      for (final tile in page.tiles) {
+        if (tile.type != 'localRadar') {
+          continue;
+        }
+        final runtime = locationRuntimeForTile(tile);
+        if (!seen.add(runtime.key.id)) {
+          continue;
+        }
+        unawaited(pollLocalRadarFor(runtime));
+      }
     }
   }
 
@@ -4876,7 +8556,11 @@ class AppController extends ChangeNotifier {
   /// Find the source to use. An explicit, enabled id wins. Otherwise the first
   /// enabled source whose bounds cover the station is used. No cover means no
   /// source, so the tile can say the region has none.
-  SourceSpec? _sourceFor(String kind, {String? wanted}) {
+  // FB Changed (20261226): the source lookup now takes the tile point, so two
+  // location tiles pick the source that covers their own point. The old
+  // signature line is kept, commented, for history.
+  // SourceSpec? _sourceFor(String kind, {String? wanted}) {
+  SourceSpec? _sourceFor(String kind, {LatLng? point, String? wanted}) {
     final registry = registries[kind];
     if (registry == null) {
       return null;
@@ -4887,11 +8571,14 @@ class AppController extends ChangeNotifier {
         return explicit;
       }
     }
-    final point = stationPoint;
+    // FB Changed (20261226): the old line read the station point. The caller
+    // now passes the point of the location it resolves for.
+    // final point = stationPoint;
+    final target = point;
     for (final item in registry.enabled) {
-      if (point == null ||
+      if (target == null ||
           item.bounds == null ||
-          item.bounds!.contains(point)) {
+          item.bounds!.contains(target)) {
         return item;
       }
     }
@@ -4934,6 +8621,24 @@ class AppController extends ChangeNotifier {
     _pauseUntil[key] = error.retryAt;
     final message =
         '${error.message}. Next try at ${clock(error.retryAt.toLocal())}';
+    // FB Changed (20261226): a pause for one weather station account pauses
+    // only that account. The other accounts keep polling. The pause key is
+    // `weatherflow:<sourceId>`.
+    if (key.startsWith('weatherflow:')) {
+      final sourceId = key.substring('weatherflow:'.length);
+      for (final runtime in _stationRuntimes.values) {
+        if (runtime.key.sourceId != sourceId) {
+          continue;
+        }
+        runtime.health.markError(runtime.dataHealthId, message);
+        runtime.health.markError(runtime.statsHealthId, message);
+        runtime.lightningStatsMessage = message;
+      }
+      if (!_disposed) {
+        notifyListeners();
+      }
+      return;
+    }
     switch (key) {
       case 'radar':
         radarMessage = message;
@@ -5106,8 +8811,12 @@ class AppController extends ChangeNotifier {
     // FB Changed (20261214): clear the fetch state and the image hashes.
     radarFreshness = const ImageFreshness();
     satelliteFreshness = const ImageFreshness();
-    _radarImageHash = null;
-    _satelliteImageHash = null;
+    // FB Changed (20261226): the old hash lines are kept, commented, for
+    // history. The hashes live in the feed states now.
+    // _radarImageHash = null;
+    // _satelliteImageHash = null;
+    _legacyRadarFeed.imageHash = null;
+    _legacySatelliteFeed.imageHash = null;
     // FB Changed (20261213): clear the local radar with the other live data.
     localRadarFrames = <ImageFrame>[];
     localRadarBorder = null;
@@ -5119,7 +8828,9 @@ class AppController extends ChangeNotifier {
     localRadarMessage = null;
     // FB Changed (20261214): the local radar fetch state goes too.
     localRadarFreshness = const ImageFreshness();
-    _localRadarImageHash = null;
+    // FB Changed (20261226): the old hash line is kept, commented, for history.
+    // _localRadarImageHash = null;
+    _legacyLocalRadarFeed.imageHash = null;
     temperature24hAgo = null;
     todayHighMeasured = null;
     todayLowMeasured = null;
@@ -5156,6 +8867,10 @@ class AppController extends ChangeNotifier {
   /// FB Changed (20261222): drops the data that belongs to the old point and
   /// starts a fresh poll for the tiles that use the location. The station
   /// data stays, because it belongs to the station, not to the point.
+  // FB Changed (20261226): the old single-location body is kept, commented,
+  // for history. The new body resets the default location runtime and keeps
+  // the image feed resets. Each location runtime has its own keyed polls.
+  /*
   void _reloadLocationTiles() {
     _alertsRun++;
     _busyAlerts = false;
@@ -5182,10 +8897,16 @@ class AppController extends ChangeNotifier {
     _localRadarImageHash = null;
     localRadarFreshness = const ImageFreshness();
     // FB Changed (20261222): the decoded NEXRAD loop belongs to the old point.
-    _nexradLoop.clear();
-    _nexradLastKey = null;
-    _nexradStation = null;
-    _nexradBoundsKey = null;
+    // FB Changed (20261226): the decoded NEXRAD loop lives on the location
+    // runtime. The old lines are kept, commented, for history.
+    // _nexradLoop.clear();
+    // _nexradLastKey = null;
+    // _nexradStation = null;
+    // _nexradBoundsKey = null;
+    location.nexradLoop.clear();
+    location.nexradLastKey = null;
+    location.nexradStation = null;
+    location.nexradBoundsKey = null;
     satelliteFrames = <ImageFrame>[];
     satelliteMessage = null;
     // FB Changed (20261222): the old satellite map box goes too.
@@ -5215,6 +8936,72 @@ class AppController extends ChangeNotifier {
     unawaited(pollIss());
     unawaited(pollStorms());
     unawaited(pollAir());
+  }
+  */
+
+  // FB Changed (20261226): resets the default location runtime, cancels a late
+  // answer, and starts fresh polls for the default location. The image feeds
+  // stay single-location for now (Task 9 adds keyed image feeds).
+  void _reloadLocationTiles() {
+    final location = defaultLocationRuntime;
+    location.clearForLocationChange();
+    // FB Changed (20261226): with no OpenAQ key the tile keeps its key hint,
+    // because pollAir returns before it sets the message.
+    if (openAqKey == null) {
+      location.airMessage = 'Add a free OpenAQ key in Settings';
+    }
+    // FB Changed (20261226): the old image reset lines are kept, commented,
+    // for history. The legacy getters now update the default location's feeds,
+    // and the feed states carry their own hashes and retry stamps.
+    radarFrames = <ImageFrame>[];
+    radarMessage = null;
+    radarBounds = null;
+    radarFreshness = const ImageFreshness();
+    // _radarImageHash = null;
+    _legacyRadarFeed.imageHash = null;
+    localRadarFrames = <ImageFrame>[];
+    localRadarBorder = null;
+    localRadarRoads = null;
+    localRadarCounties = null;
+    localRadarBounds = null;
+    localRadarLabel = null;
+    localRadarMessage = null;
+    // _roadsFailedAt = null;
+    // _countiesFailedAt = null;
+    location.roadsFailedAt = null;
+    location.countiesFailedAt = null;
+    // _localRadarImageHash = null;
+    location.localRadarFeed.imageHash = null;
+    localRadarFreshness = const ImageFreshness();
+    // FB Changed (20261226): the decoded NEXRAD loop lives on the location
+    // runtime. The old lines are kept, commented, for history.
+    // _nexradLoop.clear();
+    // _nexradLastKey = null;
+    // _nexradStation = null;
+    // _nexradBoundsKey = null;
+    location.nexradLoop.clear();
+    location.nexradLastKey = null;
+    location.nexradStation = null;
+    location.nexradBoundsKey = null;
+    satelliteFrames = <ImageFrame>[];
+    satelliteMessage = null;
+    satelliteBounds = null;
+    satelliteFreshness = const ImageFreshness();
+    // FB Changed (20261226): the old hash line is kept, commented, for history.
+    // _satelliteImageHash = null;
+    _legacySatelliteFeed.imageHash = null;
+    if (!_disposed) {
+      notifyListeners();
+    }
+    unawaited(pollAlertsFor(location));
+    unawaited(pollAirFor(location));
+    if (issWanted) {
+      unawaited(pollIssFor(location));
+    }
+    unawaited(pollRadar());
+    unawaited(pollLocalRadar());
+    unawaited(pollSatellite());
+    unawaited(pollStorms());
   }
 
   /// FB Changed (20261222): saves the owner's latitude and longitude for the
@@ -5257,7 +9044,104 @@ class AppController extends ChangeNotifier {
         setupMessage = null;
       }
     }
+    // FB Changed (20261226): a new default point can add or drop location
+    // runtimes for the tiles before the reload starts.
+    _syncLocationRuntimes();
     _reloadLocationTiles();
+  }
+
+  // FB Changed (20261226): saves a named latitude and longitude for location
+  // tiles. The name is 1 to 40 characters and unique ignoring case; the
+  // coordinates must be in range. The profile file stores the entry, so it
+  // loads on the next start.
+  Future<SavedLocation> saveLocation({
+    String? id,
+    required String name,
+    required double latitude,
+    required double longitude,
+  }) async {
+    if (!isValidLatitude(latitude) || !isValidLongitude(longitude)) {
+      throw const FormatException(
+        'Enter a latitude from -90 to 90 and a longitude from -180 to 180.',
+      );
+    }
+    final nameError = savedLocationNameError(
+      name,
+      profile.savedLocations,
+      ignoreId: id,
+    );
+    if (nameError != null) {
+      throw FormatException(nameError);
+    }
+    final trimmed = name.trim();
+    // FB Changed (20261226): keep a copy of the saved list, so a failed profile
+    // write restores the old list instead of leaving memory and disk apart.
+    final before = List<SavedLocation>.from(profile.savedLocations);
+    final SavedLocation saved;
+    if (id != null) {
+      final index = profile.savedLocations.indexWhere(
+        (location) => location.id == id,
+      );
+      if (index < 0) {
+        throw const FormatException('The saved location is not found.');
+      }
+      saved = SavedLocation(
+        id: id,
+        name: trimmed,
+        latitude: latitude,
+        longitude: longitude,
+      );
+      profile.savedLocations[index] = saved;
+    } else {
+      saved = SavedLocation(
+        id: _nextLocationId(),
+        name: trimmed,
+        latitude: latitude,
+        longitude: longitude,
+      );
+      profile.savedLocations.add(saved);
+    }
+    try {
+      await _saveProfile();
+    } catch (error) {
+      profile.savedLocations
+        ..clear()
+        ..addAll(before);
+      rethrow;
+    }
+    notifyListeners();
+    return saved;
+  }
+
+  String _nextLocationId() {
+    var number = 1;
+    while (true) {
+      final candidate = 'loc-$number';
+      if (!profile.savedLocations.any((location) => location.id == candidate)) {
+        return candidate;
+      }
+      number++;
+    }
+  }
+
+  /// FB Changed (20261226): removes a saved location. Tiles keep their own
+  /// copied latitude and longitude options, so they do not move.
+  Future<void> removeLocation(String id) async {
+    // FB Changed (20261226): restore the list when the profile write fails.
+    final before = List<SavedLocation>.from(profile.savedLocations);
+    profile.savedLocations.removeWhere((location) => location.id == id);
+    if (profile.savedLocations.length == before.length) {
+      return;
+    }
+    try {
+      await _saveProfile();
+    } catch (error) {
+      profile.savedLocations
+        ..clear()
+        ..addAll(before);
+      rethrow;
+    }
+    notifyListeners();
   }
 
   Future<void> updateProfile({
@@ -5487,7 +9371,10 @@ class AppController extends ChangeNotifier {
       radarMessage = null;
       // FB Changed (20261214): a new source has no fetch history yet.
       radarFreshness = const ImageFreshness();
-      _radarImageHash = null;
+      // FB Changed (20261226): the old hash line is kept, commented, for
+      // history.
+      // _radarImageHash = null;
+      _legacyRadarFeed.imageHash = null;
       unawaited(pollRadar());
     }
     if (satelliteChanged) {
@@ -5495,7 +9382,10 @@ class AppController extends ChangeNotifier {
       satelliteMessage = null;
       // FB Changed (20261214): a new source has no fetch history yet.
       satelliteFreshness = const ImageFreshness();
-      _satelliteImageHash = null;
+      // FB Changed (20261226): the old hash line is kept, commented, for
+      // history.
+      // _satelliteImageHash = null;
+      _legacySatelliteFeed.imageHash = null;
       unawaited(pollSatellite());
     }
     if (radarChanged || satelliteChanged) {
@@ -5519,6 +9409,11 @@ class AppController extends ChangeNotifier {
     await _saveProfile();
     await _loadConfig();
     layout = _pickLayout(layouts, safeId);
+    // FB Changed (20261226): a saved layout can bind or drop stations.
+    _syncActiveStationRuntimes();
+    // FB Changed (20261226): a saved layout can move a location tile, so the
+    // location runtimes follow the new tile options.
+    _syncLocationRuntimes();
     notifyListeners();
   }
 
@@ -5959,6 +9854,23 @@ class AppController extends ChangeNotifier {
     _disposed = true;
     _updateClient.close();
     _socket?.stop();
+    // FB Changed (20261226): stop every account socket, its retry timers and
+    // its client with the app.
+    for (final sourceId in _sourceSockets.keys.toList()) {
+      _stopSourceSocket(sourceId);
+    }
+    for (final timer in _stationHistoryRetries.values) {
+      timer.cancel();
+    }
+    _stationHistoryRetries.clear();
+    for (final timer in _stationStatsRetries.values) {
+      timer.cancel();
+    }
+    _stationStatsRetries.clear();
+    for (final sourceId in _sourceClients.keys.toList()) {
+      _closeSourceClient(sourceId);
+    }
+    _startedStationPolls.clear();
     _wf?.close();
     _alertsClient?.close();
     _cycloneClient?.close();
@@ -5971,8 +9883,14 @@ class AppController extends ChangeNotifier {
     // FB Changed (20261225): close the Santa Tracker route client with the app.
     _santaClient?.close();
     // FB Changed (20261220): the ISS pass list timer stops with the app.
-    _issRecompute?.cancel();
-    _issRecompute = null;
+    // FB Changed (20261226): old global timer lines are kept, commented, for
+    // history. Each location runtime has its own recompute timer now.
+    // _issRecompute?.cancel();
+    // _issRecompute = null;
+    for (final location in _locationRuntimes.values) {
+      location.issRecompute?.cancel();
+      location.issRecompute = null;
+    }
     super.dispose();
   }
 }

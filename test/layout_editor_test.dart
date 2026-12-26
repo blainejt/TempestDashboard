@@ -578,12 +578,31 @@ void main() {
     await tester.pump();
     await tester.tap(tempHPlus);
     await tester.pump();
+    // FB Changed (20261226): the station picker and the location editor make
+    // the tile rows taller. Check the first row before scrolling the second
+    // row into view. The old check order is kept, commented, for history.
+    // expect(_stepperValueIn('temp_a', 'H', '2.5'), findsOneWidget);
+    expect(_stepperValueIn('temp_a', 'H', '2.5'), findsOneWidget);
+    final listScroll = find
+        .descendant(
+          of: find.byType(LayoutEditorScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey<String>('wind_b')),
+      100,
+      scrollable: listScroll,
+    );
+    await tester.pumpAndSettle();
     final windWMinus = _stepperButtonIn('wind_b', 'W', Icons.remove);
     await tester.ensureVisible(windWMinus);
     await tester.pump();
     await tester.tap(windWMinus);
     await tester.pump();
-    expect(_stepperValueIn('temp_a', 'H', '2.5'), findsOneWidget);
+    // FB Changed (20261226): the old wind value check stays here; the first
+    // row check moved above. The old order is kept, commented, for history.
+    // expect(_stepperValueIn('wind_b', 'W', '1.5'), findsOneWidget);
     expect(_stepperValueIn('wind_b', 'W', '1.5'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(FilledButton, 'Save layout'));

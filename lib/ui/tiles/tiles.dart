@@ -51,6 +51,12 @@ import '../../data/sources/cyclone.dart';
 import '../../data/sources/image_source.dart';
 import '../../data/sources/registry.dart';
 import '../../state/app_controller.dart';
+// FB Changed (20261226): each Tempest station tile reads its own runtime.
+import '../../state/station_state.dart';
+// FB Changed (20261226): location tiles read their own location runtime and
+// tile option keys.
+import '../../state/location_state.dart';
+import '../../state/tile_resolution.dart';
 // FB Changed (20261220): the ISS spotting tile opens its pass list dialog.
 /*
 // FB Changed (20261221): the dashboard ISS tile no longer opens the pass list
@@ -97,15 +103,15 @@ const double _santaNorthPoleZoom = 2.0;
 // Tempest station number and token are set.
 const String _needsTempestStationMessage = 'Needs a Tempest station';
 
-// FB Changed (20261222): the waiting message for a Tempest station data tile.
-// Without a station it says it needs one.
-String _stationWaitingText(AppController controller, String waitingText) =>
-    controller.hasTempestStation ? waitingText : _needsTempestStationMessage;
-
-// FB Changed (20261222): true when a station data tile must show the station
-// message instead of its placeholder layout.
-bool _stationMissing(AppController controller) =>
-    !controller.hasTempestStation;
+// FB Changed (20261226): station binding moved to TileBuilder. // FB Changed (20261222): the waiting message for a Tempest station data tile.
+// // Without a station it says it needs one.
+// String _stationWaitingText(AppController controller, String waitingText) =>
+//     controller.hasTempestStation ? waitingText : _needsTempestStationMessage;
+// 
+// // FB Changed (20261222): true when a station data tile must show the station
+// // message instead of its placeholder layout.
+// bool _stationMissing(AppController controller) =>
+//     !controller.hasTempestStation;
 
 class TileBuilder extends StatelessWidget {
   const TileBuilder({super.key, required this.tile, required this.controller});
@@ -141,8 +147,16 @@ class TileBuilder extends StatelessWidget {
       case 'temperature':
         // FB Changed (20261213): the tile has a feels like line, so it has
         // the same on and off switch as the current tile.
+        // FB Changed (20261226): the tile binds to its own station runtime.
+        final temperatureStation = controller.stationRuntimeForTile(tile);
+        if (temperatureStation == null) {
+          return const _Empty(message: _needsTempestStationMessage);
+        }
+        // FB Changed (20261226): the old call is kept, commented, for history.
+        // return _TemperatureTile(
         return _TemperatureTile(
           controller: controller,
+          station: temperatureStation,
           // FB Changed (20261214): the tile can show its own temperature unit.
           units: controller.unitsFor(tile),
           showDewPoint: tile.optionBool('showDewPoint', true),
@@ -153,8 +167,16 @@ class TileBuilder extends StatelessWidget {
           showPiConsoleTrend: tile.optionBool('showPiConsoleTrend', false),
         );
       case 'wind':
+        // FB Changed (20261226): the tile binds to its own station runtime.
+        final windStation = controller.stationRuntimeForTile(tile);
+        if (windStation == null) {
+          return const _Empty(message: _needsTempestStationMessage);
+        }
+        // FB Changed (20261226): the old call is kept, commented, for history.
+        // return _WindTile(
         return _WindTile(
           controller: controller,
+          station: windStation,
           // FB Changed (20261214): the tile can show its own wind unit.
           units: controller.unitsFor(tile),
           // FB Changed (20261215): the wind sock has its own switch, like the
@@ -170,8 +192,16 @@ class TileBuilder extends StatelessWidget {
           showSock: false,
         );
       case 'rain':
+        // FB Changed (20261226): the tile binds to its own station runtime.
+        final rainStation = controller.stationRuntimeForTile(tile);
+        if (rainStation == null) {
+          return const _Empty(message: _needsTempestStationMessage);
+        }
+        // FB Changed (20261226): the old call is kept, commented, for history.
+        // return _RainTile(
         return _RainTile(
           controller: controller,
+          station: rainStation,
           // FB Changed (20261214): the tile can show its own rain unit.
           units: controller.unitsFor(tile),
           showToday: tile.optionBool('showToday', true),
@@ -180,10 +210,28 @@ class TileBuilder extends StatelessWidget {
           showNearcast: controller.profile.showNearcastRain,
         );
       case 'lightning':
-        return _LightningTile(controller: controller);
+        // FB Changed (20261226): the tile binds to its own station runtime.
+        final lightningStation = controller.stationRuntimeForTile(tile);
+        if (lightningStation == null) {
+          return const _Empty(message: _needsTempestStationMessage);
+        }
+        // FB Changed (20261226): the old call is kept, commented, for history.
+        // return _LightningTile(controller: controller);
+        return _LightningTile(
+          controller: controller,
+          station: lightningStation,
+        );
       case 'pressure':
+        // FB Changed (20261226): the tile binds to its own station runtime.
+        final pressureStation = controller.stationRuntimeForTile(tile);
+        if (pressureStation == null) {
+          return const _Empty(message: _needsTempestStationMessage);
+        }
+        // FB Changed (20261226): the old call is kept, commented, for history.
+        // return _PressureTile(
         return _PressureTile(
           controller: controller,
+          station: pressureStation,
           // FB Changed (20261214): the tile can show its own pressure unit.
           units: controller.unitsFor(tile),
           // FB Changed (20261213): line is the old look; gauge is new.
@@ -194,41 +242,82 @@ class TileBuilder extends StatelessWidget {
       // case 'astronomy':
       //   return _AstronomyTile(controller: controller);
       case 'sun':
-        return _SunTile(controller: controller);
+        // FB Changed (20261226): old call line kept, commented, for history.
+        // return _SunTile(controller: controller);
+        return _SunTile(
+          controller: controller,
+          point: controller.locationPointForTile(tile),
+        );
       case 'moon':
-        return _MoonTile(controller: controller);
+        // FB Changed (20261226): old call line kept, commented, for history.
+        // return _MoonTile(controller: controller);
+        return _MoonTile(
+          controller: controller,
+          point: controller.locationPointForTile(tile),
+        );
       case 'uv':
         // FB Changed (20261214): the UV tile is retired. Its data now lives in
         // the sun tile, so an old layout that still names a uv tile shows the
         // sun tile instead of an unknown tile. The old line is kept for
         // history.
         // return _UvTile(controller: controller);
-        return _SunTile(controller: controller);
+        // FB Changed (20261226): old call line kept, commented, for history.
+        // return _SunTile(controller: controller);
+        return _SunTile(
+          controller: controller,
+          point: controller.locationPointForTile(tile),
+        );
       case 'forecast':
+        // FB Changed (20261226): the tile binds to its own station runtime.
+        final forecastStation = controller.stationRuntimeForTile(tile);
+        if (forecastStation == null) {
+          return const _Empty(message: _needsTempestStationMessage);
+        }
+        // FB Changed (20261226): the old call is kept, commented, for history.
+        // return _ForecastTile(
         return _ForecastTile(
           controller: controller,
+          station: forecastStation,
           count: tile.optionInt('count', 4).clamp(1, 7),
         );
       case 'alerts':
+        // FB Changed (20261226): the tile reads its own location runtime and
+        // point. The old call is kept, commented, for history.
+        // return _AlertsTile(
+        //   controller: controller,
+        //   maxItems: tile.optionInt('maxItems', 4).clamp(1, 6),
+        // );
+        final alertsLocation = controller.locationRuntimeForTile(tile);
         return _AlertsTile(
           controller: controller,
+          location: alertsLocation,
+          point: controller.locationPointForTile(tile),
           maxItems: tile.optionInt('maxItems', 4).clamp(1, 6),
         );
       // FB Changed (20261212): the image tiles take their source, frame count,
       // opacity and zoom from the tile options. The controller reads the same
       // source option, so the frames match the chosen entry.
       case 'radar':
+        // FB Changed (20261226): the tile reads the feed of its own location
+        // and source option. The old controller field reads are kept,
+        // commented, for history.
+        final radarFeed = controller.radarFeedForTile(tile);
         return _ImageTile(
           controller: controller,
           // FB Changed (20261213): the title and kind let a click open the
           // large live view. The small tile looks the same as before.
           title: tile.title,
           overlayKind: _ImageOverlayKind.radar,
-          frames: controller.radarFrames,
-          bounds: controller.radarBounds,
-          message: controller.radarMessage,
+          feed: radarFeed,
+          // frames: controller.radarFrames,
+          frames: radarFeed.frames,
+          // bounds: controller.radarBounds,
+          bounds: radarFeed.bounds,
+          // message: controller.radarMessage,
+          message: radarFeed.message,
           // FB Changed (20261214): the last fetch and no-new-image state.
-          freshness: controller.radarFreshness,
+          // freshness: controller.radarFreshness,
+          freshness: radarFeed.freshness,
           framesLimit: tile.optionInt('frames', 0),
           opacity: tile.optionDouble('opacity', 1).clamp(0.2, 1.0).toDouble(),
           zoom: tile.optionDouble('zoom', 1).clamp(1.0, 4.0).toDouble(),
@@ -237,33 +326,50 @@ class TileBuilder extends StatelessWidget {
       // FB Changed (20261213): a separate tile for the nearest local radar
       // station. It does not replace the national mosaic tile.
       case 'localRadar':
+        // FB Changed (20261226): the tile reads the feed and overlays of its
+        // own location runtime. The old controller field reads are kept,
+        // commented, for history.
+        final localRadarLocation = controller.locationRuntimeForTile(tile);
+        final localRadarFeed = localRadarLocation.localRadarFeed;
         return _ImageTile(
           controller: controller,
           title: tile.title,
           overlayKind: _ImageOverlayKind.localRadar,
-          frames: controller.localRadarFrames,
+          feed: localRadarFeed,
+          // frames: controller.localRadarFrames,
+          frames: localRadarFeed.frames,
           // FB Changed (20261213): the white state lines sit over the
           // super-resolution radar, which has no map of its own.
-          border: controller.localRadarBorder,
+          // border: controller.localRadarBorder,
+          border: localRadarLocation.localRadarBorder,
           // FB Changed (20261213): major roads sit under the state lines.
-          roads: controller.localRadarRoads,
+          // roads: controller.localRadarRoads,
+          roads: localRadarLocation.localRadarRoads,
           // FB Changed (20261221): county lines sit under the state lines, and
           // the major city names sit on top of the map for reference.
-          counties: controller.localRadarCounties,
+          // counties: controller.localRadarCounties,
+          counties: localRadarLocation.localRadarCounties,
           // FB Changed (20261221): the city labels were removed on request
           // because the list was too small. The old line is kept, commented,
           // for history.
           // cities: controller.usCities,
-          bounds: controller.localRadarBounds,
-          message: controller.localRadarMessage,
+          // bounds: controller.localRadarBounds,
+          bounds: localRadarFeed.bounds,
+          // message: controller.localRadarMessage,
+          message: localRadarFeed.message,
           // FB Changed (20261214): the last fetch and no-new-image state.
-          freshness: controller.localRadarFreshness,
+          // freshness: controller.localRadarFreshness,
+          freshness: localRadarFeed.freshness,
           framesLimit: tile.optionInt('frames', 0),
           opacity: tile.optionDouble('opacity', 1).clamp(0.2, 1.0).toDouble(),
           zoom: tile.optionDouble('zoom', 1).clamp(1.0, 4.0).toDouble(),
           loopMs: tile.optionInt('loopMs', controller.profile.loopMs),
         );
       case 'satellite':
+        // FB Changed (20261226): the tile reads the feed of its own location
+        // and source option. The old controller field reads are kept,
+        // commented, for history.
+        final satelliteFeed = controller.satelliteFeedForTile(tile);
         return _ImageTile(
           controller: controller,
           title: tile.title,
@@ -274,20 +380,38 @@ class TileBuilder extends StatelessWidget {
           // FB Changed (20261213): state and province lines sit under the
           // country lines at a lower strength.
           stateLines: controller.stateBorders,
-          frames: controller.satelliteFrames,
-          bounds: controller.satelliteBounds,
-          message: controller.satelliteMessage,
+          feed: satelliteFeed,
+          // frames: controller.satelliteFrames,
+          frames: satelliteFeed.frames,
+          // bounds: controller.satelliteBounds,
+          bounds: satelliteFeed.bounds,
+          // message: controller.satelliteMessage,
+          message: satelliteFeed.message,
           // FB Changed (20261214): the last fetch and no-new-image state.
-          freshness: controller.satelliteFreshness,
+          // freshness: controller.satelliteFreshness,
+          freshness: satelliteFeed.freshness,
           framesLimit: tile.optionInt('frames', 0),
           opacity: tile.optionDouble('opacity', 1).clamp(0.2, 1.0).toDouble(),
           zoom: tile.optionDouble('zoom', 1).clamp(1.0, 4.0).toDouble(),
           loopMs: tile.optionInt('loopMs', controller.profile.loopMs),
         );
       case 'cyclone':
-        return _CycloneTile(controller: controller);
+        // FB Changed (20261226): old call line kept, commented, for history.
+        // return _CycloneTile(controller: controller);
+        return _CycloneTile(
+          controller: controller,
+          point: controller.locationPointForTile(tile),
+        );
       case 'air':
-        return _AirTile(controller: controller);
+        // FB Changed (20261226): the tile reads its own location runtime and
+        // point. The old call is kept, commented, for history.
+        // return _AirTile(controller: controller);
+        final airLocation = controller.locationRuntimeForTile(tile);
+        return _AirTile(
+          controller: controller,
+          location: airLocation,
+          point: controller.locationPointForTile(tile),
+        );
       case 'clock':
         return _ClockTile(
           controller: controller,
@@ -309,12 +433,37 @@ class TileBuilder extends StatelessWidget {
         // column tile can use the narrow layout that keeps its words
         // readable. The old line is kept, commented, for history.
         // return _IssTile(controller: controller);
-        return _IssTile(controller: controller, columns: tile.w);
+        // FB Changed (20261226): old call line kept, commented, for history.
+        // return _IssTile(controller: controller, columns: tile.w);
+        return _IssTile(
+          controller: controller,
+          columns: tile.w,
+          tile: tile,
+          location: controller.locationRuntimeForTile(tile),
+          point: controller.locationPointForTile(tile),
+          days: tile
+              .optionInt(tileIssDaysKey, controller.profile.issDays)
+              .clamp(1, 14)
+              .toInt(),
+          listView: tile.optionBool(
+            tileIssListViewKey,
+            controller.profile.issListView,
+          ),
+        );
       // FB Changed (20261225): the Santa tracker tile shows Santa at the North
       // Pole before the trip, his position and presents during the trip, and
       // the North Pole again after the trip.
       case 'santa':
-        return _SantaTile(controller: controller, columns: tile.w);
+        // FB Changed (20261226): old call line kept, commented, for history.
+        // return _SantaTile(controller: controller, columns: tile.w);
+        return _SantaTile(
+          controller: controller,
+          columns: tile.w,
+          point: controller.locationPointForTile(tile),
+          // FB Changed (20261226): the tile spec lets the tile read a changed
+          // default location on each rebuild without a parent rebuild.
+          tile: tile,
+        );
       default:
         return const Center(child: Text('Unknown tile type'));
     }
@@ -577,6 +726,8 @@ class _CurrentTile extends StatelessWidget {
 class _TemperatureTile extends StatelessWidget {
   const _TemperatureTile({
     required this.controller,
+    // FB Changed (20261226): the station runtime for this tile.
+    required this.station,
     // FB Changed (20261214): the units come from the tile options, with the
     // profile choice as the fallback.
     required this.units,
@@ -590,6 +741,8 @@ class _TemperatureTile extends StatelessWidget {
   });
 
   final AppController controller;
+  // FB Changed (20261226): the station runtime for this tile.
+  final StationRuntime station;
   final Units units;
   final bool showDewPoint;
   final bool showHighLow;
@@ -600,14 +753,16 @@ class _TemperatureTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final obs = controller.observation;
+    final obs = station.observation;
     if (obs == null) {
       // FB Changed (20261222): with no Tempest station set the tile says it
       // needs one, instead of the waiting text. The old line is kept,
       // commented, for history.
       // return const _Empty(message: 'No observation yet');
       return _Empty(
-        message: _stationWaitingText(controller, 'No observation yet'),
+        // FB Changed (20261226): the bound tile shows its waiting text.
+        // message: _stationWaitingText(controller, 'No observation yet'),
+        message: 'No observation yet',
       );
     }
     // FB Changed (20261214): the tile's own units. The old line read the
@@ -615,21 +770,21 @@ class _TemperatureTile extends StatelessWidget {
     // final units = controller.profile.units;
     final units = this.units;
     final hour12 = controller.profile.hour12;
-    final high = controller.todayHigh;
-    final low = controller.todayLow;
-    final today = controller.forecast?.days.isNotEmpty == true
-        ? controller.forecast!.days.first
+    final high = station.todayHigh;
+    final low = station.todayLow;
+    final today = station.forecast?.days.isNotEmpty == true
+        ? station.forecast!.days.first
         : null;
-    final delta = controller.temperatureChange24h;
+    final delta = station.temperatureChange24h;
     // FB Changed (20261214): measured trend over the last hour and the last
     // ten minutes.
-    final change1h = controller.temperatureChange1h;
-    final change10m = controller.temperatureChange10m;
+    final change1h = station.temperatureChange1h;
+    final change10m = station.temperatureChange10m;
     // FB Changed (20261216): only read the PiConsole 3h average rate when the
     // switch is on, so the history scan is skipped while the switch is off.
     // The old unconditional line is kept, commented, for history.
-    // final change3hRate = controller.temperatureRate3h;
-    final change3hRate = showPiConsoleTrend ? controller.temperatureRate3h : null;
+    // final change3hRate = station.temperatureRate3h;
+    final change3hRate = showPiConsoleTrend ? station.temperatureRate3h : null;
     // FB Changed (20261214): the high and low also show one decimal place and
     // put "at" before the time, so the number and the hour read as one fact.
     // The old lines are kept for history.
@@ -950,6 +1105,8 @@ class _TemperatureTile extends StatelessWidget {
 class _WindTile extends StatelessWidget {
   const _WindTile({
     required this.controller,
+    // FB Changed (20261226): the station runtime for this tile.
+    required this.station,
     // FB Changed (20261214): the tile can show its own wind unit.
     required this.units,
     required this.showRose,
@@ -958,6 +1115,8 @@ class _WindTile extends StatelessWidget {
   });
 
   final AppController controller;
+  // FB Changed (20261226): the station runtime for this tile.
+  final StationRuntime station;
   final Units units;
   final bool showRose;
   // FB Changed (20261215): true shows the wind sock.
@@ -970,9 +1129,9 @@ class _WindTile extends StatelessWidget {
     // The copy below changes only the shown wind speed and direction, so the
     // value, compass, sock and arrow all use the same live wind. The old line
     // is kept, commented, for history.
-    // final obs = controller.observation;
-    final stationObs = controller.observation;
-    final liveWind = controller.liveWind;
+    // final obs = station.observation;
+    final stationObs = station.observation;
+    final liveWind = station.liveWind;
     final obs = stationObs == null
         ? null
         : liveWind == null
@@ -984,7 +1143,9 @@ class _WindTile extends StatelessWidget {
       // commented, for history.
       // return const _Empty(message: 'No wind data yet');
       return _Empty(
-        message: _stationWaitingText(controller, 'No wind data yet'),
+        // FB Changed (20261226): the bound tile shows its waiting text.
+        // message: _stationWaitingText(controller, 'No wind data yet'),
+        message: 'No wind data yet',
       );
     }
     // FB Changed (20261214): the tile's own units. The old line read the
@@ -996,8 +1157,8 @@ class _WindTile extends StatelessWidget {
     // FB Changed (20261223): use the day-checked getter, so a stats object
     // loaded before midnight cannot show yesterday's gust after midnight. The
     // old line is kept, commented, for history.
-    // final gustToday = controller.lightningStats?.windGustToday;
-    final gustToday = controller.windGustToday;
+    // final gustToday = station.lightningStats?.windGustToday;
+    final gustToday = station.windGustToday;
     final direction = Units.compass(obs.windDirection);
     // FB Changed (20261213): the lull and gust cover the report interval, not
     // always one minute. A station that reports every five minutes says so.
@@ -3156,6 +3317,8 @@ class _RainTile extends StatefulWidget {
   // final bool showToday;
   const _RainTile({
     required this.controller,
+    // FB Changed (20261226): the station runtime for this tile.
+    required this.station,
     // FB Changed (20261214): the tile can show its own rain unit.
     required this.units,
     required this.showToday,
@@ -3164,6 +3327,8 @@ class _RainTile extends StatefulWidget {
   });
 
   final AppController controller;
+  // FB Changed (20261226): the station runtime for this tile.
+  final StationRuntime station;
   final Units units;
   final bool showToday;
   final bool showNearcast;
@@ -3187,13 +3352,14 @@ class _RainTileState extends State<_RainTile>
 
   @override
   Widget build(BuildContext context) {
-    // FB Changed (20261222): with no Tempest station set the tile says it
-    // needs one, instead of showing the waiting placeholders.
-    if (_stationMissing(widget.controller)) {
-      return const _Empty(message: _needsTempestStationMessage);
-    }
-    final obs = widget.controller.observation;
-    final rate = widget.controller.rainRate ?? 0;
+    // FB Changed (20261226): TileBuilder shows the needs-a-station message when
+    // the tile has no station runtime, so the bound tile only checks its data.
+    // The old check is kept, commented, for history.
+    // if (_stationMissing(widget.controller)) {
+    //   return const _Empty(message: _needsTempestStationMessage);
+    // }
+    final obs = widget.station.observation;
+    final rate = widget.station.rainRate ?? 0;
     // FB Changed (20261214): the tile's own units. The old line read the
     // profile only.
     // final units = widget.controller.profile.units;
@@ -3204,12 +3370,12 @@ class _RainTileState extends State<_RainTile>
     // while the icon used a wider test, which left the icon raining with no
     // drops on screen.
     final look = rainLookFor(
-      night: _isNight(widget.controller),
+      night: _isNight(widget.controller, widget.station.forecast),
       rate: rate,
       precipType: obs?.precipType ?? 0,
-      icon: widget.controller.forecast?.current?.icon ?? '',
-      cloudCover: widget.controller.forecast?.days.isNotEmpty == true
-          ? (widget.controller.forecast!.days.first.cloudCover ?? 0)
+      icon: widget.station.forecast?.current?.icon ?? '',
+      cloudCover: widget.station.forecast?.days.isNotEmpty == true
+          ? (widget.station.forecast!.days.first.cloudCover ?? 0)
           : 0,
     );
     final raining = look == RainLook.rain;
@@ -3224,22 +3390,22 @@ class _RainTileState extends State<_RainTile>
     //   dayRain: obs?.dayRain,
     //   precipType: obs?.precipType ?? 0,
     //   rate: rate,
-    //   sawRain: widget.controller.sawRainToday,
+    //   sawRain: widget.station.sawRainToday,
     // );
     final todayText = rainTotalLabel(
       units,
-      dayRain: widget.controller.rainToday,
+      dayRain: widget.station.rainToday,
       precipType: obs?.precipType ?? 0,
       rate: rate,
       // FB Changed (20261213): the station remembers a little rain today.
-      sawRain: widget.controller.sawRainToday,
+      sawRain: widget.station.sawRainToday,
     );
     // FB Changed (20261213): yesterday's total comes from the official current
     // conditions, so the tile does not need a second call for it.
     // FB Changed (20261214): the selected rain source also chooses yesterday's
     // total. The old line is kept for history.
-    // final yesterday = widget.controller.forecast?.current?.yesterdayRain;
-    final yesterday = widget.controller.rainYesterday;
+    // final yesterday = widget.station.forecast?.current?.yesterdayRain;
+    final yesterday = widget.station.rainYesterday;
     final yesterdayText = yesterday == null
         ? '—'
         : rainTotalLabel(
@@ -3293,7 +3459,7 @@ class _RainTileState extends State<_RainTile>
     //               children: [
     //                 _RainGauge(
     //                   fraction:
-    //                       (units.rainAmount(widget.controller.rainToday ?? 0) /
+    //                       (units.rainAmount(widget.station.rainToday ?? 0) /
     //                               _rainGaugeMax(units))
     //                           .clamp(0.0, 1.0)
     //                           .toDouble(),
@@ -3339,17 +3505,17 @@ class _RainTileState extends State<_RainTile>
         : condition;
     // FB Changed (20261214): the month and year totals from the official
     // station statistics. A missing total says so with a dash.
-    final monthText = widget.controller.rainMonth == null
+    final monthText = widget.station.rainMonth == null
         ? '—'
-        : units.rainLabel(widget.controller.rainMonth!);
-    final yearText = widget.controller.rainYear == null
+        : units.rainLabel(widget.station.rainMonth!);
+    final yearText = widget.station.rainYear == null
         ? '—'
-        : units.rainLabel(widget.controller.rainYear!);
+        : units.rainLabel(widget.station.rainYear!);
     // FB Changed (20261214): the gauge starts at 2 inches, 50 mm or 5 cm and
     // grows with a wetter day, so a big storm never fills it to the top.
     final gaugeMax = _rainGaugeMax(
       units,
-      todayMm: widget.controller.rainToday ?? 0,
+      todayMm: widget.station.rainToday ?? 0,
     );
     final gaugeLabels = _rainGaugeLabels(units, gaugeMax);
     return Stack(
@@ -3419,7 +3585,7 @@ class _RainTileState extends State<_RainTile>
                   children: [
                     _RainGauge(
                       fraction: (units.rainAmount(
-                                widget.controller.rainToday ?? 0,
+                                widget.station.rainToday ?? 0,
                               ) /
                               _rainGaugeMax(units))
                           .clamp(0.0, 1.0)
@@ -3594,7 +3760,7 @@ class _RainTileState extends State<_RainTile>
               width: 60,
               child: _RainGauge(
                 key: const ValueKey('rain-gauge'),
-                fraction: (units.rainAmount(widget.controller.rainToday ?? 0) /
+                fraction: (units.rainAmount(widget.station.rainToday ?? 0) /
                         gaugeMax)
                     .clamp(0.0, 1.0)
                     .toDouble(),
@@ -3659,7 +3825,7 @@ class _RainTileState extends State<_RainTile>
                                       //   ),
                                       if (widget.showNearcast)
                                         Text(
-                                          widget.controller
+                                          widget.station
                                                   .nearcastRainUsesMeasuredFallback
                                               ? 'Measured'
                                               : 'Nearcast',
@@ -3724,7 +3890,7 @@ class _RainTileState extends State<_RainTile>
                     child: _RainGauge(
                       key: const ValueKey('rain-gauge'),
                       fraction:
-                          (units.rainAmount(widget.controller.rainToday ?? 0) /
+                          (units.rainAmount(widget.station.rainToday ?? 0) /
                                   gaugeMax)
                               .clamp(0.0, 1.0)
                               .toDouble(),
@@ -3966,14 +4132,22 @@ String _rainLookLabel(RainLook look) {
   }
 }
 
-bool _isNight(AppController controller) {
+// FB Changed (20261226): a bound rain tile passes its own station forecast.
+// The old call with one argument still works.
+bool _isNight(AppController controller, [Forecast? stationForecast]) {
   final point = controller.stationPoint;
   final now = DateTime.now();
   if (point != null) {
     final times = Solar.times(now, point.latitude, point.longitude);
     // FB Changed (20261213): prefer the official daily sun times when loaded.
-    final day = controller.forecast?.days.isNotEmpty == true
-        ? controller.forecast!.days.first
+    // FB Changed (20261226): the bound station forecast comes first. The old
+    // line is kept, commented, for history.
+    // final day = controller.forecast?.days.isNotEmpty == true
+    //     ? controller.forecast!.days.first
+    //     : null;
+    final sourceForecast = stationForecast ?? controller.forecast;
+    final day = sourceForecast?.days.isNotEmpty == true
+        ? sourceForecast!.days.first
         : null;
     final sunrise = day?.sunrise ?? times.sunrise;
     final sunset = day?.sunset ?? times.sunset;
@@ -4384,9 +4558,14 @@ class _WeatherIconPainter extends CustomPainter {
 }
 
 class _LightningTile extends StatefulWidget {
-  const _LightningTile({required this.controller});
+  const _LightningTile({
+    required this.controller,
+    required this.station,
+  });
 
   final AppController controller;
+  // FB Changed (20261226): the station runtime for this tile.
+  final StationRuntime station;
 
   @override
   State<_LightningTile> createState() => _LightningTileState();
@@ -4405,13 +4584,13 @@ class _LightningTileState extends State<_LightningTile>
   @override
   void initState() {
     super.initState();
-    _seen = widget.controller.lastStrike?.time;
+    _seen = widget.station.lastStrike?.time;
   }
 
   @override
   void didUpdateWidget(covariant _LightningTile oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final strike = widget.controller.lastStrike;
+    final strike = widget.station.lastStrike;
     if (strike != null && strike.time != _seen) {
       _seen = strike.time;
       _flash.forward(from: 0);
@@ -4429,7 +4608,7 @@ class _LightningTileState extends State<_LightningTile>
   // the last distance. It is kept for history.
   // @override
   // Widget build(BuildContext context) {
-  //   final obs = widget.controller.observation;
+  //   final obs = widget.station.observation;
   //   return AnimatedBuilder(
   //     animation: _flash,
   //     builder: (context, _) {
@@ -4473,35 +4652,38 @@ class _LightningTileState extends State<_LightningTile>
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
-    // FB Changed (20261222): with no Tempest station set the tile says it
-    // needs one, instead of showing the loading placeholders.
-    if (_stationMissing(controller)) {
-      return const _Empty(message: _needsTempestStationMessage);
-    }
+    // FB Changed (20261226): the lightning tile reads its own runtime.
+    final station = widget.station;
+    // FB Changed (20261226): TileBuilder shows the needs-a-station message when
+    // the tile has no station runtime, so the bound tile only checks its data.
+    // The old check is kept, commented, for history.
+    // if (_stationMissing(controller)) {
+    //   return const _Empty(message: _needsTempestStationMessage);
+    // }
     final now = DateTime.now();
-    final today = controller.lightningToday;
-    final last1 = controller.strikesLastHour;
-    final last3 = controller.strikesLastThreeHours;
-    final month = controller.lightningMonth;
-    final year = controller.lightningYear;
+    final today = station.lightningToday;
+    final last1 = station.strikesLastHour;
+    final last3 = station.strikesLastThreeHours;
+    final month = station.lightningMonth;
+    final year = station.lightningYear;
     final monthDays = now.day < 1 ? 1 : now.day;
     final yearDays =
         DateTime(now.year, now.month, now.day)
             .difference(DateTime(now.year, 1, 1))
             .inDays +
         1;
-    final lastTime = controller.lastLightningTime;
-    final lastKm = controller.lastLightningDistance;
+    final lastTime = station.lastLightningTime;
+    final lastKm = station.lastLightningDistance;
     final statsKnown = today != null || month != null || year != null;
     // FB Changed (20261214): a stats object from an older period shows a stale
     // note, not yesterday's total as today's count.
     final statsMessage = statsKnown
-        ? (controller.lightningStatsMessage != null
+        ? (station.lightningStatsMessage != null
               ? 'Strike stats are stale'
               : null)
-        : controller.lightningStats != null
+        : station.lightningStats != null
         ? 'Strike stats are stale'
-        : controller.lightningStatsMessage != null
+        : station.lightningStatsMessage != null
         ? 'Strike stats unavailable'
         : 'Strike stats loading';
     return AnimatedBuilder(
@@ -4840,28 +5022,34 @@ String _lightningLastLine(
 class _PressureTile extends StatelessWidget {
   const _PressureTile({
     required this.controller,
+    // FB Changed (20261226): the station runtime for this tile.
+    required this.station,
     // FB Changed (20261214): the tile can show its own pressure unit.
     required this.units,
     required this.style,
   });
 
   final AppController controller;
+  // FB Changed (20261226): the station runtime for this tile.
+  final StationRuntime station;
   final Units units;
   final String style;
 
   @override
   Widget build(BuildContext context) {
-    final obs = controller.observation;
+    final obs = station.observation;
     if (obs == null) {
       // FB Changed (20261222): with no Tempest station set the tile says it
       // needs one, instead of the waiting text. The old line is kept,
       // commented, for history.
       // return const _Empty(message: 'No pressure yet');
       return _Empty(
-        message: _stationWaitingText(controller, 'No pressure yet'),
+        // FB Changed (20261226): the bound tile shows its waiting text.
+        // message: _stationWaitingText(controller, 'No pressure yet'),
+        message: 'No pressure yet',
       );
     }
-    final history = controller.pressureHistory;
+    final history = station.pressureHistory;
     // FB Changed (20261213): old block kept for history. It only showed a
     // signed rate and never named the tendency. The new helper uses the
     // sample nearest to three hours ago, not the oldest buffered sample.
@@ -5009,7 +5197,7 @@ class _PressureTile extends StatelessWidget {
     // happened, from the day rows the controller keeps.
     PressurePoint? dayHigh;
     PressurePoint? dayLow;
-    for (final point in controller.pressureDayHistory) {
+    for (final point in station.pressureDayHistory) {
       if (dayHigh == null || point.value > dayHigh.value) {
         dayHigh = point;
       }
@@ -5938,20 +6126,32 @@ class _AstronomyTile extends StatelessWidget {
 /// exists, but the owner asked for a sun tile of its own.
 // FB Changed (20261220): the old astronomy tile above is retired now.
 class _SunTile extends StatelessWidget {
-  const _SunTile({required this.controller});
+  // FB Changed (20261226): the tile takes its own point. The old constructor
+  // line is kept, commented, for history.
+  // const _SunTile({required this.controller});
+  const _SunTile({required this.controller, required this.point});
 
   final AppController controller;
+  // FB Changed (20261226): the tile's own point, or null when it has none.
+  final LatLng? point;
 
   @override
   Widget build(BuildContext context) {
-    final point = controller.stationPoint;
+    // FB Changed (20261226): old line kept, commented, for history.
+    // final point = controller.stationPoint;
+    final point = this.point;
     if (point == null) {
       // FB Changed (20261222): the message names the location fields, because
       // the Sun tile works without a Tempest station. The old message is kept,
       // commented, for history.
       // message: 'No station position',
+      // FB Changed (20261226): old return block kept, commented, for history.
+      // return const _Empty(
+      //   message: 'Set latitude and longitude in Settings',
+      //   icon: Icons.wb_sunny_outlined,
+      // );
       return const _Empty(
-        message: 'Set latitude and longitude in Settings',
+        message: 'Set a location on this tile',
         icon: Icons.wb_sunny_outlined,
       );
     }
@@ -5977,7 +6177,9 @@ class _SunTile extends StatelessWidget {
         obs?.solarRadiation ??
         fallback?.solarRadiation ??
         today?.solarRadiation;
-    final solar = _solarInfo(controller);
+    // FB Changed (20261226): old line kept, commented, for history.
+    // final solar = _solarInfo(controller);
+    final solar = _solarInfo(controller, point);
     // FB Changed (20261215): the old FittedBox wrapper is kept, commented,
     // for history. LayoutBuilder places the Earth daylight picture beside the
     // data in a wide tile, and under it in a narrow or tall tile.
@@ -6421,12 +6623,26 @@ class _DaylightEarthState extends State<_DaylightEarth> {
 
 /// FB Changed (20261213): separate moon tile with a drawn phase disc.
 class _MoonTile extends StatelessWidget {
-  const _MoonTile({required this.controller});
+  // FB Changed (20261226): the tile takes its own point. The old constructor
+  // line is kept, commented, for history.
+  // const _MoonTile({required this.controller});
+  const _MoonTile({required this.controller, required this.point});
 
   final AppController controller;
+  // FB Changed (20261226): the tile's own point, or null when it has none.
+  final LatLng? point;
 
   @override
   Widget build(BuildContext context) {
+    // FB Changed (20261226): a location tile with no point asks for one on the
+    // tile.
+    final point = this.point;
+    if (point == null) {
+      return const _Empty(
+        message: 'Set a location on this tile',
+        icon: Icons.nightlight_round,
+      );
+    }
     final now = DateTime.now();
     final phase = Solar.moonPhase(now);
     final lit = ((1 - math.cos(phase * 2 * math.pi)) / 2 * 100).clamp(0, 100);
@@ -6435,14 +6651,18 @@ class _MoonTile extends StatelessWidget {
         : (1.5 - phase) * 29.530588853;
     // FB Changed (20261213): rise, set and the next two phase dates. The moon
     // positions are computed on the device; WeatherFlow does not send them.
-    final point = controller.stationPoint;
+    // FB Changed (20261226): old line kept, commented, for history. The point
+    // comes from the tile now.
+    // final point = controller.stationPoint;
     // FB Changed (20261225): observers south of the equator see the Moon
     // turned half a circle from the northern view. A missing or invalid
     // latitude keeps the northern view, the old look.
-    final bool southernMoon = isSouthernHemisphere(point?.latitude);
-    final moonTimes = point == null
-        ? null
-        : Lunar.riseSet(now, point.latitude, point.longitude);
+    final bool southernMoon = isSouthernHemisphere(point.latitude);
+    // FB Changed (20261226): old nullable lines kept, commented, for history.
+    // final moonTimes = point == null
+    //     ? null
+    //     : Lunar.riseSet(now, point.latitude, point.longitude);
+    final moonTimes = Lunar.riseSet(now, point.latitude, point.longitude);
     final nextFull = Lunar.nextFullMoon(now);
     final nextNew = Lunar.nextNewMoon(now);
     final hour12 = controller.profile.hour12;
@@ -6506,12 +6726,16 @@ class _MoonTile extends StatelessWidget {
         '${dateLabel(nextNew, dateStyle)} ${clock(nextNew, hour12: hour12)}';
     final fullText =
         '${dateLabel(nextFull, dateStyle)} ${clock(nextFull, hour12: hour12)}';
-    final riseText = moonTimes == null
-        ? '--:--'
-        : _moonClock(moonTimes.rise, hour12);
-    final setText = moonTimes == null
-        ? '--:--'
-        : _moonClock(moonTimes.set, hour12);
+    // FB Changed (20261226): old nullable lines kept, commented, for history.
+    // The tile has a point now, so the moon times are calculated.
+    // final riseText = moonTimes == null
+    //     ? '--:--'
+    //     : _moonClock(moonTimes.rise, hour12);
+    // final setText = moonTimes == null
+    //     ? '--:--'
+    //     : _moonClock(moonTimes.set, hour12);
+    final riseText = _moonClock(moonTimes.rise, hour12);
+    final setText = _moonClock(moonTimes.set, hour12);
     // FB Changed (20261215): the moon disc now fills the tile. A wide tile
     // puts the data on the left and the moon on the right at the tile height,
     // like the Sun tile. A narrow or tall tile stacks the data, with the disc
@@ -7055,7 +7279,9 @@ class _UvTile extends StatelessWidget {
     final colour = _bandColour(uv);
     // FB Changed (20261213): add the sun and solar details the owner asked
     // for: radiation, daylight and night lengths, and the next sun event.
-    final solar = _solarInfo(controller);
+    // FB Changed (20261226): old line kept, commented, for history.
+    // final solar = _solarInfo(controller);
+    final solar = _solarInfo(controller, controller.stationPoint);
     return FittedBox(
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerLeft,
@@ -7177,8 +7403,12 @@ class _SolarInfo {
   final Duration? until;
 }
 
-_SolarInfo _solarInfo(AppController controller) {
-  final point = controller.stationPoint;
+// FB Changed (20261226): the helper takes the point so a location tile uses
+// its own point. The old signature line is kept, commented, for history.
+// _SolarInfo _solarInfo(AppController controller) {
+_SolarInfo _solarInfo(AppController controller, LatLng? point) {
+  // FB Changed (20261226): old line kept, commented, for history.
+  // final point = controller.stationPoint;
   if (point == null) {
     return const _SolarInfo();
   }
@@ -7235,21 +7465,25 @@ _SolarInfo _solarInfo(AppController controller) {
 }
 
 class _ForecastTile extends StatelessWidget {
-  const _ForecastTile({required this.controller, required this.count});
+  const _ForecastTile({required this.controller, required this.station, required this.count});
 
   final AppController controller;
+  // FB Changed (20261226): the station runtime for this tile.
+  final StationRuntime station;
   final int count;
 
   @override
   Widget build(BuildContext context) {
-    final days = controller.forecast?.days ?? const [];
+    final days = station.forecast?.days ?? const [];
     if (days.isEmpty) {
       // FB Changed (20261222): with no Tempest station set the tile says it
       // needs one, instead of the waiting text. The old line is kept,
       // commented, for history.
       // return const _Empty(message: 'Forecast not loaded');
       return _Empty(
-        message: _stationWaitingText(controller, 'Forecast not loaded'),
+        // FB Changed (20261226): the bound tile shows its waiting text.
+        // message: _stationWaitingText(controller, 'Forecast not loaded'),
+        message: 'Forecast not loaded',
       );
     }
     final units = controller.profile.units;
@@ -7441,19 +7675,51 @@ class _ForecastIcon extends StatelessWidget {
 }
 
 class _AlertsTile extends StatelessWidget {
-  const _AlertsTile({required this.controller, required this.maxItems});
+  // FB Changed (20261226): the tile reads its own location runtime and point.
+  // The old constructor line is kept, commented, for history.
+  // const _AlertsTile({required this.controller, required this.maxItems});
+  const _AlertsTile({
+    required this.controller,
+    required this.location,
+    required this.point,
+    required this.maxItems,
+  });
 
   final AppController controller;
+  // FB Changed (20261226): the runtime and point of this tile's location.
+  final LocationRuntime location;
+  final LatLng? point;
   final int maxItems;
 
   @override
   Widget build(BuildContext context) {
-    final alerts = controller.alerts;
-    if (alerts.isEmpty) {
-      return _Empty(
-        message: controller.alertsMessage ?? 'No active alerts',
+    // FB Changed (20261226): old lines kept, commented, for history.
+    // final alerts = controller.alerts;
+    // if (alerts.isEmpty) {
+    //   return _Empty(
+    //     message: controller.alertsMessage ?? 'No active alerts',
+    //     icon: Icons.verified_outlined,
+    //   );
+    // }
+    // FB Changed (20261226): a location tile with no point asks for a location
+    // on the tile, even when the default runtime holds legacy data.
+    if (point == null) {
+      return const _Empty(
+        message: 'Set a location on this tile',
         icon: Icons.verified_outlined,
       );
+    }
+    final alerts = location.alerts;
+    if (alerts.isEmpty) {
+      // FB Changed (20261226): the point is always here after the no-point
+      // return. The old lines are kept, commented, for history.
+      // final message =
+      //     location.alertsMessage ??
+      //     (point == null
+      //         ? 'Set a location on this tile'
+      //         : 'No active alerts');
+      final message = location.alertsMessage ?? 'No active alerts';
+      return _Empty(message: message, icon: Icons.verified_outlined);
     }
     return ListView.builder(
       padding: EdgeInsets.zero,
@@ -7608,7 +7874,9 @@ class _AlertsTile extends StatelessWidget {
         builder: (_) => AnimatedBuilder(
           animation: controller,
           builder: (context, _) {
-            for (final item in controller.alerts) {
+            // FB Changed (20261226): old line kept, commented, for history.
+            // for (final item in controller.alerts) {
+            for (final item in location.alerts) {
               if (item.id == alert.id) {
                 return AlertDetailDialog(
                   alert: item,
@@ -7692,9 +7960,14 @@ class _ImageTile extends StatefulWidget {
     // FB Changed (20261214): when the frame was last fetched and when the
     // newest image last changed.
     this.freshness = const ImageFreshness(),
+    // FB Changed (20261226): the feed state of the tile location and source,
+    // so the large view shows the same feed as the tile.
+    this.feed,
   });
 
   final AppController controller;
+  // FB Changed (20261226): feed state shared with the large view.
+  final ImageFeedState? feed;
   final List<ImageFrame> frames;
   final LatLngBounds? bounds;
   final String? message;
@@ -7756,6 +8029,14 @@ class _ImageTileState extends State<_ImageTile> {
         framesLimit: widget.framesLimit,
         opacity: widget.opacity,
         loopMs: widget.loopMs,
+        // FB Changed (20261226): the large view receives the tile's own feed
+        // and overlays instead of reading the shared controller fields.
+        feed: widget.feed,
+        border: widget.border,
+        roads: widget.roads,
+        counties: widget.counties,
+        borders: widget.borders,
+        stateLines: widget.stateLines,
       ),
     );
   }
@@ -8365,6 +8646,14 @@ class _ImageOverlay extends StatelessWidget {
     required this.framesLimit,
     required this.opacity,
     required this.loopMs,
+    // FB Changed (20261226): the tile feed and overlay fields travel to the
+    // large view, so each location and source keeps its own images.
+    this.feed,
+    this.border,
+    this.roads,
+    this.counties,
+    this.borders = const <List<LatLng>>[],
+    this.stateLines = const <List<LatLng>>[],
   });
 
   final AppController controller;
@@ -8373,6 +8662,12 @@ class _ImageOverlay extends StatelessWidget {
   final int framesLimit;
   final double opacity;
   final int loopMs;
+  final ImageFeedState? feed;
+  final ImageFrame? border;
+  final ImageFrame? roads;
+  final ImageFrame? counties;
+  final List<List<LatLng>> borders;
+  final List<List<LatLng>> stateLines;
 
   @override
   Widget build(BuildContext context) {
@@ -8391,28 +8686,56 @@ class _ImageOverlay extends StatelessWidget {
         child: AnimatedBuilder(
           animation: controller,
           builder: (context, _) {
-            final frames = switch (kind) {
-              _ImageOverlayKind.radar => controller.radarFrames,
-              _ImageOverlayKind.localRadar => controller.localRadarFrames,
-              _ImageOverlayKind.satellite => controller.satelliteFrames,
-            };
-            final bounds = switch (kind) {
-              _ImageOverlayKind.radar => controller.radarBounds,
-              _ImageOverlayKind.localRadar => controller.localRadarBounds,
-              _ImageOverlayKind.satellite => controller.satelliteBounds,
-            };
-            final message = switch (kind) {
-              _ImageOverlayKind.radar => controller.radarMessage,
-              _ImageOverlayKind.localRadar => controller.localRadarMessage,
-              _ImageOverlayKind.satellite => controller.satelliteMessage,
-            };
+            // FB Changed (20261226): the large view reads the tile feed when
+            // it has one. The old shared controller field reads are kept,
+            // commented, for history.
+            final feed = this.feed;
+            final frames = feed != null
+                ? feed.frames
+                : switch (kind) {
+                    _ImageOverlayKind.radar => controller.radarFrames,
+                    _ImageOverlayKind.localRadar =>
+                      controller.localRadarFrames,
+                    _ImageOverlayKind.satellite => controller.satelliteFrames,
+                  };
+            final bounds = feed != null
+                ? feed.bounds
+                : switch (kind) {
+                    _ImageOverlayKind.radar => controller.radarBounds,
+                    _ImageOverlayKind.localRadar => controller.localRadarBounds,
+                    _ImageOverlayKind.satellite => controller.satelliteBounds,
+                  };
+            final message = feed != null
+                ? feed.message
+                : switch (kind) {
+                    _ImageOverlayKind.radar => controller.radarMessage,
+                    _ImageOverlayKind.localRadar =>
+                      controller.localRadarMessage,
+                    _ImageOverlayKind.satellite => controller.satelliteMessage,
+                  };
+            // FB Changed (20261226): a tile feed never falls back to the
+            // default location overlays. The old lines are kept, commented,
+            // for history.
+            // final border = kind == _ImageOverlayKind.localRadar
+            //     ? (this.border ?? controller.localRadarBorder)
+            //     : null;
             final border = kind == _ImageOverlayKind.localRadar
-                ? controller.localRadarBorder
+                ? (feed != null
+                      ? this.border
+                      : (this.border ?? controller.localRadarBorder))
                 : null;
             // FB Changed (20261221): the large local radar view also shows the
             // county lines and the major city labels.
+            // FB Changed (20261226): same as border, no default fallback when
+            // the tile has its own feed. The old lines are kept, commented,
+            // for history.
+            // final counties = kind == _ImageOverlayKind.localRadar
+            //     ? (this.counties ?? controller.localRadarCounties)
+            //     : null;
             final counties = kind == _ImageOverlayKind.localRadar
-                ? controller.localRadarCounties
+                ? (feed != null
+                      ? this.counties
+                      : (this.counties ?? controller.localRadarCounties))
                 : null;
             return Column(
               children: [
@@ -8454,8 +8777,22 @@ class _ImageOverlay extends StatelessWidget {
                       title: title,
                       frames: frames,
                       border: border,
+                      // FB Changed (20261226): the overlay roads come from the
+                      // tile feed. The old line is kept, commented, for
+                      // history.
+                      // roads: kind == _ImageOverlayKind.localRadar
+                      //     ? controller.localRadarRoads
+                      //     : null,
+                      // FB Changed (20261226): with a tile feed, use only the
+                      // tile roads, never the default location fallback. The
+                      // old line is kept, commented, for history.
+                      // roads: kind == _ImageOverlayKind.localRadar
+                      //     ? (roads ?? controller.localRadarRoads)
+                      //     : null,
                       roads: kind == _ImageOverlayKind.localRadar
-                          ? controller.localRadarRoads
+                          ? (feed != null
+                                ? roads
+                                : (roads ?? controller.localRadarRoads))
                           : null,
                       counties: counties,
                       // FB Changed (20261221): the city labels were removed on
@@ -8464,23 +8801,45 @@ class _ImageOverlay extends StatelessWidget {
                       // cities: kind == _ImageOverlayKind.localRadar
                       //     ? controller.usCities
                       //     : const <CityReference>[],
+                      // FB Changed (20261226): the satellite lines come from
+                      // the tile. The old controller reads are kept, commented,
+                      // for history.
+                      // borders: kind == _ImageOverlayKind.satellite
+                      //     ? controller.borders
+                      //     : const <List<LatLng>>[],
+                      // stateLines: kind == _ImageOverlayKind.satellite
+                      //     ? controller.stateBorders
+                      //     : const <List<LatLng>>[],
                       borders: kind == _ImageOverlayKind.satellite
-                          ? controller.borders
+                          ? borders
                           : const <List<LatLng>>[],
                       stateLines: kind == _ImageOverlayKind.satellite
-                          ? controller.stateBorders
+                          ? stateLines
                           : const <List<LatLng>>[],
                       bounds: bounds,
                       message: message,
                       // FB Changed (20261214): the large view shows the same
                       // fetch state as the small tile.
-                      freshness: switch (kind) {
-                        _ImageOverlayKind.radar => controller.radarFreshness,
-                        _ImageOverlayKind.localRadar =>
-                          controller.localRadarFreshness,
-                        _ImageOverlayKind.satellite =>
-                          controller.satelliteFreshness,
-                      },
+                      // FB Changed (20261226): the freshness comes from the
+                      // tile feed when present. The old switch is kept,
+                      // commented, for history.
+                      // freshness: switch (kind) {
+                      //   _ImageOverlayKind.radar => controller.radarFreshness,
+                      //   _ImageOverlayKind.localRadar =>
+                      //     controller.localRadarFreshness,
+                      //   _ImageOverlayKind.satellite =>
+                      //     controller.satelliteFreshness,
+                      // },
+                      freshness: feed != null
+                          ? feed.freshness
+                          : switch (kind) {
+                              _ImageOverlayKind.radar =>
+                                controller.radarFreshness,
+                              _ImageOverlayKind.localRadar =>
+                                controller.localRadarFreshness,
+                              _ImageOverlayKind.satellite =>
+                                controller.satelliteFreshness,
+                            },
                       framesLimit: framesLimit,
                       opacity: opacity,
                       // The large view shows the whole frame, not the tile crop.
@@ -8788,20 +9147,62 @@ class _LandPainter extends CustomPainter {
 }
 
 class _CycloneTile extends StatelessWidget {
-  const _CycloneTile({required this.controller});
+  // FB Changed (20261226): the tile takes its own point. The old constructor
+  // line is kept, commented, for history.
+  // const _CycloneTile({required this.controller});
+  const _CycloneTile({required this.controller, required this.point});
 
   final AppController controller;
+  // FB Changed (20261226): the tile's own point, or null when it has none.
+  final LatLng? point;
 
   @override
   Widget build(BuildContext context) {
-    final storms = controller.storms;
-    if (storms.isEmpty) {
-      return _Empty(
-        message: controller.stormMessage ?? 'No active tropical storms',
+    // FB Changed (20261226): old lines kept, commented, for history. With a
+    // point, the tile keeps only storms within 2500 km of it.
+    // final storms = controller.storms;
+    // if (storms.isEmpty) {
+    //   return _Empty(
+    //     message: controller.stormMessage ?? 'No active tropical storms',
+    //     icon: Icons.cyclone,
+    //   );
+    // }
+    // final point = controller.stationPoint;
+    final allStorms = controller.storms;
+    // FB Changed (20261226): old lines kept, commented, for history. A tile
+    // with no point asks for a location on the tile instead of showing every
+    // storm.
+    // final point = this.point;
+    // final storms = point == null
+    //     ? allStorms
+    //     : allStorms
+    //           .where((storm) => _stormDistanceKm(point, storm) <= 2500)
+    //           .toList(growable: false);
+    final point = this.point;
+    if (point == null) {
+      return const _Empty(
+        message: 'Set a location on this tile',
         icon: Icons.cyclone,
       );
     }
-    final point = controller.stationPoint;
+    final storms = allStorms
+        .where((storm) => _stormDistanceKm(point, storm) <= 2500)
+        .toList(growable: false);
+    if (storms.isEmpty) {
+      // FB Changed (20261226): a tile without a point returned above, so the
+      // point is always here. The old lines are kept, commented, for history.
+      // final message =
+      //     controller.stormMessage ??
+      //     (point != null && allStorms.isNotEmpty
+      //         ? 'No tropical storms nearby'
+      //         : 'No active tropical storms');
+      final message =
+          controller.stormMessage ??
+          (allStorms.isNotEmpty
+              ? 'No tropical storms nearby'
+              : 'No active tropical storms');
+      return _Empty(message: message, icon: Icons.cyclone);
+    }
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -8843,11 +9244,14 @@ class _CycloneTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (point != null)
-                  Text(
-                    _distanceLabel(point, storm),
-                    style: _labelStyle(context, size: 12),
-                  ),
+                // FB Changed (20261226): the point is always here after the
+                // no-point return. The old condition line is kept, commented,
+                // for history.
+                // if (point != null)
+                Text(
+                  _distanceLabel(point, storm),
+                  style: _labelStyle(context, size: 12),
+                ),
               ],
             ),
           ),
@@ -8866,7 +9270,9 @@ class _CycloneTile extends StatelessWidget {
     );
   }
 
-  static String _distanceLabel(LatLng point, Storm storm) {
+  // FB Changed (20261226): the distance helper is split out so the tile can
+  // filter storms by its own point.
+  static double _stormDistanceKm(LatLng point, Storm storm) {
     final dLat = storm.latitude - point.latitude;
     // FB Changed (20261212): scale longitude by latitude. A raw degree delta
     // was up to about twice too wide near the poles.
@@ -8874,8 +9280,14 @@ class _CycloneTile extends StatelessWidget {
       (storm.latitude + point.latitude) / 2 * math.pi / 180,
     );
     final dLon = (storm.longitude - point.longitude) * scale;
-    final km = math.sqrt(dLat * dLat + dLon * dLon) * 111;
-    return '${km.toStringAsFixed(0)} km';
+    return math.sqrt(dLat * dLat + dLon * dLon) * 111;
+  }
+
+  static String _distanceLabel(LatLng point, Storm storm) {
+    // FB Changed (20261226): old line kept, commented, for history.
+    // final km = math.sqrt(dLat * dLat + dLon * dLon) * 111;
+    // return '${km.toStringAsFixed(0)} km';
+    return '${_stormDistanceKm(point, storm).toStringAsFixed(0)} km';
   }
 }
 
@@ -8960,18 +9372,46 @@ class _TrackPainter extends CustomPainter {
 }
 
 class _AirTile extends StatelessWidget {
-  const _AirTile({required this.controller});
+  // FB Changed (20261226): the tile reads its own location runtime and point.
+  // The old constructor line is kept, commented, for history.
+  // const _AirTile({required this.controller});
+  const _AirTile({
+    required this.controller,
+    required this.location,
+    required this.point,
+  });
 
   final AppController controller;
+  // FB Changed (20261226): the runtime and point of this tile's location.
+  final LocationRuntime location;
+  final LatLng? point;
 
   @override
   Widget build(BuildContext context) {
-    final air = controller.air;
+    // FB Changed (20261226): old lines kept, commented, for history.
+    // final air = controller.air;
+    // if (air == null) {
+    //   return _Empty(
+    //     message: controller.airMessage ?? 'No air quality data',
+    //     icon: Icons.air,
+    //   );
+    // }
+    // FB Changed (20261226): a location tile with no point asks for a location
+    // on the tile, even when the default runtime holds legacy data.
+    if (point == null) {
+      return const _Empty(message: 'Set a location on this tile', icon: Icons.air);
+    }
+    final air = location.air;
     if (air == null) {
-      return _Empty(
-        message: controller.airMessage ?? 'No air quality data',
-        icon: Icons.air,
-      );
+      // FB Changed (20261226): the point is always here after the no-point
+      // return. The old lines are kept, commented, for history.
+      // final message =
+      //     location.airMessage ??
+      //     (point == null
+      //         ? 'Set a location on this tile'
+      //         : 'No air quality data');
+      final message = location.airMessage ?? 'No air quality data';
+      return _Empty(message: message, icon: Icons.air);
     }
     // FB Changed (20261213): old block kept for history. A one-row Air tile
     // overflowed when data arrived.
@@ -9358,10 +9798,22 @@ class _SpacerTile extends StatelessWidget {
 // and the map right, tall tiles stack the map above the words, and one column
 // tiles wrap the words and scroll.
 class _SantaTile extends StatefulWidget {
-  const _SantaTile({required this.controller, required this.columns});
+  // FB Changed (20261226): the tile takes its own point. The old constructor
+  // line is kept, commented, for history.
+  // const _SantaTile({required this.controller, required this.columns});
+  const _SantaTile({
+    required this.controller,
+    required this.columns,
+    required this.point,
+    required this.tile,
+  });
 
   final AppController controller;
   final double columns;
+  // FB Changed (20261226): the tile's own point, or null when it has none.
+  final LatLng? point;
+  // FB Changed (20261226): the tile spec, used to resolve the point each build.
+  final TileSpec tile;
 
   @override
   State<_SantaTile> createState() => _SantaTileState();
@@ -9792,6 +10244,14 @@ class _SantaTileState extends State<_SantaTile> {
       animation: widget.controller,
       builder: (context, _) {
         final controller = widget.controller;
+        // FB Changed (20261226): the Santa tile needs a point only to show the
+        // time until Santa reaches that place. With no point it asks for a
+        // location on the tile, like the other location tiles.
+        final point =
+            controller.locationPointForTile(widget.tile) ?? widget.point;
+        if (point == null) {
+          return const Center(child: Text('Set a location on this tile'));
+        }
         // FB Changed (20261225): the tile reads the controller clock, so a test
         // can set the time and check the before, during and after trip views.
         final nowUtc = controller.nowUtc;
@@ -9901,9 +10361,20 @@ class _SantaTileState extends State<_SantaTile> {
         // FB Changed (20261225): the tile says when Santa reaches the latitude
         // and longitude in use. After the trip, or after the last pass of this
         // trip, it uses the next year's route.
-        final point = controller.stationPoint;
+        // FB Changed (20261226): old line kept, commented, for history.
+        // final point = controller.stationPoint;
+        // FB Changed (20261226): resolve the tile point on each rebuild, so a
+        // changed default location is read without a parent rebuild. The
+        // point is read at the top of this build now, after the no-point
+        // check. The old lines are kept, commented, for history.
+        // final point =
+        //     controller.locationPointForTile(widget.tile) ?? widget.point;
         String? arrivalText;
-        if (point != null) {
+        // FB Changed (20261226): the build returns early when there is no
+        // point, so this check is always true. The old line is kept,
+        // commented, for history.
+        // if (point != null) {
+        {
           final place =
               '${point.latitude.toStringAsFixed(2)}, '
               '${point.longitude.toStringAsFixed(2)}';
@@ -10228,11 +10699,29 @@ class _IssTile extends StatefulWidget {
   // knows when it is one column wide. The old line is kept, commented, for
   // history.
   // const _IssTile({required this.controller});
-  const _IssTile({required this.controller, required this.columns});
+  // FB Changed (20261226): the tile takes its own tile spec, location runtime,
+  // point, days limit and list view choice. The old constructor line is kept,
+  // commented, for history.
+  // const _IssTile({required this.controller, required this.columns});
+  const _IssTile({
+    required this.controller,
+    required this.columns,
+    required this.tile,
+    required this.location,
+    required this.point,
+    required this.days,
+    required this.listView,
+  });
 
   final AppController controller;
   // FB Changed (20261224): the tile width in grid columns.
   final double columns;
+  // FB Changed (20261226): the tile's own location runtime and point.
+  final TileSpec tile;
+  final LocationRuntime location;
+  final LatLng? point;
+  final int days;
+  final bool listView;
 
   @override
   State<_IssTile> createState() => _IssTileState();
@@ -10358,8 +10847,15 @@ class _IssTileState extends State<_IssTile> {
           highlightPass = next;
         }
         */
+        // FB Changed (20261226): the passes come from the tile's location
+        // runtime and days limit. The old line is kept, commented, for history.
+        // final spotting = issSpottingState(
+        //   passes: controller.issPasses,
+        //   nowUtc: nowUtc,
+        // );
+        final tilePasses = controller.issPassesForTile(widget.tile);
         final spotting = issSpottingState(
-          passes: controller.issPasses,
+          passes: tilePasses,
           nowUtc: nowUtc,
         );
         final inProgress = spotting.inProgress;
@@ -10379,13 +10875,19 @@ class _IssTileState extends State<_IssTile> {
         // FB Changed (20261224): the upcoming passes in time order feed the
         // tile list and the "x many upcoming" count. More than one pass lets
         // the tile switch between the next pass and the list.
-        final upcoming = controller.issUpcomingPasses.toList()
+        // FB Changed (20261226): old lines kept, commented, for history.
+        // final upcoming = controller.issUpcomingPasses.toList()
+        //   ..sort((a, b) => a.riseUtc.compareTo(b.riseUtc));
+        final upcoming = tilePasses.toList()
           ..sort((a, b) => a.riseUtc.compareTo(b.riseUtc));
         // FB Changed (20261224): the count label now reads "x upcoming", with
         // no "many".
         final hasList = upcoming.length > 1;
-        final showList =
-            hasList && (_listOverride ?? controller.profile.issListView);
+        // FB Changed (20261226): the tile option wins now. The old line is
+        // kept, commented, for history.
+        // final showList =
+        //     hasList && (_listOverride ?? controller.profile.issListView);
+        final showList = hasList && (_listOverride ?? widget.listView);
         return LayoutBuilder(
           builder: (context, box) {
             final widthOk = box.maxWidth.isFinite;
@@ -10457,12 +10959,28 @@ class _IssTileState extends State<_IssTile> {
                     // is kept, commented, for history.
                     // );
                     short: narrow && (maxHeight - 8.0) < 140.0,
+                    // FB Changed (20261226): the tile shows its own location
+                    // message. A tile with no point and no passes asks for a
+                    // location on the tile.
+                    // FB Changed (20261226): a tile with no point always asks
+                    // for a location on the tile, even when the default
+                    // runtime holds passes. The old lines are kept,
+                    // commented, for history.
+                    // messageText:
+                    //     widget.point == null && tilePasses.isEmpty
+                    //     ? 'Set a location on this tile'
+                    //     : widget.location.issMessage,
+                    messageText: widget.point == null
+                        ? 'Set a location on this tile'
+                        : widget.location.issMessage,
                   );
             final map = IssGlobe(
               key: const ValueKey('iss-globe'),
               nowUtc: nowUtc,
               tle: controller.issTle,
-              observer: controller.issLocationPoint,
+              // FB Changed (20261226): old line kept, commented, for history.
+              // observer: controller.issLocationPoint,
+              observer: widget.point,
               highlightPass: highlightPass,
             );
             // FB Changed (20261224): the station icon is smaller on a narrow
@@ -10761,13 +11279,17 @@ class _IssTileState extends State<_IssTile> {
     // short labels. The old signature is kept, commented, for history.
     // }) {
     bool short = false,
+    // FB Changed (20261226): the tile's own message text.
+    String? messageText,
   }) {
     final hour12 = controller.profile.hour12;
     // FB Changed (20261224): the start line helper now reads the theme, so
     // this line is no longer used here. The old line is kept, commented, for
     // history.
     // final theme = Theme.of(context);
-    final message = controller.issMessage;
+    // FB Changed (20261226): old line kept, commented, for history.
+    // final message = controller.issMessage;
+    final message = messageText ?? controller.issMessage;
     final children = <Widget>[];
     if (inProgress != null) {
       final since = nowUtc.difference(inProgress.riseUtc);

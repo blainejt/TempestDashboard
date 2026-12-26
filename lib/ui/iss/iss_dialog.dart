@@ -10,6 +10,9 @@ import 'package:flutter/material.dart';
 import '../../core/iss_orbit.dart';
 import '../../core/time_format.dart';
 import '../../state/app_controller.dart';
+// FB Changed (20261226): a tile dialog stores its values in the tile options.
+import '../../state/tile_resolution.dart';
+import '../layout/layout_spec.dart';
 import '../scroll_area.dart';
 
 /// FB Changed (20261220): a pass duration in whole minutes, at least 1.
@@ -24,9 +27,32 @@ String issPassStartLabel(DateTime timeUtc, bool hour12) {
 }
 
 class IssDialog extends StatefulWidget {
-  const IssDialog({super.key, required this.controller});
+  // FB Changed (20261226): the old constructor stays for the profile ISS
+  // settings dialog. forTile edits one tile's options and calls onApply.
+  // const IssDialog({super.key, required this.controller});
+  const IssDialog({super.key, required this.controller})
+    : tile = null,
+      onApply = null;
+
+  // FB Changed (20261226): the layout editor dialog of one ISS tile.
+  const IssDialog.forTile({
+    super.key,
+    required this.controller,
+    required TileSpec this.tile,
+    required this.onApply,
+  });
 
   final AppController controller;
+  // FB Changed (20261226): the edited tile, or null for the profile dialog, and
+  // the callback that applies the tile values.
+  final TileSpec? tile;
+  final void Function(
+    double? latitude,
+    double? longitude,
+    int days,
+    bool listView,
+  )?
+  onApply;
 
   @override
   State<IssDialog> createState() => _IssDialogState();
@@ -44,11 +70,40 @@ class _IssDialogState extends State<IssDialog> {
   @override
   void initState() {
     super.initState();
-    _days = widget.controller.profile.issDays.clamp(1, 14).toInt();
+    final tile = widget.tile;
+    // FB Changed (20261226): the tile dialog starts from the tile options and
+    // falls back to the profile defaults. The old lines are kept, commented,
+    // for history.
+    // _days = widget.controller.profile.issDays.clamp(1, 14).toInt();
+    _days = tile == null
+        ? widget.controller.profile.issDays.clamp(1, 14).toInt()
+        : tile
+              .optionInt(tileIssDaysKey, widget.controller.profile.issDays)
+              .clamp(1, 14)
+              .toInt();
     // FB Changed (20261224): start with the saved default tile view.
-    _listView = widget.controller.profile.issListView;
-    final lat = widget.controller.profile.issLatitude;
-    final lon = widget.controller.profile.issLongitude;
+    // FB Changed (20261226): the tile option wins in a tile dialog.
+    // _listView = widget.controller.profile.issListView;
+    _listView = tile == null
+        ? widget.controller.profile.issListView
+        : tile.optionBool(
+            tileIssListViewKey,
+            widget.controller.profile.issListView,
+          );
+    // FB Changed (20261226): the tile location option pair wins over the
+    // profile ISS point. The old lines are kept, commented, for history.
+    // final lat = widget.controller.profile.issLatitude;
+    // final lon = widget.controller.profile.issLongitude;
+    double? lat;
+    double? lon;
+    if (tile == null) {
+      lat = widget.controller.profile.issLatitude;
+      lon = widget.controller.profile.issLongitude;
+    } else if (tile.options[tileLatitudeKey] is num &&
+        tile.options[tileLongitudeKey] is num) {
+      lat = (tile.options[tileLatitudeKey] as num).toDouble();
+      lon = (tile.options[tileLongitudeKey] as num).toDouble();
+    }
     _lat = TextEditingController(
       text: lat == null ? '' : lat.toStringAsFixed(4),
     );
@@ -78,9 +133,14 @@ class _IssDialogState extends State<IssDialog> {
         station = true;
       } else if (latText.isEmpty || lonText.isEmpty) {
         setState(() {
-          _error =
-              'Enter both latitude and longitude, or leave both blank for '
-              'the station.';
+          // FB Changed (20261226): the tile dialog uses the shared tile
+          // coordinate message. The old line is kept, commented, for history.
+          // _error = 'Enter both latitude and longitude, or leave both blank for '
+          //     'the station.';
+          _error = widget.tile == null
+              ? 'Enter both latitude and longitude, or leave both blank for '
+                    'the station.'
+              : 'Enter both latitude and longitude, or leave both empty.';
         });
         return;
       } else {
@@ -107,6 +167,29 @@ class _IssDialogState extends State<IssDialog> {
       _saving = true;
       _error = null;
     });
+    // FB Changed (20261226): a tile dialog applies its values to the tile
+    // options and closes. It never writes the profile.
+    final applyTile = widget.onApply;
+    if (applyTile != null) {
+      try {
+        applyTile(latitude, longitude, _days, _listView);
+        if (mounted) {
+          setState(() {
+            _saving = false;
+          });
+          Navigator.of(context).pop();
+        }
+      } catch (error) {
+        if (!mounted) {
+          return;
+        }
+        setState(() {
+          _saving = false;
+          _error = 'The ISS settings are not valid.';
+        });
+      }
+      return;
+    }
     try {
       // FB Changed (20261224): apply also saves the default tile view. The
       // old call is kept, commented, for history.
@@ -160,10 +243,31 @@ class _IssDialogState extends State<IssDialog> {
               // FB Changed (20261220): old line kept for history. Ended passes
               // are left out of the list.
               // final passes = controller.issPasses;
-              final passes = controller.issUpcomingPasses;
-              final point = controller.issLocationPoint;
-              final custom = controller.issUsesCustomPoint;
-              final busy = _saving || controller.issBusy;
+              // FB Changed (20261226): the tile dialog reads its own location
+              // runtime and tile passes. The old lines are kept, commented, for
+              // history.
+              // final passes = controller.issUpcomingPasses;
+              // final point = controller.issLocationPoint;
+              // final custom = controller.issUsesCustomPoint;
+              // final busy = _saving || controller.issBusy;
+              final tile = widget.tile;
+              final passes = tile == null
+                  ? controller.issUpcomingPasses
+                  : controller.issPassesForTile(tile).toList()
+                    ..sort((a, b) => a.riseUtc.compareTo(b.riseUtc));
+              final point = tile == null
+                  ? controller.issLocationPoint
+                  : controller.locationPointForTile(tile);
+              final custom = tile == null
+                  ? controller.issUsesCustomPoint
+                  : tileHasOwnLocation(tile);
+              final issBusy = tile == null
+                  ? controller.issBusy
+                  : controller.locationRuntimeForTile(tile).issBusy;
+              final issMessage = tile == null
+                  ? controller.issMessage
+                  : controller.locationRuntimeForTile(tile).issMessage;
+              final busy = _saving || issBusy;
               return Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -309,11 +413,22 @@ class _IssDialogState extends State<IssDialog> {
                         style: TextStyle(color: theme.colorScheme.error),
                       ),
                     ),
-                  if (controller.issMessage != null)
+                  // FB Changed (20261226): the dialog shows the message of its
+                  // own location runtime. The old lines are kept, commented,
+                  // for history.
+                  // if (controller.issMessage != null)
+                  //   Padding(
+                  //     padding: const EdgeInsets.only(top: 8),
+                  //     child: Text(
+                  //       controller.issMessage!,
+                  //       style: theme.textTheme.bodySmall,
+                  //     ),
+                  //   ),
+                  if (issMessage != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(
-                        controller.issMessage!,
+                        issMessage,
                         style: theme.textTheme.bodySmall,
                       ),
                     ),
@@ -352,7 +467,27 @@ class _IssDialogState extends State<IssDialog> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: <Widget>[
-                                if (controller.issBusy)
+                                // FB Changed (20261226): the busy flag and the
+                                // message come from the dialog's runtime. The old
+                                // lines are kept, commented, for history.
+                                // if (controller.issBusy)
+                                //   const Padding(
+                                //     padding: EdgeInsets.symmetric(vertical: 8),
+                                //     child: LinearProgressIndicator(),
+                                //   ),
+                                // if (passes.isEmpty)
+                                //   Padding(
+                                //     padding: const EdgeInsets.symmetric(
+                                //       vertical: 12,
+                                //     ),
+                                //     child: Text(
+                                //       controller.issMessage ??
+                                //           'No visible passes in the next '
+                                //               '$_days days for this point.',
+                                //       style: theme.textTheme.bodyMedium,
+                                //     ),
+                                //   )
+                                if (issBusy)
                                   const Padding(
                                     padding: EdgeInsets.symmetric(vertical: 8),
                                     child: LinearProgressIndicator(),
@@ -363,7 +498,7 @@ class _IssDialogState extends State<IssDialog> {
                                       vertical: 12,
                                     ),
                                     child: Text(
-                                      controller.issMessage ??
+                                      issMessage ??
                                           'No visible passes in the next '
                                               '$_days days for this point.',
                                       style: theme.textTheme.bodyMedium,

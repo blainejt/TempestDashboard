@@ -8,11 +8,20 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'log.dart';
+// FB Changed (20261226): the profile now holds weather station accounts and
+// saved named locations.
+import 'saved_location.dart';
 import 'time_format.dart';
 import 'units.dart';
+import 'weather_station_source.dart';
 
 class Profile {
+  // FB Changed (20261226): schema 2 adds station accounts and saved locations.
+  // An old profile file loads as schema 1 so the one-time migration can run.
   Profile({
+    this.schema = 'tempest.profile/2',
+    List<WeatherStationSource>? stationSources,
+    List<SavedLocation>? savedLocations,
     this.stationId = '',
     this.stationName = '',
     this.latitude,
@@ -60,7 +69,20 @@ class Profile {
     // has already seen. Empty means the dialog has not shown yet, so it opens
     // after the first start.
     this.whatsNewSeenVersion = '',
-  });
+  }) : stationSources = stationSources ?? <WeatherStationSource>[],
+       savedLocations = savedLocations ?? <SavedLocation>[];
+
+  // FB Changed (20261226): the profile schema. Old files use
+  // 'tempest.profile/1'; schema 2 adds stationSources and savedLocations.
+  String schema;
+
+  // FB Changed (20261226): saved weather station accounts. Each account keeps
+  // only its brand, model and label here; credentials stay in secret files.
+  List<WeatherStationSource> stationSources;
+
+  // FB Changed (20261226): named latitude and longitude entries the user can
+  // pick on a location tile.
+  List<SavedLocation> savedLocations;
 
   String stationId;
   String stationName;
@@ -130,7 +152,15 @@ class Profile {
   String whatsNewSeenVersion;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'schema': 'tempest.profile/1',
+    // FB Changed (20261226): save the profile schema field. The old line always
+    // wrote schema 1; it is kept, commented, for history.
+    // 'schema': 'tempest.profile/1',
+    'schema': schema,
+    // FB Changed (20261226): save the station accounts and saved locations.
+    'stationSources': stationSources.map((source) => source.toJson()).toList(),
+    'savedLocations': savedLocations
+        .map((location) => location.toJson())
+        .toList(),
     'stationId': stationId,
     'stationName': stationName,
     'latitude': latitude,
@@ -205,6 +235,15 @@ class Profile {
         ? json['titleClockSize'] as String
         : 'normal';
     return Profile(
+      // FB Changed (20261226): an old profile file has no schema key, so it
+      // loads as schema 1 and the one-time migration runs. The new lists drop
+      // bad or duplicate entries. The old constructor call is kept, commented,
+      // for history.
+      schema: json['schema'] is String
+          ? json['schema'] as String
+          : 'tempest.profile/1',
+      stationSources: _stationSourcesFromJson(json['stationSources']),
+      savedLocations: _savedLocationsFromJson(json['savedLocations']),
       stationId: json['stationId'] is String ? json['stationId'] as String : '',
       stationName: json['stationName'] is String
           ? json['stationName'] as String
@@ -313,6 +352,45 @@ class Profile {
       AppLog.instance.error('Profile save failed', error);
     }
   }
+}
+
+// FB Changed (20261226): reads the saved weather station accounts. Bad entries
+// and duplicate ids are dropped, so one bad row never blocks the profile.
+List<WeatherStationSource> _stationSourcesFromJson(Object? raw) {
+  final result = <WeatherStationSource>[];
+  if (raw is! List) {
+    return result;
+  }
+  final seen = <String>{};
+  for (final item in raw) {
+    final source = WeatherStationSource.fromJson(item);
+    if (source == null || !seen.add(source.id)) {
+      continue;
+    }
+    result.add(source);
+  }
+  return result;
+}
+
+// FB Changed (20261226): reads the saved named locations. Bad entries, duplicate
+// ids and duplicate names ignoring case are dropped.
+List<SavedLocation> _savedLocationsFromJson(Object? raw) {
+  final result = <SavedLocation>[];
+  if (raw is! List) {
+    return result;
+  }
+  final seenIds = <String>{};
+  for (final item in raw) {
+    final location = SavedLocation.fromJson(item);
+    if (location == null || !seenIds.add(location.id)) {
+      continue;
+    }
+    if (savedLocationNameError(location.name, result) != null) {
+      continue;
+    }
+    result.add(location);
+  }
+  return result;
 }
 
 // FB Changed (20261220): reads one saved ISS coordinate. A bad value is null,

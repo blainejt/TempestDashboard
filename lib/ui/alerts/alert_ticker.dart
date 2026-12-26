@@ -96,15 +96,36 @@ class AlertTicker extends StatelessWidget {
     required this.alerts,
     required this.hour12,
     this.onOpenAll,
+    // FB Changed (20261226): optional alerts with location labels from the
+    // layout's Alerts tiles. Null keeps the old behavior over alerts.
+    this.locatedAlerts,
   });
 
   final List<WeatherAlert> alerts;
   final bool hour12;
   final VoidCallback? onOpenAll;
+  // FB Changed (20261226): located alerts for the ticker labels.
+  final List<LocatedAlert>? locatedAlerts;
 
   @override
   Widget build(BuildContext context) {
-    final sorted = sortedAlertsNewestFirst(alerts);
+    // FB Changed (20261226): build the effective alert list and the label of
+    // each alert. Without locatedAlerts the old list works unchanged.
+    final entries =
+        locatedAlerts ??
+        alerts
+            .map((alert) => LocatedAlert(alert: alert, locationLabel: ''))
+            .toList(growable: false);
+    final sourceAlerts = entries
+        .map((entry) => entry.alert)
+        .toList(growable: false);
+    final labelByAlert = <WeatherAlert, String>{
+      for (final entry in entries)
+        if (entry.locationLabel.trim().isNotEmpty)
+          entry.alert: entry.locationLabel.trim(),
+    };
+    final showLabels = labelByAlert.values.toSet().length > 1;
+    final sorted = sortedAlertsNewestFirst(sourceAlerts);
     if (sorted.isEmpty) {
       return const SizedBox.shrink();
     }
@@ -120,8 +141,20 @@ class AlertTicker extends StatelessWidget {
     // for history.
     // final canOpen = sorted.length > 1 && onOpenAll != null;
     final canOpen = onOpenAll != null;
+    // FB Changed (20261226): a location label prefixes the segment only when
+    // the alerts come from two or more locations. The old line is kept,
+    // commented, for history.
+    // final marqueeText = sorted
+    //     .map((alert) => _tickerSegment(alert, hour12))
+    //     .join('     •     ');
     final marqueeText = sorted
-        .map((alert) => _tickerSegment(alert, hour12))
+        .map((alert) {
+          final label = labelByAlert[alert];
+          final prefix = showLabels && label != null && label.isNotEmpty
+              ? '$label: '
+              : '';
+          return '$prefix${_tickerSegment(alert, hour12)}';
+        })
         .join('     •     ');
     // FB Changed (20261222): the moving text gets enough height for the
     // current text size setting, so large text is not clipped. The old fixed
@@ -647,14 +680,25 @@ class AlertListDialog extends StatelessWidget {
     super.key,
     required this.alerts,
     required this.hour12,
+    // FB Changed (20261226): optional alerts with location labels so the list
+    // can name the location beside each alert. Null keeps the old behavior.
+    this.locatedAlerts,
   });
 
   final List<WeatherAlert> alerts;
   final bool hour12;
+  // FB Changed (20261226): located alerts for the dialog labels.
+  final List<LocatedAlert>? locatedAlerts;
 
   @override
   Widget build(BuildContext context) {
     final sorted = sortedAlertsNewestFirst(alerts);
+    // FB Changed (20261226): map each alert to its location label.
+    final labelByAlert = <WeatherAlert, String>{
+      for (final entry in locatedAlerts ?? const <LocatedAlert>[])
+        if (entry.locationLabel.trim().isNotEmpty)
+          entry.alert: entry.locationLabel.trim(),
+    };
     final accent = alertKindColor(_primaryAlertKind(sorted));
     // FB Changed (20261222): the shared frame removes the copied dialog
     // scaffold, so both dialogs stay the same. The old body is kept,
@@ -751,8 +795,13 @@ class AlertListDialog extends StatelessWidget {
                 height: 1,
                 color: Colors.white.withValues(alpha: 0.08),
               ),
-              itemBuilder: (context, index) =>
-                  _AlertListRow(alert: sorted[index], hour12: hour12),
+              itemBuilder: (context, index) => _AlertListRow(
+                alert: sorted[index],
+                hour12: hour12,
+                // FB Changed (20261226): pass the location label beside the
+                // alert when it has one.
+                locationLabel: labelByAlert[sorted[index]] ?? '',
+              ),
             ),
     );
   }
@@ -771,10 +820,14 @@ class AlertDetailDialog extends StatelessWidget {
     super.key,
     required this.alert,
     required this.hour12,
+    // FB Changed (20261226): optional location label for the alert row.
+    this.locationLabel = '',
   });
 
   final WeatherAlert alert;
   final bool hour12;
+  // FB Changed (20261226): the label of the alert's location, when it has one.
+  final String locationLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -836,7 +889,12 @@ class AlertDetailDialog extends StatelessWidget {
       title: 'Alert details',
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-        child: _AlertListRow(alert: alert, hour12: hour12),
+        // FB Changed (20261226): pass the location label to the row.
+        child: _AlertListRow(
+          alert: alert,
+          hour12: hour12,
+          locationLabel: locationLabel,
+        ),
       ),
     );
   }
@@ -851,10 +909,17 @@ class AlertDetailDialog extends StatelessWidget {
 // FB Changed (20261222): the official page opens from the "Open official
 // page" button inside the row, not from a tap on the row text.
 class _AlertListRow extends StatelessWidget {
-  const _AlertListRow({required this.alert, required this.hour12});
+  const _AlertListRow({
+    required this.alert,
+    required this.hour12,
+    // FB Changed (20261226): optional location label shown beside the alert.
+    this.locationLabel = '',
+  });
 
   final WeatherAlert alert;
   final bool hour12;
+  // FB Changed (20261226): the label of the alert's location, when it has one.
+  final String locationLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -959,6 +1024,21 @@ class _AlertListRow extends StatelessWidget {
                       color: Colors.white.withValues(alpha: 0.6),
                     ),
                   ),
+                  // FB Changed (20261226): name the location beside each alert
+                  // in the list when the alert comes from an Alerts tile.
+                  if (locationLabel.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 2),
+                    Text(
+                      locationLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white.withValues(alpha: 0.78),
+                      ),
+                    ),
+                  ],
                   // FB Changed (20261222): show the covered area, the full
                   // warning text and the safety steps below the title. Each
                   // block shows only when the feed sends that text. The

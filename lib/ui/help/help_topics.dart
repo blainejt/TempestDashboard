@@ -81,7 +81,11 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'new issue page, copies the report and asks you to paste it.',
   ),
   'station': HelpTopic(
-    title: 'Station and credentials',
+    title: 'Weather stations',
+    // FB Changed (20261226): the section now adds weather station accounts
+    // instead of one typed station number. The old body is kept, commented,
+    // for history.
+    /*
     body: 'Station number: the numeric ID of your WeatherFlow station, shown '
         'in your WeatherFlow Tempest account.\n\n'
         'WeatherFlow token: a personal access token from your WeatherFlow '
@@ -91,17 +95,70 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'Use the eye button to show or hide a key, and the copy button to '
         'copy it. "Forget saved token" deletes the token from this device. '
         'To revoke it everywhere, remove it in your WeatherFlow account.\n\n'
-        // FB Changed (20261222): the station lookup fills the location fields
-        // when they are empty.
         'When the Location fields are empty, the station lookup fills them '
         'with the station latitude and longitude.',
+    */
+    body: 'Add a weather station account: press Add weather station, pick the '
+        'brand and the model (Tempest Home or Tempest One), type a name and '
+        'the API token for that model. The app reads the station list from the '
+        'official API of that model and lists the stations under Weather '
+        'stations. You can add several accounts with different tokens.\n\n'
+        'The token stays on this device and is never written to the log. '
+        '"WeatherFlow rejected the token" means the account did not accept '
+        'it: make a new token in your WeatherFlow account and edit the '
+        'account to paste it. Removing an account clears its saved token and '
+        'leaves its tiles asking for a station.\n\n'
+        'Pick the station for each Tempest tile in the layout editor. The '
+        'tile setup lists the stations from every saved account.',
   ),
   // FB Changed (20261222): help for the new Location section.
   'location': HelpTopic(
     title: 'Location',
+    // FB Changed (20261226): the location is now the default point, and every
+    // location tile can set its own point, saved location or station point.
+    // The old body is kept, commented, for history.
+    /*
     body: 'Latitude and Longitude place the tiles that do not need a Tempest '
         'station: alerts, radar, local radar, satellite, sun, moon, ISS, '
         'tropical storms and air quality.\n\n'
+        'Type decimal degrees: latitude from -90 to 90 and longitude from -180 '
+        'to 180. South and west are negative. Leave both fields empty to clear '
+        'the location.\n\n'
+        'To get the numbers, open Google Maps at maps.google.com or Bing '
+        'Maps at maps.bing.com. Both work the same way. Go to the place on '
+        'the map. Right-click the map at that place. At the top of the menu, '
+        'click the latitude and longitude numbers. They look like this: '
+        '35.472883, -97.516913. On Google Maps the numbers are the first '
+        'option. On Bing Maps the numbers are the second option. The numbers '
+        'are copied to your clipboard. Paste them into the Latitude and '
+        'Longitude fields: the first number is Latitude and the second '
+        'number is Longitude.\n\n'
+        'When you add a Tempest station and these fields are empty, the station '
+        'lookup fills them in. A location you typed stays. When the fields are '
+        'empty, the app uses the station location instead.\n\n'
+        'The Air quality tile also needs the OpenAQ key. The station tiles '
+        '(temperature, wind, rain, pressure, lightning and forecast) need a '
+        'Tempest station, and say "Needs a Tempest station" when it is not '
+        'set. Remove tiles you do not need in the layout editor.',
+    */
+    body: 'The default location is the latitude and longitude in Settings. '
+        'It is used by location tiles that do not set their own point: '
+        'alerts, radar, local radar, satellite, sun, moon, ISS, tropical '
+        'storms, Santa and air quality.\n\n'
+        'Each location tile can set its own latitude and longitude in the '
+        'layout editor. Pick Use station location to copy a saved station '
+        'point, or pick a named saved location. Type a name in Save as and '
+        'press Save to keep a point for later tiles; a saved location can be '
+        'removed with its bin button. Clear both fields to fall back to the '
+        'default location. A tile without any point says Set a location on '
+        'this tile.\n\n'
+        'Type decimal degrees: latitude from -90 to 90 and longitude from -180 '
+        'to 180. South and west are negative. To get the numbers, open Google '
+        'Maps or Bing Maps, right-click the place and click the latitude and '
+        'longitude numbers, then paste them in.',
+        // FB Changed (20261226): the old body lines below the new body are
+        // kept, commented, for history.
+        /*
         'Type decimal degrees: latitude from -90 to 90 and longitude from -180 '
         'to 180. South and west are negative. Leave both fields empty to clear '
         'the location.\n\n'
@@ -127,6 +184,7 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // 'Tempest station. Remove tiles you do not need in the layout editor.',
         'Tempest station, and say "Needs a Tempest station" when it is not '
         'set. Remove tiles you do not need in the layout editor.',
+        */
   ),
   'airkey': HelpTopic(
     title: 'OpenAQ key (air quality)',
@@ -309,10 +367,20 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // 'button in the footer turns the ticker back on. Off hides the ticker '
         // 'and leaves the normal footer. The ticker only shows while alerts are '
         // 'active.',
-        'Show alert ticker: on shows active weather alerts in a scrolling '
-        'ticker in the footer on every page, even when no Alerts tile is on '
-        'the page. A small badge shows only the number of alerts. Each alert '
-        'in the ticker shows its type, name, covered area and issue time. '
+        // FB Changed (20261226): the ticker now follows Alerts tiles and
+        // names locations when alerts come from more than one place. The old
+        // lines are kept, commented, for history.
+        // 'Show alert ticker: on shows active weather alerts in a scrolling '
+        // 'ticker in the footer on every page, even when no Alerts tile is on '
+        // 'the page. A small badge shows only the number of alerts. Each alert '
+        // 'in the ticker shows its type, name, covered area and issue time. '
+        'Show alert ticker: on shows active weather alerts from every Alerts '
+        'tile in the current layout in a scrolling ticker in the footer. '
+        'Without an Alerts tile the ticker stays hidden. A small badge shows '
+        'only the number of alerts. Each alert in the ticker shows its type, '
+        'name, covered area and issue time. When Alerts tiles have alerts from '
+        'more than one location, each ticker entry starts with the location '
+        'name or coordinates. '
         'The alerts scroll from newest to oldest. Press the ticker to open '
         'the alert dialog and close it with X. With one alert the dialog '
         'shows its details; with more alerts it shows the full list. Each '
@@ -461,8 +529,23 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
     title: 'Tile controls',
     body: 'Arrows: move the tile up or down the list. Tiles fill the page '
         'in this order.\n\n'
+        // FB Changed (20261226): the tile row now has the station picker and
+        // the location controls. The old line is kept, commented, for
+        // history.
+        // 'Tile shows: the tile type. A new type resets the size, the title '
+        // 'and the options to the defaults for that type.\n\n'
         'Tile shows: the tile type. A new type resets the size, the title '
         'and the options to the defaults for that type.\n\n'
+        'Tempest station tiles (temperature, wind, rain, lightning, pressure '
+        'and forecast) have a Station picker. It lists the stations from '
+        'every saved weather station account, and Refresh reads the lists '
+        'again. A new Tempest tile takes the only station automatically; with '
+        'more than one station, choose one.\n\n'
+        'Location tiles (alerts, radar, local radar, satellite, sun, moon, '
+        'ISS, Santa, tropical storms and air quality) have Latitude and '
+        'Longitude fields, a saved locations list and a station point '
+        'shortcut. The ISS tile also has its own Days ahead and list view '
+        'options in the ISS dialog.\n\n'
         'Title: the heading at the top of the tile.\n\n'
         // FB Changed (20261223): tile sizes can use half steps now and the
         // smallest tile stays one cell. The old lines are kept, commented,
@@ -575,7 +658,12 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // The old line is kept, commented, for history.
         // 'Options: switches for High and low, 24hr diff, PiConsole 3h rate, '
         'Options: switches for High and low, 24hr diff, 3h rate, '
-        'Feels like and Dew point, and the tile\'s own temperature unit.',
+        // FB Changed (20261226): the tile now names the layout editor station
+        // picker. The old final line is kept, commented, for history.
+        // 'Feels like and Dew point, and the tile\'s own temperature unit.',
+        'Feels like and Dew point, and the tile\'s own temperature unit.\n\n'
+        'In the layout editor, Station picks the weather station account and '
+        'station for this tile. With one saved station, the tile binds to it.',
   ),
   'tile_wind': HelpTopic(
     title: 'Wind tile',
@@ -796,9 +884,16 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // 'Options: switch for the compass rose, which shows or hides the whole '
         // 'wind compass, and the tile\'s own wind unit. The compass letters '
         // 'follow the Text size.',
+        // FB Changed (20261226): the tile now names the layout editor station
+        // picker. The old final lines are kept, commented, for history.
+        // 'Options: switch for the wind compass, which shows or hides the whole '
+        // 'graphic, and the tile\'s own wind unit. The compass letters follow '
+        // 'the Text size.',
         'Options: switch for the wind compass, which shows or hides the whole '
         'graphic, and the tile\'s own wind unit. The compass letters follow '
-        'the Text size.',
+        'the Text size.\n\n'
+        'In the layout editor, Station picks the weather station account and '
+        'station for this tile. With one saved station, the tile binds to it.',
   ),
   'tile_rain': HelpTopic(
     title: 'Rain tile',
@@ -821,8 +916,14 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
     body: 'The rain gauge and sky icon for your station, with the rain '
         'total for today. The current state sits at the top of the centre '
         'section and the sky icon fills the space below it.\n\n'
+        // FB Changed (20261226): the tile now names the layout editor station
+        // picker. The old final lines are kept, commented, for history.
+        // 'Options: switch for Today total, and the tile\'s own rain unit. '
+        // 'Settings, Rain picks REST forecast measured rain or nearcast rain.',
         'Options: switch for Today total, and the tile\'s own rain unit. '
-        'Settings, Rain picks REST forecast measured rain or nearcast rain.',
+        'Settings, Rain picks REST forecast measured rain or nearcast rain.\n\n'
+        'In the layout editor, Station picks the weather station account and '
+        'station for this tile. With one saved station, the tile binds to it.',
   ),
   'tile_lightning': HelpTopic(
     title: 'Lightning tile',
@@ -834,7 +935,12 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
     */
     body: 'Lightning strikes near your station for today, with the distance '
         'and time of the last strike and a count by distance. A bolt icon '
-        'flashes when a new strike is detected.',
+        // FB Changed (20261226): the tile now names the layout editor station
+        // picker. The old final line is kept, commented, for history.
+        // 'flashes when a new strike is detected.',
+        'flashes when a new strike is detected.\n\n'
+        'In the layout editor, Station picks the weather station account and '
+        'station for this tile. With one saved station, the tile binds to it.',
   ),
   'tile_pressure': HelpTopic(
     title: 'Pressure tile',
@@ -911,10 +1017,18 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'gauge. The graph has its own low, middle and high numbers and the '
         'time at each end. A three character gap separates the value text '
         'from the graph or gauge.\n\n'
+        // FB Changed (20261226): the tile now names the layout editor station
+        // picker. The old final lines are kept, commented, for history.
+        // 'Options: Display picks Line graph or Gauge, and the tile\'s own '
+        // 'pressure unit. The value size changes the big number. The text '
+        // 'size changes the labels and the numbers drawn in the graph or '
+        // 'gauge.',
         'Options: Display picks Line graph or Gauge, and the tile\'s own '
         'pressure unit. The value size changes the big number. The text '
         'size changes the labels and the numbers drawn in the graph or '
-        'gauge.',
+        'gauge.\n\n'
+        'In the layout editor, Station picks the weather station account and '
+        'station for this tile. With one saved station, the tile binds to it.',
   ),
   // FB Changed (20261220): the combined Sun and moon tile is retired. The old
   // help topic is kept, commented, for history.
@@ -965,8 +1079,14 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // FB Changed (20261225): the globe now has country borders. The old
         // final line is kept, commented, for history.
         // 'Natural Earth.',
+        // FB Changed (20261226): the tile now names the layout editor location
+        // controls. The old final lines are kept, commented, for history.
+        // 'Natural Earth. A light country border outlines the countries for '
+        // 'reference.',
         'Natural Earth. A light country border outlines the countries for '
-        'reference.',
+        'reference.\n\n'
+        'In the layout editor, Location sets the latitude and longitude for '
+        'this tile. Clear both to use the default location in Settings.',
   ),
   'tile_moon': HelpTopic(
     title: 'Moon tile',
@@ -1008,8 +1128,14 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'Reconnaissance Orbiter color map, with the dark plains, craters '
         'and the correct lit shape for the phase. In the southern hemisphere '
         'the Moon is turned half a circle, so the lit side and the dark side '
+        // FB Changed (20261226): the tile now names the layout editor location
+        // controls. The old final lines are kept, commented, for history.
+        // 'match the view from there. The moon data is calculated on this '
+        // 'device.',
         'match the view from there. The moon data is calculated on this '
-        'device.',
+        'device.\n\n'
+        'In the layout editor, Location sets the latitude and longitude for '
+        'this tile. Clear both to use the default location in Settings.',
   ),
   'tile_forecast': HelpTopic(
     title: 'Forecast tile',
@@ -1021,7 +1147,12 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
     */
     body: 'The WeatherFlow forecast for the next days, day by day, with a '
         'sky icon and whole degree high and low.\n\n'
-        'Option: Days sets how many days to show, from 1 to 7.',
+        // FB Changed (20261226): the tile now names the layout editor station
+        // picker. The old final line is kept, commented, for history.
+        // 'Option: Days sets how many days to show, from 1 to 7.',
+        'Option: Days sets how many days to show, from 1 to 7.\n\n'
+        'In the layout editor, Station picks the weather station account and '
+        'station for this tile. With one saved station, the tile binds to it.',
   ),
   'tile_alerts': HelpTopic(
     title: 'Alerts tile',
@@ -1044,17 +1175,31 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // 'Option: Items sets how many alerts to show, from 1 to 6.',
         'Option: Items sets how many alerts to show, from 1 to 6.\n\n'
         // FB Changed (20261222): the tile help points to the footer ticker.
+        // FB Changed (20261226): the tile now names the layout editor location
+        // controls. The old final lines are kept, commented, for history.
+        // 'The Show alert ticker option in Settings, Look and layout, also shows '
+        // 'active alerts in the dashboard footer on every page, even when this '
+        // 'tile is not on the page.',
         'The Show alert ticker option in Settings, Look and layout, also shows '
         'active alerts in the dashboard footer on every page, even when this '
-        'tile is not on the page.',
+        'tile is not on the page.\n\n'
+        'In the layout editor, Location sets the latitude and longitude for '
+        'this tile. Clear both to use the default location in Settings.',
   ),
   'tile_radar': HelpTopic(
     title: 'Radar tile',
     body: 'A radar loop for the national or regional view from the selected '
         'radar source. Press the tile for a large view.\n\n'
+        // FB Changed (20261226): the tile now names the layout editor location
+        // controls. The old final lines are kept, commented, for history.
+        // 'Options: Frames sets how many frames to show (0 means all), and Loop '
+        // 'speed sets the wait between frames. "Use Settings" keeps the speed '
+        // 'from Settings, Loops and image sources.',
         'Options: Frames sets how many frames to show (0 means all), and Loop '
         'speed sets the wait between frames. "Use Settings" keeps the speed '
-        'from Settings, Loops and image sources.',
+        'from Settings, Loops and image sources.\n\n'
+        'In the layout editor, Location sets the latitude and longitude for '
+        'this tile. Clear both to use the default location in Settings.',
   ),
   'tile_localRadar': HelpTopic(
     title: 'Local radar tile',
@@ -1090,28 +1235,53 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'tile uses the RIDGE loop or the smallest regional source. Press the '
         'tile for a large view.\n\n'
         'County lines come from the U.S. Census Bureau TIGERweb service.\n\n'
+        // FB Changed (20261226): the tile now names the layout editor location
+        // controls. The old final lines are kept, commented, for history.
+        // 'Options: Frames sets how many frames to show (0 means all), and Loop '
+        // 'speed sets the wait between frames.',
         'Options: Frames sets how many frames to show (0 means all), and Loop '
-        'speed sets the wait between frames.',
+        'speed sets the wait between frames.\n\n'
+        'In the layout editor, Location sets the latitude and longitude for '
+        'this tile. Clear both to use the default location in Settings.',
   ),
   'tile_satellite': HelpTopic(
     title: 'Satellite tile',
     body: 'A satellite cloud loop from the selected satellite source. Press '
         'the tile for a large view.\n\n'
+        // FB Changed (20261226): the tile now names the layout editor location
+        // controls. The old final lines are kept, commented, for history.
+        // 'Options: Frames sets how many frames to show (0 means all), and Loop '
+        // 'speed sets the wait between frames.',
         'Options: Frames sets how many frames to show (0 means all), and Loop '
-        'speed sets the wait between frames.',
+        'speed sets the wait between frames.\n\n'
+        'In the layout editor, Location sets the latitude and longitude for '
+        'this tile. Clear both to use the default location in Settings.',
   ),
   'tile_cyclone': HelpTopic(
     title: 'Tropical storms tile',
     body: 'Active tropical storms for the whole region, from the configured '
-        'storm sources, with position, strength and the last time of data.',
+        // FB Changed (20261226): the tile now names the layout editor location
+        // controls. The old final line is kept, commented, for history.
+        // 'storm sources, with position, strength and the last time of data.',
+        'storm sources, with position, strength and the last time of data.\n\n'
+        'The tile shows the storms within 2500 km of its location. In the '
+        'layout editor, Location sets the latitude and longitude for this '
+        'tile. Clear both to use the default location in Settings.',
   ),
   'tile_air': HelpTopic(
     title: 'Air quality tile',
     body: 'The nearest OpenAQ station, with PM2.5 and PM10 values and an air '
         'quality band.\n\n'
+        // FB Changed (20261226): the tile now names the layout editor location
+        // controls. The old final lines are kept, commented, for history.
+        // 'This tile needs the free OpenAQ key in Settings, Station and '
+        // 'credentials. Press the i button next to the OpenAQ key for how to '
+        // 'get one.',
         'This tile needs the free OpenAQ key in Settings, Station and '
         'credentials. Press the i button next to the OpenAQ key for how to '
-        'get one.',
+        'get one.\n\n'
+        'In the layout editor, Location sets the latitude and longitude for '
+        'this tile. Clear both to use the default location in Settings.',
   ),
   'tile_clock': HelpTopic(
     title: 'Clock tile',
@@ -1330,7 +1500,13 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         '\n\n'
         'In the layout editor, the ISS tile row has an ISS location and days '
         'button. It opens this same dialog, so the override is easy to reach '
-        'on a touch screen.',
+        // FB Changed (20261226): the tile options belong to the tile, and a
+        // tile without a point asks for a location. The old final line is
+        // kept, commented, for history.
+        // 'on a touch screen.',
+        'on a touch screen. The tile keeps its own location and days; these '
+        'settings do not change Settings. A tile with no location asks for a '
+        'location on the tile.',
   ),
   // FB Changed (20261225): help for the new Santa tracker tile.
   'tile_santa': HelpTopic(
@@ -1413,7 +1589,18 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'presents. In a one column tile the words wrap onto more lines and the '
         'tile scrolls when the content is taller than the tile. On a short one '
         'column tile the map sits above the words.\n\n'
-        'The tile has no options. Use W and H in the layout editor to size '
-        'it.',
+        // FB Changed (20261226): the Santa tile now needs a location only for
+        // the arrival line, and it asks for a location when it has none. The
+        // old final lines are kept, commented, for history.
+        // 'The tile has no options. Use W and H in the layout editor to size '
+        // 'it.',
+        'The tile needs a location only to show how long until Santa reaches '
+        'that place. In the layout editor, Location sets the latitude and '
+        'longitude for this tile. Clear both to use the default location in '
+        'Settings. A tile with no location asks for a location on the tile. '
+        'Use W and H in the layout editor to size it.',
   ),
+  // FB Changed (20261226): added a final location note to every location
+  // tile help topic through the shared tile controls topic. The old bodies
+  // stay, commented above, for history.
 };

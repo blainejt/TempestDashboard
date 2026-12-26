@@ -110,6 +110,26 @@ class HealthRegistry extends ChangeNotifier {
     );
   }
 
+  // FB Changed (20261226): changes the label of an existing health entry and
+  // keeps its state, message and last success. A bound station gets its name
+  // after the station list loads.
+  void relabel(String id, String label) {
+    final item = _items[id];
+    if (item == null || item.label == label) {
+      return;
+    }
+    _items[id] = SourceHealth(
+      id: item.id,
+      label: label,
+      state: item.state,
+      message: item.message,
+      lastSuccess: item.lastSuccess,
+      staleAfter: item.staleAfter,
+      monitorStale: item.monitorStale,
+    );
+    notifyListeners();
+  }
+
   /// FB Changed (20261214): the last good read of one source. The tile frame
   /// writes it as the tile update time.
   DateTime? lastSuccessOf(String id) => _items[id]?.lastSuccess;

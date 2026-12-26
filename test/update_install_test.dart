@@ -653,7 +653,9 @@ void main() {
       // jsonEncode(<String, dynamic>{'version': '0.7.3'}),
       // FB Changed (20261225): the app version is 0.7.4 now, so the pending version is 0.7.5 to model an update that did not finish. The old line is kept, commented, for history.
       // jsonEncode(<String, dynamic>{'version': '0.7.4'}),
-      jsonEncode(<String, dynamic>{'version': '0.7.5'}),
+      // FB Changed (20261226): the app version is 0.8.0 now, so the current and next values change. The old line is kept, commented, for history.
+      // jsonEncode(<String, dynamic>{'version': '0.7.5'}),
+      jsonEncode(<String, dynamic>{'version': '0.8.1'}),
     );
     File('${updates.path}/update_error.txt').writeAsStringSync(
       'The update could not be copied. The old version was kept.',
@@ -672,7 +674,9 @@ void main() {
     final startedMarker = File('${updates.path}/$updateStartedMarkerName')
       // FB Changed (20261225): the app version is 0.7.4 now, so the pending version is 0.7.5 to model an update that did not finish. The old line is kept, commented, for history.
       // ..writeAsStringSync('0.7.4');
-      ..writeAsStringSync('0.7.5');
+      // FB Changed (20261226): the app version is 0.8.0 now, so the current and next values change. The old line is kept, commented, for history.
+      // ..writeAsStringSync('0.7.5');
+      ..writeAsStringSync('0.8.1');
     // FB Changed (20261225): add a ready marker, so this failed update test
     // checks that cleanup removes it too.
     final readyMarker = File(installerReadyMarkerPath(updates.path))

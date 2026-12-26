@@ -28,6 +28,9 @@ import '../../core/app_info.dart';
 import '../../core/report.dart';
 import '../../core/share_code.dart';
 import '../../core/time_format.dart';
+// FB Changed (20261226): weather station accounts and their add/edit dialog.
+import '../../core/weather_station_source.dart';
+import 'weather_station_dialog.dart';
 // FB Changed (20261220): the Start full screen switch changes the window mode
 // at once on a desktop.
 import '../../core/window_mode.dart';
@@ -67,7 +70,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   String? _themeId;
   String? _layoutId;
   Units _units = const Units();
-  bool _hideToken = false;
+  // FB Changed (20261226): the old single-token field is replaced by the
+  // weather station account list. The old flag is kept, commented, for
+  // history.
+  // bool _hideToken = false;
   bool _hideOpenAq = false;
   // FB Changed (20261215): true while a save runs. The header Save button is
   // disabled during that time, so a fast second press cannot save twice.
@@ -362,6 +368,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ],
               const SizedBox(height: 14),
+              // FB Changed (20261226): the single station number and token
+              // fields are replaced by the weather station account list. The
+              // old block is kept, commented, for history.
+              /*
               const _Section('Station and credentials', help: 'station'),
               _field(_station, 'Station number', TextInputType.number),
               _keyField(
@@ -380,6 +390,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   label: const Text('Forget saved token'),
                 ),
               ),
+              */
+              _weatherStationsSection(controller),
               _keyField(
                 controller: _openAq,
                 label: 'OpenAQ key (optional, saved)',
@@ -454,10 +466,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   color: Colors.white.withValues(alpha: 0.5),
                 ),
               ),
-              // FB Changed (20261222): the Location section for the tiles that
-              // do not need a Tempest station. The station lookup fills these
-              // fields when they are empty.
-              const _Section('Location', help: 'location'),
+              // FB Changed (20261226): the section is the default location now.
+              // Each location tile can set its own point and override this one.
+              // The old section line is kept, commented, for history.
+              // // FB Changed (20261222): the Location section for the tiles that
+              // // do not need a Tempest station. The station lookup fills these
+              // // fields when they are empty.
+              // const _Section('Location', help: 'location'),
+              const _Section('Default location', help: 'location'),
               Row(
                 children: <Widget>[
                   Expanded(
@@ -479,10 +495,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 ],
               ),
+              // FB Changed (20261226): the helper text says the default point is
+              // for tiles without their own point. The old text is kept,
+              // commented, for history.
+              /*
               Text(
                 'Used by alerts, radar, satellite, sun, moon, ISS, tropical '
                 'storms and air quality. The station lookup fills these when '
                 'they are empty. Decimal degrees; south and west are negative.',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Colors.white.withValues(alpha: 0.5),
+                ),
+              ),
+              */
+              Text(
+                'Used by location tiles that do not set their own latitude and '
+                'longitude. You can override it on each tile.',
                 style: TextStyle(
                   fontSize: 11,
                   color: Colors.white.withValues(alpha: 0.5),
@@ -1441,6 +1470,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
+  // FB Changed (20261226): the old plain text field helper was only used by the
+  // removed Station number field. It is kept, commented, for history.
+  /*
   Widget _field(
     TextEditingController controller,
     String label,
@@ -1457,6 +1489,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ),
     );
   }
+  */
 
   Widget _keyField({
     required TextEditingController controller,
@@ -1608,6 +1641,157 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return (latitude: lat, longitude: lon);
   }
 
+  // FB Changed (20261226): the weather station account list. Each account
+  // shows its label, model and station count (or its error) with Refresh, Edit
+  // and Remove buttons. Add weather station opens the add dialog.
+  Widget _weatherStationsSection(AppController controller) {
+    final sources = controller.profile.stationSources;
+    final hintStyle = TextStyle(
+      fontSize: 11,
+      color: Colors.white.withValues(alpha: 0.5),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        const _Section('Weather stations', help: 'station'),
+        if (sources.isEmpty)
+          Text('Add a WeatherFlow token to list your stations.', style: hintStyle)
+        else
+          for (final source in sources) _weatherStationRow(controller, source),
+        const SizedBox(height: 4),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            key: const Key('add-weather-station'),
+            onPressed: () => _addWeatherStation(controller),
+            icon: const Icon(Icons.add, size: 16),
+            label: const Text('Add weather station'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _weatherStationRow(
+    AppController controller,
+    WeatherStationSource source,
+  ) {
+    final spec = weatherStationModelFor(source.brand, source.model);
+    final modelText =
+        '${spec?.brandLabel ?? source.brand} · ${spec?.modelLabel ?? source.model}';
+    final error = controller.stationSourceError(source.id);
+    final count = controller.stationCatalog.stationsForSource(source.id).length;
+    final countText = count == 1 ? '1 station' : '$count stations';
+    final detailStyle = TextStyle(
+      fontSize: 11,
+      color: Colors.white.withValues(alpha: 0.65),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            source.label,
+            key: Key('weather-station-label-${source.id}'),
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          Text(modelText, style: detailStyle),
+          if (error != null)
+            Text(
+              error,
+              key: Key('weather-station-error-${source.id}'),
+              style: TextStyle(
+                fontSize: 11,
+                color: Theme.of(context).colorScheme.error,
+              ),
+            )
+          else
+            Text(countText, style: detailStyle),
+          Wrap(
+            spacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              TextButton.icon(
+                key: Key('refresh-weather-station-${source.id}'),
+                onPressed: () => _refreshWeatherStation(controller, source.id),
+                icon: const Icon(Icons.refresh, size: 16),
+                label: const Text('Refresh'),
+              ),
+              TextButton.icon(
+                key: Key('edit-weather-station-${source.id}'),
+                onPressed: () => _editWeatherStation(controller, source),
+                icon: const Icon(Icons.edit, size: 16),
+                label: const Text('Edit'),
+              ),
+              TextButton.icon(
+                key: Key('remove-weather-station-${source.id}'),
+                onPressed: () => _removeWeatherStation(controller, source),
+                icon: const Icon(Icons.delete_outline, size: 16),
+                label: const Text('Remove'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _addWeatherStation(AppController controller) async {
+    await showWeatherStationDialog(context, controller);
+  }
+
+  Future<void> _editWeatherStation(
+    AppController controller,
+    WeatherStationSource source,
+  ) async {
+    await showWeatherStationDialog(context, controller, existing: source);
+  }
+
+  Future<void> _refreshWeatherStation(
+    AppController controller,
+    String sourceId,
+  ) async {
+    await controller.refreshWeatherStations(sourceId: sourceId);
+  }
+
+  Future<void> _removeWeatherStation(
+    AppController controller,
+    WeatherStationSource source,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Remove weather station?'),
+        content: Text(
+          'Remove "${source.label}"? This stops the account and deletes its '
+          'saved token from this device. Tiles that use it will ask for a '
+          'station again.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) {
+      return;
+    }
+    try {
+      await controller.removeWeatherStation(source.id);
+    } on WeatherStationSourceException catch (error) {
+      _showError(error.message);
+    } catch (error) {
+      _showError('The weather station did not remove.');
+    }
+  }
+
   Future<void> _save(AppController controller) async {
     if (_saving) {
       return;
@@ -1626,11 +1810,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
     setState(() => _saving = true);
     try {
-      final token = _token.text.trim();
+      // FB Changed (20261226): the single token field is gone; accounts save
+      // their secrets in the weather station dialog. The old token lines are
+      // kept, commented, for history.
+      // final token = _token.text.trim();
       final openAq = _openAq.text.trim();
-      if (token.isNotEmpty && token != controller.token) {
-        await controller.setToken(token);
-      }
+      // if (token.isNotEmpty && token != controller.token) {
+      //   await controller.setToken(token);
+      // }
       if (openAq.isNotEmpty && openAq != controller.openAqKey) {
         await controller.setOpenAqKey(openAq);
       }
@@ -1657,7 +1844,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       // changes at once only when the switch changed.
       final wasFullScreen = controller.profile.fullScreen;
       await controller.updateProfile(
-        stationId: _station.text,
+        // FB Changed (20261226): the station number is no longer saved here.
+        // The old line is kept, commented, for history.
+        // stationId: _station.text,
         units: _units,
         themeId: _themeId,
         layoutId: _layoutId,
@@ -1703,18 +1892,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   // close button can warn that changes are not saved.
   bool _hasChanges(AppController controller) {
     final profile = controller.profile;
-    if (_station.text.trim() != profile.stationId) {
-      return true;
-    }
+    // FB Changed (20261226): the old single station number and token fields are
+    // not part of the form any more. The old checks are kept, commented, for
+    // history.
+    // if (_station.text.trim() != profile.stationId) {
+    //   return true;
+    // }
     // FB Changed (20261222): a changed Location field counts as an unsaved
     // change too.
     if (_latitude.text.trim() != _coordinateText(profile.latitude) ||
         _longitude.text.trim() != _coordinateText(profile.longitude)) {
       return true;
     }
-    if (_token.text.trim() != (controller.token ?? '')) {
-      return true;
-    }
+    // FB Changed (20261226): the token check is gone with the old field.
+    // if (_token.text.trim() != (controller.token ?? '')) {
+    //   return true;
+    // }
     if (_openAq.text.trim() != (controller.openAqKey ?? '')) {
       return true;
     }
@@ -1818,6 +2011,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     setState(() => _layoutId = controller.profile.layoutId);
   }
 
+  // FB Changed (20261226): the old single-token Forget button is gone with the
+  // single token field; account removal now uses removeWeatherStation. The old
+  // method is kept, commented, for history.
+  /*
   Future<void> _forgetToken(AppController controller) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -1850,6 +2047,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('Saved token removed')));
   }
+  */
 
   Future<void> _forgetOpenAq(AppController controller) async {
     await controller.forgetOpenAqKey();

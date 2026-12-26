@@ -68,6 +68,16 @@ class WeatherAlert {
   late final WeatherAlertKind kind = alertKindFor(event ?? title);
 }
 
+// FB Changed (20261226): one alert with the label of the location it belongs
+// to. The dashboard ticker and the alert list dialog use it to name the
+// location when alerts come from more than one Alerts tile.
+class LocatedAlert {
+  const LocatedAlert({required this.alert, required this.locationLabel});
+
+  final WeatherAlert alert;
+  final String locationLabel;
+}
+
 // FB Changed (20261222): the alert types the ticker counts. Warning, watch
 // and advisory are the main weather alert classes; statement and other keep
 // alerts that do not use one of those words. Unknown text is other, never an

@@ -10,6 +10,9 @@ import 'package:http/http.dart' as http;
 
 import '../../core/log.dart';
 import '../../core/rate_limit.dart';
+// FB Changed (20261226): the Tempest model constants pick the station list
+// endpoint for the account.
+import '../../core/weather_station_source.dart';
 import 'models.dart';
 
 class WeatherFlowException implements Exception {
@@ -50,12 +53,17 @@ class TemperatureSample {
 }
 
 class WeatherFlowClient {
+  // FB Changed (20261226): stationModel picks the REST endpoint group for the
+  // Tempest model. The default stays Tempest Home, so existing callers and
+  // tests keep the `/stations` path.
   WeatherFlowClient({
     required this.token,
     http.Client? client,
+    this.stationModel = tempestHomeModel,
   }) : _client = client ?? http.Client();
 
   final String token;
+  final String stationModel;
   final http.Client _client;
 
   static const String baseUrl = 'https://swd.weatherflow.com/swd/rest';
@@ -103,6 +111,12 @@ class WeatherFlowClient {
   }
 
   Future<List<Station>> stations() async {
+    // FB Changed (20261226): each Tempest model lists only stations from its
+    // own official REST endpoint. Tempest One uses the TempestOne API
+    // `/metadata/network/stations`; Tempest Home keeps `/stations` below.
+    if (stationModel == tempestOneModel) {
+      return _stationsTempestOne();
+    }
     final json = await _get('/stations', const <String, String>{});
     final raw = json['stations'];
     final source = raw is List ? raw : (json.containsKey('station_id') ? <dynamic>[json] : const <dynamic>[]);
@@ -118,7 +132,54 @@ class WeatherFlowClient {
     return result;
   }
 
+  /// FB Changed (20261226): reads the TempestOne API network station list. The
+  /// response is paged by `next_cursor`; each page is parsed with the
+  /// documented TempestOne fields. A repeated cursor, an empty cursor or the
+  /// page cap stops the loop, so bad data cannot loop forever.
+  Future<List<Station>> _stationsTempestOne() async {
+    final result = <Station>[];
+    final seenIds = <int>{};
+    final seenCursors = <String>{};
+    String? cursor;
+    const int maxPages = 50;
+    for (var page = 0; page < maxPages; page++) {
+      final query = <String, String>{};
+      if (cursor != null) {
+        query['next_cursor'] = cursor;
+      }
+      final json = await _get('/metadata/network/stations', query);
+      final raw = json['stations'];
+      if (raw is List) {
+        for (final item in raw) {
+          if (item is! Map<String, dynamic>) {
+            continue;
+          }
+          final station = Station.fromNetworkJson(item);
+          if (station != null && seenIds.add(station.id)) {
+            result.add(station);
+          }
+        }
+      }
+      final next = json['next_cursor'];
+      if (next is! String || next.trim().isEmpty || !seenCursors.add(next)) {
+        break;
+      }
+      cursor = next;
+    }
+    return result;
+  }
+
   Future<Observation?> latestObservation(int stationId) async {
+    // FB Changed (20261226): Tempest One reads its latest station observation
+    // from the TempestOne API `/observations/stn/{station_id}` endpoint. The
+    // Tempest Home call stays below.
+    if (stationModel == tempestOneModel) {
+      final json = await _get(
+        '/observations/stn/$stationId',
+        const <String, String>{},
+      );
+      return _latestFromStnJson(json);
+    }
     final json = await _get(
       '/observations/station/$stationId',
       const <String, String>{},
@@ -146,6 +207,39 @@ class WeatherFlowClient {
     }
     if (first is Map<String, dynamic>) {
       return Observation.fromStationObs(first);
+    }
+    return null;
+  }
+
+  /// FB Changed (20261226): reads the latest station observation from a
+  /// TempestOne `/observations/stn/{station_id}` response. That response sends
+  /// `ob_fields` plus `obs` rows; the last row is the newest one.
+  Observation? _latestFromStnJson(Map<String, dynamic> json) {
+    final obs = json['obs'];
+    if (obs == null) {
+      return null;
+    }
+    if (obs is Map<String, dynamic>) {
+      return Observation.fromStationObs(obs);
+    }
+    if (obs is! List || obs.isEmpty) {
+      return null;
+    }
+    final fields = json['ob_fields'];
+    final last = obs.last;
+    if (last is Map<String, dynamic>) {
+      return Observation.fromStationObs(last);
+    }
+    if (last is List) {
+      if (fields is List) {
+        final parsed = Observation.fromObFields(fields, last);
+        if (parsed != null) {
+          return parsed;
+        }
+      }
+      // FB Changed (20261226): a bare obs_st row is the Tempest sensor array;
+      // keep the old parser as the last fallback.
+      return Observation.fromObsSt(last);
     }
     return null;
   }

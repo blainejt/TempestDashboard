@@ -13,6 +13,10 @@ class Station {
     required this.latitude,
     required this.longitude,
     this.deviceId,
+    // FB Changed (20261226): one station can hold several devices. deviceIds
+    // keeps every distinct device id so the account socket can listen to all
+    // of them; deviceId stays the first id for compatibility.
+    List<int>? deviceIds,
     this.timezone,
     // FB Changed (20261223): the station UTC offset in minutes from the
     // station list. Day checks use it to match the station local date.
@@ -22,13 +26,17 @@ class Station {
     // level pressure when the station endpoint has not answered yet.
     this.elevation,
     this.deviceAgl,
-  });
+  }) : deviceIds = deviceIds == null
+           ? (deviceId == null ? const <int>[] : <int>[deviceId])
+           : List<int>.unmodifiable(deviceIds);
 
   final int id;
   final String name;
   final double latitude;
   final double longitude;
   final int? deviceId;
+  // FB Changed (20261226): every distinct device id of this station.
+  final List<int> deviceIds;
   final String? timezone;
   // FB Changed (20261223): station UTC offset in minutes, e.g. -300 for a
   // station in EST. Null when the station list does not send it.
@@ -55,6 +63,10 @@ class Station {
     }
     double? deviceAgl;
     int? deviceId;
+    // FB Changed (20261226): collect every device id on the station, not only
+    // the first one. The old loop broke after the first device; it is kept,
+    // commented, for history.
+    final deviceIds = <int>[];
     final devices = json['devices'];
     if (devices is List) {
       for (final device in devices) {
@@ -67,12 +79,18 @@ class Station {
         if (device is! Map<String, dynamic> || device['device_id'] is! num) {
           continue;
         }
-        deviceId = (device['device_id'] as num).toInt();
-        final deviceMeta = device['device_meta'];
-        if (deviceMeta is Map<String, dynamic> && deviceMeta['agl'] is num) {
-          deviceAgl = (deviceMeta['agl'] as num).toDouble();
+        final foundId = (device['device_id'] as num).toInt();
+        if (deviceIds.contains(foundId)) {
+          continue;
         }
-        break;
+        deviceIds.add(foundId);
+        if (deviceId == null) {
+          deviceId = foundId;
+          final deviceMeta = device['device_meta'];
+          if (deviceMeta is Map<String, dynamic> && deviceMeta['agl'] is num) {
+            deviceAgl = (deviceMeta['agl'] as num).toDouble();
+          }
+        }
       }
     }
     // FB Changed (20261223): keep the station UTC offset in minutes from the
@@ -89,11 +107,62 @@ class Station {
       latitude: latitude.toDouble(),
       longitude: longitude.toDouble(),
       deviceId: deviceId,
+      // FB Changed (20261226): pass all device ids of the station.
+      deviceIds: deviceIds,
       timezone: json['timezone'] is String ? json['timezone'] as String : null,
       // FB Changed (20261223): pass the validated station UTC offset.
       timezoneOffsetMinutes: timezoneOffsetMinutes,
       // FB Changed (20261215): pass the parsed elevation and device height.
       elevation: elevation,
+      deviceAgl: deviceAgl,
+    );
+  }
+
+  /// FB Changed (20261226): parses one station from the TempestOne API
+  /// `GET /metadata/network/stations` list. That schema uses `station_name`,
+  /// `lat`, `lon`, `tz`, `elevation` and `capabilities[].device_id`, not the
+  /// Tempest Home `devices[]` shape. The station keeps every capability device
+  /// id so the account socket can listen to all of them.
+  static Station? fromNetworkJson(Map<String, dynamic> json) {
+    final id = json['station_id'];
+    final latitude = json['lat'];
+    final longitude = json['lon'];
+    if (id is! num || latitude is! num || longitude is! num) {
+      return null;
+    }
+    final lat = latitude.toDouble();
+    final lon = longitude.toDouble();
+    if (!lat.isFinite || !lon.isFinite || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+      return null;
+    }
+    final deviceIds = <int>[];
+    double? deviceAgl;
+    final capabilities = json['capabilities'];
+    if (capabilities is List) {
+      for (final item in capabilities) {
+        if (item is! Map<String, dynamic> || item['device_id'] is! num) {
+          continue;
+        }
+        final foundId = (item['device_id'] as num).toInt();
+        if (!deviceIds.contains(foundId)) {
+          deviceIds.add(foundId);
+        }
+        if (deviceAgl == null && item['agl'] is num) {
+          deviceAgl = (item['agl'] as num).toDouble();
+        }
+      }
+    }
+    final rawElevation = json['elevation'];
+    final name = json['station_name'];
+    return Station(
+      id: id.toInt(),
+      name: name is String && name.trim().isNotEmpty ? name.trim() : 'Station $id',
+      latitude: lat,
+      longitude: lon,
+      deviceId: deviceIds.isEmpty ? null : deviceIds.first,
+      deviceIds: deviceIds,
+      timezone: json['tz'] is String ? json['tz'] as String : null,
+      elevation: rawElevation is num ? rawElevation.toDouble() : null,
       deviceAgl: deviceAgl,
     );
   }
@@ -353,6 +422,60 @@ class Observation {
   static double? _seaLevel(Map<String, dynamic> obs) {
     final value = _optionalNum(obs['sea_level_pressure']);
     return value != null && value > 0 ? value : null;
+  }
+
+  /// FB Changed (20261226): parses one observation row from the TempestOne API
+  /// `/observations/stn/{station_id}` response. The documented `ob_fields`
+  /// list names each column, so the row maps onto the same station fields the
+  /// Tempest Home response uses and the rest of the app is unchanged.
+  static Observation? fromObFields(List<dynamic> fields, List<dynamic> row) {
+    final index = <String, int>{};
+    for (var i = 0; i < fields.length; i++) {
+      final name = fields[i];
+      if (name is String) {
+        index[name] = i;
+      }
+    }
+    num? at(String name) {
+      final position = index[name];
+      if (position == null || position >= row.length) {
+        return null;
+      }
+      final value = row[position];
+      return value is num ? value : null;
+    }
+
+    final seconds = at('timestamp');
+    if (seconds == null || seconds <= 0) {
+      return null;
+    }
+    final map = <String, dynamic>{
+      'timestamp': seconds,
+      'report_interval': at('report_interval') ?? 1,
+      'air_temperature': at('air_temp') ?? 0,
+      'relative_humidity': at('rh') ?? 0,
+      'brightness': at('illuminance') ?? 0,
+      'uv': at('uv') ?? 0,
+      'solar_radiation': at('solar_radiation') ?? 0,
+      'precip': at('precip_accumulation') ?? 0,
+      'station_pressure': at('station_pressure') ?? 0,
+      'wind_lull': at('wind_lull') ?? 0,
+      'wind_avg': at('wind_avg') ?? 0,
+      'wind_gust': at('wind_gust') ?? 0,
+      'wind_direction': at('wind_dir') ?? 0,
+      'lightning_strike_count': at('strike_count') ?? 0,
+      'lightning_strike_last_distance': at('strike_distance') ?? 0,
+      'battery': 0,
+    };
+    final seaLevel = at('sea_level_pressure');
+    if (seaLevel != null && seaLevel > 0) {
+      map['sea_level_pressure'] = seaLevel;
+    }
+    final dayPrecip = at('local_day_precip_accumulation');
+    if (dayPrecip != null) {
+      map['precip_accum_local_day'] = dayPrecip;
+    }
+    return Observation.fromStationObs(map);
   }
 
   /// FB Changed (20261213): the station endpoint now returns one object per

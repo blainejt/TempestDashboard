@@ -32,6 +32,11 @@ void main() {
       bundle: rootBundle,
     );
     addTearDown(controller.dispose);
+    // FB Changed (20261226): a location tile with no point now asks for a
+    // location on the tile. The tests use a saved default location so the
+    // moon disc and phase tests keep checking the moon view.
+    controller.profile.latitude = 40.0;
+    controller.profile.longitude = -75.0;
     return controller;
   }
 

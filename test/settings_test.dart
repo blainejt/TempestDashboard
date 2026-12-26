@@ -32,6 +32,10 @@ import 'package:tempest_dashboard/data/weatherflow/weatherflow_client.dart';
 import 'package:tempest_dashboard/core/paths.dart';
 // import 'package:tempest_console/core/profile.dart';
 import 'package:tempest_dashboard/core/profile.dart';
+// FB Changed (20261226): the profile schema tests use the new saved location
+// and weather station account records.
+import 'package:tempest_dashboard/core/saved_location.dart';
+import 'package:tempest_dashboard/core/weather_station_source.dart';
 // import 'package:tempest_console/core/time_format.dart';
 import 'package:tempest_dashboard/core/time_format.dart';
 // FB Changed (20261221): the size list test also checks the time help text.
@@ -165,6 +169,103 @@ void main() {
     expect(copy.satelliteSource, 'gibs_goes_east');
     // FB Changed (20261214): the rain source choice survives the round trip.
     expect(copy.showNearcastRain, isTrue);
+  });
+
+  // FB Changed (20261226): an old profile file keeps its fields and reports
+  // schema 1, so the one-time migration can run. A new profile saves schema 2
+  // with its station accounts and saved locations.
+  test('an old profile keeps its fields and reports schema 1', () {
+    final old = Profile.fromJson(<String, dynamic>{
+      'schema': 'tempest.profile/1',
+      'stationId': '134458',
+      'latitude': 40.0,
+      'longitude': -89.0,
+    });
+    expect(old.schema, 'tempest.profile/1');
+    expect(old.stationId, '134458');
+    expect(old.stationSources, isEmpty);
+    expect(old.savedLocations, isEmpty);
+    final missing = Profile.fromJson(<String, dynamic>{
+      'stationId': '134458',
+    });
+    expect(missing.schema, 'tempest.profile/1');
+  });
+
+  test('a new profile saves schema 2 and its sources and locations', () {
+    final profile = Profile()
+      ..stationSources = <WeatherStationSource>[
+        const WeatherStationSource(
+          id: 'wf-1',
+          brand: 'weatherflow',
+          model: 'tempest_home',
+          label: 'Home',
+        ),
+      ]
+      ..savedLocations = <SavedLocation>[
+        const SavedLocation(
+          id: 'loc-1',
+          name: 'Cabin',
+          latitude: 35.68,
+          longitude: -97.5,
+        ),
+      ];
+    expect(profile.schema, 'tempest.profile/2');
+    final json = profile.toJson();
+    expect(json['schema'], 'tempest.profile/2');
+    final copy = Profile.fromJson(
+      jsonDecode(jsonEncode(json)) as Map<String, dynamic>,
+    );
+    expect(copy.schema, 'tempest.profile/2');
+    expect(copy.stationSources.length, 1);
+    expect(copy.stationSources.first.id, 'wf-1');
+    expect(copy.stationSources.first.model, 'tempest_home');
+    expect(copy.savedLocations.length, 1);
+    expect(copy.savedLocations.first.name, 'Cabin');
+  });
+
+  test('bad and duplicate profile sources and locations are dropped', () {
+    final copy = Profile.fromJson(<String, dynamic>{
+      'schema': 'tempest.profile/2',
+      'stationSources': <dynamic>[
+        <String, dynamic>{
+          'id': 'wf-1',
+          'brand': 'weatherflow',
+          'model': 'tempest_home',
+          'label': 'Home',
+        },
+        <String, dynamic>{
+          'id': 'wf-1',
+          'brand': 'weatherflow',
+          'model': 'tempest_home',
+          'label': 'Duplicate',
+        },
+        <String, dynamic>{'id': '../bad', 'brand': 'x', 'model': 'y', 'label': 'z'},
+      ],
+      'savedLocations': <dynamic>[
+        <String, dynamic>{
+          'id': 'loc-1',
+          'name': 'Home',
+          'latitude': 40,
+          'longitude': -89,
+        },
+        <String, dynamic>{
+          'id': 'loc-2',
+          'name': 'home',
+          'latitude': 41,
+          'longitude': -88,
+        },
+        <String, dynamic>{
+          'id': 'loc-3',
+          'name': 'Bad',
+          'latitude': 999,
+          'longitude': 0,
+        },
+      ],
+    });
+    expect(copy.stationSources.length, 1);
+    expect(copy.stationSources.first.label, 'Home');
+    expect(copy.savedLocations.length, 1);
+    expect(copy.savedLocations.first.id, 'loc-1');
   });
 
   // FB Changed (20261214): the settings save calls updateProfile with the rain
@@ -696,10 +797,17 @@ void main() {
     await controller.bootstrap();
     expect(controller.setupMessage, isNull);
     await controller.updateLocation();
+    // FB Changed (20261226): the setup banner now points to weather station
+    // accounts and tile locations. The old expectation is kept, commented,
+    // for history.
+    // expect(
+    //   controller.setupMessage,
+    //   'Add your station number and WeatherFlow token, or your latitude and '
+    //   'longitude, in Settings.',
+    // );
     expect(
       controller.setupMessage,
-      'Add your station number and WeatherFlow token, or your latitude and '
-      'longitude, in Settings.',
+      'Add a weather station in Settings, or set a location on each tile.',
     );
     await controller.updateLocation(latitude: 10, longitude: 20);
     expect(controller.setupMessage, isNull);
