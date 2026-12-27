@@ -28,8 +28,13 @@ Press the gear icon to open the menu, then press **Settings**. The menu also has
 - **Licenses**: **View open-source licenses** opens the license page for Flutter and the Dart packages used by the app. It also shows the build commit id.
 -->
 - **Report a problem or idea**: at the top of Settings. Opens one report window for bug reports, change requests and new feature ideas. See [Report a problem or idea](Report-a-problem.html).
+<!-- FB Changed (20261226): Weather stations replaces the typed station number, and the Location fields are the default location for tiles without their own point. The old lines are kept, commented, for history.
 - **Station and credentials**: station number, WeatherFlow token, optional OpenAQ key.
 - **Location**: latitude and longitude for alerts, radar, local radar, satellite, sun, moon, ISS, tropical storms and air quality. These tiles work without a Tempest station. When you add a station and these fields are empty, the station lookup fills them in. See [Without a Tempest station](First-time-setup.html#without-a-tempest-station).
+-->
+- **Weather stations**: add one or more WeatherFlow accounts (Tempest Home or Tempest One), each with its own token. The app lists the stations from the official API of that model. Refresh, Edit and Remove work on each account; removing an account clears its saved token.
+- **Default location**: latitude and longitude used by location tiles that do not set their own point. Each location tile can override it in the layout editor. See [Without a Tempest station](First-time-setup.html#without-a-tempest-station).
+- **OpenAQ key**: optional free key for the Air quality tile.
 - **Units**: default temperature, wind, rain and pressure units.
 - **Rain**: REST forecast measured rain or the WeatherFlow nearcast.
 - **Time and date**: clock format, date style and title clock size (Tiny 8 px, Small 10 px, Compact 12 px, Medium 14 px, Normal 16 px, Large 20 px or Extra large 24 px; Normal is the default).
@@ -63,9 +68,20 @@ The Theme share section copies a theme as a WX1 code or a JSON file. You can sen
 
 The first block in Settings is **Report a problem or idea**. Press it to open one window for a **Bug**, a **Change request** or a **New feature**. **What will be posted** shows the exact text that goes to GitHub. **Copy report** copies it. **Open GitHub issue** opens a new issue on GitHub in your browser; the app never posts by itself. A report includes your title, details and app facts, and masks tokens, keys, station number, location and home folder paths. Saved error reports are shown at the top of Settings with **Open report** and **Delete**. See [Report a problem or idea](Report-a-problem.html).
 
+<!-- FB Changed (20261226): added the Weather stations section and the per-tile location note. The old Location paragraph is kept, commented, for history.
 ## Location
 
 Latitude and Longitude place the tiles that do not need a Tempest station: alerts, radar, local radar, satellite, sun, moon, ISS, tropical storms and air quality. Type decimal degrees: latitude from -90 to 90 and longitude from -180 to 180. South and west are negative. Leave both fields empty to clear the location. To get the numbers from Google Maps or Bing Maps, see [Without a Tempest station](First-time-setup.html#without-a-tempest-station). When you add a station and these fields are empty, the station lookup fills them in; a location you typed stays. The station tiles say **Needs a Tempest station** when no station is set.
+-->
+## Weather stations
+
+Press **Add weather station**, pick the brand and the model (**Tempest Home** or **Tempest One**), type a name and paste the API token for that model. The app reads the station list from the official API of that model. You can add several accounts with different tokens. **Refresh** reads the station lists again, **Edit** changes the name or the token, and **Remove** stops the account and deletes its saved token.
+
+Tempest tiles pick their station in the layout editor from the stations of every saved account. If an account token is rejected, that account shows its error and the other accounts keep working.
+
+## Default location
+
+Latitude and Longitude are the default location: they place the location tiles that do not set their own point (alerts, radar, local radar, satellite, sun, moon, ISS, Santa, tropical storms and air quality). Type decimal degrees: latitude from -90 to 90 and longitude from -180 to 180. South and west are negative. Leave both fields empty to clear the point. To get the numbers from Google Maps or Bing Maps, see [Without a Tempest station](First-time-setup.html#without-a-tempest-station). Each location tile can set its own latitude and longitude, pick a saved location or copy a weather station point in the layout editor. See [Layout editor](Layout-editor.html#station-picker-and-location-editor).
 
 ## Help window
 

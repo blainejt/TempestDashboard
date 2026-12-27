@@ -42,6 +42,11 @@ The **Save layout** button sits in the fixed header, so it stays in place while 
 <!-- FB Changed (20261223): added the no-tile page rule and layout fill order. -->
 A page with no tiles cannot be saved; add a tile or remove the page. Tiles fill the page in their list order, left to right and top to bottom, with no holes. Use a **Spacer** tile to end a row or leave a gap.
 
+<!-- FB Changed (20261227): added the preview description from the current app help. -->
+## Preview
+
+The editor shows a no-data **Preview** of the current page inside a frame the size of the current app window. Each tile has a colored border, a tinted fill and rounded corners, and the tile row in the list matches them. The preview follows the window size, the tile order and page changes as you edit. On a narrow or short window, **Show preview** and **Hide preview** switch it on and off.
+
 ## Built-in layouts
 
 - **Console** has three pages: **Main**, **Storms** and **Sky**.
@@ -61,3 +66,15 @@ The **ISS spotting** tile row has an **ISS location and days** button. It opens 
 
 <!-- FB Changed (20261224): the ISS tile default view is also in Settings. -->
 The same default view is in Settings under **Look and layout** as **Start ISS tile with pass list**.
+
+<!-- FB Changed (20261226): added the station picker and location editor help, saved locations and the per-tile ISS options. The old ISS dialog description above is kept, commented, for history. -->
+## Station picker and location editor
+
+<!-- FB Changed (20261226): the old line said the ISS dialog uses the Settings location. The old line is kept, commented, for history.
+The **ISS spotting** tile row has an **ISS location and days** button. It opens the pass list dialog. **Days ahead** sets the list length from 1 to 14 (default 10). Latitude and Longitude are optional: leave both blank to use the Settings location, or enter a point to check passes for another place. **Use Settings location** clears the custom point. **Default tile view** sets what the tile shows first when more than one pass is ahead: **Next pass** shows the details and a **x upcoming** button, and **Pass list** starts with the pass list. Press **Next pass** on the tile to go back to the details. With one pass the tile shows its details.
+-->
+**Tempest station tiles** (temperature, wind, rain, lightning, pressure and forecast) have a **Station** picker at the top of the tile options. It lists the stations from every saved weather station account as **Station name — account name**, sorted by station name. Press **Refresh** to read the station lists again. When the account of a saved station was removed, the picker shows **Saved station (not loaded)** until you pick another station. With one station in the list, a new Tempest tile takes it automatically; with more than one, choose a station.
+
+**Location tiles** (alerts, radar, local radar, satellite, sun, moon, ISS, Santa, tropical storms and air quality) have **Latitude** and **Longitude** fields in the tile options. When both are empty, the tile uses the default location from Settings and shows a hint with that point. Clear both fields to fall back to the default location. **Use station location** copies the point of a station from your saved accounts. Pick a saved location from the list to fill both fields, or type a name in **Save as** and press **Save** to keep the point for other tiles; the bin button next to a picked saved location removes it. A tile without any point says **Set a location on this tile**.
+
+The **ISS spotting** tile row has an **ISS location and days** dialog. **Days ahead** sets the list length from 1 to 14, **Use my location** clears the tile point, and **Default tile view** sets **Next pass** or **Pass list** for that tile. These choices are saved on the tile, not in the profile.
