@@ -549,11 +549,20 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // 'follows width, height, order and page changes as you edit. On a '
         // 'narrow or short window, Show preview and Hide preview switch it on '
         // 'and off.',
+        // FB Changed (20261227): the editor tile rows now also match the
+        // preview tile fill tint and corner radius. The old final lines are
+        // kept, commented, for history.
+        // 'Preview: shows the page with no data, inside a frame the size of the '
+        // 'current app window. Each tile has a colored border, and the tile row '
+        // 'in the list below has the same border color. The preview follows '
+        // 'width, height, order and page changes as you edit. On a narrow or '
+        // 'short window, Show preview and Hide preview switch it on and off.',
         'Preview: shows the page with no data, inside a frame the size of the '
-        'current app window. Each tile has a colored border, and the tile row '
-        'in the list below has the same border color. The preview follows '
-        'width, height, order and page changes as you edit. On a narrow or '
-        'short window, Show preview and Hide preview switch it on and off.',
+        'current app window. Each tile has a colored border, tinted fill and '
+        'rounded corners, and the tile row in the list below matches them. The '
+        'preview follows width, height, order and page changes as you edit. On '
+        'a narrow or short window, Show preview and Hide preview switch it on '
+        'and off.',
   ),
   'tileoptions': HelpTopic(
     title: 'Tile controls',

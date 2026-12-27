@@ -26,6 +26,35 @@ class AppRelease {
 /// decreasing version order, so the newest changes are at the top of the
 /// What's new dialog. Add the new version at the top on each release.
 const List<AppRelease> appReleases = <AppRelease>[
+  // FB Changed (20261227): added the 0.8.1 release notes for live Air quality
+  // readings, the layout editor preview, the station location fill and the
+  // editor tile rows that match the preview.
+  AppRelease(
+    version: '0.8.1',
+    date: '2026-12-27',
+    changes: <String>[
+      'The Air quality tile now shows live PM2.5 and PM10 readings from the '
+          'nearest OpenAQ station with PM sensors, with the correct air '
+          'quality band. It shows -- and No reading when no recent reading is '
+          'available.',
+      'The layout editor now shows a no-data preview of the page that follows '
+          'the window size, the tile order and page changes.',
+      'Layout editor tile rows now match the preview tiles with the same '
+          'border color, tinted fill and rounded corners, and the colors '
+          'follow the tiles when you move them.',
+      // FB Changed (20261227): the old bullet joined the tile order fix and
+      // the station location change. The new bullets match each change. The
+      // old lines are kept, commented, for history.
+      // 'The layout editor tile list keeps the page order from top left to '
+      //     'bottom right, and the station field fills the latitude and '
+      //     'longitude from a chosen station.',
+      'The layout editor tile list now keeps the page order from top left to '
+          'bottom right.',
+      'The default Latitude and Longitude in Settings can now copy a saved '
+          'station point from a drop-down, and a new station account fills an '
+          'empty default location.',
+    ],
+  ),
   // FB Changed (20261226): added the 0.8.0 release notes for multiple Tempest
   // stations, weather station accounts, per-tile stations and locations,
   // saved locations, the Alerts tile ticker and the layout migration.

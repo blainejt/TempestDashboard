@@ -999,6 +999,8 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
                           // FB Changed (20261227): the row border uses the same
                           // color as the tile border in the preview, by position
                           // on the page.
+                          // FB Changed (20261227): the row fill and corners also
+                          // come from this tile color and the preview style.
                           borderColor: layoutPreviewColor(index),
                           // FB Changed (20261226): the row gets the controller,
                           // so the station picker, the location editor and the
@@ -1282,6 +1284,8 @@ class _TileRow extends StatelessWidget {
     super.key,
     required this.tile,
     // FB Changed (20261227): the row border color from the preview palette.
+    // FB Changed (20261227): the row tile color; it sets the border color and
+    // the fill tint.
     required this.borderColor,
     // FB Changed (20261226): the row gets the controller for the station
     // picker and the location editor.
@@ -1309,6 +1313,8 @@ class _TileRow extends StatelessWidget {
 
   final TileSpec tile;
   // FB Changed (20261227): the row border color from the preview palette.
+  // FB Changed (20261227): the row tile color; it sets the border color and
+  // the fill tint.
   final Color borderColor;
   // FB Changed (20261226): the controller of the row's pickers and editor.
   final AppController controller;
@@ -1340,7 +1346,13 @@ class _TileRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(8);
+    // FB Changed (20261227): the row decoration now comes from the shared
+    // preview helper, so its border, fill and corners match the preview. The
+    // old radius and decoration lines are kept, commented, for history.
+    // // FB Changed (20261227): the row corners match the preview tile corners.
+    // // The old radius line is kept, commented, for history.
+    // // final radius = BorderRadius.circular(8);
+    // final radius = BorderRadius.circular(layoutPreviewCornerRadius);
     return Container(
       // FB Changed (20261227): a key on the row box lets tests read its border.
       key: ValueKey<String>('layout-editor-tile-${tile.id}'),
@@ -1352,14 +1364,24 @@ class _TileRow extends StatelessWidget {
       // padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
       // padding: const EdgeInsets.fromLTRB(6, 6, 6, 4),
       padding: const EdgeInsets.fromLTRB(7, 7, 7, 5),
+      // FB Changed (20261227): the old decoration block is kept, commented,
+      // for history. layoutPreviewTileDecoration gives the row the same
+      // border, tinted fill and corners as its preview tile.
+      /*
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.03),
+        // FB Changed (20261227): the row fill is the preview tint of the tile
+        // color, not the old neutral fill. The old color line is kept,
+        // commented, for history.
+        // color: Colors.white.withValues(alpha: 0.03),
+        color: borderColor.withValues(alpha: layoutPreviewFillOpacity),
         borderRadius: radius,
         // FB Changed (20261227): the row border matches the tile border in the
         // preview. The old border line is kept, commented, for history.
         // border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
         border: Border.all(color: borderColor, width: 2),
       ),
+      */
+      decoration: layoutPreviewTileDecoration(borderColor),
       child: Column(
         children: [
           // FB Changed (20261220): the single top row is kept, commented, for

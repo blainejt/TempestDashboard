@@ -731,6 +731,32 @@ void main() {
     expect(rowB.top.width, 2);
     expect(rowA.top.color, layoutPreviewColors[0]);
     expect(rowB.top.color, layoutPreviewColors[1]);
+    // FB Changed (20261227): the row tinted fill and corner radius match the
+    // preview tiles and the shared preview values.
+    final rowDecoA = _rowDecoration(tester, 'a');
+    final rowDecoB = _rowDecoration(tester, 'b');
+    final previewDecoA = _previewDecoration(tester, 'a');
+    final previewDecoB = _previewDecoration(tester, 'b');
+    expect(rowDecoA.color, previewDecoA.color);
+    expect(rowDecoB.color, previewDecoB.color);
+    expect(rowDecoA.borderRadius, previewDecoA.borderRadius);
+    expect(rowDecoB.borderRadius, previewDecoB.borderRadius);
+    expect(
+      rowDecoA.color,
+      layoutPreviewColors[0].withValues(alpha: layoutPreviewFillOpacity),
+    );
+    expect(
+      rowDecoB.color,
+      layoutPreviewColors[1].withValues(alpha: layoutPreviewFillOpacity),
+    );
+    // FB Changed (20261227): compare with the shared radius value, not a
+    // literal, so a deliberate preview radius change keeps the match. The old
+    // line is kept, commented, for history.
+    // expect(rowDecoA.borderRadius, BorderRadius.circular(3));
+    expect(
+      rowDecoA.borderRadius,
+      BorderRadius.circular(layoutPreviewCornerRadius),
+    );
     final before = tester.getSize(first);
     final wPlus = _stepperButtonIn('a', 'W', Icons.add);
     await tester.ensureVisible(wPlus);
@@ -900,6 +926,24 @@ void main() {
     expect(_previewBorder(tester, 'a').top.color, _rowBorder(tester, 'a').top.color);
     expect(_previewBorder(tester, 'c').top.color, _rowBorder(tester, 'c').top.color);
     expect(_previewBorder(tester, 'b').top.color, _rowBorder(tester, 'b').top.color);
+    // FB Changed (20261227): the row fill and corner radius follow the preview
+    // at each tile position too.
+    expect(
+      _rowDecoration(tester, 'a').color,
+      _previewDecoration(tester, 'a').color,
+    );
+    expect(
+      _rowDecoration(tester, 'c').color,
+      _previewDecoration(tester, 'c').color,
+    );
+    expect(
+      _rowDecoration(tester, 'c').borderRadius,
+      _previewDecoration(tester, 'c').borderRadius,
+    );
+    expect(
+      _rowDecoration(tester, 'b').color,
+      layoutPreviewColors[2].withValues(alpha: layoutPreviewFillOpacity),
+    );
     final moveC = find.descendant(
       of: find.byKey(const ValueKey<String>('c')),
       matching: find.byTooltip('Move down'),
@@ -915,6 +959,24 @@ void main() {
     expect(_rowBorder(tester, 'c').top.color, layoutPreviewColors[2]);
     expect(_previewBorder(tester, 'b').top.color, _rowBorder(tester, 'b').top.color);
     expect(_previewBorder(tester, 'c').top.color, _rowBorder(tester, 'c').top.color);
+    // FB Changed (20261227): after the move the row fill and corner radius
+    // match the preview tiles at their new positions.
+    expect(
+      _rowDecoration(tester, 'b').color,
+      _previewDecoration(tester, 'b').color,
+    );
+    expect(
+      _rowDecoration(tester, 'b').borderRadius,
+      _previewDecoration(tester, 'b').borderRadius,
+    );
+    expect(
+      _rowDecoration(tester, 'c').color,
+      _previewDecoration(tester, 'c').color,
+    );
+    expect(
+      _rowDecoration(tester, 'c').borderRadius,
+      _previewDecoration(tester, 'c').borderRadius,
+    );
     await tester.tap(find.widgetWithText(FilledButton, 'Save layout'));
     await tester.pump();
     for (var i = 0; i < 80; i++) {
@@ -1026,14 +1088,34 @@ Finder _stepperValueIn(String id, String label, String value) {
 
 // FB Changed (20261227): the border of the editor tile row of one tile.
 Border _rowBorder(WidgetTester tester, String id) {
-  final row = find.byKey(ValueKey<String>('layout-editor-tile-$id'));
-  final decoration = tester.widget<Container>(row).decoration! as BoxDecoration;
-  return decoration.border! as Border;
+  // FB Changed (20261227): the lookup moved to _rowDecoration, shared with the
+  // fill and radius checks. The old lines are kept, commented, for history.
+  // final row = find.byKey(ValueKey<String>('layout-editor-tile-$id'));
+  // final decoration = tester.widget<Container>(row).decoration! as BoxDecoration;
+  // return decoration.border! as Border;
+  return _rowDecoration(tester, id).border! as Border;
 }
 
 // FB Changed (20261227): the border of one tile in the layout preview.
 Border _previewBorder(WidgetTester tester, String id) {
+  // FB Changed (20261227): the lookup moved to _previewDecoration, shared with
+  // the fill and radius checks. The old lines are kept, commented, for history.
+  // final box = find.byKey(ValueKey<String>('layout-preview-tile-$id'));
+  // final decoration = tester.widget<Container>(box).decoration! as BoxDecoration;
+  // return decoration.border! as Border;
+  return _previewDecoration(tester, id).border! as Border;
+}
+
+// FB Changed (20261227): the full decoration of the editor tile row of one
+// tile, so tests can check its fill and corner radius too.
+BoxDecoration _rowDecoration(WidgetTester tester, String id) {
+  final row = find.byKey(ValueKey<String>('layout-editor-tile-$id'));
+  return tester.widget<Container>(row).decoration! as BoxDecoration;
+}
+
+// FB Changed (20261227): the full decoration of one tile in the layout
+// preview.
+BoxDecoration _previewDecoration(WidgetTester tester, String id) {
   final box = find.byKey(ValueKey<String>('layout-preview-tile-$id'));
-  final decoration = tester.widget<Container>(box).decoration! as BoxDecoration;
-  return decoration.border! as Border;
+  return tester.widget<Container>(box).decoration! as BoxDecoration;
 }

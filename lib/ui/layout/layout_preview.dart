@@ -29,11 +29,33 @@ const List<Color> layoutPreviewColors = <Color>[
   Color(0xFFE599F7),
 ];
 
-/// FB Changed (20261227): the border color of the tile at [index] on its page.
-/// The editor tile rows and the preview use this same function, so their
-/// borders match.
+// FB Changed (20261227): the accent color now also tints the fill, not only
+// the border. The old doc lines are kept, commented, for history.
+// /// FB Changed (20261227): the border color of the tile at [index] on its page.
+// /// The editor tile rows and the preview use this same function, so their
+// /// borders match.
+/// FB Changed (20261227): the accent color of the tile at [index] on its page.
+/// The editor tile rows and the preview use this same color for their border
+/// and fill.
 Color layoutPreviewColor(int index) =>
     layoutPreviewColors[index % layoutPreviewColors.length];
+
+/// FB Changed (20261227): the fill tint and corner radius of the preview
+/// tiles. The editor tile rows use these same values, so their fill and
+/// corners match the preview.
+const double layoutPreviewFillOpacity = 0.16;
+const double layoutPreviewCornerRadius = 3;
+
+/// FB Changed (20261227): the full decoration of a tile in the preview and of
+/// its row in the layout editor: a 2 px border in [color], a fill tinted with
+/// [color] and the preview corner radius. One helper keeps both in step.
+BoxDecoration layoutPreviewTileDecoration(Color color) {
+  return BoxDecoration(
+    color: color.withValues(alpha: layoutPreviewFillOpacity),
+    border: Border.all(color: color, width: 2),
+    borderRadius: BorderRadius.circular(layoutPreviewCornerRadius),
+  );
+}
 
 class LayoutPreview extends StatelessWidget {
   const LayoutPreview({
@@ -290,11 +312,22 @@ class _PreviewWindow extends StatelessWidget {
       height: height,
       child: Container(
         key: ValueKey<String>('layout-preview-tile-${tile.id}'),
+        // FB Changed (20261227): the whole decoration now comes from the shared
+        // helper, so the editor rows use this exact same style. The old block
+        // is kept, commented, for history.
+        /*
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.16),
+          // FB Changed (20261227): the fill tint and corner radius come from
+          // the shared values so the editor rows match the preview. The old
+          // lines are kept, commented, for history.
+          // color: color.withValues(alpha: 0.16),
+          color: color.withValues(alpha: layoutPreviewFillOpacity),
           border: Border.all(color: color, width: 2),
-          borderRadius: BorderRadius.circular(3),
+          // borderRadius: BorderRadius.circular(3),
+          borderRadius: BorderRadius.circular(layoutPreviewCornerRadius),
         ),
+        */
+        decoration: layoutPreviewTileDecoration(color),
       ),
     );
   }

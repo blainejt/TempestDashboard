@@ -142,7 +142,7 @@ The built-in layout **Console** has three pages: **Main**, **Storms** and **Sky*
 | Local radar | No | A radar loop from the nearest NWS radar station, with county lines, state lines and major roads on top. The app downloads the official NOAA/NWS NEXRAD Level 2 file and draws the super-resolution base reflectivity at tilt 1 on this device. Press the tile for a large view. |
 | Satellite | No | A satellite cloud loop. Press the tile for a large view. |
 | Tropical storms | No | Active tropical storms, with position, strength and the time of the last data. |
-| Air quality | No | The nearest OpenAQ station, with PM2.5 and PM10 values and an air quality band. This tile needs a free OpenAQ key. |
+| Air quality | No | The nearest OpenAQ station within 25 km that has a current PM2.5 or PM10 reading, with the values and an air quality band. The large value is PM2.5 and PM10 shows on the next line; No reading shows when there is no PM value. A reading older than 24 hours does not count. This tile needs a free OpenAQ key. |
 | Clock | No | The local time and date. The seconds on this tile are an option. |
 | Source status | No | The state of every data source. |
 | Spacer | No | Empty space, to end a row or leave a gap. |
@@ -179,6 +179,10 @@ The built-in layout **Console** has three pages: **Main**, **Storms** and **Sky*
 
 <!-- FB Changed (20261225): the row now says the North Pole globe is zoomed in on the Arctic. The old row is kept, commented, for history.
 | Santa tracker | No | Santa Claus on a globe. At the North Pole before and after the trip, the globe shows a bird's-eye view centered on the North Pole. During the trip the globe is centered on Santa and shows the real shape of the Earth without the stretch of a flat map. Before the trip starts, the tile shows Santa at the North Pole with a countdown to takeoff. The trip starts at 10:00 UTC on 24 December, when 25 December begins in the first time zone, and lasts 25 hours. During the trip the tile shows Santa where he is now, the city he is in or the next city, the time he leaves the city and the time he arrives at the next city in your clock, a countdown to his arrival or departure, and the presents delivered. After the trip the tile shows Santa back at the North Pole with the presents delivered and the time of the next takeoff. When a latitude and longitude is in use, the tile says the time until Santa reaches that place, or says when Santa is at that place now. The time uses the closest point of the route ahead to that place, and after the trip it uses the next trip. The map fills all the room the words do not need on every tile shape, and on a short one column tile the map sits above the words. The position is calculated on this device from the Google Santa Tracker route. A short note under the values says when the saved route or the built-in route is in use. A built-in route keeps the tile working when the feed is not available. |
+-->
+
+<!-- FB Changed (20261227): the Air quality row now matches the tile help, with the 25 km limit, the 24 hour reading limit and No reading. The old row is kept, commented, for history.
+| Air quality | No | The nearest OpenAQ station, with PM2.5 and PM10 values and an air quality band. This tile needs a free OpenAQ key. |
 -->
 
 <!-- FB Changed (20261225): the tiles table has a Needs a Tempest station column now. -->

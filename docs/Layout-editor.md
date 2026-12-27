@@ -42,6 +42,11 @@ The **Save layout** button sits in the fixed header, so it stays in place while 
 <!-- FB Changed (20261223): added the no-tile page rule and layout fill order. -->
 A page with no tiles cannot be saved; add a tile or remove the page. Tiles fill the page in their list order, left to right and top to bottom, with no holes. Use a **Spacer** tile to end a row or leave a gap.
 
+<!-- FB Changed (20261227): added the preview description from the current app help. -->
+## Preview
+
+The editor shows a no-data **Preview** of the current page inside a frame the size of the current app window. Each tile has a colored border, a tinted fill and rounded corners, and the tile row in the list matches them. The preview follows the window size, the tile order and page changes as you edit. On a narrow or short window, **Show preview** and **Hide preview** switch it on and off.
+
 ## Built-in layouts
 
 - **Console** has three pages: **Main**, **Storms** and **Sky**.
