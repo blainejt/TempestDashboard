@@ -80,8 +80,11 @@ cp -a files/. "${SETUP_DIR}/"
 # TEMPEST_URL="https://github.com/blainejt/TempestDashboard/releases/download/v0.7.4/tempest-dashboard-0.7.4-linux-arm64.tar.gz"
 # TEMPEST_SHA256="e7617ae76d4dee69e0e50894d2a58a0ec254b2e7fed7302884d448c19f89fcf5"
 # FB Changed (20261227): the stage now uses the published 0.8.1 arm64 file and its SHA-256. The old lines are kept, commented, for history.
-TEMPEST_URL="https://github.com/blainejt/TempestDashboard/releases/download/v0.8.1/tempest-dashboard-0.8.1-linux-arm64.tar.gz"
-TEMPEST_SHA256="e445109914f85c3814e5dadeae4a6582f7d1173a21937b4ea670acc3f9512dd3"
+# TEMPEST_URL="https://github.com/blainejt/TempestDashboard/releases/download/v0.8.1/tempest-dashboard-0.8.1-linux-arm64.tar.gz"
+# TEMPEST_SHA256="e445109914f85c3814e5dadeae4a6582f7d1173a21937b4ea670acc3f9512dd3"
+# FB Changed (20261227): the stage now uses the published 0.8.2 arm64 file and its SHA-256. The old lines are kept, commented, for history.
+TEMPEST_URL="https://github.com/blainejt/TempestDashboard/releases/download/v0.8.2/tempest-dashboard-0.8.2-linux-arm64.tar.gz"
+TEMPEST_SHA256="f14ad0ef9a7ec7279b17eb661c7cf7f10e1df26da7cd0fac5bb2d8a0a3c333ca"
 
 curl -fsSL --retry 3 -o "${SETUP_DIR}/tempest-dashboard.tar.gz" "${TEMPEST_URL}"
 echo "${TEMPEST_SHA256}  ${SETUP_DIR}/tempest-dashboard.tar.gz" | sha256sum -c -
