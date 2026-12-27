@@ -395,7 +395,11 @@ class _LocationEditorState extends State<LocationEditor> {
             child: Text(
               hasDefault
                   ? 'Using default location: $defaultLat, $defaultLon'
-                  : 'No default location set',
+                  // FB Changed (20261226): the empty default hint points to the
+                  // station shortcut and Settings. The old line is kept,
+                  // commented, for history.
+                  // : 'No default location set',
+                  : 'No default location set. Use station location above or Settings.',
               key: ValueKey<String>('tile-location-hint-${widget.tile.id}'),
               style: const TextStyle(fontSize: 11, color: Colors.white60),
             ),

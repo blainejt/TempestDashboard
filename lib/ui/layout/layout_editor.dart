@@ -32,6 +32,8 @@ import '../scroll_area.dart';
 import 'location_editor.dart';
 import 'station_picker.dart';
 import 'layout_spec.dart';
+// FB Changed (20261226): the no-data preview next to the tile list.
+import 'layout_preview.dart';
 
 class LayoutEditorScreen extends ConsumerStatefulWidget {
   const LayoutEditorScreen({super.key});
@@ -49,6 +51,9 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
   int _page = 0;
   int _nextId = 1;
   bool _saving = false;
+  // FB Changed (20261226): null follows the default visibility rule; true or
+  // false is the owner's Preview button choice. This line is new.
+  bool? _previewOpen;
   // FB Changed (20261214): the state when the editor opened. A different
   // signature means unsaved changes.
   late final String _initialSignature;
@@ -57,7 +62,11 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
   void initState() {
     super.initState();
     final current = ref.read(appControllerProvider).layout;
-    _layout = _copy(current) ?? _emptyLayout();
+    // FB Changed (20261226): sort each page into dashboard display order when
+    // the editor opens, so the list order matches the tiles on screen. The old
+    // assignment line is kept, commented, for history.
+    // _layout = _copy(current) ?? _emptyLayout();
+    _layout = _sortPagesForEditing(_copy(current) ?? _emptyLayout());
     // A saved custom layout keeps its name; a built-in copy gets a clear name
     // so the Settings list does not show two identical entries.
     _name = TextEditingController(
@@ -112,6 +121,34 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
     }
   }
 
+  /// FB Changed (20261226): the dashboard draws tiles at their x and y. Sort
+  /// the editor list by the top edge, then the left edge, so a saved layout
+  /// whose list order differs from its positions shows the real order. Tiles
+  /// with equal positions keep their saved order.
+  static LayoutSpec _sortPagesForEditing(LayoutSpec layout) {
+    List<TileSpec> sortedTiles(List<TileSpec> tiles) {
+      final indexed = tiles.asMap().entries.toList(growable: false);
+      indexed.sort((a, b) {
+        final byY = a.value.y.compareTo(b.value.y);
+        if (byY != 0) {
+          return byY;
+        }
+        final byX = a.value.x.compareTo(b.value.x);
+        if (byX != 0) {
+          return byX;
+        }
+        return a.key.compareTo(b.key);
+      });
+      return indexed.map((entry) => entry.value).toList(growable: false);
+    }
+
+    return layout.copyWith(
+      pages: layout.pages
+          .map((page) => page.copyWith(tiles: sortedTiles(page.tiles)))
+          .toList(growable: false),
+    );
+  }
+
   static LayoutSpec _emptyLayout() {
     return const LayoutSpec(
       id: 'custom',
@@ -150,6 +187,11 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
   /// Pack tiles in their list order. Each tile goes as far left as possible,
   /// under the shortest column span. This removes holes after add, remove and
   /// resize, without a drag-and-drop layer.
+  /// FB Changed (20261226): the pack keeps the editor list order visible on
+  /// the page. A later tile never goes above the previous tile's top edge and,
+  /// on the same top edge, never left of the previous left edge. The old doc
+  /// lines above are kept, commented, for history. The old pack chose any
+  /// lowest hole, so a later tile could appear beside or above an earlier one.
   List<TileSpec> _pack(List<TileSpec> tiles) {
     // FB Changed (20261223): packing now works in half grid steps, so a tile
     // can be 2.5 columns wide or 2.5 rows tall. A whole-number layout packs
@@ -188,6 +230,10 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
     final halfColumns = columns * unitsPerColumn;
     final heights = List<int>.filled(halfColumns, 0);
     final result = <TileSpec>[];
+    // FB Changed (20261226): top-left of the previous tile in half steps. A
+    // later tile is placed after it in reading order. These lines are new.
+    var lastX = 0;
+    var lastY = 0;
     for (final tile in tiles) {
       // final wHalf = math.max(1, math.min(halfColumns, (tile.w * 2).round()));
       // final hHalf = math.max(1, (tile.h * 2).round());
@@ -202,6 +248,17 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
         var y = 0;
         for (var i = x; i < x + wHalf; i++) {
           y = math.max(y, heights[i]);
+        }
+        // FB Changed (20261226): lift a candidate that would break the reading
+        // order. To the left of the previous tile it starts one half step
+        // lower; to the right or on the same left edge it never starts above
+        // the previous top edge. The old candidate test is kept, commented,
+        // for history. The loop above is unchanged; the lines below are new.
+        // if (y < bestY) {
+        if (x < lastX) {
+          y = math.max(y, lastY + 1);
+        } else {
+          y = math.max(y, lastY);
         }
         if (y < bestY) {
           bestY = y;
@@ -224,6 +281,9 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
       for (var i = bestX; i < bestX + wHalf; i++) {
         heights[i] = bestY + hHalf;
       }
+      // FB Changed (20261226): remember this tile for the next list tile.
+      lastX = bestX;
+      lastY = bestY;
     }
     return result;
   }
@@ -710,9 +770,22 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
     return options;
   }
 
+  // FB Changed (20261226): true when the editor window has room for the
+  // preview by default: a wide desktop window gives it a side column, and a
+  // tall window gives it a small pane above the list. On a narrow, short
+  // window the Preview button opens it, so it stays available on every
+  // supported window size.
+  static bool _previewByDefault(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
+    return screen.width >= 885 || screen.height >= 760;
+  }
+
   @override
   Widget build(BuildContext context) {
     final page = _currentPage;
+    // FB Changed (20261226): the effective preview state, for the body and the
+    // Preview button label. This line is new.
+    final showPreview = _previewOpen ?? _previewByDefault(context);
     // FB Changed (20261214): the dialog asks before it closes with unsaved
     // changes, including the system back key. The old return is kept for
     // history.
@@ -884,7 +957,13 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
             ),
             const Divider(height: 16),
             Expanded(
-              child: page.tiles.isEmpty
+              // FB Changed (20261226): the body gives the tile list and the
+              // no-data layout preview their space. The old child line is kept,
+              // commented, for history.
+              // child: page.tiles.isEmpty
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final list = page.tiles.isEmpty
                   ? Center(
                       child: Text(
                         'This page has no tiles.\nUse Add tile below.',
@@ -966,7 +1045,27 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
                       },
                     ),
                     // FB Changed (20261220): closes ScrollArea.
-                    ),
+                    // FB Changed (20261226): the old closing line was `),` as
+                    // the old child argument. It is kept, commented, for
+                    // history.
+                    // ),
+                    )
+                  // FB Changed (20261226): the list is one child of the new
+                  // body layout, which adds the preview pane.
+                  ;
+                  // FB Changed (20261226): the preview visibility comes from the
+                  // Preview button and the window size. The old call line is
+                  // kept, commented, for history.
+                  // return _editorBody(context, constraints, page, list);
+                  return _editorBody(
+                    context,
+                    constraints,
+                    page,
+                    list,
+                    showPreview,
+                  );
+                },
+              ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 8, 18, 14),
@@ -1007,6 +1106,18 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
                     icon: const Icon(Icons.add, size: 18),
                     label: const Text('Add tile'),
                   ),
+                  // FB Changed (20261226): the Preview button makes the preview
+                  // reachable on a narrow or short window, and hides it when
+                  // the extra room is wanted for the tile rows. It is an icon
+                  // button so the footer fits a narrow window. This button is
+                  // new.
+                  IconButton(
+                    key: const Key('layout-preview-toggle'),
+                    onPressed: () =>
+                        setState(() => _previewOpen = !showPreview),
+                    tooltip: showPreview ? 'Hide preview' : 'Show preview',
+                    icon: const Icon(Icons.preview_outlined, size: 20),
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
@@ -1040,6 +1151,91 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
         ),
       ),
       ),
+    );
+  }
+
+  // FB Changed (20261226): puts the no-data preview beside the tile list on a
+  // wide dialog, or above the list on a narrow one. The preview always shows
+  // the current page with the tile sizes and positions being edited.
+  Widget _editorBody(
+    BuildContext context,
+    BoxConstraints constraints,
+    PageSpec page,
+    Widget list,
+    // FB Changed (20261226): the preview visibility from the Preview button
+    // and the window size. This parameter is new.
+    bool showPreview,
+  ) {
+    // FB Changed (20261226): side-by-side needs enough width for the tile row
+    // to keep its wide controls. The pane narrows on a smaller window. The old
+    // threshold and fixed width are kept, commented, for history.
+    // final wide = constraints.maxWidth >= 680;
+    final paneWidth = math.max(
+      180.0,
+      math.min(300.0, constraints.maxWidth - 665.0),
+    );
+    final wide = constraints.maxWidth >= 845;
+    // FB Changed (20261226): Hide preview gives the full width to the tile
+    // list. These lines are new.
+    if (!showPreview) {
+      return list;
+    }
+    if (wide) {
+      final frameMax = math.max(
+        24.0,
+        math.min(170.0, constraints.maxHeight - 64.0),
+      );
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Expanded(child: list),
+          const VerticalDivider(width: 1),
+          SizedBox(
+            // FB Changed (20261226): the old fixed width is kept, commented,
+            // for history.
+            // width: 300,
+            width: paneWidth,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+              child: LayoutPreview(
+                page: page,
+                grid: _layout.grid,
+                maxFrameHeight: frameMax,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    // FB Changed (20261226): the stacked preview also runs on a short window
+    // when the Preview button asks for it; its box scrolls inside the space it
+    // gets. The old guard is kept, commented, for history.
+    // if (constraints.maxHeight < 430) {
+    //   return list;
+    // }
+    final stackedFrame = math.max(
+      24.0,
+      math.min(130.0, constraints.maxHeight * 0.3),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: math.max(64.0, constraints.maxHeight * 0.45),
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+            child: LayoutPreview(
+              page: page,
+              grid: _layout.grid,
+              maxFrameHeight: stackedFrame,
+            ),
+          ),
+        ),
+        const Divider(height: 1),
+        Expanded(child: list),
+      ],
     );
   }
 

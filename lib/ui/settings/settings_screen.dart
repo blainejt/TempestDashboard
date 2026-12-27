@@ -26,6 +26,9 @@ import '../../core/app_info.dart';
 // FB Changed (20261221): the report block at the top of Settings reads and
 // deletes local error reports and opens the report window.
 import '../../core/report.dart';
+// FB Changed (20261226): the station point filter uses the shared coordinate
+// checks. This import is new.
+import '../../core/saved_location.dart';
 import '../../core/share_code.dart';
 import '../../core/time_format.dart';
 // FB Changed (20261226): weather station accounts and their add/edit dialog.
@@ -43,6 +46,9 @@ import '../../state/providers.dart';
 import '../about/about_dialog.dart';
 import '../help/help_window.dart';
 import '../layout/layout_editor.dart';
+// FB Changed (20261226): the default location can copy a station point from
+// the sorted station listings of the layout station picker.
+import '../layout/station_picker.dart';
 // FB Changed (20261221): the report block opens the one report window.
 import '../report/report_dialog.dart';
 // FB Changed (20261220): the Settings content now scrolls inside a wide,
@@ -495,6 +501,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 ],
               ),
+              // FB Changed (20261226): a station shortcut under the two
+              // coordinate fields copies a saved station point into them.
+              const SizedBox(height: 8),
+              _stationLocationPicker(controller),
               // FB Changed (20261226): the helper text says the default point is
               // for tiles without their own point. The old text is kept,
               // commented, for history.
@@ -1610,6 +1620,83 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       text = text.substring(0, text.length - 1);
     }
     return text == '-0' ? '0' : text;
+  }
+
+  // FB Changed (20261226): the default location drops down that copies one
+  // saved station point into the latitude and longitude fields. Only stations
+  // with valid coordinates are listed. Save and close keeps the copied point.
+  Widget _stationLocationPicker(AppController controller) {
+    final stations = sortedStationListings(controller)
+        // FB Changed (20261226): use the shared coordinate checks. The old
+        // filter lines are kept, commented, for history.
+        // .where(
+        //   (listing) =>
+        //       listing.latitude.isFinite &&
+        //       listing.longitude.isFinite &&
+        //       listing.latitude >= -90 &&
+        //       listing.latitude <= 90 &&
+        //       listing.longitude >= -180 &&
+        //       listing.longitude <= 180,
+        // )
+        .where(
+          (listing) =>
+              isValidLatitude(listing.latitude) &&
+              isValidLongitude(listing.longitude),
+        )
+        .toList(growable: false);
+    return DropdownButtonFormField<String>(
+      // FB Changed (20261226): the key follows the station list, so removing
+      // or editing an account resets a selected value that is no longer in the
+      // items instead of tripping the dropdown assertion. The old fixed key is
+      // kept, commented, for history.
+      // key: const Key('settings-station-location'),
+      key: ValueKey<String>(
+        'settings-station-location-${stations.map((listing) => listing.key.id).join(',')}',
+      ),
+      initialValue: '',
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: 'Use station location',
+        isDense: true,
+        helperMaxLines: 2,
+        helperText: stations.isEmpty
+            ? 'Add a weather station account to copy its latitude and longitude.'
+            : 'Copies the station latitude and longitude into the fields above.',
+      ),
+      items: <DropdownMenuItem<String>>[
+        DropdownMenuItem<String>(
+          value: '',
+          child: Text(
+            stations.isEmpty ? 'No stations loaded' : 'Choose a station',
+          ),
+        ),
+        for (final listing in stations)
+          DropdownMenuItem<String>(
+            value: listing.key.id,
+            child: Text(
+              stationListingLabel(listing),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
+      onChanged: stations.isEmpty
+          ? null
+          : (value) {
+              if (value == null || value.isEmpty) {
+                return;
+              }
+              for (final listing in stations) {
+                if (listing.key.id != value) {
+                  continue;
+                }
+                setState(() {
+                  _latitude.text = _coordinateText(listing.latitude);
+                  _longitude.text = _coordinateText(listing.longitude);
+                });
+                return;
+              }
+            },
+    );
   }
 
   // FB Changed (20261222): reads the Location fields. Both empty clears the

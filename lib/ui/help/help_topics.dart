@@ -108,8 +108,14 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'it: make a new token in your WeatherFlow account and edit the '
         'account to paste it. Removing an account clears its saved token and '
         'leaves its tiles asking for a station.\n\n'
+        // FB Changed (20261226): mention the station shortcut under Default
+        // location. The old final lines are kept, commented, for history.
+        // 'Pick the station for each Tempest tile in the layout editor. The '
+        // 'tile setup lists the stations from every saved account.',
         'Pick the station for each Tempest tile in the layout editor. The '
-        'tile setup lists the stations from every saved account.',
+        'tile setup lists the stations from every saved account. Under '
+        'Default location in Settings, pick Use station location to copy a '
+        'station point into the latitude and longitude fields.',
   ),
   // FB Changed (20261222): help for the new Location section.
   'location': HelpTopic(
@@ -154,8 +160,14 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'this tile.\n\n'
         'Type decimal degrees: latitude from -90 to 90 and longitude from -180 '
         'to 180. South and west are negative. To get the numbers, open Google '
+        // FB Changed (20261226): mention the station shortcut under Default
+        // location. The old final lines are kept, commented, for history.
+        // 'Maps or Bing Maps, right-click the place and click the latitude and '
+        // 'longitude numbers, then paste them in.',
         'Maps or Bing Maps, right-click the place and click the latitude and '
-        'longitude numbers, then paste them in.',
+        'longitude numbers, then paste them in. Under Default location, pick '
+        'Use station location to copy a saved station point into the fields, '
+        'then press Save and close.',
         // FB Changed (20261226): the old body lines below the new body are
         // kept, commented, for history.
         /*
@@ -521,9 +533,19 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'scroll the tile list. The X asks before it closes if a change is '
         'not saved. A page with no tiles cannot be saved; add a tile or '
         'remove the page.\n\n'
+        // FB Changed (20261226): describe the no-data preview and its toggle.
+        // The old final lines are kept, commented, for history.
+        // 'Tiles fill the page in their list order, left to right and top to '
+        // 'bottom, with no holes. Use a Spacer tile to end a row or leave a '
+        // 'gap.',
         'Tiles fill the page in their list order, left to right and top to '
         'bottom, with no holes. Use a Spacer tile to end a row or leave a '
-        'gap.',
+        'gap.\n\n'
+        'Preview: shows the page with no data, inside a frame the size of the '
+        'current app window. Each tile has a colored border, and the preview '
+        'follows width, height, order and page changes as you edit. On a '
+        'narrow or short window, Show preview and Hide preview switch it on '
+        'and off.',
   ),
   'tileoptions': HelpTopic(
     title: 'Tile controls',

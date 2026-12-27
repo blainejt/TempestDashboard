@@ -640,6 +640,272 @@ void main() {
     expect(byId('rain_d').h, 2);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  // FB Changed (20261226): the editor shows a small no-data preview at the
+  // current window size. Neighboring tiles get different border colors, and a
+  // size change updates the preview tile at once.
+  testWidgets('the layout editor shows a live no-data preview', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 700);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support =
+        Directory.systemTemp.createTempSync('tempest_editor_preview');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    controller.layout = const LayoutSpec(
+      id: 'test',
+      name: 'Test layout',
+      grid: GridSpec(columns: 12, rowHeight: 82, gap: 8, padding: 12),
+      pages: <PageSpec>[
+        PageSpec(
+          id: 'main',
+          name: 'Main',
+          tiles: <TileSpec>[
+            TileSpec(
+              id: 'a',
+              type: 'clock',
+              title: 'A',
+              x: 0,
+              y: 0,
+              w: 4,
+              h: 2,
+            ),
+            TileSpec(
+              id: 'b',
+              type: 'clock',
+              title: 'B',
+              x: 4,
+              y: 0,
+              w: 4,
+              h: 2,
+            ),
+          ],
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          appControllerProvider.overrideWith((ref) => controller),
+        ],
+        child: const MaterialApp(home: LayoutEditorScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('layout-preview')), findsOneWidget);
+    expect(find.text('Window 1000 × 700'), findsOneWidget);
+    final first = find.byKey(
+      const ValueKey<String>('layout-preview-tile-a'),
+    );
+    final second = find.byKey(
+      const ValueKey<String>('layout-preview-tile-b'),
+    );
+    expect(first, findsOneWidget);
+    expect(second, findsOneWidget);
+    final firstBorder =
+        (tester.widget<Container>(first).decoration! as BoxDecoration).border!
+            as Border;
+    final secondBorder =
+        (tester.widget<Container>(second).decoration! as BoxDecoration).border!
+            as Border;
+    expect(firstBorder.top.color, isNot(secondBorder.top.color));
+    final before = tester.getSize(first);
+    final wPlus = _stepperButtonIn('a', 'W', Icons.add);
+    await tester.ensureVisible(wPlus);
+    await tester.pump();
+    await tester.tap(wPlus);
+    await tester.pump();
+    final after = tester.getSize(first);
+    expect(after.width, greaterThan(before.width));
+    // FB Changed (20261226): the Preview button hides and shows the pane.
+    await tester.tap(find.byKey(const Key('layout-preview-toggle')));
+    await tester.pump();
+    expect(find.byKey(const Key('layout-preview')), findsNothing);
+    expect(find.byTooltip('Show preview'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('layout-preview-toggle')));
+    await tester.pump();
+    expect(find.byKey(const Key('layout-preview')), findsOneWidget);
+    expect(find.byTooltip('Hide preview'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // FB Changed (20261226): on a narrow, short window the preview starts hidden
+  // so the tile rows keep their room, and the Preview button opens it with the
+  // current window size.
+  testWidgets('the preview button opens the preview on a small window', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support =
+        Directory.systemTemp.createTempSync('tempest_editor_preview_small');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    controller.layout = const LayoutSpec(
+      id: 'test',
+      name: 'Test layout',
+      grid: GridSpec(columns: 12, rowHeight: 82, gap: 8, padding: 12),
+      pages: <PageSpec>[
+        PageSpec(
+          id: 'main',
+          name: 'Main',
+          tiles: <TileSpec>[
+            TileSpec(
+              id: 'a',
+              type: 'clock',
+              title: 'A',
+              x: 0,
+              y: 0,
+              w: 4,
+              h: 2,
+            ),
+          ],
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          appControllerProvider.overrideWith((ref) => controller),
+        ],
+        child: const MaterialApp(home: LayoutEditorScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('layout-preview')), findsNothing);
+    expect(find.byTooltip('Show preview'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('layout-preview-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('layout-preview')), findsOneWidget);
+    expect(find.text('Window 800 × 600'), findsOneWidget);
+    expect(find.byTooltip('Hide preview'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // FB Changed (20261226): the editor list follows the dashboard display order
+  // (top edge, then left edge) when a saved layout lists its tiles differently,
+  // and reordering keeps the packed positions in that same order.
+  testWidgets('the layout editor list and packed tiles keep display order', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support =
+        Directory.systemTemp.createTempSync('tempest_editor_order');
+    addTearDown(() => support.deleteSync(recursive: true));
+    // FB Changed (20261226): the save needs the profile and layout folders.
+    for (final name in <String>[
+      'layouts',
+      'themes',
+      'sources',
+      'secrets',
+      'logs',
+    ]) {
+      Directory('${support.path}/$name').createSync(recursive: true);
+    }
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    controller.layout = const LayoutSpec(
+      id: 'test',
+      name: 'Test layout',
+      grid: GridSpec(columns: 12, rowHeight: 82, gap: 8, padding: 12),
+      pages: <PageSpec>[
+        PageSpec(
+          id: 'main',
+          name: 'Main',
+          tiles: <TileSpec>[
+            TileSpec(
+              id: 'a',
+              type: 'spacer',
+              title: 'A',
+              x: 0,
+              y: 0,
+              w: 8,
+              h: 2,
+            ),
+            TileSpec(
+              id: 'b',
+              type: 'spacer',
+              title: 'B',
+              x: 0,
+              y: 2,
+              w: 6,
+              h: 2,
+            ),
+            TileSpec(
+              id: 'c',
+              type: 'spacer',
+              title: 'C',
+              x: 8,
+              y: 0,
+              w: 3,
+              h: 3,
+            ),
+          ],
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          appControllerProvider.overrideWith((ref) => controller),
+        ],
+        child: const MaterialApp(home: LayoutEditorScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final rowA = tester.getTopLeft(find.byKey(const ValueKey<String>('a')));
+    final rowB = tester.getTopLeft(find.byKey(const ValueKey<String>('b')));
+    final rowC = tester.getTopLeft(find.byKey(const ValueKey<String>('c')));
+    expect(rowA.dy, lessThan(rowC.dy));
+    expect(rowC.dy, lessThan(rowB.dy));
+    final moveC = find.descendant(
+      of: find.byKey(const ValueKey<String>('c')),
+      matching: find.byTooltip('Move down'),
+    );
+    await tester.ensureVisible(moveC);
+    await tester.pump();
+    await tester.tap(moveC);
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Save layout'));
+    await tester.pump();
+    for (var i = 0; i < 80; i++) {
+      final current = controller.layout;
+      if (current != null && current.id == 'custom') {
+        break;
+      }
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    final saved = controller.layout;
+    expect(saved, isNotNull);
+    final tiles = saved!.pages.first.tiles;
+    expect(tiles.map((tile) => tile.id).toList(), <String>['a', 'b', 'c']);
+    expect(tiles[1].y, 2.0);
+    expect(tiles[2].y, 2.0);
+    expect(tiles[2].x, greaterThan(tiles[1].x));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }
 
 // FB Changed (20261223): open the layout editor with one temperature tile of

@@ -419,6 +419,53 @@ void main() {
     expect(controller.tempestStations.first.key.id, 'wf-2:222');
   });
 
+  // FB Changed (20261226): adding a station fills an empty default location
+  // with the first valid station point, but a location the owner typed stays.
+  test('adding a station fills only an empty default location', () async {
+    final support =
+        Directory.systemTemp.createTempSync('tempest_catalog_fill_location');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final mock = MockClient((request) async {
+      final token = request.url.queryParameters['token'];
+      if (request.url.path.endsWith('/stations')) {
+        return _json(<String, dynamic>{
+          'stations': <dynamic>[
+            _homeStation(token == 'tok-a' ? 111 : 222, 'S', <int>[1001]),
+          ],
+        });
+      }
+      return _json(<String, dynamic>{}, 404);
+    });
+    final controller = makeController(
+      support,
+      (token, model) =>
+          WeatherFlowClient(token: token, stationModel: model, client: mock),
+    );
+    addTearDown(() async {
+      controller.dispose();
+      await pumpEventQueue(times: 10);
+    });
+    await controller.updateLocation(latitude: 12.0, longitude: -45.0);
+    await controller.addWeatherStation(
+      brand: 'weatherflow',
+      model: 'tempest_home',
+      label: 'Home',
+      credentials: <String, String>{'token': 'tok-a'},
+    );
+    expect(controller.profile.latitude, 12.0);
+    expect(controller.profile.longitude, -45.0);
+    await controller.updateLocation();
+    expect(controller.profile.latitude, isNull);
+    await controller.addWeatherStation(
+      brand: 'weatherflow',
+      model: 'tempest_home',
+      label: 'Cabin',
+      credentials: <String, String>{'token': 'tok-b'},
+    );
+    expect(controller.profile.latitude, closeTo(40.222, 0.000001));
+    expect(controller.profile.longitude, closeTo(-89.0, 0.000001));
+  });
+
   test('station keys parse and round trip', () {
     final key = StationKey.parse('wf-1:111');
     expect(key, isNotNull);

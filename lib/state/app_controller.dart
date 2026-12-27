@@ -1944,8 +1944,42 @@ class AppController extends ChangeNotifier {
       _sourceTokens[source.id] = sourceToken;
       profile.stationSources.add(source);
       stationCatalog.replaceStations(source, stations);
+      // FB Changed (20261226): when the default location is still empty, the
+      // first valid station of the new account fills it, like the old station
+      // lookup did. A location the owner typed stays. These lines are new.
+      var filledDefaultLocation = false;
+      if (profile.latitude == null && profile.longitude == null) {
+        for (final item in stations) {
+          if (!isValidLatitude(item.latitude) ||
+              !isValidLongitude(item.longitude)) {
+            continue;
+          }
+          profile
+            ..latitude = item.latitude
+            ..longitude = item.longitude;
+          filledDefaultLocation = true;
+          break;
+        }
+      }
       await _saveProfile();
       _syncActiveStationRuntimes();
+      // FB Changed (20261226): a filled default point must reach the location
+      // tiles and their polls now, not at the next app start. The guard and
+      // its lines are new; the old notify line below stays.
+      if (filledDefaultLocation) {
+        final currentLayout = layout;
+        final hasLocationTiles =
+            currentLayout != null &&
+            currentLayout.pages.any(
+              (page) => page.tiles.any(
+                (tile) => locationTileTypes.contains(tile.type),
+              ),
+            );
+        if (hasLocationTiles) {
+          _syncLocationRuntimes();
+          _reloadLocationTiles();
+        }
+      }
       notifyListeners();
       return source;
     } on WeatherStationSourceException {

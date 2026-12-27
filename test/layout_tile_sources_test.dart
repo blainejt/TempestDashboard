@@ -24,6 +24,9 @@ import 'package:tempest_dashboard/ui/layout/layout_editor.dart';
 import 'package:tempest_dashboard/ui/layout/layout_spec.dart';
 import 'package:tempest_dashboard/ui/layout/location_editor.dart';
 import 'package:tempest_dashboard/ui/layout/station_picker.dart';
+// FB Changed (20261226): the default location station shortcut test opens
+// Settings.
+import 'package:tempest_dashboard/ui/settings/settings_screen.dart';
 
 // FB Changed (20261226): retry temp folder removal. On Windows a profile file
 // that was just saved can stay locked for a moment.
@@ -412,6 +415,85 @@ void main() {
   // FB Changed (20261226): the station point shortcut and the saved location
   // drop-down run in two tests, because one ProviderScope owns the controller
   // per test tree.
+  // FB Changed (20261226): Settings default location can copy a station point
+  // from a saved account into the fields, and Save and close keeps it.
+  testWidgets('Settings default location can copy a station point', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_t11_settings');
+    addTearDown(() => _removeTempDir(support));
+    final controller = await _makeController(
+      tester,
+      support,
+      accounts: <_Acct>[
+        _Acct('Home', 'tok-a', <Map<String, dynamic>>[
+          _station(111, 'Alpha', 101),
+        ]),
+      ],
+      latitude: 10.0,
+      longitude: 20.0,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          appControllerProvider.overrideWith((ref) => controller),
+        ],
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => const SettingsScreen(),
+                  ),
+                  child: const Text('open settings'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open settings'));
+    await tester.pumpAndSettle();
+    // FB Changed (20261226): the picker key now follows the station list, so
+    // removing an account resets the selected item. The old fixed key finder
+    // is kept, commented, for history.
+    // final picker = find.byKey(const Key('settings-station-location'));
+    final picker = _byKeyPrefix('settings-station-location-').first;
+    await tester.ensureVisible(picker);
+    await tester.pumpAndSettle();
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Alpha — Home').last);
+    await tester.pumpAndSettle();
+    final latField = tester.widget<TextField>(
+      find.byKey(const Key('settings-latitude')),
+    );
+    final lonField = tester.widget<TextField>(
+      find.byKey(const Key('settings-longitude')),
+    );
+    expect(latField.controller!.text, '40.111');
+    expect(lonField.controller!.text, '-89.111');
+    await tester.tap(find.text('Save and close'));
+    await tester.pump();
+    for (
+      var i = 0;
+      i < 80 && find.text('Save and close').evaluate().isNotEmpty;
+      i++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(controller.profile.latitude, closeTo(40.111, 0.000001));
+    expect(controller.profile.longitude, closeTo(-89.111, 0.000001));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('a location tile can copy a station point', (
     WidgetTester tester,
   ) async {
