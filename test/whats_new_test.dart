@@ -153,6 +153,12 @@ void main() {
     );
     await tester.drag(find.byType(ListView), const Offset(0, -2500));
     await tester.pump();
+    // FB Changed (20261227): the 0.8.2 release note makes the list taller, so
+    // a third drag is needed to reach the oldest release. The old line is
+    // kept, commented, for history.
+    // await tester.drag(find.byType(ListView), const Offset(0, -2500));
+    await tester.drag(find.byType(ListView), const Offset(0, -2500));
+    await tester.pump();
     await tester.drag(find.byType(ListView), const Offset(0, -2500));
     await tester.pump();
     expect(

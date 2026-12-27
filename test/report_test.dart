@@ -219,7 +219,9 @@ void main() {
     // expect(piFacts.appLine, contains('v0.7.4 Beta'));
     // FB Changed (20261227): the app version is 0.8.1 now, so the report line shows v0.8.1 Beta. The old line is kept, commented, for history.
     // expect(piFacts.appLine, contains('v0.8.0 Beta'));
-    expect(piFacts.appLine, contains('v0.8.1 Beta'));
+    // FB Changed (20261227): the app version is 0.8.2 now, so the report line shows v0.8.2 Beta. The old line is kept, commented, for history.
+    // expect(piFacts.appLine, contains('v0.8.1 Beta'));
+    expect(piFacts.appLine, contains('v0.8.2 Beta'));
     // expect(piFacts.appLine, contains('build 11'));
     // FB Changed (20261222): the build number is 13 now. The old line is kept,
     // commented, for history.
@@ -246,7 +248,9 @@ void main() {
     // expect(piFacts.appLine, contains('build 25'));
     // FB Changed (20261227): the build number is 27 now. The old line is kept, commented, for history.
     // expect(piFacts.appLine, contains('build 26'));
-    expect(piFacts.appLine, contains('build 27'));
+    // FB Changed (20261227): the build number is 28 now. The old line is kept, commented, for history.
+    // expect(piFacts.appLine, contains('build 27'));
+    expect(piFacts.appLine, contains('build 28'));
 
     final pcFacts = ReportFacts.capture(
       operatingSystem: 'linux',

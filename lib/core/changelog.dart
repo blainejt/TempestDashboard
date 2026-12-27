@@ -26,6 +26,20 @@ class AppRelease {
 /// decreasing version order, so the newest changes are at the top of the
 /// What's new dialog. Add the new version at the top on each release.
 const List<AppRelease> appReleases = <AppRelease>[
+  // FB Changed (20261227): added the 0.8.2 release notes for the hamburger
+  // menu icon in the top bar and the updated help text and docs screenshots.
+  AppRelease(
+    version: '0.8.2',
+    date: '2026-12-27',
+    changes: <String>[
+      'The top bar menu button now shows a three-line hamburger menu '
+          'icon in place of the gear. It opens the same Settings, About '
+          'and What\'s new menu.',
+      'The Help window, README and setup guides now call the top bar '
+          'button the menu button and show the hamburger icon in the '
+          'screenshots.',
+    ],
+  ),
   // FB Changed (20261227): added the 0.8.1 release notes for live Air quality
   // readings, the layout editor preview, the station location fill and the
   // editor tile rows that match the preview.

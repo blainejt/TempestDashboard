@@ -89,7 +89,10 @@ publish_to: 'none'
 # FB Changed (20261227): the version is 0.8.1 with build 27 now. The old
 # line is kept, commented, for history.
 # version: 0.8.0+26
-version: 0.8.1+27
+# FB Changed (20261227): the version is 0.8.2 with build 28 now. The old
+# line is kept, commented, for history.
+# version: 0.8.1+27
+version: 0.8.2+28
 
 environment:
   sdk: '>=3.14.0 <4.0.0'
