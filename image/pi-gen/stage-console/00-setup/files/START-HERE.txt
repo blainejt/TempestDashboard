@@ -24,8 +24,10 @@ TEMPEST DASHBOARD - FIRST SETUP
 1. Double-click "Tempest Dashboard".
 2. Get a WeatherFlow personal access token at
    https://tempestwx.com/settings/tokens
-3. In the app, press the gear icon. Enter your station number and the token.
-   Press "Save and close".
+# FB Changed (20261227): the top bar menu button now shows a hamburger menu icon with three lines. The old lines are kept, commented, for history.
+# 3. In the app, press the gear icon. Enter your station number and the token.
+#    Press "Save and close".
+3. In the app, press the menu button with three lines, then press Settings. Enter your station number and the token. Press "Save and close".
 4. Optional: enter a free OpenAQ key for the Air quality tile.
 Docs: https://tempestdashboard.thenerdgroup.net/
 

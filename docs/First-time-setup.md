@@ -89,9 +89,12 @@ Use digits only.
 ## Step 4: Add your weather station account
 
 <!-- FB Changed (20261226): weather station accounts replace the typed station number and single token. The old steps are kept, commented, for history.
+-->
+<!-- FB Changed (20261227): add the comment close above before the old gear comment so the old steps below stay commented and do not show in the page. -->
 <!-- FB Changed (20261225): the gear icon now opens a menu with Settings first. The old line is kept, commented, for history.
 1. Press the gear icon (**Settings**) at the top right of the app.
 -->
+<!-- FB Changed (20261226): the old steps are kept, commented, for history.
 1. Press the gear icon at the top right of the app, then press **Settings**.
 2. In **Station and credentials**, type your station number in **Station number**.
 3. Paste the token in **WeatherFlow token**. The eye button shows or hides the token. The copy button copies it. **Forget saved token** deletes the token from this PC.
@@ -101,7 +104,10 @@ The app looks up your station with the token. When it finds the station, the top
 
 If the station number or token is wrong, a banner shows the reason. The status strip at the bottom and **Settings**, **Source health** show the state of each data source.
 -->
+<!-- FB Changed (20261227): the menu button now shows a hamburger menu icon with three lines. The old line is kept, commented, for history.
 1. Press the gear icon at the top right of the app, then press **Settings**.
+-->
+1. Press the menu button with three lines at the top right of the app, then press **Settings**.
 2. In **Weather stations**, press **Add weather station**.
 3. Pick the brand and the model (**Tempest Home** or **Tempest One**). Type a name and paste the WeatherFlow token. Press **Add weather station** to save it.
 4. Press **Save and close**. The app reads the station list from the official API of that model and shows the stations in **Weather stations**.
@@ -136,7 +142,10 @@ Then save them in the app:
 <!-- FB Changed (20261225): the gear icon now opens a menu with Settings first. The old line is kept, commented, for history.
 1. Press the gear icon (**Settings**) at the top right of the app.
 -->
+<!-- FB Changed (20261227): the menu button now shows a hamburger menu icon with three lines. The old line is kept, commented, for history.
 1. Press the gear icon at the top right of the app, then press **Settings**.
+-->
+1. Press the menu button with three lines at the top right of the app, then press **Settings**.
 2. In **Location**, paste the first number into **Latitude** and the second number into **Longitude**. They are decimal degrees: **Latitude** from -90 to 90 and **Longitude** from -180 to 180. South and west are negative, for example `-33.8688` and `151.2093` for Sydney.
 3. Press **Save and close**.
 

@@ -423,8 +423,12 @@ delete the `/home/pi` link.
    to fill the screen, or press it again to return to a window.
 2. Make a WeatherFlow token at
    [tempestwx.com/settings/tokens](https://tempestwx.com/settings/tokens).
+<!-- FB Changed (20261227): the top bar menu button now shows a hamburger menu icon with three lines. The old lines are kept, commented, for history.
 3. Press the gear icon in the app. Enter your station number and the token.
    Press **Save and close**.
+-->
+3. Press the menu button with three lines at the top of the app, then press
+   **Settings**. Enter your station number and the token. Press **Save and close**.
 4. Optional: enter a free OpenAQ key for the Air quality tile.
 
 More help: [the user guide](https://tempestdashboard.thenerdgroup.net/) and the

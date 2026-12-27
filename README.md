@@ -505,6 +505,7 @@ title line with the date and the clock with seconds, the version, an **Edit
 layout** button and a **Settings** button. On Windows and Linux it also has a full screen button that switches
 between a normal window and full screen.
 -->
+<!-- FB Changed (20261227): the top bar menu button now shows a hamburger menu icon with three lines instead of a gear. The old paragraph is kept, commented, for history.
 The top bar holds the app icon, the station name, buttons for each page, a
 title line with the date and the clock with seconds, the version, an **Edit
 layout** button and a **gear** button. The gear button opens a menu with
@@ -516,6 +517,19 @@ bottom right corner is the scroll bar button, with a large tap target for
 touch screens. It switches the dashboard page scroll bar between the normal
 dynamic bar and a wide bar that always stays visible beside the tiles. Next to
 it, when a newer release exists, is **Click to update**.
+-->
+The top bar holds the app icon, the station name, buttons for each page, a
+title line with the date and the clock with seconds, the version, an **Edit
+layout** button and a **menu** button with three lines. The menu button opens
+a menu with **Settings**, **About** and **What's new**. On Windows and Linux it
+also has a full screen button that switches between a normal window and full
+screen. Until a station is saved, the top bar shows the app name. The strip at
+the bottom of the screen starts with the data age on the far left, before the
+update times of every data source. At the bottom right corner is the scroll
+bar button, with a large tap target for touch screens. It switches the
+dashboard page scroll bar between the normal dynamic bar and a wide bar that
+always stays visible beside the tiles. Next to it, when a newer release
+exists, is **Click to update**.
 
 ### Tiles
 
@@ -658,12 +672,20 @@ Press the gear icon to open Settings. Most changes take effect after you press
 **Save and close**. If you try to close with unsaved changes, the app asks
 first.
 -->
+<!-- FB Changed (20261227): the menu button now shows a hamburger menu icon with three lines. The old paragraph is kept, commented, for history.
 Press the gear icon to open the menu, then press **Settings**. The menu also has
 **About** and **What's new**. **What's new** opens a dialog with the changes in
 every version, newest first, and marks the current version as seen. The same
 dialog opens by itself on the first start of a new version. Most changes take
 effect after you press **Save and close**. If you try to close with unsaved
-changes, the app asks first. The sections are:
+changes, the app asks first.
+-->
+Press the menu button with three lines to open the menu, then press
+**Settings**. The menu also has **About** and **What's new**. **What's new**
+opens a dialog with the changes in every version, newest first, and marks the
+current version as seen. The same dialog opens by itself on the first start of
+a new version. Most changes take effect after you press **Save and close**. If
+you try to close with unsaved changes, the app asks first. The sections are:
 
 - **Report a problem or idea**: at the top of Settings. Opens one report window for bug reports, change requests and new feature ideas. See [Report a problem or idea](#report-a-problem-or-idea).
 - **Station and credentials**: station number, WeatherFlow token, optional
@@ -824,7 +846,10 @@ example `tempestwx.com/station/12345`. Use digits only.
 <!-- FB Changed (20261225): the gear icon now opens a menu with Settings first. The old line is kept, commented, for history.
 1. Press the gear icon (**Settings**) at the top right of the app.
 -->
+<!-- FB Changed (20261227): the menu button now shows a hamburger menu icon with three lines. The old line is kept, commented, for history.
 1. Press the gear icon at the top right of the app, then press **Settings**.
+-->
+1. Press the menu button with three lines at the top right of the app, then press **Settings**.
 2. In **Station and credentials**, type your station number in **Station
    number**.
 3. Paste the token in **WeatherFlow token**. The eye button shows or hides
@@ -866,7 +891,10 @@ Then save them in the app:
 <!-- FB Changed (20261225): the gear icon now opens a menu with Settings first. The old line is kept, commented, for history.
 1. Press the gear icon (**Settings**) at the top right of the app.
 -->
+<!-- FB Changed (20261227): the menu button now shows a hamburger menu icon with three lines. The old line is kept, commented, for history.
 1. Press the gear icon at the top right of the app, then press **Settings**.
+-->
+1. Press the menu button with three lines at the top right of the app, then press **Settings**.
 2. In **Location**, paste the first number into **Latitude** and the second
    number into **Longitude**. They are decimal degrees: **Latitude** from -90
    to 90 and **Longitude** from -180 to 180. South and west are negative, for

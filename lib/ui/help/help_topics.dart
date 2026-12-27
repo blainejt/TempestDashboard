@@ -44,10 +44,17 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // 'requests and new features.',
         'The top of Settings has Report a problem or idea for bugs, change '
         'requests and new features.\n\n'
-        'The gear button in the top bar opens a menu with Settings, About and '
-        'What\'s new. What\'s new opens a dialog with the changes in every '
-        'version, newest first, and it also opens by itself on the first start '
-        'of a new version.',
+        // FB Changed (20261227): the top bar menu button now shows a
+        // hamburger menu icon with three lines. The old lines are kept,
+        // commented, for history.
+        // 'The gear button in the top bar opens a menu with Settings, About and '
+        // 'What\'s new. What\'s new opens a dialog with the changes in every '
+        // 'version, newest first, and it also opens by itself on the first start '
+        // 'of a new version.',
+        'The menu button in the top bar has three lines and opens a menu with '
+        'Settings, About and What\'s new. What\'s new opens a dialog with the '
+        'changes in every version, newest first, and it also opens by itself on '
+        'the first start of a new version.',
   ),
   // FB Changed (20261221): help for the report block and the report window.
   'report': HelpTopic(

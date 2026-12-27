@@ -982,7 +982,12 @@ class _TopBar extends StatelessWidget {
                       PopupMenuButton<String>(
                         key: const Key('top-menu'),
                         tooltip: 'Menu',
-                        icon: const Icon(Icons.settings_outlined),
+                        // FB Changed (20261227): the top bar menu button now
+                        // shows a hamburger menu icon with three lines instead
+                        // of a gear. The old icon line is kept, commented, for
+                        // history.
+                        // icon: const Icon(Icons.settings_outlined),
+                        icon: const Icon(Icons.menu),
                         onSelected: (value) {
                           switch (value) {
                             case 'settings':

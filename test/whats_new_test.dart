@@ -181,7 +181,11 @@ void main() {
 
   // FB Changed (20261225): the gear button opens a menu with Settings, About
   // and What's new, and the dialogs open from the menu.
-  testWidgets('the gear menu opens About and What\'s new',
+  // FB Changed (20261227): the top bar menu button shows a hamburger menu
+  // icon now. The old test name lines are kept, commented, for history.
+  // testWidgets('the gear menu opens About and What\'s new',
+  //     (WidgetTester tester) async {
+  testWidgets('the hamburger menu opens About and What\'s new',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1.0;
@@ -217,6 +221,10 @@ void main() {
     );
     await tester.pump();
     expect(tester.takeException(), isNull);
+    // FB Changed (20261227): the top bar menu button shows a hamburger menu
+    // icon with three lines and not a gear. This check is new.
+    expect(find.byIcon(Icons.menu), findsOneWidget);
+    expect(find.byIcon(Icons.settings_outlined), findsNothing);
     await tester.tap(find.byKey(const Key('top-menu')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
