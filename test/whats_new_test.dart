@@ -151,16 +151,34 @@ void main() {
       find.byKey(const ValueKey<String>('whats-new-version-0.0.1')),
       findsNothing,
     );
-    await tester.drag(find.byType(ListView), const Offset(0, -2500));
-    await tester.pump();
     // FB Changed (20261227): the 0.8.2 release note makes the list taller, so
     // a third drag is needed to reach the oldest release. The old line is
     // kept, commented, for history.
     // await tester.drag(find.byType(ListView), const Offset(0, -2500));
-    await tester.drag(find.byType(ListView), const Offset(0, -2500));
-    await tester.pump();
-    await tester.drag(find.byType(ListView), const Offset(0, -2500));
-    await tester.pump();
+    // FB Changed (20261227): scroll to the oldest release with
+    // scrollUntilVisible instead of fixed drag counts, so longer release notes
+    // do not break this test. The old drag and pump lines are kept, commented,
+    // for history.
+    // await tester.drag(find.byType(ListView), const Offset(0, -2500));
+    // await tester.pump();
+    // await tester.drag(find.byType(ListView), const Offset(0, -2500));
+    // await tester.pump();
+    final oldestRelease = find.byKey(
+      const ValueKey<String>('whats-new-version-0.0.1'),
+    );
+    await tester.scrollUntilVisible(
+      oldestRelease,
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byType(WhatsNewDialog),
+            matching: find.byType(Scrollable),
+          )
+          .last,
+      maxScrolls: 200,
+    );
+    await tester.ensureVisible(oldestRelease);
+    await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey<String>('whats-new-version-0.0.1')),
       findsOneWidget,

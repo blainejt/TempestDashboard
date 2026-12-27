@@ -203,7 +203,23 @@ void main() {
       isNonNegative,
       reason: 'changelog.dart has no active AppRelease entry',
     );
-    final firstEntry = changelogLines.skip(firstIndex).take(12).join('\n');
+    // FB Changed (20261227): read the whole first AppRelease entry until the
+    // next active entry or the end of the list, instead of a fixed 12-line
+    // window, so longer release notes do not break this check. The old fixed
+    // window line is kept, commented, for history.
+    // final firstEntry = changelogLines.skip(firstIndex).take(12).join('\n');
+    var firstEntryEnd = changelogLines.indexWhere(
+      (line) =>
+          RegExp(r'^\s*(?:const\s+)?AppRelease\s*\(').hasMatch(line) ||
+          line.trim() == '];',
+      firstIndex + 1,
+    );
+    if (firstEntryEnd < 0) {
+      firstEntryEnd = changelogLines.length;
+    }
+    final firstEntry = changelogLines
+        .sublist(firstIndex, firstEntryEnd)
+        .join('\n');
     expect(
       _singleValue(
         firstEntry,
