@@ -29,6 +29,12 @@ const List<Color> layoutPreviewColors = <Color>[
   Color(0xFFE599F7),
 ];
 
+/// FB Changed (20261227): the border color of the tile at [index] on its page.
+/// The editor tile rows and the preview use this same function, so their
+/// borders match.
+Color layoutPreviewColor(int index) =>
+    layoutPreviewColors[index % layoutPreviewColors.length];
+
 class LayoutPreview extends StatelessWidget {
   const LayoutPreview({
     super.key,
@@ -262,7 +268,11 @@ class _PreviewWindow extends StatelessWidget {
   }
 
   Widget _tileBox(TileSpec tile, int index, double cell, double scale) {
-    final color = layoutPreviewColors[index % layoutPreviewColors.length];
+    // FB Changed (20261227): the color comes from the shared helper so the
+    // editor rows use the same color. The old line is kept, commented, for
+    // history.
+    // final color = layoutPreviewColors[index % layoutPreviewColors.length];
+    final color = layoutPreviewColor(index);
     final left = tile.x * (cell + grid.gap) * scale;
     final top = tile.y * (grid.rowHeight + grid.gap) * scale;
     final width = math.max(

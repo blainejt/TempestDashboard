@@ -21,6 +21,8 @@ import 'package:tempest_dashboard/state/app_controller.dart';
 import 'package:tempest_dashboard/state/providers.dart';
 // import 'package:tempest_console/ui/layout/layout_editor.dart';
 import 'package:tempest_dashboard/ui/layout/layout_editor.dart';
+// FB Changed (20261227): the preview color helper for the border match checks.
+import 'package:tempest_dashboard/ui/layout/layout_preview.dart';
 // FB Changed (20261216): the layout editor test needs a temperature tile.
 import 'package:tempest_dashboard/ui/layout/layout_spec.dart';
 
@@ -715,6 +717,20 @@ void main() {
         (tester.widget<Container>(second).decoration! as BoxDecoration).border!
             as Border;
     expect(firstBorder.top.color, isNot(secondBorder.top.color));
+    // FB Changed (20261227): each editor row border matches its preview tile
+    // border and the shared palette by tile position on the page.
+    final rowA = _rowBorder(tester, 'a');
+    final rowB = _rowBorder(tester, 'b');
+    expect(rowA.top.color, firstBorder.top.color);
+    expect(rowB.top.color, secondBorder.top.color);
+    // FB Changed (20261227): the side carries the width, not Border. The old
+    // lines are kept, commented, for history.
+    // expect(rowA.width, 2);
+    // expect(rowB.width, 2);
+    expect(rowA.top.width, 2);
+    expect(rowB.top.width, 2);
+    expect(rowA.top.color, layoutPreviewColors[0]);
+    expect(rowB.top.color, layoutPreviewColors[1]);
     final before = tester.getSize(first);
     final wPlus = _stepperButtonIn('a', 'W', Icons.add);
     await tester.ensureVisible(wPlus);
@@ -876,6 +892,14 @@ void main() {
     final rowC = tester.getTopLeft(find.byKey(const ValueKey<String>('c')));
     expect(rowA.dy, lessThan(rowC.dy));
     expect(rowC.dy, lessThan(rowB.dy));
+    // FB Changed (20261227): the row and preview borders use the color of the
+    // tile position on the page.
+    expect(_rowBorder(tester, 'a').top.color, layoutPreviewColors[0]);
+    expect(_rowBorder(tester, 'c').top.color, layoutPreviewColors[1]);
+    expect(_rowBorder(tester, 'b').top.color, layoutPreviewColors[2]);
+    expect(_previewBorder(tester, 'a').top.color, _rowBorder(tester, 'a').top.color);
+    expect(_previewBorder(tester, 'c').top.color, _rowBorder(tester, 'c').top.color);
+    expect(_previewBorder(tester, 'b').top.color, _rowBorder(tester, 'b').top.color);
     final moveC = find.descendant(
       of: find.byKey(const ValueKey<String>('c')),
       matching: find.byTooltip('Move down'),
@@ -884,6 +908,13 @@ void main() {
     await tester.pump();
     await tester.tap(moveC);
     await tester.pump();
+    // FB Changed (20261227): after the move the row and preview borders follow
+    // the new tile order.
+    expect(_rowBorder(tester, 'a').top.color, layoutPreviewColors[0]);
+    expect(_rowBorder(tester, 'b').top.color, layoutPreviewColors[1]);
+    expect(_rowBorder(tester, 'c').top.color, layoutPreviewColors[2]);
+    expect(_previewBorder(tester, 'b').top.color, _rowBorder(tester, 'b').top.color);
+    expect(_previewBorder(tester, 'c').top.color, _rowBorder(tester, 'c').top.color);
     await tester.tap(find.widgetWithText(FilledButton, 'Save layout'));
     await tester.pump();
     for (var i = 0; i < 80; i++) {
@@ -991,4 +1022,18 @@ Finder _stepperValueIn(String id, String label, String value) {
     of: _stepperRowIn(id, label),
     matching: find.text(value),
   );
+}
+
+// FB Changed (20261227): the border of the editor tile row of one tile.
+Border _rowBorder(WidgetTester tester, String id) {
+  final row = find.byKey(ValueKey<String>('layout-editor-tile-$id'));
+  final decoration = tester.widget<Container>(row).decoration! as BoxDecoration;
+  return decoration.border! as Border;
+}
+
+// FB Changed (20261227): the border of one tile in the layout preview.
+Border _previewBorder(WidgetTester tester, String id) {
+  final box = find.byKey(ValueKey<String>('layout-preview-tile-$id'));
+  final decoration = tester.widget<Container>(box).decoration! as BoxDecoration;
+  return decoration.border! as Border;
 }

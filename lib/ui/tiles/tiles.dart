@@ -9433,6 +9433,49 @@ class _AirTile extends StatelessWidget {
     //     ),
     //   ],
     // );
+    // FB Changed (20261227): the big value is PM2.5 when it is present, else
+    // PM10, else "--". PM10 shows on a second line when PM2.5 is the big
+    // value. The old lines are kept, commented, for history.
+    // return FittedBox(
+    //   fit: BoxFit.scaleDown,
+    //   alignment: Alignment.centerLeft,
+    //   child: Column(
+    //     mainAxisSize: MainAxisSize.min,
+    //     crossAxisAlignment: CrossAxisAlignment.start,
+    //     children: [
+    //       Text(
+    //         air.pm25?.toStringAsFixed(0) ?? '--',
+    //         style: _valueStyle(context, 36),
+    //       ),
+    //       Text('PM2.5 ${air.pm25Unit}', style: _labelStyle(context)),
+    //       Text(air.band, style: _labelStyle(context)),
+    //       Text(
+    //         '${air.stationName} · ${air.distanceKm.toStringAsFixed(1)} km',
+    //         maxLines: 1,
+    //         overflow: TextOverflow.ellipsis,
+    //         style: _labelStyle(context, size: 12),
+    //       ),
+    //     ],
+    //   ),
+    // );
+    final pm25Value = air.pm25;
+    final pm10Value = air.pm10;
+    final String value;
+    final String unitLabel;
+    String? pm10Line;
+    if (pm25Value != null) {
+      value = pm25Value.toStringAsFixed(0);
+      unitLabel = 'PM2.5 ${air.pm25Unit}';
+      if (pm10Value != null) {
+        pm10Line = 'PM10 ${pm10Value.toStringAsFixed(0)} ${air.pm10Unit}';
+      }
+    } else if (pm10Value != null) {
+      value = pm10Value.toStringAsFixed(0);
+      unitLabel = 'PM10 ${air.pm10Unit}';
+    } else {
+      value = '--';
+      unitLabel = 'PM2.5 ${air.pm25Unit}';
+    }
     return FittedBox(
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerLeft,
@@ -9441,10 +9484,13 @@ class _AirTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            air.pm25?.toStringAsFixed(0) ?? '--',
+            value,
             style: _valueStyle(context, 36),
           ),
-          Text('PM2.5 ${air.pm25Unit}', style: _labelStyle(context)),
+          Text(unitLabel, style: _labelStyle(context)),
+          // FB Changed (20261227): the PM10 reading shows when PM2.5 is the
+          // big value.
+          if (pm10Line != null) Text(pm10Line, style: _labelStyle(context)),
           Text(air.band, style: _labelStyle(context)),
           Text(
             '${air.stationName} · ${air.distanceKm.toStringAsFixed(1)} km',

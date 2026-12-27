@@ -996,6 +996,10 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
                         return _TileRow(
                           key: ValueKey<String>(tile.id),
                           tile: tile,
+                          // FB Changed (20261227): the row border uses the same
+                          // color as the tile border in the preview, by position
+                          // on the page.
+                          borderColor: layoutPreviewColor(index),
                           // FB Changed (20261226): the row gets the controller,
                           // so the station picker, the location editor and the
                           // saved location list follow controller changes.
@@ -1277,6 +1281,8 @@ class _TileRow extends StatelessWidget {
   const _TileRow({
     super.key,
     required this.tile,
+    // FB Changed (20261227): the row border color from the preview palette.
+    required this.borderColor,
     // FB Changed (20261226): the row gets the controller for the station
     // picker and the location editor.
     required this.controller,
@@ -1302,6 +1308,8 @@ class _TileRow extends StatelessWidget {
   });
 
   final TileSpec tile;
+  // FB Changed (20261227): the row border color from the preview palette.
+  final Color borderColor;
   // FB Changed (20261226): the controller of the row's pickers and editor.
   final AppController controller;
   final TextEditingController title;
@@ -1334,12 +1342,23 @@ class _TileRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(8);
     return Container(
+      // FB Changed (20261227): a key on the row box lets tests read its border.
+      key: ValueKey<String>('layout-editor-tile-${tile.id}'),
       margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+      // FB Changed (20261227): the 2 px border adds 2 px inside each edge. The
+      // old border was 1 px, so a padding of (7, 7, 7, 5) gives the same
+      // (9, 9, 9, 7) inset as before and the row keeps its exact old size. The
+      // old padding lines are kept, commented, for history.
+      // padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+      // padding: const EdgeInsets.fromLTRB(6, 6, 6, 4),
+      padding: const EdgeInsets.fromLTRB(7, 7, 7, 5),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.03),
         borderRadius: radius,
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        // FB Changed (20261227): the row border matches the tile border in the
+        // preview. The old border line is kept, commented, for history.
+        // border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        border: Border.all(color: borderColor, width: 2),
       ),
       child: Column(
         children: [

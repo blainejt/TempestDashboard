@@ -541,11 +541,19 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'Tiles fill the page in their list order, left to right and top to '
         'bottom, with no holes. Use a Spacer tile to end a row or leave a '
         'gap.\n\n'
+        // FB Changed (20261227): the tile rows in the list now use the same
+        // border color as the preview tiles. The old final lines are kept,
+        // commented, for history.
+        // 'Preview: shows the page with no data, inside a frame the size of the '
+        // 'current app window. Each tile has a colored border, and the preview '
+        // 'follows width, height, order and page changes as you edit. On a '
+        // 'narrow or short window, Show preview and Hide preview switch it on '
+        // 'and off.',
         'Preview: shows the page with no data, inside a frame the size of the '
-        'current app window. Each tile has a colored border, and the preview '
-        'follows width, height, order and page changes as you edit. On a '
-        'narrow or short window, Show preview and Hide preview switch it on '
-        'and off.',
+        'current app window. Each tile has a colored border, and the tile row '
+        'in the list below has the same border color. The preview follows '
+        'width, height, order and page changes as you edit. On a narrow or '
+        'short window, Show preview and Hide preview switch it on and off.',
   ),
   'tileoptions': HelpTopic(
     title: 'Tile controls',
@@ -1292,8 +1300,24 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
   ),
   'tile_air': HelpTopic(
     title: 'Air quality tile',
-    body: 'The nearest OpenAQ station, with PM2.5 and PM10 values and an air '
-        'quality band.\n\n'
+    // FB Changed (20261227): the tile picks the nearest station with a PM
+    // sensor, shows PM10, and says "No reading" when no PM value is present.
+    // The old first lines are kept, commented, for history.
+    // body: 'The nearest OpenAQ station, with PM2.5 and PM10 values and an air '
+    //     'quality band.\n\n'
+    // FB Changed (20261227): the tile tries the nearest PM stations for a
+    // current reading and ignores readings older than 24 hours. The earlier
+    // wording is kept, commented, for history.
+    // body: 'The nearest OpenAQ station within 25 km that has a PM2.5 or PM10 '
+    //     'sensor, with the PM2.5 and PM10 values and an air quality band. The '
+    //     'large value is PM2.5. PM10 shows on the next line. If there is no '
+    //     'PM2.5 value, the large value is PM10. If there is no PM value, the '
+    //     'tile shows No reading.\n\n'
+    body: 'The nearest OpenAQ station within 25 km that has a current PM2.5 '
+        'or PM10 reading, with the values and an air quality band. A reading '
+        'older than 24 hours does not count. The large value is PM2.5. PM10 '
+        'shows on the next line. If there is no PM2.5 value, the large value '
+        'is PM10. If there is no PM value, the tile shows No reading.\n\n'
         // FB Changed (20261226): the tile now names the layout editor location
         // controls. The old final lines are kept, commented, for history.
         // 'This tile needs the free OpenAQ key in Settings, Station and '
