@@ -1,5 +1,7 @@
 # Tempest Dashboard
 
+<!-- FB Changed (20261227): escaped the nested HTML comment open markers in the old 0.8.1 history notes as &lt;!-- so the README HTML comments stay balanced. The history text is kept. -->
+
 Tempest Dashboard is a weather dashboard for your own WeatherFlow Tempest
 weather station. It shows live and recent station data, the forecast, radar,
 satellite pictures, weather alerts, tropical storms and air quality on one
@@ -40,7 +42,7 @@ The current version is **0.7.2**. The top bar shows it as `v0.7.2 Beta`.
 The current version is **0.7.3**. The top bar shows it as `v0.7.3 Beta`.
 -->
 <!-- FB Changed (20261227): the current version is 0.8.1 now. The old line is kept, commented, for history.
-The current version is **0.8.0**. The top bar shows it as `v0.8.0 Beta`. <!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: The current version is **0.7.4**. The top bar shows it as `v0.7.4 Beta`. -->
+The current version is **0.8.0**. The top bar shows it as `v0.8.0 Beta`. &lt;!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: The current version is **0.7.4**. The top bar shows it as `v0.7.4 Beta`. -->
 <!-- FB Changed (20261227): the current version is 0.8.2 now. The old line is kept, commented, for history.
 The current version is **0.8.1**. The top bar shows it as `v0.8.1 Beta`.
 -->
@@ -140,13 +142,13 @@ the file for your platform:
 <!-- FB Changed (20261227): the release file names are 0.8.1 now. The old table is kept, commented, for history.
 | Platform | File | Runs on |
 | --- | --- | --- |
-| Windows | `tempest-dashboard-0.8.0-windows-x64.zip` | Windows 10 or 11, 64-bit | <!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: | Windows | `tempest-dashboard-0.7.4-windows-x64.zip` | Windows 10 or 11, 64-bit | -->
+| Windows | `tempest-dashboard-0.8.0-windows-x64.zip` | Windows 10 or 11, 64-bit | &lt;!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: | Windows | `tempest-dashboard-0.7.4-windows-x64.zip` | Windows 10 or 11, 64-bit | -->
 <!-- FB Changed (20261227): the old Linux PC row is kept, commented, for history.
-| Linux PC | `tempest-dashboard-0.8.0-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit | <!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: | Linux PC | `tempest-dashboard-0.7.4-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit | -->
+| Linux PC | `tempest-dashboard-0.8.0-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit | &lt;!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: | Linux PC | `tempest-dashboard-0.7.4-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit | -->
 <!-- FB Changed (20261227): the old Raspberry Pi row is kept, commented, for history.
-| Raspberry Pi | `tempest-dashboard-0.8.0-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) | <!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: | Raspberry Pi | `tempest-dashboard-0.7.4-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) | -->
+| Raspberry Pi | `tempest-dashboard-0.8.0-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) | &lt;!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: | Raspberry Pi | `tempest-dashboard-0.7.4-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) | -->
 <!-- FB Changed (20261227): the old Android row is kept, commented, for history.
-| Android | `tempest-dashboard-0.8.0-android.apk` | Android 7.0 (API level 24) or newer | <!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: | Android | `tempest-dashboard-0.7.4-android.apk` | Android 7.0 (API level 24) or newer | -->
+| Android | `tempest-dashboard-0.8.0-android.apk` | Android 7.0 (API level 24) or newer | &lt;!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: | Android | `tempest-dashboard-0.7.4-android.apk` | Android 7.0 (API level 24) or newer | -->
 <!-- FB Changed (20261227): the release file names are 0.8.2 now. The old table is kept, commented, for history.
 | Platform | File | Runs on |
 | --- | --- | --- |
@@ -198,7 +200,7 @@ version in the file names.
 1. Download `tempest-dashboard-0.7.3-windows-x64.zip`.
 -->
 <!-- FB Changed (20261227): the Windows file name is 0.8.1 now. The old line is kept, commented, for history.
-1. Download `tempest-dashboard-0.8.0-windows-x64.zip`. <!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: 1. Download `tempest-dashboard-0.7.4-windows-x64.zip`. -->
+1. Download `tempest-dashboard-0.8.0-windows-x64.zip`. &lt;!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: 1. Download `tempest-dashboard-0.7.4-windows-x64.zip`. -->
 <!-- FB Changed (20261227): the Windows file name is 0.8.2 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.8.1-windows-x64.zip`.
 -->
@@ -245,7 +247,7 @@ it also runs on a PC without the Visual C++ Redistributable.
 1. Download `tempest-dashboard-0.7.3-linux-x64.tar.gz`.
 -->
 <!-- FB Changed (20261227): the Linux PC file name is 0.8.1 now. The old line is kept, commented, for history.
-1. Download `tempest-dashboard-0.8.0-linux-x64.tar.gz`. <!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: 1. Download `tempest-dashboard-0.7.4-linux-x64.tar.gz`. -->
+1. Download `tempest-dashboard-0.8.0-linux-x64.tar.gz`. &lt;!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: 1. Download `tempest-dashboard-0.7.4-linux-x64.tar.gz`. -->
 <!-- FB Changed (20261227): the Linux PC file name is 0.8.2 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.8.1-linux-x64.tar.gz`.
 -->
@@ -390,7 +392,7 @@ ways. See [image/README.md](image/README.md) for the full steps.
 1. Download `tempest-dashboard-0.7.3-linux-arm64.tar.gz`.
 -->
 <!-- FB Changed (20261227): the Raspberry Pi file name is 0.8.1 now. The old line is kept, commented, for history.
-1. Download `tempest-dashboard-0.8.0-linux-arm64.tar.gz`. <!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: 1. Download `tempest-dashboard-0.7.4-linux-arm64.tar.gz`. -->
+1. Download `tempest-dashboard-0.8.0-linux-arm64.tar.gz`. &lt;!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: 1. Download `tempest-dashboard-0.7.4-linux-arm64.tar.gz`. -->
 <!-- FB Changed (20261227): the Raspberry Pi file name is 0.8.2 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.8.1-linux-arm64.tar.gz`.
 -->
@@ -514,7 +516,7 @@ ways. See [image/README.md](image/README.md) for the full steps.
    file to the phone.
 -->
 <!-- FB Changed (20261227): the Android file name is 0.8.1 now. The old lines are kept, commented, for history.
-1. Download `tempest-dashboard-0.8.0-android.apk` on the phone, or copy the <!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: 1. Download `tempest-dashboard-0.7.4-android.apk` on the phone, or copy the -->
+1. Download `tempest-dashboard-0.8.0-android.apk` on the phone, or copy the &lt;!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: 1. Download `tempest-dashboard-0.7.4-android.apk` on the phone, or copy the -->
 <!-- FB Changed (20261227): the old continuation line is kept, commented, for history.   file to the phone. -->
 <!-- FB Changed (20261227): the Android file name is 0.8.2 now. The old lines are kept, commented, for history.
 1. Download `tempest-dashboard-0.8.1-android.apk` on the phone, or copy the
@@ -1223,8 +1225,8 @@ python3 -m unittest discover -s tool/tests -v
 <!-- FB Changed (20261227): the check release tag example is 0.8.1 now. The old bullet is kept, commented, for history.
 - To check the current published release again without changing files, start
   the **Check release** workflow (`.github/workflows/check-release.yml`) with
-  <!-- FB Changed (20261227): the check release tag example is 0.8.1 now. The old line is kept, commented, for history.
-  the published tag, for example `v0.8.0` or `pi-image-release-<date>-0.8.0`. <!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history:   the published tag, for example `v0.7.4` or `pi-image-release-<date>-0.7.4`. -->
+  &lt;!-- FB Changed (20261227): the check release tag example is 0.8.1 now. The old line is kept, commented, for history.
+  the published tag, for example `v0.8.0` or `pi-image-release-<date>-0.8.0`. &lt;!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history:   the published tag, for example `v0.7.4` or `pi-image-release-<date>-0.7.4`. -->
 <!-- FB Changed (20261227): the check release tag example is 0.8.2 now. The old bullet is kept, commented, for history.
 - To check the current published release again without changing files, start
   the **Check release** workflow (`.github/workflows/check-release.yml`) with
@@ -1399,7 +1401,7 @@ The GitHub release title uses the same stage, for example
 -->
 <!-- FB Changed (20261227): the release title example is 0.8.1 now. The old paragraph is kept, commented, for history.
 The GitHub release title uses the same stage, for example
-**Tempest Dashboard 0.8.0 Beta**. <!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: **Tempest Dashboard 0.7.4 Beta**. -->
+**Tempest Dashboard 0.8.0 Beta**. &lt;!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: **Tempest Dashboard 0.7.4 Beta**. -->
 <!-- FB Changed (20261227): the release title example is 0.8.2 now. The old paragraph is kept, commented, for history.
 The GitHub release title uses the same stage, for example
 **Tempest Dashboard 0.8.1 Beta**.
@@ -1575,7 +1577,7 @@ To make a release:
    **Tempest Dashboard 0.7.3 Beta**.
    -->
    <!-- FB Changed (20261227): the release title example is 0.8.1 now. The old line is kept, commented, for history.
-   **Tempest Dashboard 0.8.0 Beta**. <!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history:    **Tempest Dashboard 0.7.4 Beta**. -->
+   **Tempest Dashboard 0.8.0 Beta**. &lt;!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history:    **Tempest Dashboard 0.7.4 Beta**. -->
    <!-- FB Changed (20261227): the release title example is 0.8.2 now. The old line is kept, commented, for history.
    **Tempest Dashboard 0.8.1 Beta**.
    -->
@@ -1799,9 +1801,9 @@ This repository uses immutable releases. After GitHub publishes a release,
 its tag and files cannot be changed. A tag name that had a release cannot be
 used again, even after the release is deleted. To fix a released version,
 <!-- FB Changed (20261227): the tag and title examples are 0.8.1 now. The old lines are kept, commented, for history.
-make a new release with a new tag name, for example `v0.8.0-beta`. The title <!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: make a new release with a new tag name, for example `v0.7.4-beta`. The title -->
+make a new release with a new tag name, for example `v0.8.0-beta`. The title &lt;!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: make a new release with a new tag name, for example `v0.7.4-beta`. The title -->
 <!-- FB Changed (20261227): the old title line is kept, commented, for history.
-still shows the version and stage: **Tempest Dashboard 0.8.0 Beta**. <!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: still shows the version and stage: **Tempest Dashboard 0.7.4 Beta**. -->
+still shows the version and stage: **Tempest Dashboard 0.8.0 Beta**. &lt;!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: still shows the version and stage: **Tempest Dashboard 0.7.4 Beta**. -->
 <!-- FB Changed (20261227): the tag and title examples are 0.8.2 now. The old lines are kept, commented, for history.
 make a new release with a new tag name, for example `v0.8.1-beta`. The title
 still shows the version and stage: **Tempest Dashboard 0.8.1 Beta**.
@@ -1888,7 +1890,7 @@ no manual Pi commit or tag.
 <!-- FB Changed (20261227): the finish release tag example is 0.8.1 now. The old paragraph is kept, commented, for history.
 If a post-release job fails after the release is published, start the manual
 **Finish release** workflow (`.github/workflows/finish-release.yml`) with the
-release tag, for example `v0.8.0`. You can start it on GitHub under <!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: release tag, for example `v0.7.4`. You can start it on GitHub under -->
+release tag, for example `v0.8.0`. You can start it on GitHub under &lt;!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: release tag, for example `v0.7.4`. You can start it on GitHub under -->
 <!-- FB Changed (20261227): the finish release tag example is 0.8.2 now. The old paragraph is kept, commented, for history.
 If a post-release job fails after the release is published, start the manual
 **Finish release** workflow (`.github/workflows/finish-release.yml`) with the
