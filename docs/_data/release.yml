@@ -89,5 +89,8 @@ version_label: "v0.8.2 Beta"
 # pi_image_tag: "pi-image-release-2026-12-25-0.7.4"
 # pi_image_date: "2026-12-25"
 # FB Changed (20261227): the seed Pi image values point at the new image release, pi-image-release-2026-12-27-0.8.1. The old lines are kept, commented, for history.
-pi_image_tag: "pi-image-release-2026-12-27-0.8.1"
+# pi_image_tag: "pi-image-release-2026-12-27-0.8.1"
+# pi_image_date: "2026-12-27"
+# FB Changed (20261227): the seed Pi image values point at the new image release, pi-image-release-2026-12-27-0.8.2. The old lines are kept, commented, for history.
+pi_image_tag: "pi-image-release-2026-12-27-0.8.2"
 pi_image_date: "2026-12-27"
