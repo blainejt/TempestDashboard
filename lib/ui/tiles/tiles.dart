@@ -336,6 +336,9 @@ class TileBuilder extends StatelessWidget {
           title: tile.title,
           overlayKind: _ImageOverlayKind.localRadar,
           feed: localRadarFeed,
+          // FB Changed (20261228): the large view reads live alert overlays
+          // from this location runtime while the dialog stays open.
+          location: localRadarLocation,
           // frames: controller.localRadarFrames,
           frames: localRadarFeed.frames,
           // FB Changed (20261213): the white state lines sit over the
@@ -349,6 +352,10 @@ class TileBuilder extends StatelessWidget {
           // the major city names sit on top of the map for reference.
           // counties: controller.localRadarCounties,
           counties: localRadarLocation.localRadarCounties,
+          // FB Changed (20261228): pass the NWS warning and hazard overlays of
+          // this location to the local radar tile.
+          warnings: localRadarLocation.localRadarWarnings,
+          hazards: localRadarLocation.localRadarHazards,
           // FB Changed (20261221): the city labels were removed on request
           // because the list was too small. The old line is kept, commented,
           // for history.
@@ -7952,6 +7959,10 @@ class _ImageTile extends StatefulWidget {
     // The city list was removed on request; the old line is kept, commented,
     // for history.
     this.counties,
+    // FB Changed (20261228): the NWS warning and hazard map overlays for the
+    // local radar.
+    this.warnings,
+    this.hazards,
     // this.cities = const <CityReference>[],
     // FB Changed (20261213): bundled country lines for the satellite tile.
     this.borders = const <List<LatLng>>[],
@@ -7963,11 +7974,16 @@ class _ImageTile extends StatefulWidget {
     // FB Changed (20261226): the feed state of the tile location and source,
     // so the large view shows the same feed as the tile.
     this.feed,
+    // FB Changed (20261228): the location runtime, so the large view reads
+    // live alert overlays.
+    this.location,
   });
 
   final AppController controller;
   // FB Changed (20261226): feed state shared with the large view.
   final ImageFeedState? feed;
+  // FB Changed (20261228): the live location runtime for the large view.
+  final LocationRuntime? location;
   final List<ImageFrame> frames;
   final LatLngBounds? bounds;
   final String? message;
@@ -7985,6 +8001,10 @@ class _ImageTile extends StatefulWidget {
   final ImageFrame? roads;
   // FB Changed (20261221): the county line image under the state lines.
   final ImageFrame? counties;
+  // FB Changed (20261228): the NWS warning and hazard overlay images for the
+  // local radar tile, drawn over the base map when the setting is on.
+  final ImageFrame? warnings;
+  final ImageFrame? hazards;
   // FB Changed (20261221): the city list was removed on request. The old line
   // is kept, commented, for history.
   // final List<CityReference> cities;
@@ -8032,11 +8052,17 @@ class _ImageTileState extends State<_ImageTile> {
         // FB Changed (20261226): the large view receives the tile's own feed
         // and overlays instead of reading the shared controller fields.
         feed: widget.feed,
+        // FB Changed (20261228): the open large view follows live alert
+        // overlays from the location runtime.
+        location: widget.location,
         border: widget.border,
         roads: widget.roads,
         counties: widget.counties,
         borders: widget.borders,
         stateLines: widget.stateLines,
+        // FB Changed (20261228): the alert overlays travel to the large view.
+        warnings: widget.warnings,
+        hazards: widget.hazards,
       ),
     );
   }
@@ -8241,6 +8267,38 @@ class _ImageTileState extends State<_ImageTile> {
               ),
             ),
           );
+    // FB Changed (20261228): the NWS alert overlay images use the layer's own
+    // colors and sit over the local radar map when the setting is on.
+    final showRadarAlerts = widget.controller.profile.showLocalRadarAlerts;
+    final warningImage = !showRadarAlerts || widget.warnings == null
+        ? null
+        : Image.memory(
+            widget.warnings!.bytes,
+            key: const ValueKey<String>('local-radar-alerts-warnings'),
+            fit: BoxFit.fill,
+            gaplessPlayback: true,
+            errorBuilder: (context, error, stack) => const SizedBox.shrink(),
+          );
+    final hazardImage = !showRadarAlerts || widget.hazards == null
+        ? null
+        : Image.memory(
+            widget.hazards!.bytes,
+            key: const ValueKey<String>('local-radar-alerts-hazards'),
+            fit: BoxFit.fill,
+            gaplessPlayback: true,
+            errorBuilder: (context, error, stack) => const SizedBox.shrink(),
+          );
+    final alertOverlay = (warningImage == null && hazardImage == null)
+        ? null
+        : IgnorePointer(
+            child: Stack(
+              fit: StackFit.expand,
+              children: <Widget>[
+                if (hazardImage != null) hazardImage,
+                if (warningImage != null) warningImage,
+              ],
+            ),
+          );
     // FB Changed (20261213): roads first, then the state lines on top.
     // FB Changed (20261221): the county lines sit between the roads and the
     // state lines. The old block is kept, commented, for history.
@@ -8335,6 +8393,9 @@ class _ImageTileState extends State<_ImageTile> {
                   overlay: overlay,
                   lines: widget.borders,
                   stateLines: widget.stateLines,
+                  // FB Changed (20261228): the NWS alert overlay sits over the
+                  // map lines, so warnings stay easy to see.
+                  alertOverlay: alertOverlay,
                   // FB Changed (20261221): the city labels were removed on
                   // request. The old line is kept, commented, for history.
                   // cities: widget.cities,
@@ -8536,6 +8597,8 @@ class _FrameImage extends StatelessWidget {
     required this.colour,
     required this.child,
     this.overlay,
+    // FB Changed (20261228): the NWS alert overlay above the map lines.
+    this.alertOverlay,
     // FB Changed (20261213): open country boundary lines drawn over the image.
     this.lines = const <List<LatLng>>[],
     // FB Changed (20261213): state and province lines, drawn under the country
@@ -8551,6 +8614,8 @@ class _FrameImage extends StatelessWidget {
   final Color colour;
   final Widget child;
   final Widget? overlay;
+  // FB Changed (20261228): the NWS alert overlay above the map lines.
+  final Widget? alertOverlay;
   final List<List<LatLng>> lines;
   final List<List<LatLng>> stateLines;
   // FB Changed (20261221): the city list was removed on request. The old line
@@ -8612,6 +8677,10 @@ class _FrameImage extends StatelessWidget {
                 ),
               ),
             if (overlay != null) Positioned.fill(child: overlay!),
+            // FB Changed (20261228): the NWS alert overlay sits over the map
+            // lines, so warnings stay easy to see.
+            if (alertOverlay != null)
+              Positioned.fill(child: alertOverlay!),
             // FB Changed (20261221): the city labels were removed on request
             // because the list was too small. The old block is kept,
             // commented, for history.
@@ -8652,6 +8721,11 @@ class _ImageOverlay extends StatelessWidget {
     this.border,
     this.roads,
     this.counties,
+    // FB Changed (20261228): live location runtime for alert overlays.
+    this.location,
+    // FB Changed (20261228): the NWS alert overlays travel with the tile.
+    this.warnings,
+    this.hazards,
     this.borders = const <List<LatLng>>[],
     this.stateLines = const <List<LatLng>>[],
   });
@@ -8666,6 +8740,11 @@ class _ImageOverlay extends StatelessWidget {
   final ImageFrame? border;
   final ImageFrame? roads;
   final ImageFrame? counties;
+  // FB Changed (20261228): live location runtime for alert overlays.
+  final LocationRuntime? location;
+  // FB Changed (20261228): the NWS warning and hazard overlays of the tile.
+  final ImageFrame? warnings;
+  final ImageFrame? hazards;
   final List<List<LatLng>> borders;
   final List<List<LatLng>> stateLines;
 
@@ -8737,6 +8816,40 @@ class _ImageOverlay extends StatelessWidget {
                       ? this.counties
                       : (this.counties ?? controller.localRadarCounties))
                 : null;
+            // FB Changed (20261228): the open large view reads live alert
+            // overlays from the location runtime when it has one, so new
+            // warnings, failures and the off switch show without reopening
+            // the dialog. The old snapshot lines are kept, commented, for
+            // history.
+            // final warnings = kind == _ImageOverlayKind.localRadar
+            //     ? (feed != null
+            //           ? this.warnings
+            //           : (this.warnings ?? controller.localRadarWarnings))
+            //     : null;
+            // final hazards = kind == _ImageOverlayKind.localRadar
+            //     ? (feed != null
+            //           ? this.hazards
+            //           : (this.hazards ?? controller.localRadarHazards))
+            //     : null;
+            final liveLocation = kind == _ImageOverlayKind.localRadar
+                ? location
+                : null;
+            final warnings = kind == _ImageOverlayKind.localRadar
+                ? (liveLocation != null
+                      ? liveLocation.localRadarWarnings
+                      : (feed != null
+                            ? this.warnings
+                            : (this.warnings ??
+                                  controller.localRadarWarnings)))
+                : null;
+            final hazards = kind == _ImageOverlayKind.localRadar
+                ? (liveLocation != null
+                      ? liveLocation.localRadarHazards
+                      : (feed != null
+                            ? this.hazards
+                            : (this.hazards ??
+                                  controller.localRadarHazards)))
+                : null;
             return Column(
               children: [
                 Padding(
@@ -8795,6 +8908,10 @@ class _ImageOverlay extends StatelessWidget {
                                 : (roads ?? controller.localRadarRoads))
                           : null,
                       counties: counties,
+                      // FB Changed (20261228): pass the alert overlays to the
+                      // large local radar view.
+                      warnings: warnings,
+                      hazards: hazards,
                       // FB Changed (20261221): the city labels were removed on
                       // request. The old lines are kept, commented, for
                       // history.

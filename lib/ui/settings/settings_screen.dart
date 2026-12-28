@@ -100,6 +100,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   // FB Changed (20261222): true shows the scrolling alert ticker in the footer
   // while alerts are active.
   bool _showAlertTicker = true;
+  // FB Changed (20261228): true draws the NWS warning and hazard map layers
+  // over the local radar for USA locations.
+  bool _showLocalRadarAlerts = true;
   // FB Changed (20261224): true starts the ISS tile in the pass list when more
   // than one pass is ahead.
   bool _issListView = false;
@@ -144,6 +147,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _alwaysShowScrollbar = controller.profile.alwaysShowScrollbar;
     // FB Changed (20261222): show the saved alert ticker choice.
     _showAlertTicker = controller.profile.showAlertTicker;
+    // FB Changed (20261228): show the saved local radar alert overlay choice.
+    _showLocalRadarAlerts = controller.profile.showLocalRadarAlerts;
     // FB Changed (20261224): show the saved ISS tile default view.
     _issListView = controller.profile.issListView;
     // FB Changed (20261221): load the saved local error reports for the notice
@@ -818,6 +823,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 value: _showAlertTicker,
                 onChanged: (value) =>
                     setState(() => _showAlertTicker = value),
+              ),
+              // FB Changed (20261228): local radar alert overlay switch. On
+              // draws the NWS warning and hazard areas over the local radar for
+              // USA locations. Off shows the radar without alert areas.
+              SwitchListTile(
+                key: const Key('show-local-radar-alerts'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Show alerts on local radar'),
+                subtitle: const Text(
+                  'On draws NWS warning and hazard areas over the local radar '
+                  'for USA locations. Off shows the radar without alert '
+                  'areas.',
+                ),
+                value: _showLocalRadarAlerts,
+                onChanged: (value) =>
+                    setState(() => _showLocalRadarAlerts = value),
               ),
               // FB Changed (20261224): the ISS tile default view switch. Off
               // starts with the next pass details; on starts with the pass
@@ -1952,6 +1973,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         alwaysShowScrollbar: _alwaysShowScrollbar,
         // FB Changed (20261222): save the alert ticker choice.
         showAlertTicker: _showAlertTicker,
+        // FB Changed (20261228): save the local radar alert overlay choice.
+        showLocalRadarAlerts: _showLocalRadarAlerts,
         // FB Changed (20261224): save the ISS tile default view choice.
         issListView: _issListView,
       );
@@ -2014,6 +2037,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     // FB Changed (20261222): a changed alert ticker switch counts as an
     // unsaved change too.
     if (_showAlertTicker != profile.showAlertTicker) {
+      return true;
+    }
+    // FB Changed (20261228): a changed local radar alert overlay switch counts
+    // as an unsaved change too.
+    if (_showLocalRadarAlerts != profile.showLocalRadarAlerts) {
       return true;
     }
     // FB Changed (20261224): a changed ISS tile default view counts as an

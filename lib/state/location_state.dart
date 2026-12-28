@@ -107,6 +107,10 @@ class LocationRuntime {
   ImageFrame? localRadarBorder;
   ImageFrame? localRadarRoads;
   ImageFrame? localRadarCounties;
+  // FB Changed (20261228): NWS warning and hazard overlay frames for the
+  // local radar of this location. Null means no overlay or the setting is off.
+  ImageFrame? localRadarWarnings;
+  ImageFrame? localRadarHazards;
   String? localRadarLabel;
   DateTime? roadsFailedAt;
   DateTime? countiesFailedAt;
@@ -152,6 +156,9 @@ class LocationRuntime {
     localRadarBorder = null;
     localRadarRoads = null;
     localRadarCounties = null;
+    // FB Changed (20261228): drop the alert overlays with the old point.
+    localRadarWarnings = null;
+    localRadarHazards = null;
     localRadarLabel = null;
     roadsFailedAt = null;
     countiesFailedAt = null;

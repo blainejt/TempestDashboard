@@ -412,8 +412,13 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'the ticker, or read the normal footer, to see every source time and '
         'state. In the normal footer the icon shows at the left of the age '
         'when any source is stale or in error. Off hides the ticker and '
-        'leaves the normal footer with no alert button. The ticker only '
-        'shows while alerts are active.',
+        // FB Changed (20261228): the old last line is kept, commented, for
+        // history. The local radar alert overlay switch follows it.
+        // 'shows while alerts are active.',
+        'shows while alerts are active.\n\n'
+        'Show alerts on local radar: on draws the NWS warning and hazard '
+        'areas over the local radar for USA locations. Off shows the radar '
+        'without alert areas.',
   ),
   'layout': HelpTopic(
     title: 'Layout editor',
@@ -1287,8 +1292,13 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // 'speed sets the wait between frames.',
         'Options: Frames sets how many frames to show (0 means all), and Loop '
         'speed sets the wait between frames.\n\n'
-        'In the layout editor, Location sets the latitude and longitude for '
-        'this tile. Clear both to use the default location in Settings.',
+        // FB Changed (20261228): the old last line is kept, commented, for
+        // history. The NWS alert overlay note follows it.
+        // 'this tile. Clear both to use the default location in Settings.',
+        'this tile. Clear both to use the default location in Settings.\n\n'
+        'For USA locations, the tile can draw the NWS warning and hazard map '
+        'layers over the radar. The Show alerts on local radar switch in '
+        'Settings, Look and layout, turns this overlay on or off.',
   ),
   'tile_satellite': HelpTopic(
     title: 'Satellite tile',

@@ -68,6 +68,9 @@ import '../data/sources/cyclone.dart';
 import '../data/sources/image_source.dart';
 // FB Changed (20261213): the local radar tile finds the nearest NWS station.
 import '../data/sources/nws_radar.dart';
+// FB Changed (20261228): the local radar shows the official NWS warning and
+// hazard map layers when the overlay setting is on.
+import '../data/sources/nws_alerts_overlay.dart';
 // FB Changed (20261220): the ISS orbit record and the NEXRAD Level 2 reader.
 import '../data/sources/iss_tle.dart';
 // FB Changed (20261225): the Santa tracker feed client.
@@ -1412,6 +1415,16 @@ class AppController extends ChangeNotifier {
       defaultLocationRuntime.localRadarCounties;
   set localRadarCounties(ImageFrame? value) =>
       defaultLocationRuntime.localRadarCounties = value;
+  // FB Changed (20261228): the NWS warning and hazard overlays for the local
+  // radar. The old default getters forward to the default location runtime.
+  ImageFrame? get localRadarWarnings =>
+      defaultLocationRuntime.localRadarWarnings;
+  set localRadarWarnings(ImageFrame? value) =>
+      defaultLocationRuntime.localRadarWarnings = value;
+  ImageFrame? get localRadarHazards =>
+      defaultLocationRuntime.localRadarHazards;
+  set localRadarHazards(ImageFrame? value) =>
+      defaultLocationRuntime.localRadarHazards = value;
   // LatLngBounds? localRadarBounds;
   LatLngBounds? get localRadarBounds => _legacyLocalRadarFeed.bounds;
   set localRadarBounds(LatLngBounds? value) =>
@@ -5506,6 +5519,9 @@ class AppController extends ChangeNotifier {
         location.localRadarBorder = null;
         location.localRadarRoads = null;
         location.localRadarCounties = null;
+        // FB Changed (20261228): clear the alert overlays with the radar.
+        location.localRadarWarnings = null;
+        location.localRadarHazards = null;
         feed.bounds = null;
         location.localRadarLabel = null;
         feed.freshness = const ImageFreshness();
@@ -5601,6 +5617,12 @@ class AppController extends ChangeNotifier {
       feed.frames = frames;
       location.localRadarBorder = border;
       feed.bounds = chosen.adapter == 'image' ? null : bounds;
+      // FB Changed (20261228): a fallback RIDGE image has no map box, so drop
+      // the NWS alert overlays from an earlier NEXRAD result.
+      if (!_isNexradOverlaySource(chosen.id) || !_inNwsCoverage(point)) {
+        location.localRadarWarnings = null;
+        location.localRadarHazards = null;
+      }
       feed.message = null;
       location.localRadarLabel = labels[chosen.id] ?? chosen.name;
       final freshness = _freshnessAfterFetch(
@@ -5617,6 +5639,36 @@ class AppController extends ChangeNotifier {
         notifyListeners();
       }
       if (_isNexradOverlaySource(chosen.id) && _inNwsCoverage(point)) {
+        // FB Changed (20261228): load the NWS warning and hazard map layers for
+        // the local radar box when the overlay setting is on. A failed layer
+        // clears that overlay, so an old warning does not stay on the radar.
+        if (run == feed.run) {
+          ImageFrame? warnings;
+          ImageFrame? hazards;
+          if (profile.showLocalRadarAlerts) {
+            warnings = await _loadLocalRadarAlertOverlay(
+              source: nwsAlertWarningsSourceFor(bounds),
+              bounds: bounds,
+              label: 'alert warnings',
+            );
+            if (run == feed.run && profile.showLocalRadarAlerts) {
+              hazards = await _loadLocalRadarAlertOverlay(
+                source: nwsAlertHazardsSourceFor(bounds),
+                bounds: bounds,
+                label: 'alert hazards',
+              );
+            }
+          }
+          if (run == feed.run) {
+            location.localRadarWarnings =
+                profile.showLocalRadarAlerts ? warnings : null;
+            location.localRadarHazards =
+                profile.showLocalRadarAlerts ? hazards : null;
+            if (!_disposed) {
+              notifyListeners();
+            }
+          }
+        }
         var roads = location.localRadarRoads;
         if (roads == null && !_roadsPausedFor(location)) {
           try {
@@ -5679,6 +5731,9 @@ class AppController extends ChangeNotifier {
         location.localRadarBorder = null;
         location.localRadarRoads = null;
         location.localRadarCounties = null;
+        // FB Changed (20261228): clear the alert overlays with the radar.
+        location.localRadarWarnings = null;
+        location.localRadarHazards = null;
         feed.bounds = null;
         location.localRadarLabel = null;
         feed.freshness = feed.freshness.copyWith(fetchFailed: true);
@@ -5696,6 +5751,40 @@ class AppController extends ChangeNotifier {
         feed.pending = false;
         unawaited(pollLocalRadarFor(location));
       }
+    }
+  }
+
+  // FB Changed (20261228): loads one NWS alert overlay image for a local radar
+  // box. A failure is logged and returns null, so the radar still shows.
+  Future<ImageFrame?> _loadLocalRadarAlertOverlay({
+    required SourceSpec source,
+    required LatLngBounds bounds,
+    required String label,
+  }) async {
+    final loader = _images;
+    if (loader == null) {
+      return null;
+    }
+    // FB Changed (20261228): a layer that asked us to slow down waits for its
+    // own pause, while the radar and the other layer keep working.
+    if (_isPaused('localRadar:${source.id}')) {
+      return null;
+    }
+    try {
+      return await loader.load(
+        source: source,
+        bounds: bounds,
+        width: 900,
+        height: _radarFrameHeight(bounds),
+      );
+    } on RateLimited catch (error) {
+      // FB Changed (20261228): honor the retry time when an alert layer
+      // answers 429, instead of trying again on every radar poll.
+      _pauseFor('localRadar:${source.id}', error);
+      return null;
+    } catch (error) {
+      AppLog.instance.warn('Local radar $label failed ($error)');
+      return null;
     }
   }
 
@@ -5928,6 +6017,9 @@ class AppController extends ChangeNotifier {
     // keyed image feed tests.
     ImageSourceLoader? images,
     NwsRadarClient? nwsRadar,
+    // FB Changed (20261228): NEXRAD client for a saved local radar loop, so
+    // the alert overlay tests run with no network download or decode.
+    NexradLevel2Client? nexrad,
   }) {
     if (alerts != null) {
       _alertsClient = alerts;
@@ -5943,6 +6035,9 @@ class AppController extends ChangeNotifier {
     }
     if (nwsRadar != null) {
       _nwsRadar = nwsRadar;
+    }
+    if (nexrad != null) {
+      _nexradClient = nexrad;
     }
   }
 
@@ -9200,6 +9295,9 @@ class AppController extends ChangeNotifier {
     bool? alwaysShowScrollbar,
     // FB Changed (20261222): save the alert ticker choice with the profile.
     bool? showAlertTicker,
+    // FB Changed (20261228): save the local radar alert overlay choice with
+    // the profile.
+    bool? showLocalRadarAlerts,
     // FB Changed (20261224): save the ISS tile default view with the profile.
     bool? issListView,
   }) async {
@@ -9209,6 +9307,11 @@ class AppController extends ChangeNotifier {
         radarSource != null && radarSource != profile.radarSource;
     final satelliteChanged =
         satelliteSource != null && satelliteSource != profile.satelliteSource;
+    // FB Changed (20261228): remember a local radar alert overlay change, so
+    // the overlays clear or load now.
+    final radarAlertsChanged =
+        showLocalRadarAlerts != null &&
+        showLocalRadarAlerts != profile.showLocalRadarAlerts;
     // FB Changed (20261223): remember a layout change, so the station stats
     // reload now when the new layout needs them. The old code did not reload
     // them here.
@@ -9264,6 +9367,18 @@ class AppController extends ChangeNotifier {
     if (showAlertTicker != null) {
       profile.showAlertTicker = showAlertTicker;
     }
+    // FB Changed (20261228): save the local radar alert overlay choice.
+    if (showLocalRadarAlerts != null) {
+      profile.showLocalRadarAlerts = showLocalRadarAlerts;
+    }
+    // FB Changed (20261228): turning the overlay off drops the stored alert
+    // frames now, so no old warning stays on screen before the next poll.
+    if (radarAlertsChanged && !profile.showLocalRadarAlerts) {
+      for (final location in _locationRuntimes.values) {
+        location.localRadarWarnings = null;
+        location.localRadarHazards = null;
+      }
+    }
     // FB Changed (20261224): save the ISS tile default view choice.
     if (issListView != null) {
       profile.issListView = issListView;
@@ -9284,6 +9399,11 @@ class AppController extends ChangeNotifier {
         health.ensure('lightning', 'Station statistics');
         health.markDisabled('lightning', 'No lightning or rain tile');
       }
+    }
+    // FB Changed (20261228): turning the overlay on loads the alert layers now
+    // when the current layout has a local radar tile.
+    if (radarAlertsChanged && profile.showLocalRadarAlerts) {
+      _pollActiveLocalRadarFeeds();
     }
     if (stationChanged && token != null) {
       observation = null;

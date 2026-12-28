@@ -52,6 +52,9 @@ class Profile {
     // FB Changed (20261222): true shows active alerts in a scrolling ticker
     // in the dashboard footer on every page. Old profiles default to true.
     this.showAlertTicker = true,
+    // FB Changed (20261228): true draws the NWS warning and hazard map layers
+    // over the local radar for USA locations. Old profiles default to true.
+    this.showLocalRadarAlerts = true,
     // FB Changed (20261220): ISS spotting choices. issDays is the length of
     // the pass list (1 to 14, default 7). The optional issLatitude and
     // issLongitude replace the weather station location when both are set.
@@ -135,6 +138,10 @@ class Profile {
   /// leaves the footer as it was.
   bool showAlertTicker;
 
+  /// FB Changed (20261228): true draws the NWS warning and hazard map layers
+  /// over the local radar for USA locations. False hides the alert overlay.
+  bool showLocalRadarAlerts;
+
   /// FB Changed (20261220): number of days in the ISS pass list, 1 to 14.
   int issDays;
 
@@ -191,6 +198,8 @@ class Profile {
     'alwaysShowScrollbar': alwaysShowScrollbar,
     // FB Changed (20261222): save the alert ticker choice.
     'showAlertTicker': showAlertTicker,
+    // FB Changed (20261228): save the local radar alert overlay choice.
+    'showLocalRadarAlerts': showLocalRadarAlerts,
     // FB Changed (20261220): save the ISS spotting choices.
     'issDays': issDays,
     'issLatitude': issLatitude,
@@ -298,6 +307,11 @@ class Profile {
       // the ticker is on. It only shows while alerts are active.
       showAlertTicker: json['showAlertTicker'] is bool
           ? json['showAlertTicker'] as bool
+          : true,
+      // FB Changed (20261228): an old profile has no local radar alert overlay
+      // choice, so the overlay is on for USA locations.
+      showLocalRadarAlerts: json['showLocalRadarAlerts'] is bool
+          ? json['showLocalRadarAlerts'] as bool
           : true,
       // FB Changed (20261220): an old profile has no ISS choices, so it uses
       // the station location for 7 days.
