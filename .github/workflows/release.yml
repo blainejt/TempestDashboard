@@ -45,7 +45,38 @@ env:
   FLUTTER_VERSION: 3.50.3
 
 jobs:
+  # FB Changed (20261228): added this job. It runs the version consistency test
+  # before the build jobs, so a v* tag cannot build or publish with version
+  # files that do not match.
+  validate:
+    name: Check the version files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # FB Changed (20261228): use the same pinned Flutter action and version
+      # as test.yml and the build jobs, so the check runs with one SDK.
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      # FB Changed (20261228): get the packages first, because the version
+      # check runs with --no-pub.
+      - name: Install Flutter packages
+        run: |
+          set -euo pipefail
+          flutter pub get
+      # FB Changed (20261228): run the version check alone, so a mismatch stops
+      # all four builds before any release file is made.
+      - name: Check the version files
+        run: |
+          set -euo pipefail
+          flutter test --no-pub test/version_consistency_test.dart
+
   build-windows:
+    # FB Changed (20261228): wait for the version check before this build, so
+    # a v* tag cannot build with version files that do not match.
+    needs: [validate]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -86,6 +117,9 @@ jobs:
           if-no-files-found: error
 
   build-android:
+    # FB Changed (20261228): wait for the version check before this build, so
+    # a v* tag cannot build with version files that do not match.
+    needs: [validate]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -141,6 +175,9 @@ jobs:
           if-no-files-found: error
 
   build-linux-x64:
+    # FB Changed (20261228): wait for the version check before this build, so
+    # a v* tag cannot build with version files that do not match.
+    needs: [validate]
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -173,6 +210,9 @@ jobs:
           if-no-files-found: error
 
   build-linux-arm64:
+    # FB Changed (20261228): wait for the version check before this build, so
+    # a v* tag cannot build with version files that do not match.
+    needs: [validate]
     runs-on: ubuntu-22.04-arm
     steps:
       - uses: actions/checkout@v4

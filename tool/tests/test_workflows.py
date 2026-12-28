@@ -211,6 +211,35 @@ class WorkflowFilesTest(unittest.TestCase):
             "test.yml and release.yml must pin the same Flutter action.",
         )
 
+    # FB Changed (20261228): added this test. It checks that release.yml runs
+    # the version consistency test in a validate job and that all four build
+    # jobs wait for it, so a v* tag cannot build or publish with version files
+    # that do not match.
+    def test_release_workflow_validates_versions_before_builds(self) -> None:
+        workflow = _load_workflow("release.yml")
+        jobs = workflow.get("jobs")
+        self.assertIsInstance(jobs, dict, "release.yml has no jobs mapping.")
+        validate = jobs.get("validate")
+        self.assertIsInstance(validate, dict, "release.yml has no validate job.")
+        self.assertIn(
+            "flutter test --no-pub test/version_consistency_test.dart",
+            _run_text(validate),
+            "release.yml validate job must run the version consistency test.",
+        )
+        for name in (
+            "build-windows",
+            "build-android",
+            "build-linux-x64",
+            "build-linux-arm64",
+        ):
+            job = jobs.get(name)
+            self.assertIsInstance(job, dict, "release.yml has no %s job." % name)
+            self.assertIn(
+                "validate",
+                _job_needs(job),
+                "release.yml %s job must wait for validate." % name,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
