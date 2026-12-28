@@ -240,6 +240,27 @@ class WorkflowFilesTest(unittest.TestCase):
                 "release.yml %s job must wait for validate." % name,
             )
 
+    # FB Changed (20261228): added this test. It checks that test.yml runs the
+    # version consistency guard on every push and pull request, so version
+    # drift fails before a release tag is made.
+    def test_test_workflow_runs_version_guard_on_push_and_pull_request(self) -> None:
+        workflow = _load_workflow("test.yml")
+        triggers = workflow.get("on")
+        self.assertIsInstance(triggers, dict, "test.yml has no triggers.")
+        for trigger in ("push", "pull_request"):
+            self.assertIn(trigger, triggers, "test.yml has no %s trigger." % trigger)
+        jobs = workflow.get("jobs")
+        self.assertIsInstance(jobs, dict, "test.yml has no jobs mapping.")
+        flutter = jobs.get("flutter-checks")
+        self.assertIsInstance(
+            flutter, dict, "test.yml has no flutter-checks job."
+        )
+        self.assertIn(
+            "flutter test --no-pub test/version_consistency_test.dart",
+            _run_text(flutter),
+            "test.yml flutter-checks job must run the version consistency test.",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

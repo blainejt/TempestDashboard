@@ -58,6 +58,12 @@ jobs:
         run: |
           set -euo pipefail
           flutter analyze --no-pub
+      # FB Changed (20261228): run the version consistency guard on every push
+      # and pull request, so version drift fails before a release tag is made.
+      - name: Check the version files
+        run: |
+          set -euo pipefail
+          flutter test --no-pub test/version_consistency_test.dart
       - name: Run the Flutter tests
         run: |
           set -euo pipefail
