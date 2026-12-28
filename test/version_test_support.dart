@@ -33,22 +33,43 @@ String nextPatchVersion([String version = appVersion]) {
 
 /// FB Changed (20261228): returns the version text with its release stage, for
 /// example "v0.8.3 Beta". A version from 1.0.0 up has no stage.
+// FB Changed (20261228): one stage formatter now feeds the label and the
+// title, so the rule lives in one place. The old lines are kept, commented,
+// for history.
+// String versionStageLabel(String version) {
+//   final stage = versionStage(version);
+//   return stage.isEmpty ? 'v$version' : 'v$version $stage';
+// }
 String versionStageLabel(String version) {
-  final stage = versionStage(version);
-  return stage.isEmpty ? 'v$version' : 'v$version $stage';
+  return 'v${_versionText(version)}';
 }
 
+// FB Changed (20261228): adds the release stage to a version when there is one.
+String _versionText(String version) {
+  final stage = versionStage(version);
+  return stage.isEmpty ? version : '$version $stage';
+}
+
+// FB Changed (20261228): callers use versionStageLabel with the next version
+// directly, so this extra wrapper is kept, commented, for history.
+/*
 /// FB Changed (20261228): returns the label for the next patch version, for
 /// example "v0.8.3 Beta".
 String nextVersionLabel([String version = appVersion]) {
   return versionStageLabel(nextPatchVersion(version));
 }
+*/
 
 /// FB Changed (20261228): returns the release title for the next patch
 /// version, for example "Tempest Dashboard 0.8.3 Beta".
 String nextVersionTitle([String version = appVersion]) {
   final next = nextPatchVersion(version);
-  final stage = versionStage(next);
-  final title = 'Tempest Dashboard $next';
-  return stage.isEmpty ? title : '$title $stage';
+  // FB Changed (20261228): build the title from the shared stage formatter,
+  // without string slicing. The old lines are kept, commented, for history.
+  // final stage = versionStage(next);
+  // final title = 'Tempest Dashboard $next';
+  // return stage.isEmpty ? title : '$title $stage';
+  // final label = versionStageLabel(next);
+  // return 'Tempest Dashboard ${label.substring(1)}';
+  return 'Tempest Dashboard ${_versionText(next)}';
 }

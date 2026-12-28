@@ -257,7 +257,11 @@ void main() {
     // expect(piFacts.appLine, contains('build 26'));
     // FB Changed (20261227): the build number is 28 now. The old line is kept, commented, for history.
     // expect(piFacts.appLine, contains('build 27'));
-    expect(piFacts.appLine, contains('build 28'));
+    // FB Changed (20261228): use appBuild instead of a fixed build number, so
+    // a release bump does not need an edit here. The old line is kept,
+    // commented, for history.
+    // expect(piFacts.appLine, contains('build 28'));
+    expect(piFacts.appLine, contains('build $appBuild'));
 
     final pcFacts = ReportFacts.capture(
       operatingSystem: 'linux',

@@ -23,7 +23,9 @@ String _read(String path) => File(path).readAsStringSync();
 //   final stage = versionStage(version);
 //   return stage.isEmpty ? 'v$version' : 'v$version $stage';
 // }
-String _labelFor(String version) => versionStageLabel(version);
+// FB Changed (20261228): call versionStageLabel directly at each use, so this
+// one-line alias is kept, commented, for history.
+// String _labelFor(String version) => versionStageLabel(version);
 
 // FB Changed (20261228): the next patch rule lives in the shared test helper
 // now, so this local copy is kept, commented, for history.
@@ -102,11 +104,134 @@ List<String> _activeReadmeLines() {
       .toList();
 }
 
-List<String> _activeDartFileLines(String path) {
-  return _read(path)
+// FB Changed (20261228): one active-code reader now skips line comments, block
+// comments and their nested forms, while keeping string literals, so every
+// guard rule checks the same active test code. The old line-prefix filter is
+// kept, commented, for history.
+List<String> _activeDartLinesFromText(String text) {
+  final buffer = StringBuffer();
+  var index = 0;
+  var blockDepth = 0;
+  String? quote;
+  var triple = false;
+  var raw = false;
+  while (index < text.length) {
+    final ch = text[index];
+    final next = index + 1 < text.length ? text[index + 1] : '';
+    if (blockDepth > 0) {
+      if (ch == '/' && next == '*') {
+        blockDepth += 1;
+        index += 2;
+      } else if (ch == '*' && next == '/') {
+        blockDepth -= 1;
+        index += 2;
+      } else {
+        if (ch == '\n') {
+          buffer.write(ch);
+        }
+        index += 1;
+      }
+      continue;
+    }
+    if (quote != null) {
+      buffer.write(ch);
+      if (!triple && ch == '\n') {
+        quote = null;
+        raw = false;
+        index += 1;
+        continue;
+      }
+      if (!raw && ch == '\\' && index + 1 < text.length) {
+        buffer.write(next);
+        index += 2;
+        continue;
+      }
+      if (triple) {
+        if (ch == quote &&
+            next == quote &&
+            index + 2 < text.length &&
+            text[index + 2] == quote) {
+          buffer.write(next);
+          buffer.write(text[index + 2]);
+          quote = null;
+          triple = false;
+          raw = false;
+          index += 3;
+          continue;
+        }
+      } else if (ch == quote) {
+        quote = null;
+        raw = false;
+      }
+      index += 1;
+      continue;
+    }
+    if (ch == '/' && next == '/') {
+      while (index < text.length && text[index] != '\n') {
+        index += 1;
+      }
+      continue;
+    }
+    if (ch == '/' && next == '*') {
+      blockDepth = 1;
+      index += 2;
+      continue;
+    }
+    if (ch == 'r' && (next == "'" || next == '"')) {
+      final before = index > 0 ? text[index - 1] : '';
+      if (!RegExp(r'[A-Za-z0-9_$]').hasMatch(before)) {
+        quote = next;
+        raw = true;
+        triple = index + 3 < text.length &&
+            text[index + 2] == next &&
+            text[index + 3] == next;
+        buffer.write(ch);
+        buffer.write(next);
+        if (triple) {
+          buffer.write(next);
+          buffer.write(next);
+          index += 4;
+        } else {
+          index += 2;
+        }
+        continue;
+      }
+    }
+    if (ch == "'" || ch == '"') {
+      quote = ch;
+      raw = false;
+      triple = index + 2 < text.length &&
+          text[index + 1] == ch &&
+          text[index + 2] == ch;
+      buffer.write(ch);
+      if (triple) {
+        buffer.write(ch);
+        buffer.write(ch);
+        index += 3;
+      } else {
+        index += 1;
+      }
+      continue;
+    }
+    buffer.write(ch);
+    index += 1;
+  }
+  return buffer
+      .toString()
       .split('\n')
-      .where((line) => !line.trimLeft().startsWith('//'))
+      .where((line) => line.trim().isNotEmpty)
       .toList();
+}
+
+List<String> _activeDartFileLines(String path) {
+  // FB Changed (20261228): use the shared active-code reader, so block comments
+  // are skipped and multiline string lines are kept. The old lines are kept,
+  // commented, for history.
+  // return _read(path)
+  //     .split('\n')
+  //     .where((line) => !line.trimLeft().startsWith('//'))
+  //     .toList();
+  return _activeDartLinesFromText(_read(path));
 }
 
 // FB Changed (20261228): the update tests use the shared helper now, so this
@@ -138,8 +263,12 @@ void main() {
   // helper. The old line is kept, commented, for history.
   // final next = _nextPatch(current);
   final next = nextPatchVersion(current);
-  final currentLabel = _labelFor(current);
-  final nextLabel = _labelFor(next);
+  // FB Changed (20261228): call the shared label helper directly. The old
+  // alias calls are kept, commented, for history.
+  // final currentLabel = _labelFor(current);
+  // final nextLabel = _labelFor(next);
+  final currentLabel = versionStageLabel(current);
+  final nextLabel = versionStageLabel(next);
 
   test('app info constants and stage rule are consistent', () {
     expect(appVersionWithStage, currentLabel);
@@ -165,7 +294,49 @@ void main() {
     // the shared label helper must agree with the guard label.
     expect(nextPatchVersion('0.8.+1'), '0.8.+1');
     expect(nextPatchVersion('0.8. 1'), '0.8. 1');
-    expect(nextVersionLabel(), nextLabel);
+    // FB Changed (20261228): call the shared stage label helper directly now,
+    // and check the release title helper too. The old line is kept, commented,
+    // for history.
+    // expect(nextVersionLabel(), nextLabel);
+    expect(versionStageLabel(next), nextLabel);
+    expect(nextVersionTitle(), 'Tempest Dashboard ${nextLabel.substring(1)}');
+    // FB Changed (20261228): check the shared stage formatter for Alpha, Beta
+    // and the version 1.0.0 rule in labels and titles.
+    expect(versionStageLabel('0.4.9'), 'v0.4.9 Alpha');
+    expect(versionStageLabel('1.0.0'), 'v1.0.0');
+    expect(nextVersionTitle('0.4.9'), 'Tempest Dashboard 0.4.10 Alpha');
+    expect(nextVersionTitle('1.0.0'), 'Tempest Dashboard 1.0.1');
+  });
+
+  // FB Changed (20261228): added this test. It checks that the shared active
+  // code reader skips line and block comments, including nested ones, and keeps
+  // string literals, so the fixed-value guard checks the right lines.
+  test('active code reader skips comments and keeps strings', () {
+    final text = [
+      '// line comment 0.8.2',
+      '/* block comment 0.8.3',
+      '   nested /* still comment */ 0.8.2 */',
+      "const safe = ['10.8.2', '0.8.20', '0.8.2.1']; // inline 0.8.3",
+      "const tag = 'v0.8.3-beta';",
+      "const url = 'https://example.test/v0.8.2/logo.png';",
+      "const multi = '''",
+      '// inside a string 0.8.2',
+      "''';",
+      r"const raw = r'for item in $APP_DIR/* glob */; do';",
+    ].join('\n');
+    final active = _activeDartLinesFromText(text).join('\n');
+    expect(active, isNot(contains('line comment')));
+    expect(active, isNot(contains('block comment')));
+    expect(active, isNot(contains('nested')));
+    expect(active, isNot(contains('inline')));
+    expect(active, contains("const safe = ['10.8.2', '0.8.20', '0.8.2.1'];"));
+    expect(active, contains("const tag = 'v0.8.3-beta';"));
+    expect(
+      active,
+      contains("const url = 'https://example.test/v0.8.2/logo.png';"),
+    );
+    expect(active, contains('// inside a string 0.8.2'));
+    expect(active, contains('/* glob */'));
   });
 
   test('pubspec, app_info.dart, Runner.rc and changelog agree', () {
@@ -640,6 +811,10 @@ void main() {
     ];
     for (final path in updateTests) {
       final text = _activeDartFileLines(path).join('\n');
+      // FB Changed (20261228): check the assignment in one step, so a separate
+      // helper call cannot mask a fixed next version. The old checks are kept,
+      // commented, for history.
+      /*
       expect(
         text,
         contains('nextPatchVersion()'),
@@ -649,6 +824,23 @@ void main() {
         text,
         contains('_nextVersion'),
         reason: '$path must build the demo update from the next version',
+      );
+      */
+      // FB Changed (20261228): accept only no argument or appVersion, so a
+      // fixed version argument cannot pass the guard. The old pattern is kept,
+      // commented, for history.
+      // expect(
+      //   RegExp(r'_nextVersion\s*=\s*nextPatchVersion\([^)]*\)').hasMatch(text),
+      //   isTrue,
+      //   reason: '$path must build the demo update from the shared next-patch helper',
+      // );
+      expect(
+        RegExp(
+          r'_nextVersion\s*=\s*nextPatchVersion\(\s*(?:appVersion)?\s*\)',
+        ).hasMatch(text),
+        isTrue,
+        reason:
+            '$path must build the demo update from the shared next-patch helper',
       );
     }
     final updateUiTest =
@@ -719,6 +911,11 @@ void main() {
     final nextPattern = RegExp(
       r'(^|[^0-9.])' + RegExp.escape(next) + r'([^0-9.]|$)',
     );
+    // FB Changed (20261228): also catch a fixed current build number, for
+    // example "build 28", outside the guard tests.
+    final buildPattern = RegExp(
+      r'\bbuild\s+' + RegExp.escape(appBuild) + r'([^0-9]|$)',
+    );
     // FB Changed (20261228): the fixed value set only covered quoted values and
     // labels, so it is kept, commented, for history.
     /*
@@ -734,10 +931,14 @@ void main() {
       if (guardFiles.contains(path)) {
         continue;
       }
-      for (final line in file.readAsLinesSync()) {
-        if (line.trimLeft().startsWith('//')) {
-          continue;
-        }
+      // FB Changed (20261228): use the shared active-code reader, so block
+      // comments are skipped and multiline string lines are checked. The old
+      // loop header and comment check are kept, commented, for history.
+      // for (final line in file.readAsLinesSync()) {
+      //   if (line.trimLeft().startsWith('//')) {
+      //     continue;
+      //   }
+      for (final line in _activeDartLinesFromText(file.readAsStringSync())) {
         // FB Changed (20261228): check the whole line for the current and next
         // version numbers in any context. The old fixed-value loop is kept,
         // commented, for history.
@@ -759,6 +960,11 @@ void main() {
           nextPattern.hasMatch(line),
           isFalse,
           reason: '$path has the fixed next version $next: $line',
+        );
+        expect(
+          buildPattern.hasMatch(line),
+          isFalse,
+          reason: '$path has the fixed current build $appBuild: $line',
         );
       }
     }

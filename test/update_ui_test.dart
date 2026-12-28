@@ -56,7 +56,11 @@ const String _hex =
 // FB Changed (20261228): the demo update uses the next patch version after
 // the running app, so a release bump does not need edits in this file.
 final String _nextVersion = nextPatchVersion();
-final String _nextLabel = nextVersionLabel();
+// FB Changed (20261228): derive the label from the next version with the
+// shared stage label helper, so the next version is computed once. The old
+// line is kept, commented, for history.
+// final String _nextLabel = nextVersionLabel();
+final String _nextLabel = versionStageLabel(_nextVersion);
 // FB Changed (20261217): the demo update is 0.0.3 now. The old lines are kept,
 // commented, for history.
 // FB Changed (20261217): the app version is 0.0.3 now, so the demo update is
