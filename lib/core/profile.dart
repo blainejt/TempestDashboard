@@ -55,6 +55,12 @@ class Profile {
     // FB Changed (20261228): true draws the NWS warning and hazard map layers
     // over the local radar for USA locations. Old profiles default to true.
     this.showLocalRadarAlerts = true,
+    // FB Changed (20261228): separate on and off choices for the two NWS alert
+    // overlay layers and the opacity of both layers. Old profiles keep both
+    // layers on at full opacity.
+    this.showLocalRadarAlertWarnings = true,
+    this.showLocalRadarAlertHazards = true,
+    this.localRadarAlertOpacity = 1.0,
     // FB Changed (20261220): ISS spotting choices. issDays is the length of
     // the pass list (1 to 14, default 7). The optional issLatitude and
     // issLongitude replace the weather station location when both are set.
@@ -142,6 +148,21 @@ class Profile {
   /// over the local radar for USA locations. False hides the alert overlay.
   bool showLocalRadarAlerts;
 
+  /// FB Changed (20261228): true draws the NWS short-fuse warnings layer
+  /// (tornado, severe thunderstorm, flash flood and special marine warnings)
+  /// over the local radar while the master switch is on.
+  bool showLocalRadarAlertWarnings;
+
+  /// FB Changed (20261228): true draws the NWS hazards layer (watches,
+  /// advisories and long-duration hazards) over the local radar while the
+  /// master switch is on.
+  bool showLocalRadarAlertHazards;
+
+  /// FB Changed (20261228): opacity of both alert overlay layers, from
+  /// [localRadarAlertMinOpacity] (faint) to [localRadarAlertMaxOpacity]
+  /// (solid).
+  double localRadarAlertOpacity;
+
   /// FB Changed (20261220): number of days in the ISS pass list, 1 to 14.
   int issDays;
 
@@ -200,6 +221,11 @@ class Profile {
     'showAlertTicker': showAlertTicker,
     // FB Changed (20261228): save the local radar alert overlay choice.
     'showLocalRadarAlerts': showLocalRadarAlerts,
+    // FB Changed (20261228): save the two alert layer switches and the overlay
+    // opacity.
+    'showLocalRadarAlertWarnings': showLocalRadarAlertWarnings,
+    'showLocalRadarAlertHazards': showLocalRadarAlertHazards,
+    'localRadarAlertOpacity': localRadarAlertOpacity,
     // FB Changed (20261220): save the ISS spotting choices.
     'issDays': issDays,
     'issLatitude': issLatitude,
@@ -313,6 +339,18 @@ class Profile {
       showLocalRadarAlerts: json['showLocalRadarAlerts'] is bool
           ? json['showLocalRadarAlerts'] as bool
           : true,
+      // FB Changed (20261228): an old profile has no layer switches or
+      // opacity, so both layers stay on at full opacity. A bad opacity value
+      // falls back to a safe value.
+      showLocalRadarAlertWarnings: json['showLocalRadarAlertWarnings'] is bool
+          ? json['showLocalRadarAlertWarnings'] as bool
+          : true,
+      showLocalRadarAlertHazards: json['showLocalRadarAlertHazards'] is bool
+          ? json['showLocalRadarAlertHazards'] as bool
+          : true,
+      localRadarAlertOpacity: _localRadarAlertOpacityFromJson(
+        json['localRadarAlertOpacity'],
+      ),
       // FB Changed (20261220): an old profile has no ISS choices, so it uses
       // the station location for 7 days.
       // FB Changed (20261224): an old profile with no days choice now uses the
@@ -418,4 +456,26 @@ double? _issCoordinate(Object? value, double limit) {
     return null;
   }
   return number;
+}
+
+// FB Changed (20261228): the opacity range of the NWS alert overlay layers.
+// The Settings slider, the profile parser and the caller clamp use the same
+// limits.
+const double localRadarAlertMinOpacity = 0.1;
+const double localRadarAlertMaxOpacity = 1.0;
+
+// FB Changed (20261228): reads the saved alert overlay opacity. A missing,
+// non-numeric or non-finite value falls back to full opacity. A value outside
+// the slider range is clamped to the nearest limit.
+double _localRadarAlertOpacityFromJson(Object? value) {
+  if (value is! num) {
+    return localRadarAlertMaxOpacity;
+  }
+  final opacity = value.toDouble();
+  if (!opacity.isFinite) {
+    return localRadarAlertMaxOpacity;
+  }
+  return opacity
+      .clamp(localRadarAlertMinOpacity, localRadarAlertMaxOpacity)
+      .toDouble();
 }

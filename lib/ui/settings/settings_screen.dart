@@ -23,6 +23,9 @@ import 'package:url_launcher/url_launcher.dart';
 // FB Changed (20261217): the Updates section shows the current version and
 // opens the update dialog.
 import '../../core/app_info.dart';
+// FB Changed (20261228): the alert overlay opacity slider uses the shared
+// opacity limits from the profile.
+import '../../core/profile.dart';
 // FB Changed (20261221): the report block at the top of Settings reads and
 // deletes local error reports and opens the report window.
 import '../../core/report.dart';
@@ -103,6 +106,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   // FB Changed (20261228): true draws the NWS warning and hazard map layers
   // over the local radar for USA locations.
   bool _showLocalRadarAlerts = true;
+  // FB Changed (20261228): saved switches for the warning layer and the
+  // watches and advisories (hazards) layer, plus the opacity of both layers.
+  bool _showLocalRadarAlertWarnings = true;
+  bool _showLocalRadarAlertHazards = true;
+  double _localRadarAlertOpacity = 1.0;
   // FB Changed (20261224): true starts the ISS tile in the pass list when more
   // than one pass is ahead.
   bool _issListView = false;
@@ -149,6 +157,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _showAlertTicker = controller.profile.showAlertTicker;
     // FB Changed (20261228): show the saved local radar alert overlay choice.
     _showLocalRadarAlerts = controller.profile.showLocalRadarAlerts;
+    // FB Changed (20261228): show the saved alert layer switches and opacity.
+    _showLocalRadarAlertWarnings =
+        controller.profile.showLocalRadarAlertWarnings;
+    _showLocalRadarAlertHazards =
+        controller.profile.showLocalRadarAlertHazards;
+    _localRadarAlertOpacity = controller.profile.localRadarAlertOpacity;
     // FB Changed (20261224): show the saved ISS tile default view.
     _issListView = controller.profile.issListView;
     // FB Changed (20261221): load the saved local error reports for the notice
@@ -831,14 +845,120 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 key: const Key('show-local-radar-alerts'),
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Show alerts on local radar'),
+                // FB Changed (20261228): the master switch subtitle now names
+                // the alert count badge, the two layer switches and the
+                // opacity slider below it. The old lines are kept, commented,
+                // for history.
+                // subtitle: const Text(
+                //   'On draws NWS warning and hazard areas over the local radar '
+                //   'for USA locations. Off shows the radar without alert '
+                //   'areas.',
+                // ),
                 subtitle: const Text(
-                  'On draws NWS warning and hazard areas over the local radar '
-                  'for USA locations. Off shows the radar without alert '
-                  'areas.',
+                  'On draws NWS alert areas over the local radar for USA '
+                  'locations and shows an alert count badge. The switches '
+                  'below pick the warning layer or the watches and advisories '
+                  'layer, and the slider sets how solid the areas look. Off '
+                  'shows the radar without alert areas or the badge.',
                 ),
                 value: _showLocalRadarAlerts,
                 onChanged: (value) =>
                     setState(() => _showLocalRadarAlerts = value),
+              ),
+              // FB Changed (20261228): separate switches for the two NWS alert
+              // overlay layers. Warnings draws the short-fuse warning areas.
+              // Watches and advisories draws the hazards layer. Both follow
+              // the master switch above.
+              // FB Changed (20261228): the switch title now says Short-fuse
+              // warnings, to match the NWS layer title and keep it apart from
+              // the long-duration hazards in the next switch. The old block is
+              // kept, commented, for history.
+              /*
+              SwitchListTile(
+                key: const Key('local-radar-alert-warnings'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Warnings'),
+                subtitle: const Text(
+                  'On draws short-fuse warning areas: tornado, severe '
+                  'thunderstorm, flash flood and special marine warnings. Off '
+                  'hides the warning areas.',
+                ),
+                value: _showLocalRadarAlertWarnings,
+                onChanged: (value) =>
+                    setState(() => _showLocalRadarAlertWarnings = value),
+              ),
+              */
+              SwitchListTile(
+                key: const Key('local-radar-alert-warnings'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Short-fuse warnings'),
+                subtitle: const Text(
+                  'On draws tornado, severe thunderstorm, flash flood and '
+                  'special marine warning areas. Off hides the warning areas.',
+                ),
+                value: _showLocalRadarAlertWarnings,
+                onChanged: (value) =>
+                    setState(() => _showLocalRadarAlertWarnings = value),
+              ),
+              SwitchListTile(
+                key: const Key('local-radar-alert-watches'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Watches and advisories'),
+                subtitle: const Text(
+                  'On draws NWS watches, advisories and long-duration hazard '
+                  'areas. Off hides these areas.',
+                ),
+                value: _showLocalRadarAlertHazards,
+                onChanged: (value) =>
+                    setState(() => _showLocalRadarAlertHazards = value),
+              ),
+              // FB Changed (20261228): opacity slider for both alert overlay
+              // layers. 10% is faint and 100% is solid.
+              Row(
+                children: <Widget>[
+                  const Expanded(child: Text('Alert overlay opacity')),
+                  Text('${(_localRadarAlertOpacity * 100).round()}%'),
+                ],
+              ),
+              // FB Changed (20261228): the slider now carries its own screen
+              // reader label and announces its value as a percentage. The old
+              // plain Slider block is kept, commented, for history.
+              /*
+              Slider(
+                key: const Key('local-radar-alert-opacity'),
+                min: localRadarAlertMinOpacity,
+                max: localRadarAlertMaxOpacity,
+                divisions: 18,
+                value: _localRadarAlertOpacity
+                    .clamp(
+                      localRadarAlertMinOpacity,
+                      localRadarAlertMaxOpacity,
+                    )
+                    .toDouble(),
+                label: '${(_localRadarAlertOpacity * 100).round()}%',
+                onChanged: (value) =>
+                    setState(() => _localRadarAlertOpacity = value),
+              ),
+              */
+              Semantics(
+                label: 'Alert overlay opacity',
+                child: Slider(
+                  key: const Key('local-radar-alert-opacity'),
+                  min: localRadarAlertMinOpacity,
+                  max: localRadarAlertMaxOpacity,
+                  divisions: 18,
+                  value: _localRadarAlertOpacity
+                      .clamp(
+                        localRadarAlertMinOpacity,
+                        localRadarAlertMaxOpacity,
+                      )
+                      .toDouble(),
+                  label: '${(_localRadarAlertOpacity * 100).round()}%',
+                  semanticFormatterCallback: (value) =>
+                      '${(value * 100).round()}%',
+                  onChanged: (value) =>
+                      setState(() => _localRadarAlertOpacity = value),
+                ),
               ),
               // FB Changed (20261224): the ISS tile default view switch. Off
               // starts with the next pass details; on starts with the pass
@@ -1975,6 +2095,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         showAlertTicker: _showAlertTicker,
         // FB Changed (20261228): save the local radar alert overlay choice.
         showLocalRadarAlerts: _showLocalRadarAlerts,
+        // FB Changed (20261228): save the two alert layer switches and the
+        // overlay opacity.
+        showLocalRadarAlertWarnings: _showLocalRadarAlertWarnings,
+        showLocalRadarAlertHazards: _showLocalRadarAlertHazards,
+        localRadarAlertOpacity: _localRadarAlertOpacity,
         // FB Changed (20261224): save the ISS tile default view choice.
         issListView: _issListView,
       );
@@ -2042,6 +2167,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     // FB Changed (20261228): a changed local radar alert overlay switch counts
     // as an unsaved change too.
     if (_showLocalRadarAlerts != profile.showLocalRadarAlerts) {
+      return true;
+    }
+    // FB Changed (20261228): a changed alert layer switch or opacity slider
+    // counts as an unsaved change too.
+    if (_showLocalRadarAlertWarnings != profile.showLocalRadarAlertWarnings ||
+        _showLocalRadarAlertHazards != profile.showLocalRadarAlertHazards ||
+        _localRadarAlertOpacity != profile.localRadarAlertOpacity) {
       return true;
     }
     // FB Changed (20261224): a changed ISS tile default view counts as an

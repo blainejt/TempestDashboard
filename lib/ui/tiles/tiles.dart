@@ -17,6 +17,9 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../../core/log.dart';
+// FB Changed (20261228): the alert overlay opacity clamp uses the shared
+// opacity limits from the profile.
+import '../../core/profile.dart';
 // FB Changed (20261221): the ISS tile reads the pass and ground track types
 // and draws the station icon and the ground track map.
 import '../../core/iss_orbit.dart';
@@ -8428,7 +8431,27 @@ class _ImageTileState extends State<_ImageTile> {
     // FB Changed (20261228): the NWS alert overlay images use the layer's own
     // colors and sit over the local radar map when the setting is on.
     final showRadarAlerts = widget.controller.profile.showLocalRadarAlerts;
-    final warningImage = !showRadarAlerts || widget.warnings == null
+    // FB Changed (20261228): each alert layer follows its own switch, and the
+    // opacity slider sets how solid both layers look. The old line checked
+    // only the master switch and drew both layers at full opacity. It is kept,
+    // commented, for history.
+    // final warningImage = !showRadarAlerts || widget.warnings == null
+    final showRadarWarnings =
+        showRadarAlerts &&
+        widget.controller.profile.showLocalRadarAlertWarnings;
+    final showRadarHazards =
+        showRadarAlerts &&
+        widget.controller.profile.showLocalRadarAlertHazards;
+    // FB Changed (20261228): the clamp now uses the shared profile limits, so
+    // the tile, the slider and the saved value cannot drift apart. The old
+    // lines are kept, commented, for history.
+    // final radarAlertOpacity = widget.controller.profile.localRadarAlertOpacity
+    //     .clamp(0.1, 1.0)
+    //     .toDouble();
+    final radarAlertOpacity = widget.controller.profile.localRadarAlertOpacity
+        .clamp(localRadarAlertMinOpacity, localRadarAlertMaxOpacity)
+        .toDouble();
+    final warningImage = !showRadarWarnings || widget.warnings == null
         ? null
         : Image.memory(
             widget.warnings!.bytes,
@@ -8437,7 +8460,10 @@ class _ImageTileState extends State<_ImageTile> {
             gaplessPlayback: true,
             errorBuilder: (context, error, stack) => const SizedBox.shrink(),
           );
-    final hazardImage = !showRadarAlerts || widget.hazards == null
+    // FB Changed (20261228): the hazards layer follows its own switch. The old
+    // line is kept, commented, for history.
+    // final hazardImage = !showRadarAlerts || widget.hazards == null
+    final hazardImage = !showRadarHazards || widget.hazards == null
         ? null
         : Image.memory(
             widget.hazards!.bytes,
@@ -8446,6 +8472,10 @@ class _ImageTileState extends State<_ImageTile> {
             gaplessPlayback: true,
             errorBuilder: (context, error, stack) => const SizedBox.shrink(),
           );
+    // FB Changed (20261228): both alert layers now draw at the saved opacity.
+    // The old block drew them at full opacity. It is kept, commented, for
+    // history.
+    /*
     final alertOverlay = (warningImage == null && hazardImage == null)
         ? null
         : IgnorePointer(
@@ -8455,6 +8485,24 @@ class _ImageTileState extends State<_ImageTile> {
                 if (hazardImage != null) hazardImage,
                 if (warningImage != null) warningImage,
               ],
+            ),
+          );
+    */
+    final alertOverlay = (warningImage == null && hazardImage == null)
+        ? null
+        : Opacity(
+            // FB Changed (20261228): the key lets tests read the overlay
+            // opacity on the tile and in the large view.
+            key: const ValueKey<String>('local-radar-alerts-opacity'),
+            opacity: radarAlertOpacity,
+            child: IgnorePointer(
+              child: Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  if (hazardImage != null) hazardImage,
+                  if (warningImage != null) warningImage,
+                ],
+              ),
             ),
           );
     // FB Changed (20261213): roads first, then the state lines on top.

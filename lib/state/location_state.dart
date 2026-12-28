@@ -117,6 +117,9 @@ class LocationRuntime {
   String? localRadarSourceId;
   int localRadarAlertsRun = 0;
   bool localRadarAlertsBusy = false;
+  // FB Changed (20261228): true when an alert layer switch turned on while a
+  // radar poll was still busy, so the alert layers reload when that poll ends.
+  bool localRadarAlertsPending = false;
   String? localRadarLabel;
   DateTime? roadsFailedAt;
   DateTime? countiesFailedAt;
@@ -169,6 +172,9 @@ class LocationRuntime {
     // drop the source id with the old point.
     localRadarAlertsRun++;
     localRadarAlertsBusy = false;
+    // FB Changed (20261228): drop a pending alert layer reload with the old
+    // point.
+    localRadarAlertsPending = false;
     localRadarSourceId = null;
     localRadarLabel = null;
     roadsFailedAt = null;

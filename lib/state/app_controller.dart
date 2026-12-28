@@ -5784,6 +5784,14 @@ class AppController extends ChangeNotifier {
       }
     } finally {
       feed.busy = false;
+      // FB Changed (20261228): a layer switch that turned on during this poll
+      // asked for an alert reload, but the busy guard skipped it. Load the
+      // enabled alert layers now. A queued radar poll loads them itself, so
+      // the pending flag stays for that poll to clear.
+      if (!feed.pending && location.localRadarAlertsPending) {
+        location.localRadarAlertsPending = false;
+        unawaited(refreshLocalRadarAlertOverlaysFor(location));
+      }
       if (feed.pending) {
         feed.pending = false;
         unawaited(pollLocalRadarFor(location));
@@ -5846,6 +5854,12 @@ class AppController extends ChangeNotifier {
         current.pages.isEmpty ||
         _disposed ||
         !profile.showLocalRadarAlerts) {
+      return;
+    }
+    // FB Changed (20261228): with both alert layer switches off there is no
+    // layer to load, so the timer and the layer switch skip the refresh.
+    if (!profile.showLocalRadarAlertWarnings &&
+        !profile.showLocalRadarAlertHazards) {
       return;
     }
     final seen = <String>{};
@@ -5951,6 +5965,13 @@ class AppController extends ChangeNotifier {
     if (!profile.showLocalRadarAlerts) {
       return;
     }
+    // FB Changed (20261228): load only the alert layers whose switch is on.
+    // With both layer switches off there is nothing to load.
+    final wantWarnings = profile.showLocalRadarAlertWarnings;
+    final wantHazards = profile.showLocalRadarAlertHazards;
+    if (!wantWarnings && !wantHazards) {
+      return;
+    }
     if (_images == null) {
       return;
     }
@@ -5967,6 +5988,9 @@ class AppController extends ChangeNotifier {
         _isPaused('localRadar')) {
       return;
     }
+    // FB Changed (20261228): a refresh that starts clears a pending reload, so
+    // the end of a busy radar poll does not load the same layers again.
+    location.localRadarAlertsPending = false;
     final radarRun = feed.run;
     final alertsRun = ++location.localRadarAlertsRun;
     location.localRadarAlertsBusy = true;
@@ -5985,6 +6009,11 @@ class AppController extends ChangeNotifier {
         feed.run != radarRun ||
         !profile.showLocalRadarAlerts;
     try {
+      // FB Changed (20261228): the old block loaded both alert layers on every
+      // refresh and stored both results. It now loads only the layers whose
+      // switch is on, so an off layer stays null and any old stored layer is
+      // cleared. The old block is kept, commented, for history.
+      /*
       final warnings = await _loadLocalRadarAlertOverlay(
         source: nwsAlertWarningsSourceFor(bounds),
         bounds: bounds,
@@ -6008,6 +6037,32 @@ class AppController extends ChangeNotifier {
       // }
       if (isStale()) {
         return;
+      }
+      location.localRadarWarnings = warnings;
+      location.localRadarHazards = hazards;
+      notifyListeners();
+      */
+      ImageFrame? warnings;
+      ImageFrame? hazards;
+      if (wantWarnings) {
+        warnings = await _loadLocalRadarAlertOverlay(
+          source: nwsAlertWarningsSourceFor(bounds),
+          bounds: bounds,
+          label: 'alert warnings',
+        );
+        if (isStale()) {
+          return;
+        }
+      }
+      if (wantHazards) {
+        hazards = await _loadLocalRadarAlertOverlay(
+          source: nwsAlertHazardsSourceFor(bounds),
+          bounds: bounds,
+          label: 'alert hazards',
+        );
+        if (isStale()) {
+          return;
+        }
       }
       location.localRadarWarnings = warnings;
       location.localRadarHazards = hazards;
@@ -9542,6 +9597,11 @@ class AppController extends ChangeNotifier {
     // FB Changed (20261228): save the local radar alert overlay choice with
     // the profile.
     bool? showLocalRadarAlerts,
+    // FB Changed (20261228): save the two alert layer switches and the overlay
+    // opacity with the profile.
+    bool? showLocalRadarAlertWarnings,
+    bool? showLocalRadarAlertHazards,
+    double? localRadarAlertOpacity,
     // FB Changed (20261224): save the ISS tile default view with the profile.
     bool? issListView,
   }) async {
@@ -9556,6 +9616,23 @@ class AppController extends ChangeNotifier {
     final radarAlertsChanged =
         showLocalRadarAlerts != null &&
         showLocalRadarAlerts != profile.showLocalRadarAlerts;
+    // FB Changed (20261228): remember a switch change of either alert layer,
+    // so the stored layer clears and the enabled layers reload now.
+    final radarAlertLayersChanged =
+        (showLocalRadarAlertWarnings != null &&
+            showLocalRadarAlertWarnings !=
+                profile.showLocalRadarAlertWarnings) ||
+        (showLocalRadarAlertHazards != null &&
+            showLocalRadarAlertHazards != profile.showLocalRadarAlertHazards);
+    // FB Changed (20261228): a layer that turns on needs a load now. A layer
+    // that turns off does not reload the layer that stays on.
+    final radarAlertLayerTurnedOn =
+        (showLocalRadarAlertWarnings != null &&
+            showLocalRadarAlertWarnings &&
+            !profile.showLocalRadarAlertWarnings) ||
+        (showLocalRadarAlertHazards != null &&
+            showLocalRadarAlertHazards &&
+            !profile.showLocalRadarAlertHazards);
     // FB Changed (20261223): remember a layout change, so the station stats
     // reload now when the new layout needs them. The old code did not reload
     // them here.
@@ -9615,12 +9692,69 @@ class AppController extends ChangeNotifier {
     if (showLocalRadarAlerts != null) {
       profile.showLocalRadarAlerts = showLocalRadarAlerts;
     }
+    // FB Changed (20261228): save the two alert layer switches and the overlay
+    // opacity. A non-finite opacity is ignored, and a value outside the slider
+    // range is clamped to it.
+    if (showLocalRadarAlertWarnings != null) {
+      profile.showLocalRadarAlertWarnings = showLocalRadarAlertWarnings;
+    }
+    if (showLocalRadarAlertHazards != null) {
+      profile.showLocalRadarAlertHazards = showLocalRadarAlertHazards;
+    }
+    if (localRadarAlertOpacity != null && localRadarAlertOpacity.isFinite) {
+      profile.localRadarAlertOpacity = localRadarAlertOpacity
+          .clamp(localRadarAlertMinOpacity, localRadarAlertMaxOpacity)
+          .toDouble();
+    }
     // FB Changed (20261228): turning the overlay off drops the stored alert
     // frames now, so no old warning stays on screen before the next poll.
     if (radarAlertsChanged && !profile.showLocalRadarAlerts) {
       for (final location in _locationRuntimes.values) {
         location.localRadarWarnings = null;
         location.localRadarHazards = null;
+      }
+    }
+    // FB Changed (20261228): a layer switch change drops the layer that is now
+    // off and cancels an in-flight alert refresh, so a late reply cannot bring
+    // the old layer back. A layer that turns on during a busy radar poll waits
+    // for that poll to end, so its alert layers load right after the map
+    // lines finish. The old loop without the reload flags is kept, commented,
+    // for history.
+    /*
+    if (radarAlertLayersChanged) {
+      for (final location in _locationRuntimes.values) {
+        location.localRadarAlertsRun++;
+        location.localRadarAlertsBusy = false;
+        if (!profile.showLocalRadarAlerts ||
+            !profile.showLocalRadarAlertWarnings) {
+          location.localRadarWarnings = null;
+        }
+        if (!profile.showLocalRadarAlerts ||
+            !profile.showLocalRadarAlertHazards) {
+          location.localRadarHazards = null;
+        }
+      }
+    }
+    */
+    var radarAlertReload = radarAlertLayerTurnedOn;
+    if (radarAlertLayersChanged) {
+      for (final location in _locationRuntimes.values) {
+        if (location.localRadarAlertsBusy) {
+          radarAlertReload = true;
+        }
+        if (radarAlertLayerTurnedOn && location.localRadarFeed.busy) {
+          location.localRadarAlertsPending = true;
+        }
+        location.localRadarAlertsRun++;
+        location.localRadarAlertsBusy = false;
+        if (!profile.showLocalRadarAlerts ||
+            !profile.showLocalRadarAlertWarnings) {
+          location.localRadarWarnings = null;
+        }
+        if (!profile.showLocalRadarAlerts ||
+            !profile.showLocalRadarAlertHazards) {
+          location.localRadarHazards = null;
+        }
       }
     }
     // FB Changed (20261224): save the ISS tile default view choice.
@@ -9648,6 +9782,23 @@ class AppController extends ChangeNotifier {
     // when the current layout has a local radar tile.
     if (radarAlertsChanged && profile.showLocalRadarAlerts) {
       _pollActiveLocalRadarFeeds();
+    }
+    // FB Changed (20261228): a layer that turns on, or an alert refresh that
+    // was cancelled by the switch, reloads the enabled alert layers for the
+    // visible local radar now, without a full radar poll. The old condition
+    // reloaded on every layer switch change, even a switch off; it is kept,
+    // commented, for history.
+    // if (radarAlertLayersChanged &&
+    //     profile.showLocalRadarAlerts &&
+    //     (profile.showLocalRadarAlertWarnings ||
+    //         profile.showLocalRadarAlertHazards)) {
+    //   unawaited(pollLocalRadarAlertOverlays());
+    // }
+    if (radarAlertReload &&
+        profile.showLocalRadarAlerts &&
+        (profile.showLocalRadarAlertWarnings ||
+            profile.showLocalRadarAlertHazards)) {
+      unawaited(pollLocalRadarAlertOverlays());
     }
     if (stationChanged && token != null) {
       observation = null;

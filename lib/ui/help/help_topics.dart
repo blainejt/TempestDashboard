@@ -416,9 +416,28 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // history. The local radar alert overlay switch follows it.
         // 'shows while alerts are active.',
         'shows while alerts are active.\n\n'
+        // FB Changed (20261228): the help now names the alert count badge, the
+        // two alert layer switches and the opacity slider. The old lines are
+        // kept, commented, for history.
+        // 'Show alerts on local radar: on draws the NWS warning and hazard '
+        // 'areas over the local radar for USA locations. Off shows the radar '
+        // 'without alert areas.',
         'Show alerts on local radar: on draws the NWS warning and hazard '
-        'areas over the local radar for USA locations. Off shows the radar '
-        'without alert areas.',
+        'areas over the local radar for USA locations and shows a count '
+        'badge for active alerts. Off shows the radar without alert areas '
+        'or a badge.\n\n'
+        // FB Changed (20261228): the switch title now says Short-fuse
+        // warnings, so the help line matches it. The old lines are kept,
+        // commented, for history.
+        // 'Warnings: on draws the NWS short-fuse warning areas (tornado, '
+        // 'severe thunderstorm, flash flood and special marine warnings). Off '
+        // 'hides them.\n\n'
+        'Short-fuse warnings: on draws tornado, severe thunderstorm, flash '
+        'flood and special marine warning areas. Off hides them.\n\n'
+        'Watches and advisories: on draws the NWS watch, advisory and '
+        'long-duration hazard areas. Off hides them.\n\n'
+        'Alert overlay opacity: sets how solid the alert areas look, from '
+        '10% (faint) to 100% (solid).',
   ),
   'layout': HelpTopic(
     title: 'Layout editor',
@@ -1296,9 +1315,27 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // history. The NWS alert overlay note follows it.
         // 'this tile. Clear both to use the default location in Settings.',
         'this tile. Clear both to use the default location in Settings.\n\n'
+        // FB Changed (20261228): the help now names the two alert layer
+        // switches and the opacity slider. The old lines are kept, commented,
+        // for history.
+        // 'For USA locations, the tile can draw the NWS warning and hazard map '
+        // 'layers over the radar. The Show alerts on local radar switch in '
+        // 'Settings, Look and layout, turns this overlay on or off.',
         'For USA locations, the tile can draw the NWS warning and hazard map '
-        'layers over the radar. The Show alerts on local radar switch in '
-        'Settings, Look and layout, turns this overlay on or off.',
+        'layers over the radar. In Settings, Look and layout, the Show '
+        // FB Changed (20261228): the help now uses the Short-fuse warnings
+        // switch title. The old lines are kept, commented, for history.
+        // 'alerts on local radar switch turns the overlay and the alert count '
+        // 'badge on or off. The Warnings switch sets the short-fuse warning '
+        // 'areas, the Watches and advisories switch sets the watch, advisory '
+        // 'and long-duration hazard areas, and the Alert overlay opacity '
+        // 'slider sets how solid the areas look.',
+        'alerts on local radar switch turns the overlay and the alert count '
+        'badge on or off. The Short-fuse warnings switch sets the tornado, '
+        'severe thunderstorm, flash flood and special marine warning areas. '
+        'The Watches and advisories switch sets the watch, advisory and '
+        'long-duration hazard areas. The Alert overlay opacity slider sets '
+        'how solid the areas look.',
   ),
   'tile_satellite': HelpTopic(
     title: 'Satellite tile',

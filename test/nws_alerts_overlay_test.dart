@@ -1171,4 +1171,404 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });
+
+  // FB Changed (20261228): the two alert layer switches and the overlay
+  // opacity default for old profiles, reject bad values, save and load.
+  test('the local radar alert layer switches and opacity save and load',
+      () async {
+    final old = Profile.fromJson(<String, dynamic>{'stationId': '134458'});
+    expect(old.showLocalRadarAlertWarnings, isTrue);
+    expect(old.showLocalRadarAlertHazards, isTrue);
+    expect(old.localRadarAlertOpacity, 1.0);
+    final bad = Profile.fromJson(<String, dynamic>{
+      'showLocalRadarAlertWarnings': 'off',
+      'showLocalRadarAlertHazards': 2,
+      'localRadarAlertOpacity': 'half',
+    });
+    expect(bad.showLocalRadarAlertWarnings, isTrue);
+    expect(bad.showLocalRadarAlertHazards, isTrue);
+    expect(bad.localRadarAlertOpacity, 1.0);
+    final low = Profile.fromJson(<String, dynamic>{
+      'localRadarAlertOpacity': 0.0,
+    });
+    expect(low.localRadarAlertOpacity, localRadarAlertMinOpacity);
+    final high = Profile.fromJson(<String, dynamic>{
+      'localRadarAlertOpacity': 4.0,
+    });
+    expect(high.localRadarAlertOpacity, localRadarAlertMaxOpacity);
+    final copy = Profile.fromJson(
+      jsonDecode(
+            jsonEncode(
+              (Profile()
+                    ..showLocalRadarAlertWarnings = false
+                    ..showLocalRadarAlertHazards = false
+                    ..localRadarAlertOpacity = 0.4)
+                  .toJson(),
+            ),
+          )
+          as Map<String, dynamic>,
+    );
+    expect(copy.showLocalRadarAlertWarnings, isFalse);
+    expect(copy.showLocalRadarAlertHazards, isFalse);
+    expect(copy.localRadarAlertOpacity, 0.4);
+
+    final support = Directory.systemTemp.createTempSync('tempest_radar_layers');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    expect(controller.profile.showLocalRadarAlertWarnings, isTrue);
+    expect(controller.profile.showLocalRadarAlertHazards, isTrue);
+    expect(controller.profile.localRadarAlertOpacity, 1.0);
+    await controller.updateProfile(
+      showLocalRadarAlertWarnings: false,
+      showLocalRadarAlertHazards: false,
+      localRadarAlertOpacity: 2.0,
+    );
+    expect(controller.profile.showLocalRadarAlertWarnings, isFalse);
+    expect(controller.profile.showLocalRadarAlertHazards, isFalse);
+    expect(controller.profile.localRadarAlertOpacity, 1.0);
+    final file = File('${support.path}/profile.json');
+    final saved = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    expect(saved['showLocalRadarAlertWarnings'], isFalse);
+    expect(saved['showLocalRadarAlertHazards'], isFalse);
+    expect(saved['localRadarAlertOpacity'], 1.0);
+    await controller.updateProfile(localRadarAlertOpacity: 0.4);
+    expect(controller.profile.localRadarAlertOpacity, 0.4);
+    final loaded = await Profile.load(file);
+    expect(loaded.showLocalRadarAlertWarnings, isFalse);
+    expect(loaded.showLocalRadarAlertHazards, isFalse);
+    expect(loaded.localRadarAlertOpacity, 0.4);
+  });
+
+  // FB Changed (20261228): the poll, the layer switch and the two-minute
+  // refresh load only the alert layers whose switch is on. A layer switch
+  // clears the stored layer that turns off at once.
+  test('the local radar poll loads only the enabled alert layers', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_alert_layers');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    final loader = _FakeAlertLoader();
+    controller.setLocationClientsForTest(
+      images: loader,
+      nwsRadar: _FakeNwsRadar(),
+      nexrad: _FakeNexrad(),
+    );
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    controller.setVisibleLayoutPage(0);
+    final runtime = _nexradRuntime(controller);
+    await controller.pollLocalRadarFor(runtime);
+    expect(runtime.localRadarWarnings?.sourceId, 'nws_alert_warnings');
+    expect(runtime.localRadarHazards?.sourceId, 'nws_alert_hazards');
+
+    // FB Changed (20261228): warnings off clears the warning layer at once and
+    // does not reload the layer that stays on. The next refresh loads only the
+    // hazards layer.
+    loader.calls.clear();
+    final oldHazards = runtime.localRadarHazards;
+    await controller.updateProfile(showLocalRadarAlertWarnings: false);
+    expect(runtime.localRadarWarnings, isNull);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(loader.calls, isEmpty);
+    expect(runtime.localRadarWarnings, isNull);
+    expect(identical(runtime.localRadarHazards, oldHazards), isTrue);
+    await controller.pollLocalRadarAlertOverlays();
+    expect(loader.calls, <String>['nws_alert_hazards']);
+    expect(runtime.localRadarWarnings, isNull);
+    expect(runtime.localRadarHazards?.sourceId, 'nws_alert_hazards');
+    expect(identical(runtime.localRadarHazards, oldHazards), isFalse);
+
+    // FB Changed (20261228): warnings on and watches off loads only the
+    // warning layer and clears the hazards layer.
+    loader.calls.clear();
+    await controller.updateProfile(
+      showLocalRadarAlertWarnings: true,
+      showLocalRadarAlertHazards: false,
+    );
+    expect(runtime.localRadarHazards, isNull);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(loader.calls, <String>['nws_alert_warnings']);
+    expect(runtime.localRadarWarnings?.sourceId, 'nws_alert_warnings');
+    expect(runtime.localRadarHazards, isNull);
+
+    // FB Changed (20261228): with both layer switches off the timer and the
+    // radar poll load no alert layer.
+    loader.calls.clear();
+    await controller.updateProfile(showLocalRadarAlertWarnings: false);
+    expect(runtime.localRadarWarnings, isNull);
+    expect(runtime.localRadarHazards, isNull);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(loader.calls, isEmpty);
+    await controller.pollLocalRadarAlertOverlays();
+    await controller.pollLocalRadarFor(runtime);
+    expect(loader.calls.where((id) => id.startsWith('nws_alert_')), isEmpty);
+    expect(runtime.localRadarWarnings, isNull);
+    expect(runtime.localRadarHazards, isNull);
+  });
+
+  // FB Changed (20261228): a layer switch during an in-flight alert refresh
+  // drops the late reply and loads the enabled layers for the new switches.
+  test('a layer switch during an alert refresh drops the late reply', () async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_alert_switch_race',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    controller.setVisibleLayoutPage(0);
+    final loader = _FakeAlertLoader();
+    controller.setLocationClientsForTest(
+      images: loader,
+      nwsRadar: _FakeNwsRadar(),
+      nexrad: _FakeNexrad(),
+    );
+    final runtime = _nexradRuntime(controller);
+    await controller.pollLocalRadarFor(runtime);
+    expect(runtime.localRadarWarnings?.sourceId, 'nws_alert_warnings');
+    expect(runtime.localRadarHazards?.sourceId, 'nws_alert_hazards');
+    final gate = Completer<void>();
+    loader.warningGate = gate;
+    loader.calls.clear();
+    final pending = controller.refreshLocalRadarAlertOverlaysFor(runtime);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(runtime.localRadarAlertsBusy, isTrue);
+    expect(loader.calls, <String>['nws_alert_warnings']);
+    await controller.updateProfile(showLocalRadarAlertWarnings: false);
+    expect(runtime.localRadarWarnings, isNull);
+    // FB Changed (20261228): the triggered reload of the hazards layer starts
+    // at once, so the busy flag is checked after it finishes. The old check
+    // line is kept, commented, for history.
+    // expect(runtime.localRadarAlertsBusy, isFalse);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(runtime.localRadarAlertsBusy, isFalse);
+    expect(loader.calls, <String>['nws_alert_warnings', 'nws_alert_hazards']);
+    expect(runtime.localRadarHazards?.sourceId, 'nws_alert_hazards');
+    final reloadedHazards = runtime.localRadarHazards;
+    gate.complete();
+    await pending;
+    expect(runtime.localRadarWarnings, isNull);
+    expect(identical(runtime.localRadarHazards, reloadedHazards), isTrue);
+    expect(runtime.localRadarAlertsBusy, isFalse);
+    loader.calls.clear();
+    await controller.pollLocalRadarAlertOverlays();
+    expect(loader.calls, <String>['nws_alert_hazards']);
+  });
+
+  // FB Changed (20261228): the local radar tile draws each alert layer only
+  // when its switch is on, applies the saved opacity, and the large view
+  // shows the same layers and opacity.
+  testWidgets('the local radar tile draws each alert layer at the set opacity', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_alert_opacity',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.localRadarFrames = <ImageFrame>[_frame()];
+    controller.localRadarBounds = const LatLngBounds(
+      south: 32.5,
+      west: -100.5,
+      north: 38.0,
+      east: -94.1,
+    );
+    controller.localRadarWarnings = _frame();
+    controller.localRadarHazards = _frame();
+    await tester.pumpWidget(_tileApp(_defaultLocalTile, controller));
+    await tester.pump();
+    final warnings = find.byKey(
+      const ValueKey<String>('local-radar-alerts-warnings'),
+    );
+    final hazards = find.byKey(
+      const ValueKey<String>('local-radar-alerts-hazards'),
+    );
+    final opacityKey = const ValueKey<String>('local-radar-alerts-opacity');
+    expect(warnings, findsOneWidget);
+    expect(hazards, findsOneWidget);
+    expect(tester.widget<Opacity>(find.byKey(opacityKey)).opacity, 1.0);
+
+    // FB Changed (20261228): warnings off removes only the warning layer, and
+    // the opacity slider sets the opacity of the remaining layer.
+    controller.profile.showLocalRadarAlertWarnings = false;
+    controller.profile.localRadarAlertOpacity = 0.4;
+    await tester.pumpWidget(_tileApp(_defaultLocalTile, controller));
+    await tester.pump();
+    expect(warnings, findsNothing);
+    expect(hazards, findsOneWidget);
+    expect(tester.widget<Opacity>(find.byKey(opacityKey)).opacity, 0.4);
+
+    // FB Changed (20261228): watches off and warnings on removes only the
+    // hazards layer. The open large view shows the same layers and opacity.
+    controller.profile.showLocalRadarAlertWarnings = true;
+    controller.profile.showLocalRadarAlertHazards = false;
+    await tester.pumpWidget(_tileApp(_defaultLocalTile, controller));
+    await tester.pump();
+    expect(warnings, findsOneWidget);
+    expect(hazards, findsNothing);
+    await tester.tap(find.byTooltip('Open large Local radar view'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: find.byType(Dialog), matching: warnings),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: find.byType(Dialog), matching: hazards),
+      findsNothing,
+    );
+    final dialogOpacity = tester.widget<Opacity>(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byKey(opacityKey),
+      ),
+    );
+    expect(dialogOpacity.opacity, 0.4);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261228): the Settings dialog shows the two alert layer
+  // switches and the opacity slider, and Save and close keeps all three.
+  testWidgets('the Settings dialog saves alert layers and opacity', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(440, 760);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support = Directory.systemTemp.createTempSync('tempest_alert_ui_layers');
+    addTearDown(() => support.deleteSync(recursive: true));
+    for (final name in <String>[
+      'layouts',
+      'themes',
+      'sources',
+      'secrets',
+      'logs',
+    ]) {
+      Directory('${support.path}/$name').createSync(recursive: true);
+    }
+    final controller = _controller(support);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          appControllerProvider.overrideWith((ref) => controller),
+        ],
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => const SettingsScreen(),
+                  ),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    final warningsSwitch = find.byKey(const Key('local-radar-alert-warnings'));
+    await tester.ensureVisible(warningsSwitch);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(warningsSwitch).value, isTrue);
+    // FB Changed (20261228): the switch title now says Short-fuse warnings,
+    // so it matches the NWS layer title. The old check lines are kept,
+    // commented, for history.
+    // expect(
+    //   find.descendant(of: warningsSwitch, matching: find.text('Warnings')),
+    //   findsOneWidget,
+    // );
+    expect(
+      find.descendant(
+        of: warningsSwitch,
+        matching: find.text('Short-fuse warnings'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(warningsSwitch);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(warningsSwitch).value, isFalse);
+
+    // FB Changed (20261228): a changed alert layer switch counts as an unsaved
+    // change, so the close button asks before it drops the change.
+    await tester.tap(find.byTooltip('Close').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Save your settings?'), findsOneWidget);
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+    expect(warningsSwitch, findsOneWidget);
+
+    final watchesSwitch = find.byKey(const Key('local-radar-alert-watches'));
+    await tester.ensureVisible(watchesSwitch);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(watchesSwitch).value, isTrue);
+    expect(
+      find.descendant(
+        of: watchesSwitch,
+        matching: find.text('Watches and advisories'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(watchesSwitch);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(watchesSwitch).value, isFalse);
+
+    final sliderFinder = find.byKey(const Key('local-radar-alert-opacity'));
+    await tester.ensureVisible(sliderFinder);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Slider>(sliderFinder).value, 1.0);
+    // FB Changed (20261228): press the middle of the slider, so the test uses
+    // a real press on the slider instead of calling its callback. The old
+    // callback line is kept, commented, for history.
+    // tester.widget<Slider>(sliderFinder).onChanged!(0.4);
+    final sliderBox = tester.getRect(sliderFinder);
+    await tester.tapAt(Offset(sliderBox.center.dx, sliderBox.center.dy));
+    await tester.pumpAndSettle();
+    final pickedOpacity = tester.widget<Slider>(sliderFinder).value;
+    expect(pickedOpacity, lessThan(1.0));
+    expect(pickedOpacity, greaterThanOrEqualTo(localRadarAlertMinOpacity));
+    expect(find.text('${(pickedOpacity * 100).round()}%'), findsOneWidget);
+
+    await tester.tap(find.text('Save and close'));
+    await tester.pump();
+    for (
+      var i = 0;
+      i < 80 && find.text('Save and close').evaluate().isNotEmpty;
+      i++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(controller.profile.showLocalRadarAlerts, isTrue);
+    expect(controller.profile.showLocalRadarAlertWarnings, isFalse);
+    expect(controller.profile.showLocalRadarAlertHazards, isFalse);
+    expect(
+      controller.profile.localRadarAlertOpacity,
+      closeTo(pickedOpacity, 0.0001),
+    );
+    expect(find.text('Save and close'), findsNothing);
+    final saved = jsonDecode(
+      File('${support.path}/profile.json').readAsStringSync(),
+    ) as Map<String, dynamic>;
+    expect(saved['showLocalRadarAlertWarnings'], isFalse);
+    expect(saved['showLocalRadarAlertHazards'], isFalse);
+    expect(
+      saved['localRadarAlertOpacity'],
+      closeTo(pickedOpacity, 0.0001),
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
 }
