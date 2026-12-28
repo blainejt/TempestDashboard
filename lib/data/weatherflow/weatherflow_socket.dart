@@ -27,7 +27,10 @@ class WeatherFlowSocket {
   // commented, for history.
   // static const String _logLabel =
   //     'Tempest station tiles (Temperature, Wind, Rain, Lightning, Pressure)';
-  static const String _logLabel = tempestStationTilesLogLabel;
+  // FB Changed (20261228): the local label alias is cut now. Every active log
+  // line uses the shared log constant directly. The old line is kept,
+  // commented, for history.
+  // static const String _logLabel = tempestStationTilesLogLabel;
 
   // FB Changed (20261226): a station can hold several devices, so one socket
   // listens to every device id of the active stations on the account. The old
@@ -51,6 +54,11 @@ class WeatherFlowSocket {
     // failure, so the station health entry and the Data status dialog show the
     // cause. This parameter is new.
     this.onProblem,
+    // FB Changed (20261228): optional channel opener for focused socket tests.
+    // A test passes a fake channel, so the connect, failure and close paths run
+    // without a network. The app leaves it null and opens a real channel. This
+    // parameter is new.
+    this.connectChannelForTest,
   }) : deviceIds = List<int>.unmodifiable(
          deviceIds.where((id) => id > 0).toSet(),
        );
@@ -71,6 +79,11 @@ class WeatherFlowSocket {
   // FB Changed (20261228): reports a masked socket problem to the owner. This
   // field is new.
   final void Function(String message)? onProblem;
+  // FB Changed (20261228): opens the WebSocket channel for this socket. It is
+  // null in the app; a focused test can pass a fake channel opener. This field
+  // is new.
+  @visibleForTesting
+  final WebSocketChannel Function(Uri uri)? connectChannelForTest;
 
   final Backoff _backoff = Backoff();
   WebSocketChannel? _channel;
@@ -116,7 +129,12 @@ class WeatherFlowSocket {
     // flutter_test binding marks a test run with FLUTTER_TEST. A blocked start
     // leaves the socket stopped, so no widget test can hold a network
     // connection or leave a retry timer behind.
-    if (_isFlutterTestRun()) {
+    // FB Changed (20261228): a focused socket test that passes its own channel
+    // opener can run the real connect logic with a fake channel, so the test
+    // run block applies only to a real WebSocket. The old line is kept,
+    // commented, for history.
+    // if (_isFlutterTestRun()) {
+    if (_isFlutterTestRun() && connectChannelForTest == null) {
       _setState(SocketState.stopped, null);
       return;
     }
@@ -125,7 +143,12 @@ class WeatherFlowSocket {
       final uri = Uri.parse(
         'wss://ws.weatherflow.com/swd/data?token=${Uri.encodeQueryComponent(token)}',
       );
-      final channel = WebSocketChannel.connect(uri);
+      // FB Changed (20261228): a focused socket test can supply a fake channel
+      // opener, so the real connect logic runs without a network. The old line
+      // is kept, commented, for history.
+      // final channel = WebSocketChannel.connect(uri);
+      final channel =
+          connectChannelForTest?.call(uri) ?? WebSocketChannel.connect(uri);
       _channel = channel;
       // FB Changed (20261228): one failed connection can report on the stream,
       // on the ready future and on the sink done future. The fail helper logs
@@ -152,11 +175,18 @@ class WeatherFlowSocket {
         // old line is kept, commented, for history.
         // AppLog.instance.warn('$_logLabel $message: $error');
         final reason = AppLog.instance.mask('$error');
-        AppLog.instance.warn('$_logLabel $message: $reason');
+        // FB Changed (20261228): the warning uses the shared tile label now.
+        // The old line is kept, commented, for history.
+        // AppLog.instance.warn('$_logLabel $message: $reason');
+        AppLog.instance.warn('$tempestStationTilesLogLabel $message: $reason');
         // FB Changed (20261228): the same masked cause goes to the owner, so
         // the footer data status icon and the Data status dialog show why the
         // live socket failed. This line is new.
-        _reportProblem('Live socket $message: $reason');
+        // FB Changed (20261228): the fail messages already name the socket, so
+        // the owner text no longer repeats the word socket. The old line is
+        // kept, commented, for history.
+        // _reportProblem('Live socket $message: $reason');
+        _reportProblem('Live $message: $reason');
         if (identical(_channel, channel)) {
           _dropAndRetry();
         }
@@ -299,7 +329,12 @@ class WeatherFlowSocket {
       // line is kept, commented, for history.
       // AppLog.instance.warn('$_logLabel socket connect failed: $error');
       final reason = AppLog.instance.mask('$error');
-      AppLog.instance.warn('$_logLabel socket connect failed: $reason');
+      // FB Changed (20261228): the warning uses the shared tile label now. The
+      // old line is kept, commented, for history.
+      // AppLog.instance.warn('$_logLabel socket connect failed: $reason');
+      AppLog.instance.warn(
+        '$tempestStationTilesLogLabel socket connect failed: $reason',
+      );
       // FB Changed (20261228): report the connect failure cause to the owner
       // too, so the footer dialog can show it. This line is new.
       _reportProblem('Live socket connect failed: $reason');
@@ -322,7 +357,12 @@ class WeatherFlowSocket {
       // FB Changed (20261228): the warning starts with the tile label. The old
       // line is kept, commented, for history.
       // AppLog.instance.warn('WeatherFlow test check failed: $error');
-      AppLog.instance.warn('$_logLabel socket test check failed: $error');
+      // FB Changed (20261228): the warning uses the shared tile label now. The
+      // old line is kept, commented, for history.
+      // AppLog.instance.warn('$_logLabel socket test check failed: $error');
+      AppLog.instance.warn(
+        '$tempestStationTilesLogLabel socket test check failed: $error',
+      );
       return false;
     }
   }
@@ -343,7 +383,12 @@ class WeatherFlowSocket {
             // FB Changed (20261228): the warning starts with the tile label.
             // The old line is kept, commented, for history.
             // AppLog.instance.warn('WeatherFlow socket close failed: $error');
-            AppLog.instance.warn('$_logLabel socket close failed: $error');
+            // FB Changed (20261228): the warning uses the shared tile label
+            // now. The old line is kept, commented, for history.
+            // AppLog.instance.warn('$_logLabel socket close failed: $error');
+            AppLog.instance.warn(
+              '$tempestStationTilesLogLabel socket close failed: $error',
+            );
           },
         ),
       );
@@ -351,7 +396,12 @@ class WeatherFlowSocket {
       // FB Changed (20261228): the warning starts with the tile label. The old
       // line is kept, commented, for history.
       // AppLog.instance.warn('WeatherFlow socket close failed: $error');
-      AppLog.instance.warn('$_logLabel socket close failed: $error');
+      // FB Changed (20261228): the warning uses the shared tile label now. The
+      // old line is kept, commented, for history.
+      // AppLog.instance.warn('$_logLabel socket close failed: $error');
+      AppLog.instance.warn(
+        '$tempestStationTilesLogLabel socket close failed: $error',
+      );
     }
   }
 
@@ -395,7 +445,12 @@ class WeatherFlowSocket {
       // FB Changed (20261228): the warning starts with the tile label. The old
       // line is kept, commented, for history.
       // AppLog.instance.warn('WeatherFlow socket send failed: $error');
-      AppLog.instance.warn('$_logLabel socket send failed: $error');
+      // FB Changed (20261228): the warning uses the shared tile label now. The
+      // old line is kept, commented, for history.
+      // AppLog.instance.warn('$_logLabel socket send failed: $error');
+      AppLog.instance.warn(
+        '$tempestStationTilesLogLabel socket send failed: $error',
+      );
     }
   }
 
@@ -515,8 +570,15 @@ class WeatherFlowSocket {
           // masked. The old line is kept, commented, for history.
           // AppLog.instance.warn('WeatherFlow socket error frame: ${decoded['status_message']}');
           final maskedReason = AppLog.instance.mask(reason);
+          // FB Changed (20261228): the warning uses the shared tile label now.
+          // The old lines are kept, commented, for history.
+          // AppLog.instance.warn(
+          //   '$_logLabel socket error frame: '
+          //   '${status == null ? '' : '[$status] '}'
+          //   '$maskedReason',
+          // );
           AppLog.instance.warn(
-            '$_logLabel socket error frame: '
+            '$tempestStationTilesLogLabel socket error frame: '
             '${status == null ? '' : '[$status] '}'
             '$maskedReason',
           );
@@ -537,7 +599,12 @@ class WeatherFlowSocket {
       // FB Changed (20261228): the warning starts with the tile label. The old
       // line is kept, commented, for history.
       // AppLog.instance.warn('WeatherFlow socket message skipped: $error');
-      AppLog.instance.warn('$_logLabel socket message skipped: $error');
+      // FB Changed (20261228): the warning uses the shared tile label now. The
+      // old line is kept, commented, for history.
+      // AppLog.instance.warn('$_logLabel socket message skipped: $error');
+      AppLog.instance.warn(
+        '$tempestStationTilesLogLabel socket message skipped: $error',
+      );
     }
   }
 
@@ -560,8 +627,14 @@ class WeatherFlowSocket {
     try {
       callback(message);
     } catch (error) {
+      // FB Changed (20261228): the warning uses the shared tile label now. The
+      // old lines are kept, commented, for history.
+      // AppLog.instance.warn(
+      //   '$_logLabel socket problem callback failed: '
+      //   '${AppLog.instance.mask('$error')}',
+      // );
       AppLog.instance.warn(
-        '$_logLabel socket problem callback failed: '
+        '$tempestStationTilesLogLabel socket problem callback failed: '
         '${AppLog.instance.mask('$error')}',
       );
     }
