@@ -111,6 +111,12 @@ class LocationRuntime {
   // local radar of this location. Null means no overlay or the setting is off.
   ImageFrame? localRadarWarnings;
   ImageFrame? localRadarHazards;
+  // FB Changed (20261228): when the last load of each alert layer failed or
+  // was paused. Null after a good load, so the tile can tell a failed layer
+  // from one that is still loading. The tile and the large view read these
+  // fields for the alert area status note.
+  DateTime? localRadarWarningsFailedAt;
+  DateTime? localRadarHazardsFailedAt;
   // FB Changed (20261228): the chosen local radar source id and the guard for
   // the two-minute alert overlay refresh. The source id lets the timer skip
   // RIDGE fallback images, which have no shared map box.
@@ -168,6 +174,9 @@ class LocationRuntime {
     // FB Changed (20261228): drop the alert overlays with the old point.
     localRadarWarnings = null;
     localRadarHazards = null;
+    // FB Changed (20261228): drop the alert failure times with the old point.
+    localRadarWarningsFailedAt = null;
+    localRadarHazardsFailedAt = null;
     // FB Changed (20261228): cancel an in-flight alert overlay refresh and
     // drop the source id with the old point.
     localRadarAlertsRun++;

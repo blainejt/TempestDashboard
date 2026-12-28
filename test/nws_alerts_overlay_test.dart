@@ -61,6 +61,16 @@ ImageFrame _frame() => ImageFrame(
   licence: 'Test licence',
 );
 
+// FB Changed (20261228): a frame with a set time, so the alert status note
+// tests can make an old alert area without waiting.
+ImageFrame _frameAt(DateTime time) => ImageFrame(
+  bytes: _onePixel,
+  time: time,
+  sourceId: 'test',
+  attribution: 'Test source',
+  licence: 'Test licence',
+);
+
 // FB Changed (20261228): one active alert for the local radar badge tests.
 // The event name sets the alert kind.
 WeatherAlert _alert(String id, String event) => WeatherAlert(
@@ -182,6 +192,10 @@ class _FakeAlertLoader extends ImageSourceLoader {
   // history.
   // final Completer<void>? warningGate;
   Completer<void>? warningGate;
+  // FB Changed (20261228): holds the hazards layer in flight, so the atomic
+  // refresh test can check that a failed warning layer writes nothing until
+  // the hazards load finishes.
+  Completer<void>? hazardGate;
   final List<String> calls = <String>[];
   final Set<String> failIds = <String>{};
   bool warningRateLimited = false;
@@ -198,6 +212,10 @@ class _FakeAlertLoader extends ImageSourceLoader {
     calls.add(source.id);
     if (source.id == 'nws_alert_warnings' && warningGate != null) {
       await warningGate!.future;
+    }
+    // FB Changed (20261228): the hazards gate for the atomic refresh test.
+    if (source.id == 'nws_alert_hazards' && hazardGate != null) {
+      await hazardGate!.future;
     }
     if (failIds.contains(source.id)) {
       throw StateError('failed ${source.id}');
@@ -1570,5 +1588,274 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+  });
+
+  // FB Changed (20261228): the alert status note stays quiet for current
+  // areas and reports old, failed and paused areas. It also hides when the
+  // overlay or its layers are off, or when the radar is not a NWS map view.
+  test('the local radar alert status note reports old, failed and paused areas',
+      () async {
+    final support = Directory.systemTemp.createTempSync('tempest_alert_note');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    controller.setVisibleLayoutPage(0);
+    final loader = _FakeAlertLoader();
+    controller.setLocationClientsForTest(
+      images: loader,
+      nwsRadar: _FakeNwsRadar(),
+      nexrad: _FakeNexrad(),
+    );
+    final runtime = _nexradRuntime(controller);
+    // FB Changed (20261228): before the first alert load there is no note.
+    expect(controller.localRadarAlertStatusNote(runtime), isNull);
+    await controller.pollLocalRadarFor(runtime);
+    expect(runtime.localRadarWarnings, isNotNull);
+    expect(runtime.localRadarHazards, isNotNull);
+    expect(controller.localRadarAlertStatusNote(runtime), isNull);
+
+    // FB Changed (20261228): an enabled layer older than the stale window
+    // gets the old note with its age. With both layers on, a current hazards
+    // layer makes the note name the warning layer. When both layers are old
+    // the note speaks about all alert areas. A fresh layer has no note. The
+    // old check lines are kept, commented, for history.
+    runtime.localRadarWarnings = _frameAt(
+      DateTime.now().toUtc().subtract(const Duration(minutes: 12)),
+    );
+    final oldNote = controller.localRadarAlertStatusNote(runtime);
+    expect(oldNote, isNotNull);
+    // expect(oldNote, startsWith('Alert areas old · '));
+    expect(oldNote, startsWith('Warning areas old · '));
+    expect(oldNote, contains('12m ago'));
+    runtime.localRadarHazards = _frameAt(
+      DateTime.now().toUtc().subtract(const Duration(minutes: 14)),
+    );
+    final bothOldNote = controller.localRadarAlertStatusNote(runtime);
+    expect(bothOldNote, startsWith('Alert areas old · '));
+    expect(bothOldNote, contains('14m ago'));
+    runtime.localRadarHazards = _frame();
+    runtime.localRadarWarnings = _frameAt(
+      DateTime.now().toUtc().subtract(const Duration(minutes: 4)),
+    );
+    expect(controller.localRadarAlertStatusNote(runtime), isNull);
+
+    // FB Changed (20261228): a failed layer clears its frame and shows the
+    // failed note that names the layer. A good load clears the note. The old
+    // check line is kept, commented, for history.
+    loader.failIds.add('nws_alert_warnings');
+    await controller.pollLocalRadarFor(runtime);
+    expect(runtime.localRadarWarnings, isNull);
+    expect(runtime.localRadarHazards, isNotNull);
+    expect(
+      controller.localRadarAlertStatusNote(runtime),
+      // 'Alert areas failed to load',
+      'Warning areas failed to load',
+    );
+    loader.failIds.clear();
+    await controller.pollLocalRadarFor(runtime);
+    expect(runtime.localRadarWarnings, isNotNull);
+    expect(controller.localRadarAlertStatusNote(runtime), isNull);
+
+    // FB Changed (20261228): the failed note hides when its layer switch is
+    // off, when the master switch is off, and for a fallback radar source.
+    // A failed hazards layer names the hazards layer, and two failed layers
+    // speak about all alert areas.
+    runtime.localRadarWarnings = null;
+    runtime.localRadarWarningsFailedAt = DateTime.now().toUtc();
+    expect(
+      controller.localRadarAlertStatusNote(runtime),
+      'Warning areas failed to load',
+    );
+    runtime.localRadarWarningsFailedAt = null;
+    runtime.localRadarHazardsFailedAt = DateTime.now().toUtc();
+    expect(
+      controller.localRadarAlertStatusNote(runtime),
+      'Watch and advisory areas failed to load',
+    );
+    runtime.localRadarWarningsFailedAt = DateTime.now().toUtc();
+    expect(
+      controller.localRadarAlertStatusNote(runtime),
+      'Alert areas failed to load',
+    );
+    controller.profile.showLocalRadarAlertWarnings = false;
+    expect(
+      controller.localRadarAlertStatusNote(runtime),
+      'Watch and advisory areas failed to load',
+    );
+    controller.profile.showLocalRadarAlertWarnings = true;
+    controller.profile.showLocalRadarAlerts = false;
+    expect(controller.localRadarAlertStatusNote(runtime), isNull);
+    controller.profile.showLocalRadarAlerts = true;
+    final nexradId = runtime.localRadarSourceId;
+    runtime.localRadarSourceId = 'noaa_ridge_ktlx';
+    expect(controller.localRadarAlertStatusNote(runtime), isNull);
+    runtime.localRadarSourceId = nexradId;
+
+    // FB Changed (20261228): a paused layer shows the pause note with its
+    // retry time, and names the layer when only that layer is paused.
+    // Switching that layer off hides the pause note. The old check line is
+    // kept, commented, for history.
+    loader.warningRateLimited = true;
+    await controller.pollLocalRadarFor(runtime);
+    expect(runtime.localRadarWarnings, isNull);
+    expect(runtime.localRadarHazards, isNotNull);
+    final pausedNote = controller.localRadarAlertStatusNote(runtime);
+    expect(pausedNote, isNotNull);
+    expect(
+      // RegExp(r'^Alert areas paused · retry \d{2}:\d{2}$').hasMatch(
+      RegExp(r'^Warning areas paused · retry \d{2}:\d{2}$').hasMatch(
+        pausedNote!,
+      ),
+      isTrue,
+    );
+    await controller.updateProfile(showLocalRadarAlertWarnings: false);
+    expect(controller.localRadarAlertStatusNote(runtime), isNull);
+  });
+
+  // FB Changed (20261228): the local radar tile and the open large view show
+  // the alert status note for old and failed areas, and hide it when the
+  // overlay or the problem layer is switched off.
+  testWidgets('the local radar tile and large view show the alert status note', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_alert_note_ui',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    final runtime = controller.locationRuntimeForTile(_localTile);
+    const point = LatLng(35.5, -97.5);
+    const site = RadarSite(
+      id: 'KTLX',
+      name: 'Oklahoma City',
+      latitude: 35.33,
+      longitude: -97.28,
+    );
+    runtime.localRadarSourceId = nexradLevel2SourceFor(site, point).id;
+    runtime.localRadarFeed.frames = <ImageFrame>[_frame()];
+    runtime.localRadarFeed.bounds = const LatLngBounds(
+      south: 33.1,
+      west: -100.7,
+      north: 37.9,
+      east: -94.3,
+    );
+    runtime.localRadarWarnings = _frameAt(
+      DateTime.now().toUtc().subtract(const Duration(minutes: 12)),
+    );
+    runtime.localRadarHazards = _frame();
+    final statusKey = const ValueKey<String>('local-radar-alerts-status');
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(find.byKey(statusKey), findsOneWidget);
+    // FB Changed (20261228): the note names the warning layer because the
+    // hazards layer is current. The old line is kept, commented, for history.
+    // expect(tester.widget<Text>(find.byKey(statusKey)).data,
+    //     startsWith('Alert areas old · '));
+    expect(
+      tester.widget<Text>(find.byKey(statusKey)).data,
+      startsWith('Warning areas old · '),
+    );
+
+    // FB Changed (20261228): a failed warning layer shows the failed note on
+    // the tile. The layer switch off hides the note while the fresh hazards
+    // layer stays on.
+    runtime.localRadarWarnings = null;
+    runtime.localRadarWarningsFailedAt = DateTime.now().toUtc();
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(
+      tester.widget<Text>(find.byKey(statusKey)).data,
+      // FB Changed (20261228): old text line kept, commented, for history.
+      // 'Alert areas failed to load',
+      'Warning areas failed to load',
+    );
+    controller.profile.showLocalRadarAlertWarnings = false;
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(find.byKey(statusKey), findsNothing);
+    controller.profile.showLocalRadarAlertWarnings = true;
+    controller.profile.showLocalRadarAlerts = false;
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(find.byKey(statusKey), findsNothing);
+    controller.profile.showLocalRadarAlerts = true;
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(
+      tester.widget<Text>(find.byKey(statusKey)).data,
+      'Warning areas failed to load',
+    );
+
+    // FB Changed (20261228): the open large view shows the same note.
+    await tester.tap(find.byTooltip('Open large Local radar view'));
+    await tester.pumpAndSettle();
+    final dialogStatus = find.descendant(
+      of: find.byType(Dialog),
+      matching: find.byKey(statusKey),
+    );
+    expect(dialogStatus, findsOneWidget);
+    expect(
+      tester.widget<Text>(dialogStatus).data,
+      'Warning areas failed to load',
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261228): the alert refresh writes both layers and both
+  // failure times together. A failed warning layer writes nothing while the
+  // hazards load is still in flight, so a cancelled refresh cannot leave a
+  // failed note beside an old frame.
+  test('a cancelled alert refresh leaves no half-written failure state',
+      () async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_alert_atomic',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    controller.setVisibleLayoutPage(0);
+    final loader = _FakeAlertLoader();
+    controller.setLocationClientsForTest(
+      images: loader,
+      nwsRadar: _FakeNwsRadar(),
+      nexrad: _FakeNexrad(),
+    );
+    final runtime = _nexradRuntime(controller);
+    await controller.pollLocalRadarFor(runtime);
+    final oldWarnings = runtime.localRadarWarnings;
+    final oldHazards = runtime.localRadarHazards;
+    expect(oldWarnings, isNotNull);
+    expect(oldHazards, isNotNull);
+    expect(controller.localRadarAlertStatusNote(runtime), isNull);
+    final gate = Completer<void>();
+    loader.hazardGate = gate;
+    loader.failIds.add('nws_alert_warnings');
+    loader.calls.clear();
+    final pending = controller.refreshLocalRadarAlertOverlaysFor(runtime);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(loader.calls, <String>['nws_alert_warnings', 'nws_alert_hazards']);
+    // FB Changed (20261228): the failed warning load has not written anything
+    // yet, so the old frames and the quiet note stay until the refresh ends.
+    expect(runtime.localRadarWarningsFailedAt, isNull);
+    expect(runtime.localRadarHazardsFailedAt, isNull);
+    expect(identical(runtime.localRadarWarnings, oldWarnings), isTrue);
+    expect(identical(runtime.localRadarHazards, oldHazards), isTrue);
+    expect(controller.localRadarAlertStatusNote(runtime), isNull);
+    gate.complete();
+    await pending;
+    expect(runtime.localRadarWarnings, isNull);
+    expect(runtime.localRadarWarningsFailedAt, isNotNull);
+    expect(runtime.localRadarHazardsFailedAt, isNull);
+    expect(runtime.localRadarHazards, isNotNull);
+    expect(
+      controller.localRadarAlertStatusNote(runtime),
+      'Warning areas failed to load',
+    );
   });
 }

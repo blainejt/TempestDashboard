@@ -8280,6 +8280,25 @@ class _ImageTileState extends State<_ImageTile> {
       ? const Color(0xFFFF8A8A)
       : const Color(0xFFFFD08A);
 
+  // FB Changed (20261228): the status note for the alert areas on the local
+  // radar tile and its large view. The controller decides when the areas are
+  // old, failed to load or paused. Other tiles and a failed read give no note.
+  String? _alertStatusNote() {
+    if (widget.overlayKind != _ImageOverlayKind.localRadar) {
+      return null;
+    }
+    // FB Changed (20261228): the controller method handles its own errors and
+    // returns null, so the tile wrapper needs no second try block. The old
+    // lines are kept, commented, for history.
+    // try {
+    //   return widget.controller.localRadarAlertStatusNote(widget.location);
+    // } catch (error) {
+    //   AppLog.instance.warn('Local radar alert status note failed: $error');
+    //   return null;
+    // }
+    return widget.controller.localRadarAlertStatusNote(widget.location);
+  }
+
   @override
   Widget build(BuildContext context) {
     final frames = widget.frames;
@@ -8532,6 +8551,10 @@ class _ImageTileState extends State<_ImageTile> {
           );
     // FB Changed (20261214): build the warning once for this frame.
     final freshnessWarning = _freshnessWarning();
+    // FB Changed (20261228): build the alert area status note once for this
+    // frame. It is null when the alert areas are current or the overlay is
+    // off.
+    final alertStatusNote = _alertStatusNote();
     final image = animatedGif
         // A NOAA RIDGE loop is one animated GIF. The decoder honours the
         // owner's loop speed.
@@ -8667,6 +8690,37 @@ class _ImageTileState extends State<_ImageTile> {
                       style: TextStyle(
                         fontSize: 9,
                         color: _warningColour(),
+                      ),
+                    ),
+                  ),
+                // FB Changed (20261228): a short note tells when the alert
+                // areas are old, failed to load or paused. It shows on the
+                // tile and in the large view, below the radar freshness note.
+                if (alertStatusNote != null)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      alertStatusNote,
+                      key: const ValueKey<String>(
+                        'local-radar-alerts-status',
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      // FB Changed (20261228): a failed load note is red like a
+                      // failed radar fetch; old and paused notes stay amber.
+                      // The old single-colour style lines are kept, commented,
+                      // for history.
+                      // style: const TextStyle(
+                      //   fontSize: 9,
+                      //   color: Color(0xFFFFD08A),
+                      // ),
+                      style: TextStyle(
+                        fontSize: 9,
+                        color: alertStatusNote.endsWith(
+                          localRadarAlertFailedSuffix,
+                        )
+                            ? const Color(0xFFFF8A8A)
+                            : const Color(0xFFFFD08A),
                       ),
                     ),
                   ),
@@ -9105,6 +9159,14 @@ class _ImageOverlay extends StatelessWidget {
                       title: title,
                       frames: frames,
                       border: border,
+                      // FB Changed (20261228): the large view keeps the tile's
+                      // overlay kind, so the alert status note treats it as a
+                      // local radar view and not as another tile type.
+                      overlayKind: kind,
+                      // FB Changed (20261228): the large view gets the live
+                      // location runtime, so its alert status note reads the
+                      // same failure and pause state as the tile.
+                      location: liveLocation,
                       // FB Changed (20261226): the overlay roads come from the
                       // tile feed. The old line is kept, commented, for
                       // history.

@@ -1333,9 +1333,16 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'alerts on local radar switch turns the overlay and the alert count '
         'badge on or off. The Short-fuse warnings switch sets the tornado, '
         'severe thunderstorm, flash flood and special marine warning areas. '
+        // FB Changed (20261228): the help now mentions the alert area status
+        // note on the tile and the large view. The old lines are kept,
+        // commented, for history.
+        // 'The Watches and advisories switch sets the watch, advisory and '
+        // 'long-duration hazard areas. The Alert overlay opacity slider sets '
+        // 'how solid the areas look.',
         'The Watches and advisories switch sets the watch, advisory and '
         'long-duration hazard areas. The Alert overlay opacity slider sets '
-        'how solid the areas look.',
+        'how solid the areas look. The tile and the large view show a short '
+        'note when the alert areas are old, failed to load or paused.',
   ),
   'tile_satellite': HelpTopic(
     title: 'Satellite tile',

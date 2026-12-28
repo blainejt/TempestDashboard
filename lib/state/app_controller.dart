@@ -108,6 +108,31 @@ const String _stationSetupMessage =
 // four-minute radar frame timer.
 const Duration localRadarAlertsRefreshInterval = Duration(minutes: 2);
 
+// FB Changed (20261228): alert areas older than this get an "old" status
+// note on the local radar tile and large view. Five two-minute refreshes make
+// ten minutes, so one or two missed ticks do not raise the note.
+const Duration localRadarAlertStaleAfter = Duration(minutes: 10);
+
+// FB Changed (20261228): a failed alert area note ends with this text. The
+// tile checks the same text, so a failed load shows in red like a failed
+// radar fetch.
+const String localRadarAlertFailedSuffix = 'failed to load';
+
+// FB Changed (20261228): the outcome of one alert overlay layer load, so the
+// refresh can tell a good frame from a failed load or a rate limit pause and
+// the tile can show the matching status note.
+class _AlertOverlayLoad {
+  const _AlertOverlayLoad({
+    this.frame,
+    this.failed = false,
+    this.paused = false,
+  });
+
+  final ImageFrame? frame;
+  final bool failed;
+  final bool paused;
+}
+
 // FB Changed (20261226): a test can build the account socket with this factory
 // type, so a test can check that the socket starts without a real WebSocket
 // connection. The app uses the WeatherFlowSocket constructor directly.
@@ -5542,8 +5567,16 @@ class AppController extends ChangeNotifier {
         location.localRadarRoads = null;
         location.localRadarCounties = null;
         // FB Changed (20261228): clear the alert overlays with the radar.
-        location.localRadarWarnings = null;
-        location.localRadarHazards = null;
+        // FB Changed (20261228): the clear now lives in one helper, so no
+        // stale failed note stays when the radar has no source. The old lines
+        // are kept, commented, for history.
+        // location.localRadarWarnings = null;
+        // location.localRadarHazards = null;
+        // FB Changed (20261228): also drop the alert failure times, so no
+        // stale failed note stays when the radar has no source.
+        // location.localRadarWarningsFailedAt = null;
+        // location.localRadarHazardsFailedAt = null;
+        _clearLocalRadarAlertOverlays(location);
         // FB Changed (20261228): clear the source id, so the two-minute alert
         // timer does not refresh overlays for a stopped radar.
         location.localRadarSourceId = null;
@@ -5648,8 +5681,16 @@ class AppController extends ChangeNotifier {
       // FB Changed (20261228): a fallback RIDGE image has no map box, so drop
       // the NWS alert overlays from an earlier NEXRAD result.
       if (!_isNexradOverlaySource(chosen.id) || !_inNwsCoverage(point)) {
-        location.localRadarWarnings = null;
-        location.localRadarHazards = null;
+        // FB Changed (20261228): a fallback image has no alert overlays, so
+        // the helper drops the frames and the failure times together. The old
+        // lines are kept, commented, for history.
+        // location.localRadarWarnings = null;
+        // location.localRadarHazards = null;
+        // FB Changed (20261228): a fallback image has no alert overlays, so
+        // drop the alert failure times too.
+        // location.localRadarWarningsFailedAt = null;
+        // location.localRadarHazardsFailedAt = null;
+        _clearLocalRadarAlertOverlays(location);
       }
       feed.message = null;
       location.localRadarLabel = labels[chosen.id] ?? chosen.name;
@@ -5767,8 +5808,16 @@ class AppController extends ChangeNotifier {
         location.localRadarRoads = null;
         location.localRadarCounties = null;
         // FB Changed (20261228): clear the alert overlays with the radar.
-        location.localRadarWarnings = null;
-        location.localRadarHazards = null;
+        // FB Changed (20261228): the helper drops the frames and the failure
+        // times with the failed radar. The old lines are kept, commented, for
+        // history.
+        // location.localRadarWarnings = null;
+        // location.localRadarHazards = null;
+        // FB Changed (20261228): also drop the alert failure times with the
+        // failed radar.
+        // location.localRadarWarningsFailedAt = null;
+        // location.localRadarHazardsFailedAt = null;
+        _clearLocalRadarAlertOverlays(location);
         // FB Changed (20261228): clear the source id with the failed radar.
         location.localRadarSourceId = null;
         feed.bounds = null;
@@ -5799,37 +5848,70 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  // FB Changed (20261228): drops both alert overlays and both alert failure
+  // times of one location in one place, so a radar clear never keeps one
+  // without the other. The old repeated clear lines at each call site are
+  // kept, commented, for history.
+  void _clearLocalRadarAlertOverlays(LocationRuntime location) {
+    location.localRadarWarnings = null;
+    location.localRadarHazards = null;
+    location.localRadarWarningsFailedAt = null;
+    location.localRadarHazardsFailedAt = null;
+  }
+
   // FB Changed (20261228): loads one NWS alert overlay image for a local radar
-  // box. A failure is logged and returns null, so the radar still shows.
-  Future<ImageFrame?> _loadLocalRadarAlertOverlay({
+  // box. It now returns the frame with a failed or paused flag, so the tile
+  // can show a status note. The old function header and old null returns are
+  // kept, commented, for history.
+  // Future<ImageFrame?> _loadLocalRadarAlertOverlay({
+  // FB Changed (20261228): a failure is logged and returns a failed result, so
+  // the radar still shows and the note can say the layer failed.
+  Future<_AlertOverlayLoad> _loadLocalRadarAlertOverlay({
     required SourceSpec source,
     required LatLngBounds bounds,
     required String label,
   }) async {
     final loader = _images;
     if (loader == null) {
-      return null;
+      // FB Changed (20261228): old line kept, commented, for history.
+      // return null;
+      return const _AlertOverlayLoad();
     }
     // FB Changed (20261228): a layer that asked us to slow down waits for its
     // own pause, while the radar and the other layer keep working.
     if (_isPaused('localRadar:${source.id}')) {
-      return null;
+      // FB Changed (20261228): old line kept, commented, for history.
+      // return null;
+      return const _AlertOverlayLoad(paused: true);
     }
     try {
-      return await loader.load(
-        source: source,
-        bounds: bounds,
-        width: 900,
-        height: _radarFrameHeight(bounds),
+      // FB Changed (20261228): old return lines kept, commented, for history.
+      // return await loader.load(
+      //   source: source,
+      //   bounds: bounds,
+      //   width: 900,
+      //   height: _radarFrameHeight(bounds),
+      // );
+      return _AlertOverlayLoad(
+        frame: await loader.load(
+          source: source,
+          bounds: bounds,
+          width: 900,
+          height: _radarFrameHeight(bounds),
+        ),
       );
     } on RateLimited catch (error) {
       // FB Changed (20261228): honor the retry time when an alert layer
       // answers 429, instead of trying again on every radar poll.
       _pauseFor('localRadar:${source.id}', error);
-      return null;
+      // FB Changed (20261228): old line kept, commented, for history.
+      // return null;
+      return const _AlertOverlayLoad(paused: true);
     } catch (error) {
       AppLog.instance.warn('Local radar $label failed ($error)');
-      return null;
+      // FB Changed (20261228): old line kept, commented, for history.
+      // return null;
+      return const _AlertOverlayLoad(failed: true);
     }
   }
 
@@ -6042,6 +6124,10 @@ class AppController extends ChangeNotifier {
       location.localRadarHazards = hazards;
       notifyListeners();
       */
+      // FB Changed (20261228): each layer load now also says whether it failed
+      // or is paused, so the tile can show a status note. The old lines are
+      // kept, commented, for history.
+      /*
       ImageFrame? warnings;
       ImageFrame? hazards;
       if (wantWarnings) {
@@ -6067,12 +6153,225 @@ class AppController extends ChangeNotifier {
       location.localRadarWarnings = warnings;
       location.localRadarHazards = hazards;
       notifyListeners();
+      */
+      ImageFrame? warnings;
+      ImageFrame? hazards;
+      // FB Changed (20261228): the failure times are held in locals too, so the
+      // frames and their failure times are written together after the last
+      // stale check. The old lines wrote each failure time to the runtime
+      // during its own load and are kept, commented, for history.
+      // if (warningLoad.failed || warningLoad.paused) {
+      //   location.localRadarWarningsFailedAt = DateTime.now().toUtc();
+      // } else if (warningLoad.frame != null) {
+      //   location.localRadarWarningsFailedAt = null;
+      // }
+      DateTime? warningsFailedAt;
+      DateTime? hazardsFailedAt;
+      if (wantWarnings) {
+        final warningLoad = await _loadLocalRadarAlertOverlay(
+          source: nwsAlertWarningsSourceFor(bounds),
+          bounds: bounds,
+          label: 'alert warnings',
+        );
+        if (isStale()) {
+          return;
+        }
+        warnings = warningLoad.frame;
+        // FB Changed (20261228): a failed or paused load marks the layer, and a
+        // good frame leaves the mark null until the write below.
+        if (warningLoad.failed || warningLoad.paused) {
+          warningsFailedAt = DateTime.now().toUtc();
+        }
+      }
+      if (wantHazards) {
+        final hazardLoad = await _loadLocalRadarAlertOverlay(
+          source: nwsAlertHazardsSourceFor(bounds),
+          bounds: bounds,
+          label: 'alert hazards',
+        );
+        if (isStale()) {
+          return;
+        }
+        hazards = hazardLoad.frame;
+        // FB Changed (20261228): same failure mark for the hazards layer.
+        if (hazardLoad.failed || hazardLoad.paused) {
+          hazardsFailedAt = DateTime.now().toUtc();
+        }
+      }
+      // FB Changed (20261228): a stale return above skips every write, so a
+      // cancelled refresh never leaves a failure time beside an old frame.
+      // The old assignment lines are kept, commented, for history.
+      // location.localRadarWarnings = warnings;
+      // location.localRadarHazards = hazards;
+      location.localRadarWarnings = warnings;
+      location.localRadarHazards = hazards;
+      location.localRadarWarningsFailedAt = warningsFailedAt;
+      location.localRadarHazardsFailedAt = hazardsFailedAt;
+      notifyListeners();
     } catch (error) {
       AppLog.instance.warn('Local radar alert refresh failed ($error)');
     } finally {
       if (location.localRadarAlertsRun == alertsRun) {
         location.localRadarAlertsBusy = false;
       }
+    }
+  }
+
+  // FB Changed (20261228): the retry time of a paused alert overlay layer, or
+  // null when that layer is not paused or its pause has ended. The pause key
+  // is shared by all locations, like the layer itself. This reads the pause
+  // map without removing an ended entry, so the tile can call it during a
+  // build. The old lines called _isPaused, which removed ended entries during
+  // a build, and are kept, commented, for history.
+  // DateTime? _alertLayerRetryAt(String sourceId) {
+  //   final key = 'localRadar:$sourceId';
+  //   if (!_isPaused(key)) {
+  //     return null;
+  //   }
+  //   return _pauseUntil[key];
+  // }
+  DateTime? _alertLayerRetryAt(String sourceId) {
+    final until = _pauseUntil['localRadar:$sourceId'];
+    if (until == null || !DateTime.now().toUtc().isBefore(until)) {
+      return null;
+    }
+    return until;
+  }
+
+  // FB Changed (20261228): the start of an alert status note. When both
+  // layers have the problem, the note speaks about all alert areas. When only
+  // one layer has the problem, the note names that layer, so a current layer
+  // is not reported as failed, old or paused.
+  String _alertNoteScope(bool warningsHit, bool hazardsHit) {
+    if (warningsHit && hazardsHit) {
+      return 'Alert areas';
+    }
+    if (warningsHit) {
+      return 'Warning areas';
+    }
+    if (hazardsHit) {
+      return 'Watch and advisory areas';
+    }
+    return 'Alert areas';
+  }
+
+  // FB Changed (20261228): the status note for the alert areas on a local
+  // radar tile and its large view. It returns null when alert overlays are
+  // off, no alert layer is on, the tile is not a NWS map view, or every
+  // enabled layer is current. A paused layer wins over a failed load, and a
+  // failed load wins over an old image. A layer that has not loaded yet shows
+  // no note. The tile and the large view show the returned text. The old
+  // note text always said "Alert areas"; the old lines are kept, commented,
+  // for history.
+  String? localRadarAlertStatusNote(LocationRuntime? location) {
+    try {
+      final currentProfile = profile;
+      if (location == null || !currentProfile.showLocalRadarAlerts) {
+        return null;
+      }
+      final point = location.point;
+      final sourceId = location.localRadarSourceId;
+      if (point == null ||
+          sourceId == null ||
+          !_isNexradOverlaySource(sourceId) ||
+          !_inNwsCoverage(point)) {
+        return null;
+      }
+      final wantWarnings = currentProfile.showLocalRadarAlertWarnings;
+      final wantHazards = currentProfile.showLocalRadarAlertHazards;
+      if (!wantWarnings && !wantHazards) {
+        return null;
+      }
+      // FB Changed (20261228): an enabled paused layer shows the pause note
+      // with the first retry time of the paused layers.
+      final warningRetry = wantWarnings
+          ? _alertLayerRetryAt('nws_alert_warnings')
+          : null;
+      final hazardRetry = wantHazards
+          ? _alertLayerRetryAt('nws_alert_hazards')
+          : null;
+      if (warningRetry != null || hazardRetry != null) {
+        // FB Changed (20261228): the retry list holds only the paused layers
+        // and sorts them, so the earliest retry is first without a null
+        // assertion. The old lines are kept, commented, for history.
+        // var retry = warningRetry ?? hazardRetry!;
+        // if (warningRetry != null &&
+        //     hazardRetry != null &&
+        //     hazardRetry.isBefore(warningRetry)) {
+        //   retry = hazardRetry;
+        // }
+        final retries = <DateTime>[
+          if (warningRetry != null) warningRetry,
+          if (hazardRetry != null) hazardRetry,
+        ];
+        retries.sort();
+        final retry = retries.first;
+        // FB Changed (20261228): old return lines are kept, commented, for
+        // history.
+        // return 'Alert areas paused · retry '
+        //     '${clock(retry.toLocal(), hour12: currentProfile.hour12)}';
+        final scope = _alertNoteScope(
+          warningRetry != null,
+          hazardRetry != null,
+        );
+        return '$scope paused · retry '
+            '${clock(retry.toLocal(), hour12: currentProfile.hour12)}';
+      }
+      // FB Changed (20261228): an enabled layer whose last load failed shows
+      // the failed note. The old check and return lines are kept, commented,
+      // for history.
+      // if ((wantWarnings && location.localRadarWarningsFailedAt != null) ||
+      //     (wantHazards && location.localRadarHazardsFailedAt != null)) {
+      //   return 'Alert areas failed to load';
+      // }
+      final warningsFailed =
+          wantWarnings && location.localRadarWarningsFailedAt != null;
+      final hazardsFailed =
+          wantHazards && location.localRadarHazardsFailedAt != null;
+      if (warningsFailed || hazardsFailed) {
+        return '${_alertNoteScope(warningsFailed, hazardsFailed)} '
+            '$localRadarAlertFailedSuffix';
+      }
+      // FB Changed (20261228): an enabled layer whose frame is older than
+      // localRadarAlertStaleAfter shows the old note with the age of the
+      // oldest layer.
+      final now = DateTime.now().toUtc();
+      final oldTimes = <DateTime>[];
+      final warningsFrame = location.localRadarWarnings;
+      final warningsOld =
+          wantWarnings &&
+          warningsFrame != null &&
+          now.difference(warningsFrame.time.toUtc()) >
+              localRadarAlertStaleAfter;
+      if (warningsOld) {
+        // FB Changed (20261228): the analyzer proved warningsFrame is not null
+        // here, so the old line with '!' is kept, commented, for history.
+        // oldTimes.add(warningsFrame!.time.toUtc());
+        oldTimes.add(warningsFrame.time.toUtc());
+      }
+      final hazardsFrame = location.localRadarHazards;
+      final hazardsOld =
+          wantHazards &&
+          hazardsFrame != null &&
+          now.difference(hazardsFrame.time.toUtc()) >
+              localRadarAlertStaleAfter;
+      if (hazardsOld) {
+        // FB Changed (20261228): the analyzer proved hazardsFrame is not null
+        // here, so the old line with '!' is kept, commented, for history.
+        // oldTimes.add(hazardsFrame!.time.toUtc());
+        oldTimes.add(hazardsFrame.time.toUtc());
+      }
+      if (oldTimes.isEmpty) {
+        return null;
+      }
+      oldTimes.sort();
+      // FB Changed (20261228): old return line kept, commented, for history.
+      // return 'Alert areas old · ${age(oldTimes.first)}';
+      return '${_alertNoteScope(warningsOld, hazardsOld)} old · '
+          '${age(oldTimes.first)}';
+    } catch (error) {
+      AppLog.instance.warn('Local radar alert status note failed ($error)');
+      return null;
     }
   }
 
@@ -9710,8 +10009,16 @@ class AppController extends ChangeNotifier {
     // frames now, so no old warning stays on screen before the next poll.
     if (radarAlertsChanged && !profile.showLocalRadarAlerts) {
       for (final location in _locationRuntimes.values) {
-        location.localRadarWarnings = null;
-        location.localRadarHazards = null;
+        // FB Changed (20261228): the helper drops the frames and the failure
+        // times together, so turning the overlay back on starts without an old
+        // failed note. The old lines are kept, commented, for history.
+        // location.localRadarWarnings = null;
+        // location.localRadarHazards = null;
+        // FB Changed (20261228): drop the alert failure times too, so turning
+        // the overlay back on starts without an old failed note.
+        // location.localRadarWarningsFailedAt = null;
+        // location.localRadarHazardsFailedAt = null;
+        _clearLocalRadarAlertOverlays(location);
       }
     }
     // FB Changed (20261228): a layer switch change drops the layer that is now
@@ -9750,10 +10057,15 @@ class AppController extends ChangeNotifier {
         if (!profile.showLocalRadarAlerts ||
             !profile.showLocalRadarAlertWarnings) {
           location.localRadarWarnings = null;
+          // FB Changed (20261228): a layer switched off drops its failure
+          // time, so no failed note stays on the tile.
+          location.localRadarWarningsFailedAt = null;
         }
         if (!profile.showLocalRadarAlerts ||
             !profile.showLocalRadarAlertHazards) {
           location.localRadarHazards = null;
+          // FB Changed (20261228): same for the hazards layer.
+          location.localRadarHazardsFailedAt = null;
         }
       }
     }
