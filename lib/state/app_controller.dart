@@ -6095,13 +6095,27 @@ class AppController extends ChangeNotifier {
     final point = location.point;
     final bounds = feed.bounds;
     final sourceId = location.localRadarSourceId;
+    // FB Changed (20261228): the guard now also honors the real radar source
+    // pause key `localRadar:<sourceId>`, which the radar poller sets on a 429.
+    // The legacy `localRadar` key stays. The old guard is kept, commented, for
+    // history.
+    // if (feed.frames.isEmpty ||
+    //     bounds == null ||
+    //     point == null ||
+    //     sourceId == null ||
+    //     !_isNexradOverlaySource(sourceId) ||
+    //     !_inNwsCoverage(point) ||
+    //     _isPaused('localRadar')) {
+    //   return;
+    // }
     if (feed.frames.isEmpty ||
         bounds == null ||
         point == null ||
         sourceId == null ||
         !_isNexradOverlaySource(sourceId) ||
         !_inNwsCoverage(point) ||
-        _isPaused('localRadar')) {
+        _isPaused('localRadar') ||
+        _isPaused('localRadar:$sourceId')) {
       return;
     }
     // FB Changed (20261228): a refresh that starts clears a pending reload, so

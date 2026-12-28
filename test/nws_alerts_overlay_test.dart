@@ -171,15 +171,36 @@ class _FakeNwsRadar extends NwsRadarClient {
 const String _nexradKey = '2026/12/28/KTLX/KTLX20261228_120000_V06';
 
 // FB Changed (20261228): returns the saved key, so the poller uses the saved
-// loop and never downloads or decodes a volume file.
+// loop and never downloads or decodes a volume file. A set rate error makes
+// the next volume lookup answer 429, so the radar pause test uses the live
+// poller path.
 class _FakeNexrad extends NexradLevel2Client {
+  // FB Changed (20261228): the one-off radar 429 for the pause test.
+  RateLimited? rateLimited;
+
+  // FB Changed (20261228): the old arrow body is kept, commented, for history.
+  // @override
+  // Future<NexradVolumeRef?> latestVolumeRef(String stationCode) async =>
+  //     NexradVolumeRef(
+  //       key: _nexradKey,
+  //       station: 'KTLX',
+  //       timeUtc: DateTime.utc(2026, 12, 28, 12),
+  //     );
   @override
-  Future<NexradVolumeRef?> latestVolumeRef(String stationCode) async =>
-      NexradVolumeRef(
-        key: _nexradKey,
-        station: 'KTLX',
-        timeUtc: DateTime.utc(2026, 12, 28, 12),
-      );
+  Future<NexradVolumeRef?> latestVolumeRef(String stationCode) async {
+    // FB Changed (20261228): a set rate error answers like a 429 from the
+    // NEXRAD source and clears, so a later poll can load again.
+    final error = rateLimited;
+    if (error != null) {
+      rateLimited = null;
+      throw error;
+    }
+    return NexradVolumeRef(
+      key: _nexradKey,
+      station: 'KTLX',
+      timeUtc: DateTime.utc(2026, 12, 28, 12),
+    );
+  }
 }
 
 // FB Changed (20261228): records each source load and can fail or hold one
@@ -2035,5 +2056,162 @@ void main() {
     await controller.pollAlertsFor(runtime);
     await Future<void>.delayed(const Duration(milliseconds: 20));
     expect(loader.calls, <String>['nws_alert_hazards']);
+  });
+
+  // FB Changed (20261228): a list change with the alert overlay setting off
+  // starts no alert overlay load.
+  test('an alert list change loads no overlay while the setting is off',
+      () async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_alert_list_setting_off',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    controller.setVisibleLayoutPage(0);
+    controller.registries['alerts'] = _alertsRegistry();
+    final loader = _FakeAlertLoader();
+    final alerts = _FakeAlerts();
+    controller.setLocationClientsForTest(
+      images: loader,
+      nwsRadar: _FakeNwsRadar(),
+      nexrad: _FakeNexrad(),
+      alerts: alerts,
+    );
+    final runtime = _nexradRuntime(controller);
+    await controller.pollLocalRadarFor(runtime);
+    expect(runtime.localRadarWarnings, isNotNull);
+    await controller.updateProfile(showLocalRadarAlerts: false);
+    expect(runtime.localRadarWarnings, isNull);
+    expect(runtime.localRadarHazards, isNull);
+
+    // FB Changed (20261228): the gained alert updates the list but loads no
+    // alert overlay while the setting is off.
+    final alertsRun = runtime.localRadarAlertsRun;
+    loader.calls.clear();
+    alerts.alerts = <WeatherAlert>[_alert('a1', 'Tornado Warning')];
+    await controller.pollAlertsFor(runtime);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(alerts.calls, 1);
+    expect(runtime.alerts, hasLength(1));
+    expect(loader.calls, isEmpty);
+    expect(runtime.localRadarAlertsRun, alertsRun);
+    expect(runtime.localRadarWarnings, isNull);
+    expect(runtime.localRadarHazards, isNull);
+    expect(runtime.localRadarAlertsBusy, isFalse);
+    expect(runtime.localRadarAlertsPending, isFalse);
+  });
+
+  // FB Changed (20261228): a list change with both layer switches off starts
+  // no alert overlay load.
+  test('an alert list change loads no overlay while both layers are off',
+      () async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_alert_list_layers_off',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    controller.setVisibleLayoutPage(0);
+    controller.registries['alerts'] = _alertsRegistry();
+    final loader = _FakeAlertLoader();
+    final alerts = _FakeAlerts();
+    controller.setLocationClientsForTest(
+      images: loader,
+      nwsRadar: _FakeNwsRadar(),
+      nexrad: _FakeNexrad(),
+      alerts: alerts,
+    );
+    final runtime = _nexradRuntime(controller);
+    await controller.pollLocalRadarFor(runtime);
+    expect(runtime.localRadarWarnings, isNotNull);
+    await controller.updateProfile(
+      showLocalRadarAlertWarnings: false,
+      showLocalRadarAlertHazards: false,
+    );
+    expect(runtime.localRadarWarnings, isNull);
+    expect(runtime.localRadarHazards, isNull);
+
+    // FB Changed (20261228): the gained alert updates the list but loads no
+    // alert overlay while both layers are off.
+    final alertsRun = runtime.localRadarAlertsRun;
+    loader.calls.clear();
+    alerts.alerts = <WeatherAlert>[_alert('a1', 'Tornado Warning')];
+    await controller.pollAlertsFor(runtime);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(alerts.calls, 1);
+    expect(runtime.alerts, hasLength(1));
+    expect(loader.calls, isEmpty);
+    expect(runtime.localRadarAlertsRun, alertsRun);
+    expect(runtime.localRadarWarnings, isNull);
+    expect(runtime.localRadarHazards, isNull);
+    expect(runtime.localRadarAlertsBusy, isFalse);
+    expect(runtime.localRadarAlertsPending, isFalse);
+  });
+
+  // FB Changed (20261228): a list change while the radar source is paused,
+  // after a real radar 429 from the live poller, starts no alert overlay load,
+  // and the old overlays stay in place.
+  test('an alert list change loads no overlay while the radar is paused',
+      () async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_alert_list_radar_paused',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    controller.setVisibleLayoutPage(0);
+    controller.registries['alerts'] = _alertsRegistry();
+    final loader = _FakeAlertLoader();
+    final alerts = _FakeAlerts();
+    final nexrad = _FakeNexrad();
+    controller.setLocationClientsForTest(
+      images: loader,
+      nwsRadar: _FakeNwsRadar(),
+      nexrad: nexrad,
+      alerts: alerts,
+    );
+    final runtime = _nexradRuntime(controller);
+    await controller.pollLocalRadarFor(runtime);
+    final warnings = runtime.localRadarWarnings;
+    final hazards = runtime.localRadarHazards;
+    expect(warnings?.sourceId, 'nws_alert_warnings');
+    expect(hazards?.sourceId, 'nws_alert_hazards');
+
+    // FB Changed (20261228): a radar poll that answers 429 pauses the radar
+    // source with its live `localRadar:<sourceId>` key. The radar keeps its
+    // old frames, bounds and source, and the old overlays stay in place.
+    nexrad.rateLimited = RateLimited(
+      'slow down',
+      DateTime.now().toUtc().add(const Duration(minutes: 5)),
+    );
+    loader.calls.clear();
+    await controller.pollLocalRadarFor(runtime);
+    expect(runtime.localRadarSourceId, 'noaa_l2_ktlx');
+    expect(runtime.localRadarFeed.frames, isNotEmpty);
+    expect(runtime.localRadarFeed.bounds, isNotNull);
+    expect(runtime.localRadarFeed.busy, isFalse);
+    expect(loader.calls, isEmpty);
+    expect(identical(runtime.localRadarWarnings, warnings), isTrue);
+    expect(identical(runtime.localRadarHazards, hazards), isTrue);
+
+    // FB Changed (20261228): the gained alert updates the list but loads no
+    // alert overlay while the radar source is paused.
+    final alertsRun = runtime.localRadarAlertsRun;
+    loader.calls.clear();
+    alerts.alerts = <WeatherAlert>[_alert('a1', 'Tornado Warning')];
+    await controller.pollAlertsFor(runtime);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(alerts.calls, 1);
+    expect(runtime.alerts, hasLength(1));
+    expect(loader.calls, isEmpty);
+    expect(runtime.localRadarAlertsRun, alertsRun);
+    expect(identical(runtime.localRadarWarnings, warnings), isTrue);
+    expect(identical(runtime.localRadarHazards, hazards), isTrue);
+    expect(runtime.localRadarAlertsBusy, isFalse);
+    expect(runtime.localRadarAlertsPending, isFalse);
   });
 }
