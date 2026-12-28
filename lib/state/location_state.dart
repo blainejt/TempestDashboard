@@ -125,6 +125,9 @@ class LocationRuntime {
   bool localRadarAlertsBusy = false;
   // FB Changed (20261228): true when an alert layer switch turned on while a
   // radar poll was still busy, so the alert layers reload when that poll ends.
+  // FB Changed (20261228): the flag is also set when the alert list of the
+  // location gains or drops an alert during a busy radar poll or alert refresh,
+  // so one reload runs at the end.
   bool localRadarAlertsPending = false;
   String? localRadarLabel;
   DateTime? roadsFailedAt;

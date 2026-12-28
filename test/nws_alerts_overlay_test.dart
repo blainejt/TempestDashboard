@@ -237,6 +237,42 @@ class _FakeAlertLoader extends ImageSourceLoader {
   }
 }
 
+// FB Changed (20261228): a fake alert feed with a changeable list, so the
+// alert list change test can add and drop alerts with no network call.
+class _FakeAlerts extends AlertsClient {
+  List<WeatherAlert> alerts = <WeatherAlert>[];
+  int calls = 0;
+
+  @override
+  Future<List<WeatherAlert>> fetchNws(LatLng point) async {
+    calls++;
+    return List<WeatherAlert>.of(alerts);
+  }
+}
+
+// FB Changed (20261228): an alerts registry with one enabled NWS source, so
+// pollAlertsFor reads the fake alert feed for a USA point.
+SourceRegistry _alertsRegistry() {
+  return SourceRegistry(
+    kind: 'alerts',
+    sources: <SourceSpec>[
+      SourceSpec(
+        id: 'nws',
+        kind: 'alerts',
+        name: 'NWS',
+        adapter: 'nws',
+        enabled: true,
+        bounds: const LatLngBounds(
+          south: 24,
+          west: -125,
+          north: 50,
+          east: -66,
+        ),
+      ),
+    ],
+  );
+}
+
 // FB Changed (20261228): a USA local radar runtime with a saved NEXRAD loop.
 // The poll then reaches the NWS alert overlay loading with no network call.
 LocationRuntime _nexradRuntime(AppController controller) {
@@ -1857,5 +1893,147 @@ void main() {
       controller.localRadarAlertStatusNote(runtime),
       'Warning areas failed to load',
     );
+  });
+
+  // FB Changed (20261228): the local radar alert overlays reload at once when
+  // the alert list of the location gains or drops an alert. The same list and
+  // a wording-only change do not reload. A paused layer keeps its pause, and a
+  // busy alert refresh or radar poll queues one reload that runs at its end.
+  test('an alert list change refreshes the local radar alert overlays at once',
+      () async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_alert_list_refresh',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    controller.setVisibleLayoutPage(0);
+    controller.registries['alerts'] = _alertsRegistry();
+    final loader = _FakeAlertLoader();
+    final alerts = _FakeAlerts();
+    controller.setLocationClientsForTest(
+      images: loader,
+      nwsRadar: _FakeNwsRadar(),
+      nexrad: _FakeNexrad(),
+      alerts: alerts,
+    );
+    final runtime = _nexradRuntime(controller);
+    await controller.pollLocalRadarFor(runtime);
+    expect(runtime.localRadarWarnings?.sourceId, 'nws_alert_warnings');
+    expect(runtime.localRadarHazards?.sourceId, 'nws_alert_hazards');
+
+    // FB Changed (20261228): an empty list that stays empty loads no overlay.
+    loader.calls.clear();
+    await controller.pollAlertsFor(runtime);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(alerts.calls, 1);
+    expect(loader.calls, isEmpty);
+
+    // FB Changed (20261228): a gained alert reloads both enabled layers.
+    alerts.alerts = <WeatherAlert>[_alert('a1', 'Tornado Warning')];
+    await controller.pollAlertsFor(runtime);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(
+      loader.calls,
+      <String>['nws_alert_warnings', 'nws_alert_hazards'],
+    );
+
+    // FB Changed (20261228): the same alert id with new wording does not
+    // reload the overlay.
+    loader.calls.clear();
+    alerts.alerts = <WeatherAlert>[_alert('a1', 'Severe Thunderstorm Warning')];
+    await controller.pollAlertsFor(runtime);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(loader.calls, isEmpty);
+
+    // FB Changed (20261228): a dropped alert reloads both enabled layers.
+    alerts.alerts = <WeatherAlert>[];
+    await controller.pollAlertsFor(runtime);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(
+      loader.calls,
+      <String>['nws_alert_warnings', 'nws_alert_hazards'],
+    );
+
+    // FB Changed (20261228): a list change during a busy alert refresh does
+    // not start a second load. It sets the pending flag, and one reload runs
+    // when the busy refresh ends.
+    final gate = Completer<void>();
+    loader.warningGate = gate;
+    loader.calls.clear();
+    final first = controller.refreshLocalRadarAlertOverlaysFor(runtime);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(runtime.localRadarAlertsBusy, isTrue);
+    expect(loader.calls, <String>['nws_alert_warnings']);
+    loader.calls.clear();
+    alerts.alerts = <WeatherAlert>[_alert('a3', 'Wind Advisory')];
+    await controller.pollAlertsFor(runtime);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(loader.calls, isEmpty);
+    expect(runtime.localRadarAlertsPending, isTrue);
+    gate.complete();
+    loader.warningGate = null;
+    await first;
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    // FB Changed (20261228): the calls list starts with the hazards layer of
+    // the first refresh, then the queued reload loads warnings and hazards.
+    expect(
+      loader.calls,
+      <String>[
+        'nws_alert_hazards',
+        'nws_alert_warnings',
+        'nws_alert_hazards',
+      ],
+    );
+    expect(runtime.localRadarAlertsPending, isFalse);
+
+    // FB Changed (20261228): a list change during a busy radar poll loads
+    // nothing now. The radar poll ends, clears the pending flag and runs one
+    // reload.
+    final radarGate = Completer<void>();
+    loader.warningGate = radarGate;
+    loader.calls.clear();
+    final radarPoll = controller.pollLocalRadarFor(runtime);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(runtime.localRadarFeed.busy, isTrue);
+    expect(loader.calls, <String>['nws_alert_warnings']);
+    alerts.alerts = <WeatherAlert>[];
+    await controller.pollAlertsFor(runtime);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(loader.calls, <String>['nws_alert_warnings']);
+    expect(runtime.localRadarAlertsPending, isTrue);
+    radarGate.complete();
+    loader.warningGate = null;
+    await radarPoll;
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(
+      loader.calls,
+      <String>[
+        'nws_alert_warnings',
+        'nws_alert_hazards',
+        'nws_alert_warnings',
+        'nws_alert_hazards',
+      ],
+    );
+    expect(runtime.localRadarAlertsPending, isFalse);
+    expect(runtime.localRadarAlertsBusy, isFalse);
+
+    // FB Changed (20261228): a paused warning layer keeps its pause after the
+    // rate limit, so a list change loads only the hazards layer.
+    loader.calls.clear();
+    loader.warningRateLimited = true;
+    alerts.alerts = <WeatherAlert>[_alert('a2', 'Flash Flood Warning')];
+    await controller.pollAlertsFor(runtime);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(
+      loader.calls,
+      <String>['nws_alert_warnings', 'nws_alert_hazards'],
+    );
+    loader.calls.clear();
+    alerts.alerts = <WeatherAlert>[];
+    await controller.pollAlertsFor(runtime);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(loader.calls, <String>['nws_alert_hazards']);
   });
 }

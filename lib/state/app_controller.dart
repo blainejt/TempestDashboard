@@ -4348,6 +4348,12 @@ class AppController extends ChangeNotifier {
       if (run != location.alertsRun || _locationRuntimes[location.key.id] != location) {
         return;
       }
+      // FB Changed (20261228): remember the alert ids before the list is
+      // replaced, so a gained or dropped alert can refresh the local radar
+      // alert overlays at once.
+      final previousAlertIds = location.alerts
+          .map((alert) => alert.id)
+          .toSet();
       location.alerts = collected;
       if (!paused) {
         location.alertsMessage = used == 0
@@ -4362,6 +4368,10 @@ class AppController extends ChangeNotifier {
       if (!_disposed) {
         notifyListeners();
       }
+      // FB Changed (20261228): a new or gone alert in this location's list
+      // refreshes its local radar alert overlays now, not at the next
+      // two-minute tick. Same-id alerts with new wording do not trigger it.
+      _refreshLocalRadarAlertsIfListChanged(location, previousAlertIds);
     } finally {
       if (run == location.alertsRun) {
         location.busyAlerts = false;
@@ -5859,6 +5869,30 @@ class AppController extends ChangeNotifier {
     location.localRadarHazardsFailedAt = null;
   }
 
+  // FB Changed (20261228): refreshes the local radar alert overlays of one
+  // location when its alert list gained or dropped an alert id. A new title
+  // or text for the same id does not reload. A busy radar poll or alert
+  // refresh sets the pending flag, so its end runs one reload. The pause
+  // guard stays inside refreshLocalRadarAlertOverlaysFor.
+  void _refreshLocalRadarAlertsIfListChanged(
+    LocationRuntime location,
+    Set<String> previousIds,
+  ) {
+    if (_disposed) {
+      return;
+    }
+    final currentIds = location.alerts.map((alert) => alert.id).toSet();
+    if (previousIds.length == currentIds.length &&
+        previousIds.containsAll(currentIds)) {
+      return;
+    }
+    if (location.localRadarFeed.busy || location.localRadarAlertsBusy) {
+      location.localRadarAlertsPending = true;
+      return;
+    }
+    unawaited(refreshLocalRadarAlertOverlaysFor(location));
+  }
+
   // FB Changed (20261228): loads one NWS alert overlay image for a local radar
   // box. It now returns the frame with a failed or paused flag, so the tile
   // can show a status note. The old function header and old null returns are
@@ -6213,6 +6247,15 @@ class AppController extends ChangeNotifier {
     } finally {
       if (location.localRadarAlertsRun == alertsRun) {
         location.localRadarAlertsBusy = false;
+        // FB Changed (20261228): an alert list change during this refresh set
+        // the pending flag. Load the enabled layers once more now, unless a
+        // radar poll is busy; that poll clears the flag and loads them at its
+        // end.
+        if (!location.localRadarFeed.busy &&
+            location.localRadarAlertsPending) {
+          location.localRadarAlertsPending = false;
+          unawaited(refreshLocalRadarAlertOverlaysFor(location));
+        }
       }
     }
   }
