@@ -7,6 +7,14 @@
 import 'dart:convert';
 import 'dart:io';
 
+// FB Changed (20261228): the Android device channel gives the report the real
+// Android release version. This import line is new.
+import 'package:flutter/services.dart';
+// FB Changed (20261228): defaultTargetPlatform lets the Android version lookup
+// also run in Flutter tests with debugDefaultTargetPlatformOverride. This
+// import line is new.
+import 'package:flutter/foundation.dart';
+
 import 'app_info.dart';
 import 'log.dart';
 import 'paths.dart';
@@ -123,6 +131,59 @@ String reportScreenLabel(double? width, double? height) {
   return '${width.round()} x ${height.round()}';
 }
 
+// FB Changed (20261228): the Android device channel name. This constant is
+// new and matches MainActivity.kt.
+const MethodChannel reportDeviceChannel = MethodChannel(
+  'tempest_dashboard/device',
+);
+
+/// FB Changed (20261228): asks Android for the release version and API level.
+/// The Dart Platform text can omit the version number on Android, so the app
+/// reads Build.VERSION.RELEASE and Build.VERSION.SDK_INT through the device
+/// channel. A failure returns null, so the report keeps its old fallback. This
+/// function is new.
+Future<String?> readAndroidOsVersion({bool? android}) async {
+  // FB Changed (20261228): Android is true on a real Android device and when
+  // a test sets the target platform to Android. The old line is kept,
+  // commented, for history.
+  // final onAndroid = android ?? Platform.isAndroid;
+  final onAndroid =
+      android ??
+      (Platform.isAndroid || defaultTargetPlatform == TargetPlatform.android);
+  if (!onAndroid) {
+    return null;
+  }
+  try {
+    final value = await reportDeviceChannel.invokeMethod<String>('osVersion');
+    final clean = value?.trim() ?? '';
+    return clean.isEmpty ? null : clean;
+  } on MissingPluginException {
+    return null;
+  } on PlatformException catch (error) {
+    AppLog.instance.warn('Android version read failed: ${error.code}');
+    return null;
+  } catch (error) {
+    AppLog.instance.warn(
+      'Android version read failed: ${error.runtimeType}',
+    );
+    return null;
+  }
+}
+
+/// FB Changed (20261228): formats the OS line value for a report. On Android a
+/// value without a version number is not useful, so it becomes "unknown" and
+/// the Platform line still names Android. This function is new.
+String reportOsVersionLabel(String platform, String versionText) {
+  final clean = versionText.trim();
+  if (clean.isEmpty) {
+    return 'unknown';
+  }
+  if (platform == 'Android' && !RegExp(r'\d').hasMatch(clean)) {
+    return 'unknown';
+  }
+  return clean;
+}
+
 /// FB Changed (20261221): the safe app and machine facts in a report. They
 /// never hold a token, key, station number, location or saved layout.
 class ReportFacts {
@@ -159,14 +220,22 @@ class ReportFacts {
         : null;
     final model = raspberryPiModelFrom(rawModel);
     final platform = reportPlatformLabel(os, piModel: model);
-    final versionText = (osVersion ?? Platform.operatingSystemVersion).trim();
+    // FB Changed (20261228): on Android the version text must hold a version
+    // number. A bare platform name becomes "unknown". The old line is kept,
+    // commented, for history.
+    // final versionText = (osVersion ?? Platform.operatingSystemVersion).trim();
+    final rawVersionText = (osVersion ?? Platform.operatingSystemVersion).trim();
+    final versionText = reportOsVersionLabel(platform, rawVersionText);
     return ReportFacts(
       appLine: '$appName $appVersionWithStage (build $appBuild)',
       releaseDate: appReleaseDate,
       commit: appCommitLabel,
       platform: platform,
       raspberryPiModel: platform == 'Raspberry Pi' ? model : null,
-      osVersion: versionText.isEmpty ? 'unknown' : versionText,
+      // FB Changed (20261228): versionText already has the "unknown" fallback
+      // from reportOsVersionLabel. The old line is kept, commented, for history.
+      // osVersion: versionText.isEmpty ? 'unknown' : versionText,
+      osVersion: versionText,
       screen: (screen ?? 'unknown').trim().isEmpty ? 'unknown' : screen!.trim(),
     );
   }
@@ -987,7 +1056,15 @@ class AppReports {
         maxLines: maxReportLogLines,
         maxBytes: maxReportLogBytes,
       );
-      final facts = ReportFacts.capture(screen: screen);
+      // FB Changed (20261228): read the Android release version before the
+      // report facts are built, so the OS line has the version number. The old
+      // line is kept, commented, for history.
+      // final facts = ReportFacts.capture(screen: screen);
+      final androidVersion = await readAndroidOsVersion();
+      final facts = ReportFacts.capture(
+        screen: screen,
+        osVersion: androidVersion,
+      );
       final exception = error?.toString() ?? '';
       final errorText = exception.isEmpty ? message : '$message\n$exception';
       final titleSource = exception.isEmpty ? message : exception;

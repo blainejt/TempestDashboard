@@ -1345,10 +1345,29 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     try {
       final controller = ref.read(appControllerProvider);
       final size = MediaQuery.sizeOf(context);
-      final facts = saved?.facts ??
-          ReportFacts.capture(
-            screen: reportScreenLabel(size.width, size.height),
-          );
+      // FB Changed (20261228): a new report reads the Android version number
+      // first, so the OS line names the release and API level. The old facts
+      // line is kept, commented, for history.
+      // final facts = saved?.facts ??
+      //     ReportFacts.capture(
+      //       screen: reportScreenLabel(size.width, size.height),
+      //     );
+      final ReportFacts facts;
+      if (saved != null) {
+        facts = saved.facts;
+      } else {
+        final androidVersion = await readAndroidOsVersion();
+        facts = ReportFacts.capture(
+          screen: reportScreenLabel(size.width, size.height),
+          osVersion: androidVersion,
+        );
+      }
+      // FB Changed (20261228): the version read is async, so the window can
+      // close before it ends. Stop here when the screen is gone. This line is
+      // new.
+      if (!mounted) {
+        return;
+      }
       final secrets = <String>[
         if (controller.token != null) controller.token!,
         if (controller.openAqKey != null) controller.openAqKey!,

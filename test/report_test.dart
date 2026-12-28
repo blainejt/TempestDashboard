@@ -11,7 +11,16 @@ import 'dart:io';
 // The SDK marks the material import path; the widgets still build.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+// FB Changed (20261228): the Android OS version tests mock the device channel.
+// The old comment said the services import was new; it was already present.
+// The old comment line is kept, commented, for history.
+// This import line is new.
+// FB Changed (20261228): this services import was already in the file. This
+// import line stays and is used by the new tests.
 import 'package:flutter/services.dart';
+// FB Changed (20261228): the Android report tests set the target platform with
+// debugDefaultTargetPlatformOverride. This import line is new.
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 // FB Changed (20261228): import the app version label so the report check
@@ -150,6 +159,62 @@ Future<void> _openSettings(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  // FB Changed (20261228): on Android the report asks the device channel for
+  // the release version and API level. These tests are new.
+  test('the Android report reads the release version from the device channel', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(reportDeviceChannel, (call) async {
+          if (call.method != 'osVersion') {
+            return null;
+          }
+          return 'Android 15 (API 35)';
+        });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(reportDeviceChannel, null);
+    });
+    final version = await readAndroidOsVersion(android: true);
+    expect(version, 'Android 15 (API 35)');
+    expect(await readAndroidOsVersion(android: false), isNull);
+    // FB Changed (20261228): a bare Android name has no version number and
+    // must become unknown. These lines are new.
+    expect(reportOsVersionLabel('Android', 'Android'), 'unknown');
+    expect(reportOsVersionLabel('Android', ''), 'unknown');
+    expect(
+      reportOsVersionLabel('Android', 'Android 15 (API 35)'),
+      'Android 15 (API 35)',
+    );
+    final facts = ReportFacts.capture(
+      operatingSystem: 'android',
+      osVersion: version,
+      screen: '800 x 1280',
+    );
+    expect(facts.platform, 'Android');
+    expect(facts.osVersion, 'Android 15 (API 35)');
+    final body = buildReportBody(
+      kind: ReportKind.bug,
+      details: 'Update failed',
+      facts: facts,
+    );
+    expect(body, contains('- Platform: Android'));
+    expect(body, contains('- OS: Android 15 (API 35)'));
+  });
+
+  test('a failing Android version channel returns null safely', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(reportDeviceChannel, (call) async {
+          throw PlatformException(
+            code: 'os_version_failed',
+            message: 'Android version could not be read.',
+          );
+        });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(reportDeviceChannel, null);
+    });
+    expect(await readAndroidOsVersion(android: true), isNull);
+  });
 
   // FB Changed (20261221): the platform check must say Raspberry Pi only when
   // the Linux board model names a Raspberry Pi. Any other board is Linux PC.
@@ -542,6 +607,18 @@ void main() {
     AppLog.instance.attach(paths.logsDir);
     AppReports.instance.attach(paths);
     addTearDown(AppReports.instance.detach);
+    // FB Changed (20261228): prove that an automatic error report asks the
+    // Android device channel and stores the version number. These lines are new.
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(reportDeviceChannel, (call) async {
+          return call.method == 'osVersion' ? 'Android 15 (API 35)' : null;
+        });
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(reportDeviceChannel, null);
+    });
     final saved = await AppReports.instance.captureError(
       'Flutter error',
       error: StateError('Boom at $_secretToken station $_station'),
@@ -552,8 +629,14 @@ void main() {
     expect(saved!.errorText, isNot(contains(_secretToken)));
     expect(saved.errorText, isNot(contains(_station)));
     expect(saved.facts.screen, '800 x 480');
+    // FB Changed (20261228): the saved automatic report keeps the Android
+    // release version and API level. This line is new.
+    expect(saved.facts.osVersion, 'Android 15 (API 35)');
     final reports = ReportStore(reportsDir: paths.reportsDir).listSync();
     expect(reports.length, 1);
+    // FB Changed (20261228): the file on disk also keeps the Android version.
+    // This line is new.
+    expect(reports.first.facts.osVersion, 'Android 15 (API 35)');
   });
 
   // FB Changed (20261221): the log tail reader returns at most 50 lines or
@@ -873,10 +956,24 @@ void main() {
       tester.getRect(button).bottom,
       lessThanOrEqualTo(tester.getBottomLeft(find.byType(Dialog)).dy),
     );
+    // FB Changed (20261228): the Settings report window asks the Android
+    // device channel and shows the version number in its preview. These lines
+    // are new.
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(reportDeviceChannel, (call) async {
+          return call.method == 'osVersion' ? 'Android 15 (API 35)' : null;
+        });
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(reportDeviceChannel, null);
+    });
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(find.byType(ReportDialog), findsOneWidget);
     expect(find.byKey(const Key('report-preview')), findsOneWidget);
+    expect(_previewText(tester), contains('- OS: Android 15 (API 35)'));
     await tester.tap(find.byKey(const Key('report-close')));
     await tester.pumpAndSettle();
     expect(find.byType(ReportDialog), findsNothing);
