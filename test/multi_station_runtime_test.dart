@@ -900,6 +900,123 @@ void main() {
     expect(sockets.single.started, isFalse);
   });
 
+  // FB Changed (20261228): adding a saved account stops the old single station
+  // socket and leaves one account socket running for the same token. This test
+  // is new.
+  test('adding an account stops the old single station socket', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_legacy_stop');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final mock = MockClient((request) async {
+      if (request.url.path.endsWith('/stations')) {
+        return _json(<String, dynamic>{
+          'stations': <dynamic>[
+            _homeStation(111, 'Home', <Map<String, dynamic>>[_device(101)]),
+          ],
+        });
+      }
+      return _json(<String, dynamic>{}, 404);
+    });
+    final accountSockets = <_RecordingSocket>[];
+    final controller = _makeController(
+      support,
+      mock,
+      socketFor: ({
+        required String token,
+        required List<int> deviceIds,
+        required void Function(int, Observation) onObservation,
+        required void Function(int, RapidWind) onRapidWind,
+        required void Function(int, Strike) onStrike,
+        required void Function(SocketState, String?) onState,
+        required void Function(String) onProblem,
+      }) {
+        final socket = _RecordingSocket(
+          token: token,
+          deviceIds: deviceIds,
+          onObservation: onObservation,
+          onRapidWind: onRapidWind,
+          onStrike: onStrike,
+          onState: onState,
+          onProblem: onProblem,
+        );
+        accountSockets.add(socket);
+        return socket;
+      },
+    );
+    addTearDown(controller.dispose);
+    const token = 'tok-shared';
+    controller
+      ..token = token
+      ..profile.stationId = '111'
+      ..profile.stationName = 'Old Station'
+      ..profile.latitude = 40.0
+      ..profile.longitude = -89.0;
+    final oldStation = Station(
+      id: 111,
+      name: 'Old Station',
+      latitude: 40.0,
+      longitude: -89.0,
+      deviceId: 101,
+    );
+    controller.station = oldStation;
+    final legacySocket = _RecordingSocket(
+      token: token,
+      deviceIds: <int>[101],
+      onObservation: (deviceId, observation) {},
+      onRapidWind: (deviceId, wind) {},
+      onStrike: (deviceId, strike) {},
+      onState: (state, message) {},
+      onProblem: (message) {},
+    )..start();
+    expect(legacySocket.started, isTrue);
+    expect(
+      controller.prepareSocketForTest(oldStation, socket: legacySocket),
+      same(legacySocket),
+    );
+    expect(accountSockets, isEmpty);
+    // FB Changed (20261228): the layout binds a station tile to the account, so
+    // the account socket is active as soon as the account is added. This line
+    // is new.
+    controller.layout = _twoTemperatureLayout();
+
+    await controller.addWeatherStation(
+      brand: 'weatherflow',
+      model: 'tempest_home',
+      label: 'Home',
+      credentials: <String, String>{'token': token},
+    );
+
+    expect(legacySocket.started, isFalse);
+    // FB Changed (20261228): the old single station runtime state is stopped
+    // too, not only the socket double. These lines are new.
+    expect(controller.socketState, SocketState.stopped);
+    expect(controller.legacyStationRuntime.socketState, SocketState.stopped);
+    expect(accountSockets, hasLength(1));
+    expect(accountSockets.single.token, token);
+    expect(accountSockets.single.deviceIds, <int>[101]);
+    expect(accountSockets.single.started, isTrue);
+    final running = <_RecordingSocket>[legacySocket, ...accountSockets]
+        .where((socket) => socket.started)
+        .toList(growable: false);
+    expect(running, hasLength(1));
+    expect(running.single, same(accountSockets.single));
+    expect(running.single.token, token);
+
+    // FB Changed (20261228): a later station list refresh keeps the same one
+    // account socket and leaves the old socket stopped. These lines are new.
+    await controller.refreshWeatherStations();
+    await pumpEventQueue(times: 20);
+    expect(legacySocket.started, isFalse);
+    expect(accountSockets, hasLength(1));
+    expect(accountSockets.single.started, isTrue);
+    final runningAfterRefresh =
+        <_RecordingSocket>[legacySocket, ...accountSockets]
+            .where((socket) => socket.started)
+            .toList(growable: false);
+    expect(runningAfterRefresh, hasLength(1));
+    expect(runningAfterRefresh.single, same(accountSockets.single));
+    expect(runningAfterRefresh.single.token, token);
+  });
+
   // FB Changed (20261228): a socket the service rejects marks the station
   // health as an error with the cause, so the footer and the Data status dialog
   // can show it. This test is new.

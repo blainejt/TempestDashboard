@@ -3210,8 +3210,17 @@ class AppController extends ChangeNotifier {
   // FB Changed (20261223): test hook. When a station and token are ready, build
   // the real socket object and keep it on the controller, but do not connect.
   // The test sends raw frames through the socket's real message handler.
+  // FB Changed (20261228): the test hook can take an injected legacy socket
+  // double, so a test can see that adding an account stops the old single
+  // station socket. Without the socket argument the hook still builds the real
+  // socket object for the station and token. The old signature line is kept,
+  // commented, for history.
+  // WeatherFlowSocket? prepareSocketForTest(Station found) {
   @visibleForTesting
-  WeatherFlowSocket? prepareSocketForTest(Station found) {
+  WeatherFlowSocket? prepareSocketForTest(
+    Station found, {
+    WeatherFlowSocket? socket,
+  }) {
     // FB Changed (20261226): the test socket listens to every device id of the
     // station. The old single device lines are kept, commented, for history.
     // final deviceId = found.deviceId;
@@ -3226,7 +3235,10 @@ class AppController extends ChangeNotifier {
       return null;
     }
     _socket?.stop();
-    _socket = _makeSocket(deviceIds);
+    // FB Changed (20261228): use the injected socket when a test gives one.
+    // The old assignment line is kept, commented, for history.
+    // _socket = _makeSocket(deviceIds);
+    _socket = socket ?? _makeSocket(deviceIds);
     _testSocket = _socket;
     return _socket;
   }
