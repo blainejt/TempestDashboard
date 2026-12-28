@@ -30,15 +30,6 @@ curl -fsSL -o install-pi-apps.sh https://raw.githubusercontent.com/blainejt/Temp
 bash install-pi-apps.sh
 ```
 
-| Platform | File | Runs on |
-| --- | --- | --- |
-| Windows | `tempest-dashboard-{{ site.data.release.version }}-windows-x64.zip` | Windows 10 or 11, 64-bit |
-| Linux PC | `tempest-dashboard-{{ site.data.release.version }}-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
-| Raspberry Pi | `tempest-dashboard-{{ site.data.release.version }}-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
-| Android | `tempest-dashboard-{{ site.data.release.version }}-android.apk` | Android 7.0 (API level 24) or newer |
-
-<!-- FB Changed (20261228): moved the old download table comments below the active table. They sat directly against the table with no blank line, and a kramdown table needs a blank line before it, so Jekyll showed the table as plain text. The old comment lines are kept below, unchanged. -->
-
 <!-- FB Changed (20261223): the current download file names are 0.6.1 now. The old table is kept, commented, for history.
 | Platform | File | Runs on |
 | --- | --- | --- |
@@ -55,6 +46,12 @@ bash install-pi-apps.sh
 | Raspberry Pi | `tempest-dashboard-0.6.1-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
 | Android | `tempest-dashboard-0.6.1-android.apk` | Android 7.0 (API level 24) or newer |
 -->
+| Platform | File | Runs on |
+| --- | --- | --- |
+| Windows | `tempest-dashboard-{{ site.data.release.version }}-windows-x64.zip` | Windows 10 or 11, 64-bit |
+| Linux PC | `tempest-dashboard-{{ site.data.release.version }}-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
+| Raspberry Pi | `tempest-dashboard-{{ site.data.release.version }}-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
+| Android | `tempest-dashboard-{{ site.data.release.version }}-android.apk` | Android 7.0 (API level 24) or newer |
 
 The release file names hold the version number. A newer release has its own version in the file names.
 
