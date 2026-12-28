@@ -20,9 +20,16 @@ import 'package:tempest_dashboard/core/paths.dart';
 import 'package:tempest_dashboard/data/update/update_cache.dart';
 import 'package:tempest_dashboard/data/update/update_client.dart';
 import 'package:tempest_dashboard/state/app_controller.dart';
+// FB Changed (20261228): import the shared next patch helper, so the demo
+// update stays newer than the app after a release bump.
+import 'version_test_support.dart';
 
 const String _hex =
     '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+
+// FB Changed (20261228): the demo update for the failure tests uses the next
+// patch version after the running app, so a release bump does not need edits.
+final String _nextVersion = nextPatchVersion();
 
 Map<String, dynamic> _assetJson(
   String name, {
@@ -752,7 +759,11 @@ void main() {
       // return _ok(_releaseJson(tag: 'v0.8.1-beta'));
       // FB Changed (20261227): the app version is 0.8.2 now, so the demo update is 0.8.3 to stay newer than the app. The old line is kept, commented, for history.
       // return _ok(_releaseJson(tag: 'v0.8.2-beta'));
-      return _ok(_releaseJson(tag: 'v0.8.3-beta'));
+      // FB Changed (20261228): use the shared next patch helper for the demo
+      // release tag instead of a fixed tag. The old line is kept, commented,
+      // for history.
+      // return _ok(_releaseJson(tag: 'v0.8.3-beta'));
+      return _ok(_releaseJson(tag: 'v$_nextVersion-beta'));
     });
     // FB Changed (20261217): the app version is 0.0.2 now, so current version
     // 0.0.1 keeps the 0.0.3 demo release an update. The old line is kept,
@@ -822,7 +833,11 @@ void main() {
     // expect(controller.availableUpdate?.version, '0.8.1');
     // FB Changed (20261227): the app version is 0.8.2 now, so the demo update is 0.8.3 to stay newer than the app. The old line is kept, commented, for history.
     // expect(controller.availableUpdate?.version, '0.8.2');
-    expect(controller.availableUpdate?.version, '0.8.3');
+    // FB Changed (20261228): expect the next patch version from the shared
+    // helper instead of a fixed number. The old line is kept, commented, for
+    // history.
+    // expect(controller.availableUpdate?.version, '0.8.3');
+    expect(controller.availableUpdate?.version, _nextVersion);
 
     fail = true;
     await controller.checkForUpdatesNow();
@@ -885,7 +900,11 @@ void main() {
     // expect(controller.availableUpdate?.version, '0.8.1');
     // FB Changed (20261227): the app version is 0.8.2 now, so the demo update is 0.8.3 to stay newer than the app. The old line is kept, commented, for history.
     // expect(controller.availableUpdate?.version, '0.8.2');
-    expect(controller.availableUpdate?.version, '0.8.3');
+    // FB Changed (20261228): expect the next patch version from the shared
+    // helper instead of a fixed number. The old line is kept, commented, for
+    // history.
+    // expect(controller.availableUpdate?.version, '0.8.3');
+    expect(controller.availableUpdate?.version, _nextVersion);
     expect(controller.updateError, 'GitHub answered with code 500.');
   });
 

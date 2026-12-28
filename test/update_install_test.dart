@@ -27,9 +27,16 @@ import 'package:tempest_dashboard/data/update/update_installer.dart';
 import 'package:tempest_dashboard/data/update/update_applier.dart';
 import 'package:tempest_dashboard/state/app_controller.dart';
 import 'package:tempest_dashboard/ui/update/update_dialog.dart';
+// FB Changed (20261228): import the shared next patch helper, so the update
+// tests follow the running app version without a fixed number.
+import 'version_test_support.dart';
 
 const String _downloadUrl =
     'https://github.com/blainejt/TempestDashboard/releases/download/v0.0.4/';
+
+// FB Changed (20261228): the pending update version is the next patch
+// version after the running app, so a release bump does not need edits.
+final String _nextVersion = nextPatchVersion();
 
 UpdateInfo _update({
   String version = '0.0.4',
@@ -659,7 +666,11 @@ void main() {
       // jsonEncode(<String, dynamic>{'version': '0.8.1'}),
       // FB Changed (20261227): the app version is 0.8.2 now, so the demo update is 0.8.3 to stay newer than the app. The old line is kept, commented, for history.
       // jsonEncode(<String, dynamic>{'version': '0.8.2'}),
-      jsonEncode(<String, dynamic>{'version': '0.8.3'}),
+      // FB Changed (20261228): build the pending version from the shared next
+      // patch helper instead of a fixed number. The old line is kept,
+      // commented, for history.
+      // jsonEncode(<String, dynamic>{'version': '0.8.3'}),
+      jsonEncode(<String, dynamic>{'version': _nextVersion}),
     );
     File('${updates.path}/update_error.txt').writeAsStringSync(
       'The update could not be copied. The old version was kept.',
@@ -684,7 +695,11 @@ void main() {
       // ..writeAsStringSync('0.8.1');
       // FB Changed (20261227): the app version is 0.8.2 now, so the demo update is 0.8.3 to stay newer than the app. The old line is kept, commented, for history.
       // ..writeAsStringSync('0.8.2');
-      ..writeAsStringSync('0.8.3');
+      // FB Changed (20261228): write the next patch version from the shared
+      // helper into the started marker. The old line is kept, commented, for
+      // history.
+      // ..writeAsStringSync('0.8.3');
+      ..writeAsStringSync(_nextVersion);
     // FB Changed (20261225): add a ready marker, so this failed update test
     // checks that cleanup removes it too.
     final readyMarker = File(installerReadyMarkerPath(updates.path))

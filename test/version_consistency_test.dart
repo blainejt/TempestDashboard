@@ -2,24 +2,37 @@
 // FB Changed (20261226): added this test to check that every release version
 // source and the hard-coded version expectations in the tests agree with
 // lib/core/app_info.dart.
+// FB Changed (20261228): the update tests now use appVersion, appVersionWithStage
+// and the shared next patch helper, so this guard checks the version files,
+// the fixed values in app_info_test and the test use of the helpers.
 
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tempest_dashboard/core/app_info.dart';
 import 'package:tempest_dashboard/core/changelog.dart';
+// FB Changed (20261228): import the shared next patch helper, so this guard
+// and the update tests use one rule for the next version.
+import 'version_test_support.dart';
 
 String _read(String path) => File(path).readAsStringSync();
 
-String _labelFor(String version) {
-  final stage = versionStage(version);
-  return stage.isEmpty ? 'v$version' : 'v$version $stage';
-}
+// FB Changed (20261228): use the shared label helper, so the version label
+// rule lives in one place. The old function is kept, commented, for history.
+// String _labelFor(String version) {
+//   final stage = versionStage(version);
+//   return stage.isEmpty ? 'v$version' : 'v$version $stage';
+// }
+String _labelFor(String version) => versionStageLabel(version);
 
+// FB Changed (20261228): the next patch rule lives in the shared test helper
+// now, so this local copy is kept, commented, for history.
+/*
 String _nextPatch(String version) {
   final parts = version.split('.').map(int.parse).toList();
   return '${parts[0]}.${parts[1]}.${parts[2] + 1}';
 }
+*/
 
 RegExpMatch _singleMatch(String text, RegExp pattern, String what) {
   final matches = pattern.allMatches(text).toList();
@@ -48,6 +61,10 @@ void _expectEveryMatch(
   }
 }
 
+// FB Changed (20261228): the update tests no longer hold fixed next version
+// values, so this helper has no active caller. It is kept, commented, for
+// history.
+/*
 void _expectFixtureHasNext(
   String text,
   RegExp pattern,
@@ -71,6 +88,7 @@ void _expectFixtureHasNext(
     reason: '$what: a stale fixture still equals the current version $current',
   );
 }
+*/
 
 String _stripHtmlComments(String text) {
   return text.replaceAll(RegExp(r'<!--[\s\S]*?-->'), '');
@@ -91,6 +109,10 @@ List<String> _activeDartFileLines(String path) {
       .toList();
 }
 
+// FB Changed (20261228): the update tests use the shared helper now, so this
+// fixed-value line reader has no active caller. It is kept, commented, for
+// history.
+/*
 List<String> _allActiveTestLines() {
   final files = Directory('test')
       .listSync(recursive: true)
@@ -108,10 +130,14 @@ List<String> _allActiveTestLines() {
   }
   return lines;
 }
+*/
 
 void main() {
   final current = appVersion;
-  final next = _nextPatch(current);
+  // FB Changed (20261228): get the next patch version from the shared test
+  // helper. The old line is kept, commented, for history.
+  // final next = _nextPatch(current);
+  final next = nextPatchVersion(current);
   final currentLabel = _labelFor(current);
   final nextLabel = _labelFor(next);
 
@@ -125,6 +151,21 @@ void main() {
     );
     expect(appReleases.first.version, current);
     expect(appReleases.first.date, appReleaseDate);
+  });
+
+  // FB Changed (20261228): added this test. It checks the shared next patch
+  // helper that the update tests use.
+  test('next patch helper adds one to the patch number', () {
+    expect(nextPatchVersion('0.8.2'), '0.8.3');
+    expect(nextPatchVersion('0.0.9'), '0.0.10');
+    expect(nextPatchVersion('1.2.3'), '1.2.4');
+    expect(nextPatchVersion('bad'), 'bad');
+    expect(nextPatchVersion('1.2'), '1.2');
+    // FB Changed (20261228): a sign or a space is not a whole number part, and
+    // the shared label helper must agree with the guard label.
+    expect(nextPatchVersion('0.8.+1'), '0.8.+1');
+    expect(nextPatchVersion('0.8. 1'), '0.8. 1');
+    expect(nextVersionLabel(), nextLabel);
   });
 
   test('pubspec, app_info.dart, Runner.rc and changelog agree', () {
@@ -388,6 +429,11 @@ void main() {
           'app_info_test must not expect the next patch version is not newer',
     );
 
+    // FB Changed (20261228): report_test and update_ui_test now use
+    // appVersionWithStage instead of fixed labels, so these checks look for the
+    // dynamic value. The old fixed-label checks are kept, commented, for
+    // history.
+    /*
     _expectEveryMatch(
       _read('test/report_test.dart'),
       RegExp(
@@ -408,8 +454,36 @@ void main() {
       appVersionWithStage,
       'update_ui_test current version banner',
     );
+    */
+
+    expect(
+      _activeDartFileLines('test/report_test.dart').join('\n'),
+      // FB Changed (20261228): check the dynamic value use instead of an exact
+      // source line, so formatting changes do not break the guard. The old
+      // line is kept, commented, for history.
+      // contains('expect(piFacts.appLine, contains(appVersionWithStage));'),
+      contains('appVersionWithStage'),
+      reason: 'report_test app line must use appVersionWithStage',
+    );
+    expect(
+      _activeDartFileLines('test/update_ui_test.dart').join('\n'),
+      // FB Changed (20261228): check the dynamic value use instead of an exact
+      // source line, so formatting changes do not break the guard. The old
+      // lines are kept, commented, for history.
+      // contains(
+      //   r"expect(find.text('You have $appVersionWithStage.'), findsOneWidget);",
+      // ),
+      contains('appVersionWithStage'),
+      reason:
+          'update_ui_test current version banner must use appVersionWithStage',
+    );
   });
 
+  // FB Changed (20261228): the update tests now use the shared next patch
+  // helper and the app version constants, so this test checks that dynamic
+  // use instead of fixed values. The old fixed-value checks are kept,
+  // commented, for history.
+  /*
   test('next update test expectations agree', () {
     final activeTests = _allActiveTestLines().join('\n');
     _expectEveryMatch(
@@ -554,5 +628,139 @@ void main() {
       next,
       'update_install_test version marker',
     );
+  });
+  */
+
+  test('next update test expectations agree', () {
+    final updateTests = <String>[
+      'test/alert_ticker_test.dart',
+      'test/update_ui_test.dart',
+      'test/update_client_test.dart',
+      'test/update_install_test.dart',
+    ];
+    for (final path in updateTests) {
+      final text = _activeDartFileLines(path).join('\n');
+      expect(
+        text,
+        contains('nextPatchVersion()'),
+        reason: '$path must use the shared next-patch helper',
+      );
+      expect(
+        text,
+        contains('_nextVersion'),
+        reason: '$path must build the demo update from the next version',
+      );
+    }
+    final updateUiTest =
+        _activeDartFileLines('test/update_ui_test.dart').join('\n');
+    expect(
+      updateUiTest,
+      contains(r"'Update available: $_nextLabel'"),
+      reason: 'update_ui_test update labels must use the next version label',
+    );
+    expect(
+      updateUiTest,
+      contains(
+        r"find.text('Tempest Dashboard $_nextLabel is ready to download.')",
+      ),
+      reason: 'update_ui_test ready banner must use the next version label',
+    );
+    // FB Changed (20261228): the broad helper checks above cover these files,
+    // so the exact fixture-line checks are brittle and are kept, commented,
+    // for history.
+    /*
+    expect(
+      updateUiTest,
+      contains('expect(controller.availableUpdate?.version, _nextVersion);'),
+      reason: 'update_ui_test must expect the next patch version for an update',
+    );
+    final updateClientTest =
+        _activeDartFileLines('test/update_client_test.dart').join('\n');
+    expect(
+      updateClientTest,
+      contains(r"_releaseJson(tag: 'v$_nextVersion-beta')"),
+      reason: 'update_client_test next release tag must use the helper',
+    );
+    final installTest =
+        _activeDartFileLines('test/update_install_test.dart').join('\n');
+    expect(
+      installTest,
+      contains("jsonEncode(<String, dynamic>{'version': _nextVersion})"),
+      reason: 'update_install_test pending version must use the helper',
+    );
+    expect(
+      installTest,
+      contains('..writeAsStringSync(_nextVersion)'),
+      reason: 'update_install_test version marker must use the helper',
+    );
+    */
+  });
+
+  // FB Changed (20261228): added this test. Fixed current and next version
+  // values stay only in the version guard tests, so the other tests do not
+  // need edits on a release bump.
+  test('fixed current and next test values stay in the guard tests', () {
+    final guardFiles = <String>{
+      'test/app_info_test.dart',
+      'test/version_consistency_test.dart',
+    };
+    final files = Directory('test')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((file) => file.path.endsWith('.dart'))
+        .toList()
+      ..sort((a, b) => a.path.compareTo(b.path));
+    // FB Changed (20261228): match the current and next version numbers with
+    // boundaries, so a longer version number does not match and any context
+    // (tags, file names, URLs, double quotes) is covered.
+    final currentPattern = RegExp(
+      r'(^|[^0-9.])' + RegExp.escape(current) + r'([^0-9.]|$)',
+    );
+    final nextPattern = RegExp(
+      r'(^|[^0-9.])' + RegExp.escape(next) + r'([^0-9.]|$)',
+    );
+    // FB Changed (20261228): the fixed value set only covered quoted values and
+    // labels, so it is kept, commented, for history.
+    /*
+    final fixedValues = <String>{
+      "'$current'",
+      "'$next'",
+      'v$currentLabel',
+      'v$nextLabel',
+    };
+    */
+    for (final file in files) {
+      final path = file.path.replaceAll('\\', '/');
+      if (guardFiles.contains(path)) {
+        continue;
+      }
+      for (final line in file.readAsLinesSync()) {
+        if (line.trimLeft().startsWith('//')) {
+          continue;
+        }
+        // FB Changed (20261228): check the whole line for the current and next
+        // version numbers in any context. The old fixed-value loop is kept,
+        // commented, for history.
+        /*
+        for (final value in fixedValues) {
+          expect(
+            line.contains(value),
+            isFalse,
+            reason: '$path has a fixed version value "$value": $line',
+          );
+        }
+        */
+        expect(
+          currentPattern.hasMatch(line),
+          isFalse,
+          reason: '$path has the fixed current version $current: $line',
+        );
+        expect(
+          nextPattern.hasMatch(line),
+          isFalse,
+          reason: '$path has the fixed next version $next: $line',
+        );
+      }
+    }
   });
 }

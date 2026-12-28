@@ -36,6 +36,9 @@ import 'package:tempest_dashboard/ui/layout/layout_spec.dart';
 import 'package:tempest_dashboard/ui/settings/settings_screen.dart';
 import 'package:tempest_dashboard/ui/shell/dashboard.dart';
 import 'package:tempest_dashboard/ui/theme/theme_spec.dart';
+// FB Changed (20261228): import the shared next patch helper, so the demo
+// update stays newer than the app after a release bump.
+import 'version_test_support.dart';
 
 // FB Changed (20261222): the station change test needs no update cache file.
 class _MemoryUpdateCache extends UpdateCache {
@@ -176,9 +179,17 @@ List<WeatherAlert> _alerts() {
   ];
 }
 
+// FB Changed (20261228): the demo update uses the next patch version after
+// the running app, so a release bump does not need edits in this file.
+final String _nextVersion = nextPatchVersion();
+
 // FB Changed (20261222): a small update object proves the ticker stays left of
 // the Click to update link on a narrow Pi sized window.
-const UpdateInfo _demoUpdate = UpdateInfo(
+// FB Changed (20261228): the demo update now uses the next patch version
+// helper, so it is final and not const. The old line is kept, commented,
+// for history.
+// const UpdateInfo _demoUpdate = UpdateInfo(
+final UpdateInfo _demoUpdate = UpdateInfo(
   // FB Changed (20261222): the app version is 0.5.1 now, so the demo update is 0.5.2 to stay newer than the app. The old line is kept, commented, for history.
   // tag: 'v0.5.1-beta',
   // FB Changed (20261222): the app version is 0.6.0 now, so the demo update is 0.6.1 to stay newer than the app. The old lines are kept, commented, for history.
@@ -213,7 +224,10 @@ const UpdateInfo _demoUpdate = UpdateInfo(
   // tag: 'v0.8.1-beta',
   // FB Changed (20261227): the app version is 0.8.2 now, so the demo update is 0.8.3 to stay newer than the app. The old line is kept, commented, for history.
   // tag: 'v0.8.2-beta',
-  tag: 'v0.8.3-beta',
+  // FB Changed (20261228): use the shared next patch helper for the demo tag.
+  // The old line is kept, commented, for history.
+  // tag: 'v0.8.3-beta',
+  tag: 'v$_nextVersion-beta',
   // version: '0.5.1',
   // FB Changed (20261222): the version is 0.6.1 now. The old line is kept,
   // commented, for history.
@@ -248,7 +262,10 @@ const UpdateInfo _demoUpdate = UpdateInfo(
   // version: '0.8.1',
   // FB Changed (20261227): the app version is 0.8.2 now, so the demo update is 0.8.3 to stay newer than the app. The old line is kept, commented, for history.
   // version: '0.8.2',
-  version: '0.8.3',
+  // FB Changed (20261228): use the shared next patch helper for the demo
+  // version. The old line is kept, commented, for history.
+  // version: '0.8.3',
+  version: _nextVersion,
   notes: 'Test update',
   releasePageUrl:
       // FB Changed (20261222): the app version is 0.5.1 now, so the demo update is 0.5.2 to stay newer than the app. The old line is kept, commented, for history.
@@ -285,7 +302,10 @@ const UpdateInfo _demoUpdate = UpdateInfo(
       // 'https://github.com/blainejt/TempestDashboard/releases/tag/v0.8.1-beta',
       // FB Changed (20261227): the app version is 0.8.2 now, so the demo update is 0.8.3 to stay newer than the app. The old line is kept, commented, for history.
       // 'https://github.com/blainejt/TempestDashboard/releases/tag/v0.8.2-beta',
-      'https://github.com/blainejt/TempestDashboard/releases/tag/v0.8.3-beta',
+      // FB Changed (20261228): build the release page URL from the shared next
+      // patch helper. The old line is kept, commented, for history.
+      // 'https://github.com/blainejt/TempestDashboard/releases/tag/v0.8.3-beta',
+      'https://github.com/blainejt/TempestDashboard/releases/tag/v$_nextVersion-beta',
   asset: UpdateAsset(
     // FB Changed (20261222): the app version is 0.5.1 now, so the demo update is 0.5.2 to stay newer than the app. The old line is kept, commented, for history.
     // name: 'tempest-dashboard-0.5.1-windows-x64.zip',
@@ -321,7 +341,10 @@ const UpdateInfo _demoUpdate = UpdateInfo(
     // name: 'tempest-dashboard-0.8.1-windows-x64.zip',
     // FB Changed (20261227): the app version is 0.8.2 now, so the demo update is 0.8.3 to stay newer than the app. The old line is kept, commented, for history.
     // name: 'tempest-dashboard-0.8.2-windows-x64.zip',
-    name: 'tempest-dashboard-0.8.3-windows-x64.zip',
+    // FB Changed (20261228): build the asset name from the shared next patch
+    // helper. The old line is kept, commented, for history.
+    // name: 'tempest-dashboard-0.8.3-windows-x64.zip',
+    name: 'tempest-dashboard-$_nextVersion-windows-x64.zip',
     // downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.5.1-beta/tempest-dashboard-0.5.1-windows-x64.zip',
     // FB Changed (20261222): the version is 0.6.1 now. The old line is kept,
     // commented, for history.
@@ -356,7 +379,10 @@ const UpdateInfo _demoUpdate = UpdateInfo(
     // downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.8.1-beta/tempest-dashboard-0.8.1-windows-x64.zip',
     // FB Changed (20261227): the app version is 0.8.2 now, so the demo update is 0.8.3 to stay newer than the app. The old line is kept, commented, for history.
     // downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.8.2-beta/tempest-dashboard-0.8.2-windows-x64.zip',
-    downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.8.3-beta/tempest-dashboard-0.8.3-windows-x64.zip',
+    // FB Changed (20261228): build the download URL from the shared next patch
+    // helper. The old line is kept, commented, for history.
+    // downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v0.8.3-beta/tempest-dashboard-0.8.3-windows-x64.zip',
+    downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/download/v$_nextVersion-beta/tempest-dashboard-$_nextVersion-windows-x64.zip',
     size: 10,
   ),
 );

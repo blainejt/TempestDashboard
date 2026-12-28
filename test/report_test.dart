@@ -14,6 +14,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+// FB Changed (20261228): import the app version label so the report check
+// follows the running version and does not need edits on a release bump.
+import 'package:tempest_dashboard/core/app_info.dart';
 import 'package:tempest_dashboard/core/log.dart';
 import 'package:tempest_dashboard/core/paths.dart';
 import 'package:tempest_dashboard/core/report.dart';
@@ -221,7 +224,11 @@ void main() {
     // expect(piFacts.appLine, contains('v0.8.0 Beta'));
     // FB Changed (20261227): the app version is 0.8.2 now, so the report line shows v0.8.2 Beta. The old line is kept, commented, for history.
     // expect(piFacts.appLine, contains('v0.8.1 Beta'));
-    expect(piFacts.appLine, contains('v0.8.2 Beta'));
+    // FB Changed (20261228): use the app version label with its release stage
+    // instead of a fixed version, so a release bump does not need an edit
+    // here. The old fixed line is kept, commented, for history.
+    // expect(piFacts.appLine, contains('v0.8.2 Beta'));
+    expect(piFacts.appLine, contains(appVersionWithStage));
     // expect(piFacts.appLine, contains('build 11'));
     // FB Changed (20261222): the build number is 13 now. The old line is kept,
     // commented, for history.
