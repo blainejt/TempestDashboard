@@ -51,10 +51,18 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // 'What\'s new. What\'s new opens a dialog with the changes in every '
         // 'version, newest first, and it also opens by itself on the first start '
         // 'of a new version.',
+        // FB Changed (20261228): the menu now holds Settings, Layout editor,
+        // What's new and About last. The old lines are kept, commented, for
+        // history.
+        // 'The menu button in the top bar has three lines and opens a menu with '
+        // 'Settings, About and What\'s new. What\'s new opens a dialog with the '
+        // 'changes in every version, newest first, and it also opens by itself on '
+        // 'the first start of a new version.',
         'The menu button in the top bar has three lines and opens a menu with '
-        'Settings, About and What\'s new. What\'s new opens a dialog with the '
-        'changes in every version, newest first, and it also opens by itself on '
-        'the first start of a new version.',
+        'Settings, Layout editor, What\'s new and About. About is last. '
+        'What\'s new opens a dialog with the changes in every version, newest '
+        'first, and it also opens by itself on the first start of a new '
+        'version.',
   ),
   // FB Changed (20261221): help for the report block and the report window.
   'report': HelpTopic(
@@ -119,10 +127,20 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // location. The old final lines are kept, commented, for history.
         // 'Pick the station for each Tempest tile in the layout editor. The '
         // 'tile setup lists the stations from every saved account.',
+        // FB Changed (20261228): the station name now shows in the heading of
+        // each Tempest station tile. The old lines are kept, commented, for
+        // history.
+        // 'Pick the station for each Tempest tile in the layout editor. The '
+        // 'tile setup lists the stations from every saved account. Under '
+        // 'Default location in Settings, pick Use station location to copy a '
+        // 'station point into the latitude and longitude fields.',
         'Pick the station for each Tempest tile in the layout editor. The '
-        'tile setup lists the stations from every saved account. Under '
-        'Default location in Settings, pick Use station location to copy a '
-        'station point into the latitude and longitude fields.',
+        'tile setup lists the stations from every saved account. On the '
+        'dashboard, a Tempest tile heading adds the station name after its '
+        'title, as in Temperature - Blaineland, so the page shows which '
+        'station each tile uses. Under Default location in Settings, pick Use '
+        'station location to copy a station point into the latitude and '
+        'longitude fields.',
   ),
   // FB Changed (20261222): help for the new Location section.
   'location': HelpTopic(

@@ -43,6 +43,9 @@ double issIconOpacity(double t) {
 /// FB Changed (20261221): the station fades in at the start, moves across and
 /// fades out at the end, so the loop restart is not seen. The small size
 /// growth stays in the middle of the pass.
+/// FB Changed (20261228): on Android the pass always runs, so the icon keeps
+/// its motion when the platform animation scale is off. Only the iOS Reduce
+/// Motion setting stops the station in the middle of its box.
 class IssPassingIcon extends StatefulWidget {
   const IssPassingIcon({
     super.key,
@@ -66,6 +69,10 @@ class _IssPassingIconState extends State<IssPassingIcon>
     super.initState();
     _controller = AnimationController(
       vsync: this,
+      // FB Changed (20261228): the pass keeps its 14 second length on every
+      // platform, even when Android reports animations disabled, so the
+      // station pass does not turn into a short flicker. This line is new.
+      animationBehavior: AnimationBehavior.preserve,
       // FB Changed (20261221): the pass length now has a name, so the fade
       // comment can point to it. The old line is kept, commented, for history.
       // duration: const Duration(seconds: 7),
@@ -79,7 +86,13 @@ class _IssPassingIconState extends State<IssPassingIcon>
     super.didChangeDependencies();
     // FB Changed (20261221): respect the system reduced motion choice. The
     // station still shows, at the middle of the arc, without any movement.
-    final reduced = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    // FB Changed (20261228): the stop now checks reduceMotion, the iOS Reduce
+    // Motion flag. On Android disableAnimations also follows the developer
+    // transition animation scale and stopped the icon on the tablet with
+    // Remove animations off, so the pass now always runs on Android. The old
+    // line is kept, commented, for history.
+    // final reduced = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final reduced = MediaQuery.maybeOf(context)?.reduceMotion ?? false;
     if (reduced) {
       _controller.stop();
       _controller.value = 0.5;

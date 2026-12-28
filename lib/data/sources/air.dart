@@ -605,7 +605,11 @@ class AirClient {
     try {
       _client.close();
     } catch (error) {
-      AppLog.instance.warn('OpenAQ client close failed: $error');
+      // FB Changed (20261228): the warning now starts with the tile name, so a
+      // report shows the error belongs to the Air tile. The old line is kept,
+      // commented, for history.
+      // AppLog.instance.warn('OpenAQ client close failed: $error');
+      AppLog.instance.warn('Air tile: OpenAQ client close failed: $error');
     }
   }
 }

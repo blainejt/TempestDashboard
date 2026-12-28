@@ -643,7 +643,11 @@ class AlertsClient {
         }
       }
     } catch (error) {
-      AppLog.instance.warn('Alert area geometry skipped ($error)');
+      // FB Changed (20261228): the warning now starts with the tile name, so a
+      // report shows the error belongs to the Alerts tile. The old line is
+      // kept, commented, for history.
+      // AppLog.instance.warn('Alert area geometry skipped ($error)');
+      AppLog.instance.warn('Alerts tile: alert area geometry skipped ($error)');
       return const <WeatherAlertArea>[];
     }
     return areas;
@@ -715,7 +719,10 @@ class AlertsClient {
         }
       }
     } catch (error) {
-      AppLog.instance.warn('Alert zones skipped ($error)');
+      // FB Changed (20261228): the warning now starts with the tile name. The
+      // old line is kept, commented, for history.
+      // AppLog.instance.warn('Alert zones skipped ($error)');
+      AppLog.instance.warn('Alerts tile: alert zones skipped ($error)');
       return const <String>[];
     }
     return zones;
@@ -725,7 +732,10 @@ class AlertsClient {
     try {
       _client.close();
     } catch (error) {
-      AppLog.instance.warn('Alerts client close failed: $error');
+      // FB Changed (20261228): the warning now starts with the tile name. The
+      // old line is kept, commented, for history.
+      // AppLog.instance.warn('Alerts client close failed: $error');
+      AppLog.instance.warn('Alerts tile: alerts client close failed: $error');
     }
   }
 }
@@ -899,7 +909,12 @@ class NwsAlertAreasClient {
     try {
       _client.close();
     } catch (error) {
-      AppLog.instance.warn('Alert areas client close failed: $error');
+      // FB Changed (20261228): the warning now starts with the tile name. The
+      // old line is kept, commented, for history.
+      // AppLog.instance.warn('Alert areas client close failed: $error');
+      AppLog.instance.warn(
+        'Alerts tile: alert areas client close failed: $error',
+      );
     }
   }
 }
@@ -1132,7 +1147,12 @@ class NwsZonesClient {
       final shared = _inFlight[key];
       if (shared == null) {
         if (fetched >= maxNewZones) {
-          AppLog.instance.warn('NWS zone lookup reached its fetch limit');
+          // FB Changed (20261228): the warning now starts with the tile name.
+          // The old line is kept, commented, for history.
+          // AppLog.instance.warn('NWS zone lookup reached its fetch limit');
+          AppLog.instance.warn(
+            'Alerts tile: NWS zone lookup reached its fetch limit',
+          );
           // FB Changed (20261228): a full budget skips a new zone instead of
           // ending the pass, so a cached zone later in the list still joins
           // the result. The old break line is kept, commented, for history.
@@ -1158,9 +1178,17 @@ class NwsZonesClient {
       } catch (error) {
         _failedAt[key] = now;
         failures++;
-        AppLog.instance.warn('NWS zone $key failed ($error)');
+        // FB Changed (20261228): the warning now starts with the tile name.
+        // The old line is kept, commented, for history.
+        // AppLog.instance.warn('NWS zone $key failed ($error)');
+        AppLog.instance.warn('Alerts tile: NWS zone $key failed ($error)');
         if (failures >= nwsZoneMaxFailuresPerCall) {
-          AppLog.instance.warn('NWS zone lookup stopped after failures');
+          // FB Changed (20261228): the warning now starts with the tile name.
+          // The old line is kept, commented, for history.
+          // AppLog.instance.warn('NWS zone lookup stopped after failures');
+          AppLog.instance.warn(
+            'Alerts tile: NWS zone lookup stopped after failures',
+          );
           break;
         }
       }
@@ -1216,7 +1244,10 @@ class NwsZonesClient {
     try {
       _client.close();
     } catch (error) {
-      AppLog.instance.warn('Zones client close failed: $error');
+      // FB Changed (20261228): the warning now starts with the tile name. The
+      // old line is kept, commented, for history.
+      // AppLog.instance.warn('Zones client close failed: $error');
+      AppLog.instance.warn('Alerts tile: zones client close failed: $error');
     }
   }
 }

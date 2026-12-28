@@ -12,6 +12,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+// FB Changed (20261228): the menu test wraps the dashboard in SettingsScope so
+// it can check the Layout editor menu entry.
+import 'package:tempest_dashboard/app/app.dart';
 import 'package:tempest_dashboard/core/app_info.dart';
 import 'package:tempest_dashboard/core/changelog.dart';
 import 'package:tempest_dashboard/core/paths.dart';
@@ -258,12 +261,23 @@ void main() {
     });
     final controller = _controller(support);
     _setDashboard(controller);
+    // FB Changed (20261228): the layout editor opens from the menu through
+    // SettingsScope, so the test records that call. The old child line is
+    // kept, commented, for history.
+    //         child: const MaterialApp(home: DashboardScreen()),
+    var layoutOpened = false;
     await tester.pumpWidget(
       ProviderScope(
         overrides: <Override>[
           appControllerProvider.overrideWith((ref) => controller),
         ],
-        child: const MaterialApp(home: DashboardScreen()),
+        child: MaterialApp(
+          home: SettingsScope(
+            openSettings: () {},
+            openLayoutEditor: () => layoutOpened = true,
+            child: const DashboardScreen(),
+          ),
+        ),
       ),
     );
     await tester.pump();
@@ -272,15 +286,46 @@ void main() {
     // icon with three lines and not a gear. This check is new.
     expect(find.byIcon(Icons.menu), findsOneWidget);
     expect(find.byIcon(Icons.settings_outlined), findsNothing);
+    // FB Changed (20261228): the layout editor button left the top bar for the
+    // menu. This check is new.
+    expect(find.byIcon(Icons.dashboard_customize_outlined), findsNothing);
     await tester.tap(find.byKey(const Key('top-menu')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byKey(const Key('top-menu-settings')), findsOneWidget);
     expect(find.byKey(const Key('top-menu-about')), findsOneWidget);
     expect(find.byKey(const Key('top-menu-whats-new')), findsOneWidget);
+    // FB Changed (20261228): the menu lists Layout editor second and About
+    // last. These checks are new.
+    expect(find.byKey(const Key('top-menu-layout')), findsOneWidget);
+    expect(find.text('Layout editor'), findsOneWidget);
+    final settingsY = tester
+        .getTopLeft(find.byKey(const Key('top-menu-settings')))
+        .dy;
+    final layoutY = tester
+        .getTopLeft(find.byKey(const Key('top-menu-layout')))
+        .dy;
+    final whatsNewY = tester
+        .getTopLeft(find.byKey(const Key('top-menu-whats-new')))
+        .dy;
+    final aboutY = tester
+        .getTopLeft(find.byKey(const Key('top-menu-about')))
+        .dy;
+    expect(settingsY, lessThan(layoutY));
+    expect(layoutY, lessThan(whatsNewY));
+    expect(whatsNewY, lessThan(aboutY));
     expect(find.text('Settings'), findsOneWidget);
     expect(find.text('About'), findsOneWidget);
     expect(find.text("What's new"), findsOneWidget);
+    // FB Changed (20261228): the Layout editor menu entry opens the editor and
+    // closes the menu. These lines are new.
+    await tester.tap(find.byKey(const Key('top-menu-layout')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(layoutOpened, isTrue);
+    await tester.tap(find.byKey(const Key('top-menu')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.byKey(const Key('top-menu-about')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));

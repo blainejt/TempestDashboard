@@ -7,6 +7,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+// FB Changed (20261228): the tile list at the start of Tempest station data log
+// lines. The socket and the controller share it, so a report shows which tiles
+// a station fetch or socket error belongs to. This constant is new.
+const String tempestStationTilesLogLabel =
+    'Tempest station tiles (Temperature, Wind, Rain, Lightning, Pressure)';
+
 class AppLog {
   AppLog._();
 

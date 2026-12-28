@@ -2213,14 +2213,33 @@ class AppController extends ChangeNotifier {
         final stations = await _fetchSourceStations(source, sourceToken);
         stationCatalog.replaceStations(source, stations);
       } on WeatherFlowException catch (error) {
+        // FB Changed (20261228): the account station list refresh now logs a
+        // line with the tile names, so a report shows which tiles the account
+        // feeds and why the refresh failed. These lines are new.
+        AppLog.instance.warn(
+          '$_stationTilesLogLabel: account station list refresh failed for '
+          '${source.id}: ${error.message}',
+        );
         stationCatalog.setError(source.id, error.message);
       } on RateLimited catch (error) {
         stationCatalog.setError(source.id, error.message);
       } on FormatException catch (error) {
+        // FB Changed (20261228): the account station list refresh now logs a
+        // line with the tile names. This line is new.
+        AppLog.instance.warn(
+          '$_stationTilesLogLabel: account station list refresh failed for '
+          '${source.id}: ${error.message}',
+        );
         stationCatalog.setError(source.id, error.message);
       } catch (error) {
+        // FB Changed (20261228): the warning now names the tiles the account
+        // feeds. The old lines are kept, commented, for history.
+        // AppLog.instance.warn(
+        //   'Weather station refresh failed for ${source.id}: $error',
+        // );
         AppLog.instance.warn(
-          'Weather station refresh failed for ${source.id}: $error',
+          '$_stationTilesLogLabel: account station list refresh failed for '
+          '${source.id}: $error',
         );
         stationCatalog.setError(source.id, 'Could not read the station list');
       }
@@ -2290,6 +2309,79 @@ class AppController extends ChangeNotifier {
       return null;
     }
     return runtimeFor(key);
+  }
+
+  /// FB Changed (20261228): the title shown in the tile frame. A Tempest
+  /// station tile adds the station name after its title, as in
+  /// "Temperature - Blaineland", so a page shows which station the tile uses.
+  /// A title that already names the station, a tile with no station and every
+  /// other tile keep their plain title. This method is new.
+  String tileDisplayTitle(TileSpec tile) {
+    final base = tile.title;
+    if (!tempestStationTileTypes.contains(tile.type)) {
+      return base;
+    }
+    try {
+      final key = stationKeyForTile(tile);
+      if (key == null) {
+        return base;
+      }
+      var name = stationListing(key)?.stationName.trim() ?? '';
+      if (name.isEmpty) {
+        name = runtimeFor(key).station?.name.trim() ?? '';
+      }
+      if (name.isEmpty && key.sourceId.isEmpty) {
+        name = profile.stationName.trim();
+      }
+      if (name.isEmpty) {
+        return base;
+      }
+      final trimmed = base.trim();
+      if (trimmed.isEmpty) {
+        return name;
+      }
+      // The name counts as present only as a whole word, so a station named
+      // Temp is not found inside the word Temperature.
+      final hasName = RegExp(
+        '(^|[^A-Za-z0-9])${RegExp.escape(name)}(\$|[^A-Za-z0-9])',
+        caseSensitive: false,
+      ).hasMatch(trimmed);
+      if (hasName) {
+        return base;
+      }
+      return '$base - $name';
+    } catch (error) {
+      AppLog.instance.warn('Tile title station name failed: $error');
+      return base;
+    }
+  }
+
+  // FB Changed (20261228): the tile list at the start of station log lines, so
+  // a report shows which tiles share the station data that failed. This
+  // constant is new.
+  // FB Changed (20261228): the label now comes from the shared log constant, so
+  // the socket and the controller use one text. The old literal lines are kept,
+  // commented, for history.
+  // static const String _stationTilesLogLabel =
+  //     'Tempest station tiles (Temperature, Wind, Rain, Lightning, Pressure)';
+  static const String _stationTilesLogLabel = tempestStationTilesLogLabel;
+
+  /// FB Changed (20261228): the station name for a log line, so a tile fetch
+  /// error names the station it belongs to. It returns an empty string when
+  /// no name is known. This method is new.
+  String _stationLogName(StationRuntime runtime) {
+    try {
+      var name = stationListing(runtime.key)?.stationName.trim() ?? '';
+      if (name.isEmpty) {
+        name = runtime.station?.name.trim() ?? '';
+      }
+      if (name.isEmpty && runtime.key.sourceId.isEmpty) {
+        name = profile.stationName.trim();
+      }
+      return name;
+    } catch (_) {
+      return '';
+    }
   }
 
   /// FB Changed (20261226): keeps the active station runtimes in step with the
@@ -2370,7 +2462,14 @@ class AppController extends ChangeNotifier {
       if (runtime == null) {
         return null;
       }
-      return runtime.forecastTime ?? runtime.observation?.time;
+      // FB Changed (20261228): the frame time now follows the data the tile
+      // shows: the live rapid wind, the last strike, the forecast fetch time
+      // or the minute observation of its own station. The old line used the
+      // forecast fetch time first for every station tile, so live tiles kept
+      // the 15 minute forecast poll time in the tile frame while their values
+      // changed. The old line is kept, commented, for history.
+      // return runtime.forecastTime ?? runtime.observation?.time;
+      return _stationTileUpdatedAt(tile.type, runtime);
     }
     return updatedForTile(tile.type);
   }
@@ -2930,12 +3029,23 @@ class AppController extends ChangeNotifier {
       // month and this year.
       unawaited(_loadLightningStats());
     } on WeatherFlowException catch (error) {
-      AppLog.instance.warn('Station lookup failed: $error');
+      // FB Changed (20261228): the log line now names the tiles the station
+      // lookup belongs to. The old line is kept, commented, for history.
+      // AppLog.instance.warn('Station lookup failed: $error');
+      AppLog.instance.warn(
+        '$_stationTilesLogLabel: station lookup failed: $error',
+      );
       health.markError('weatherflow', error.message);
       setupMessage = error.message;
       notifyListeners();
     } catch (error) {
-      AppLog.instance.error('Station lookup failed', error);
+      // FB Changed (20261228): the log line now names the tiles the station
+      // lookup belongs to. The old line is kept, commented, for history.
+      // AppLog.instance.error('Station lookup failed', error);
+      AppLog.instance.error(
+        '$_stationTilesLogLabel: station lookup failed',
+        error,
+      );
       health.markError('weatherflow', 'Could not read the station list');
     }
   }
@@ -3123,7 +3233,10 @@ class AppController extends ChangeNotifier {
     try {
       socket.stop();
     } catch (error) {
-      AppLog.instance.warn('WeatherFlow socket stop failed: $error');
+      // FB Changed (20261228): the warning now names the tiles the socket
+      // feeds. The old line is kept, commented, for history.
+      // AppLog.instance.warn('WeatherFlow socket stop failed: $error');
+      AppLog.instance.warn('$_stationTilesLogLabel: socket stop failed: $error');
     }
   }
 
@@ -3144,9 +3257,15 @@ class AppController extends ChangeNotifier {
     }
     matches.sort((a, b) => a.key.stationId.compareTo(b.key.stationId));
     if (matches.length > 1) {
+      // FB Changed (20261228): the warning now names the tiles that receive
+      // the frame. The old lines are kept, commented, for history.
+      // AppLog.instance.warn(
+      //   'WeatherFlow device $deviceId on $sourceId is on more than one '
+      //   'station; using station ${matches.first.key.stationId}',
+      // );
       AppLog.instance.warn(
-        'WeatherFlow device $deviceId on $sourceId is on more than one '
-        'station; using station ${matches.first.key.stationId}',
+        '$_stationTilesLogLabel: device $deviceId on $sourceId is on more '
+        'than one station; using station ${matches.first.key.stationId}',
       );
     }
     return matches.first;
@@ -3234,7 +3353,12 @@ class AppController extends ChangeNotifier {
           notifyListeners();
         }
       } catch (error) {
-        AppLog.instance.warn('WeatherFlow socket observation failed: $error');
+        // FB Changed (20261228): the warning now names the tiles that receive
+        // the frame. The old line is kept, commented, for history.
+        // AppLog.instance.warn('WeatherFlow socket observation failed: $error');
+        AppLog.instance.warn(
+          '$_stationTilesLogLabel: socket observation failed: $error',
+        );
       }
     }
 
@@ -3249,7 +3373,12 @@ class AppController extends ChangeNotifier {
           notifyListeners();
         }
       } catch (error) {
-        AppLog.instance.warn('WeatherFlow socket wind failed: $error');
+        // FB Changed (20261228): the warning now names the tiles that receive
+        // the frame. The old line is kept, commented, for history.
+        // AppLog.instance.warn('WeatherFlow socket wind failed: $error');
+        AppLog.instance.warn(
+          '$_stationTilesLogLabel: socket wind failed: $error',
+        );
       }
     }
 
@@ -3264,7 +3393,12 @@ class AppController extends ChangeNotifier {
           notifyListeners();
         }
       } catch (error) {
-        AppLog.instance.warn('WeatherFlow socket strike failed: $error');
+        // FB Changed (20261228): the warning now names the tiles that receive
+        // the frame. The old line is kept, commented, for history.
+        // AppLog.instance.warn('WeatherFlow socket strike failed: $error');
+        AppLog.instance.warn(
+          '$_stationTilesLogLabel: socket strike failed: $error',
+        );
       }
     }
 
@@ -3361,8 +3495,13 @@ class AppController extends ChangeNotifier {
         _sourceSocketTokens[sourceId] = token;
         socket.start();
       } catch (error) {
+        // FB Changed (20261228): the warning now names the tiles the socket
+        // feeds. The old lines are kept, commented, for history.
+        // AppLog.instance.warn(
+        //   'WeatherFlow socket start failed for $sourceId: $error',
+        // );
         AppLog.instance.warn(
-          'WeatherFlow socket start failed for $sourceId: $error',
+          '$_stationTilesLogLabel: socket start failed for $sourceId: $error',
         );
         // FB Changed (20261226): a failed start drops the socket entry, so a
         // later sync tries the account socket again. Before this fix the
@@ -3894,12 +4033,24 @@ class AppController extends ChangeNotifier {
     } on RateLimited catch (error) {
       _pauseFor('weatherflow', error);
     } on WeatherFlowException catch (error) {
+      // FB Changed (20261228): a service error now logs one line with the tile
+      // names, so a report shows which tiles failed and why. These lines are
+      // new.
+      AppLog.instance.warn(
+        '$_stationTilesLogLabel: observation fetch failed: ${error.message}',
+      );
       health.markError('weatherflow', error.message);
       if (error.fatal) {
         setupMessage = error.message;
       }
     } catch (error) {
-      AppLog.instance.error('Observation poll failed', error);
+      // FB Changed (20261228): the log line now names the tiles the station
+      // readings feed. The old line is kept, commented, for history.
+      // AppLog.instance.error('Observation poll failed', error);
+      AppLog.instance.error(
+        '$_stationTilesLogLabel: observation fetch failed',
+        error,
+      );
       health.markError('weatherflow', 'Observation request failed');
     } finally {
       _busyWeather = false;
@@ -3970,7 +4121,10 @@ class AppController extends ChangeNotifier {
           _syncSourceSockets();
         }
       } catch (error) {
-        AppLog.instance.warn('WeatherFlow socket sync failed: $error');
+        // FB Changed (20261228): the warning now names the tiles the socket
+        // feeds. The old line is kept, commented, for history.
+        // AppLog.instance.warn('WeatherFlow socket sync failed: $error');
+        AppLog.instance.warn('$_stationTilesLogLabel: socket sync failed: $error');
       }
     }
     final client = _weatherFlowClientForSource(source, tokenValue);
@@ -3990,7 +4144,12 @@ class AppController extends ChangeNotifier {
       try {
         client.close();
       } catch (error) {
-        AppLog.instance.warn('WeatherFlow client close failed: $error');
+        // FB Changed (20261228): the warning now names the tiles the client
+        // serves. The old line is kept, commented, for history.
+        // AppLog.instance.warn('WeatherFlow client close failed: $error');
+        AppLog.instance.warn(
+          '$_stationTilesLogLabel: WeatherFlow client close failed: $error',
+        );
       }
     }
   }
@@ -4044,6 +4203,15 @@ class AppController extends ChangeNotifier {
     } on RateLimited catch (error) {
       _pauseFor(pauseKey, error);
     } on WeatherFlowException catch (error) {
+      // FB Changed (20261228): a service error now logs one line with the tile
+      // and station names, so a report shows which tiles failed and why. These
+      // lines are new.
+      final stationName = _stationLogName(runtime);
+      AppLog.instance.warn(
+        '$_stationTilesLogLabel'
+        '${stationName.isEmpty ? '' : ' - $stationName'}: '
+        'observation fetch failed: ${error.message}',
+      );
       runtime.health.markError(runtime.dataHealthId, error.message);
       if (error.fatal) {
         _markSourceAuthError(sourceId, error.message);
@@ -4052,7 +4220,17 @@ class AppController extends ChangeNotifier {
         notifyListeners();
       }
     } catch (error) {
-      AppLog.instance.error('Observation poll failed', error);
+      // FB Changed (20261228): the log line now names the tiles and the
+      // station, so a report shows where the failed fetch belongs. The old
+      // line is kept, commented, for history.
+      // AppLog.instance.error('Observation poll failed', error);
+      final stationName = _stationLogName(runtime);
+      AppLog.instance.error(
+        '$_stationTilesLogLabel'
+        '${stationName.isEmpty ? '' : ' - $stationName'}: '
+        'observation fetch failed',
+        error,
+      );
       runtime.health.markError(
         runtime.dataHealthId,
         'Observation request failed',
@@ -4092,6 +4270,14 @@ class AppController extends ChangeNotifier {
     } on RateLimited catch (error) {
       _pauseFor(pauseKey, error);
     } on WeatherFlowException catch (error) {
+      // FB Changed (20261228): a service error now logs one line with the tile
+      // and station names, so a report shows which tiles failed and why. These
+      // lines are new.
+      final stationName = _stationLogName(runtime);
+      AppLog.instance.warn(
+        'Forecast tile${stationName.isEmpty ? '' : ' - $stationName'}: '
+        'forecast fetch failed: ${error.message}',
+      );
       runtime.health.markError(runtime.dataHealthId, error.message);
       if (error.fatal) {
         _markSourceAuthError(sourceId, error.message);
@@ -4100,7 +4286,14 @@ class AppController extends ChangeNotifier {
         notifyListeners();
       }
     } catch (error) {
-      AppLog.instance.warn('Forecast poll failed: $error');
+      // FB Changed (20261228): the log line now names the Forecast tile and the
+      // station. The old line is kept, commented, for history.
+      // AppLog.instance.warn('Forecast poll failed: $error');
+      final stationName = _stationLogName(runtime);
+      AppLog.instance.warn(
+        'Forecast tile${stationName.isEmpty ? '' : ' - $stationName'}: '
+        'forecast fetch failed: $error',
+      );
     } finally {
       runtime.busyForecast = false;
     }
@@ -4180,7 +4373,10 @@ class AppController extends ChangeNotifier {
     } on RateLimited catch (error) {
       _pauseFor('forecast', error);
     } catch (error) {
-      AppLog.instance.warn('Forecast poll failed: $error');
+      // FB Changed (20261228): the log line now names the Forecast tile. The
+      // old line is kept, commented, for history.
+      // AppLog.instance.warn('Forecast poll failed: $error');
+      AppLog.instance.warn('Forecast tile: forecast fetch failed: $error');
     } finally {
       _busyForecast = false;
     }
@@ -4352,7 +4548,12 @@ class AppController extends ChangeNotifier {
             if (run != location.alertsRun) {
               return;
             }
-            AppLog.instance.warn('Alert source ${source.id} paused: $error');
+            // FB Changed (20261228): the warning now names the Alerts tile.
+            // The old line is kept, commented, for history.
+            // AppLog.instance.warn('Alert source ${source.id} paused: $error');
+            AppLog.instance.warn(
+              'Alerts tile: source ${source.id} paused: $error',
+            );
             _pauseFor('alerts', error);
             paused = true;
             break;
@@ -4360,7 +4561,12 @@ class AppController extends ChangeNotifier {
             if (run != location.alertsRun) {
               return;
             }
-            AppLog.instance.warn('Alert source ${source.id} failed: $error');
+            // FB Changed (20261228): the warning now names the Alerts tile.
+            // The old line is kept, commented, for history.
+            // AppLog.instance.warn('Alert source ${source.id} failed: $error');
+            AppLog.instance.warn(
+              'Alerts tile: source ${source.id} failed: $error',
+            );
           }
         }
       }
@@ -4426,7 +4632,10 @@ class AppController extends ChangeNotifier {
         paused = true;
       } catch (error) {
         firstError = '$error';
-        AppLog.instance.warn('GDACS storm poll failed: $error');
+        // FB Changed (20261228): the warning now names the Cyclone tile. The
+        // old line is kept, commented, for history.
+        // AppLog.instance.warn('GDACS storm poll failed: $error');
+        AppLog.instance.warn('Cyclone tile: GDACS storm fetch failed: $error');
       }
       try {
         nhc = await _cycloneClient!.fetchNhc();
@@ -4436,7 +4645,10 @@ class AppController extends ChangeNotifier {
         paused = true;
       } catch (error) {
         firstError ??= '$error';
-        AppLog.instance.warn('NHC storm poll failed: $error');
+        // FB Changed (20261228): the warning now names the Cyclone tile. The
+        // old line is kept, commented, for history.
+        // AppLog.instance.warn('NHC storm poll failed: $error');
+        AppLog.instance.warn('Cyclone tile: NHC storm fetch failed: $error');
       }
       final combined = <Storm>[...nhc];
       for (final storm in gdacs) {
@@ -4484,7 +4696,10 @@ class AppController extends ChangeNotifier {
       // A track file can pause the source after the storm list was read.
       _pauseFor('cyclone', error);
     } catch (error) {
-      AppLog.instance.error('Storm poll failed', error);
+      // FB Changed (20261228): the log line now names the Cyclone tile. The old
+      // line is kept, commented, for history.
+      // AppLog.instance.error('Storm poll failed', error);
+      AppLog.instance.error('Cyclone tile: storm fetch failed', error);
       health.markError('cyclone', 'Storm request failed');
     } finally {
       _busyStorms = false;
@@ -4618,7 +4833,10 @@ class AppController extends ChangeNotifier {
       if (run != location.airRun) {
         return;
       }
-      AppLog.instance.error('Air poll failed', error);
+      // FB Changed (20261228): the log line now names the Air tile. The old
+      // line is kept, commented, for history.
+      // AppLog.instance.error('Air poll failed', error);
+      AppLog.instance.error('Air tile: air quality fetch failed', error);
       health.markError('air', 'Air request failed');
     } finally {
       if (run == location.airRun) {
@@ -4850,6 +5068,10 @@ class AppController extends ChangeNotifier {
     }
     final run = ++feed.run;
     feed.busy = true;
+    // FB Changed (20261228): the tile name is made once for every log line of
+    // this fetch. The old local line in the frame catch is kept, commented,
+    // for history.
+    final tileLabel = kind == 'radar' ? 'Radar tile' : 'Satellite tile';
     try {
       final LatLngBounds bounds;
       final int width;
@@ -4900,8 +5122,13 @@ class AppController extends ChangeNotifier {
           );
           if (kind == 'satellite' &&
               frame.bytes.length < _satelliteBlankBytes) {
+            // FB Changed (20261228): the warning now names the Satellite tile.
+            // The old lines are kept, commented, for history.
+            // AppLog.instance.warn(
+            //   'Satellite frame is a blank placeholder and was dropped: $time',
+            // );
             AppLog.instance.warn(
-              'Satellite frame is a blank placeholder and was dropped: $time',
+              'Satellite tile: blank frame dropped: $time',
             );
             continue;
           }
@@ -4909,7 +5136,13 @@ class AppController extends ChangeNotifier {
         } on RateLimited {
           rethrow;
         } catch (error) {
-          AppLog.instance.warn('$kind frame failed: $error');
+          // FB Changed (20261228): the warning now names the Radar or Satellite
+          // tile. The old line is kept, commented, for history.
+          // AppLog.instance.warn('$kind frame failed: $error');
+          // FB Changed (20261228): the tile name is now made once before the
+          // try block. The old local line is kept, commented, for history.
+          // final tileLabel = kind == 'radar' ? 'Radar tile' : 'Satellite tile';
+          AppLog.instance.warn('$tileLabel: frame fetch failed: $error');
           break;
         }
       }
@@ -4945,6 +5178,16 @@ class AppController extends ChangeNotifier {
       }
     } catch (error) {
       if (run == feed.run) {
+        // FB Changed (20261228): a failed fetch now logs one line with the
+        // tile name and the error text, so a report shows which tile failed
+        // and why. These lines are new.
+        // FB Changed (20261228): the tile name is now made once before the try
+        // block. The old lines are kept, commented, for history.
+        // AppLog.instance.warn(
+        //   '${kind == 'radar' ? 'Radar tile' : 'Satellite tile'}: '
+        //   'fetch failed: $error',
+        // );
+        AppLog.instance.warn('$tileLabel: fetch failed: $error');
         feed.freshness = feed.freshness.copyWith(fetchFailed: true);
         feed.message = '$error';
         health.markError(kind, feed.message!);
@@ -5076,6 +5319,35 @@ class AppController extends ChangeNotifier {
     return newest;
   }
 
+  // FB Changed (20261228): the data time a station tile shows for one station
+  // runtime. It is the same rule the legacy single station tile frame used:
+  // the wind tile follows the newest minute observation or 3 second rapid
+  // wind, the lightning tile follows the newest observation or strike, the
+  // forecast tile follows the forecast fetch time and the other station tiles
+  // follow the minute observation. The old rule in updatedForSource read the
+  // forecast time first for all station tiles, so the tile frame stayed on the
+  // 15 minute forecast poll time. This helper is new.
+  DateTime? _stationTileUpdatedAt(String type, StationRuntime runtime) {
+    switch (type) {
+      case 'wind':
+        return _newestTime(<DateTime?>[
+              runtime.observation?.time,
+              runtime.liveWind?.time,
+            ]) ??
+            runtime.lightningStatsTime;
+      case 'lightning':
+        return _newestTime(<DateTime?>[
+              runtime.observation?.time,
+              runtime.lastStrike?.time,
+            ]) ??
+            runtime.lightningStatsTime;
+      case 'forecast':
+        return runtime.forecastTime ?? runtime.observation?.time;
+      default:
+        return runtime.observation?.time;
+    }
+  }
+
   /// FB Changed (20261214): the time of the data a tile holds. The tile frame
   /// prints it as "Updated HH:MM". The image tiles already print their own
   /// fetch time, and the clock has no data source, so those return null.
@@ -5086,8 +5358,14 @@ class AppController extends ChangeNotifier {
       case 'satellite':
       case 'clock':
         return null;
+      // FB Changed (20261228): the forecast time rule now comes from
+      // _stationTileUpdatedAt, so the legacy single station fields and a bound
+      // station runtime use one rule. The old lines are kept, commented, for
+      // history.
+      // case 'forecast':
+      //   return forecastTime ?? observation?.time;
       case 'forecast':
-        return forecastTime ?? observation?.time;
+        return _stationTileUpdatedAt('forecast', legacyStationRuntime);
       case 'alerts':
         return health.lastSuccessOf('alerts') ?? observation?.time;
       case 'cyclone':
@@ -5119,18 +5397,26 @@ class AppController extends ChangeNotifier {
       // commented, for history.
       // case 'wind':
       //   return observation?.time ?? lightningStatsTime;
+      // FB Changed (20261228): the wind and lightning time rules now come from
+      // _stationTileUpdatedAt, so the legacy single station fields and a
+      // bound station runtime use one rule. The old lines are kept, commented,
+      // for history.
+      // case 'wind':
+      //   return _newestTime(<DateTime?>[
+      //         observation?.time,
+      //         liveWind?.time,
+      //       ]) ??
+      //       lightningStatsTime;
+      // case 'lightning':
+      //   return _newestTime(<DateTime?>[
+      //         observation?.time,
+      //         lastStrike?.time,
+      //       ]) ??
+      //       lightningStatsTime;
       case 'wind':
-        return _newestTime(<DateTime?>[
-              observation?.time,
-              liveWind?.time,
-            ]) ??
-            lightningStatsTime;
+        return _stationTileUpdatedAt('wind', legacyStationRuntime);
       case 'lightning':
-        return _newestTime(<DateTime?>[
-              observation?.time,
-              lastStrike?.time,
-            ]) ??
-            lightningStatsTime;
+        return _stationTileUpdatedAt('lightning', legacyStationRuntime);
       default:
         return observation?.time;
     }
@@ -5581,8 +5867,18 @@ class AppController extends ChangeNotifier {
             label = '${site.id} · ${site.name} · NEXRAD Level 2 tilt 1';
           }
         } catch (error) {
+          // FB Changed (20261228): the warning now includes the error text, so
+          // a bug report shows why the station list failed. The old line is
+          // kept, commented, for history.
+          // AppLog.instance.warn(
+          //   'NWS radar station list failed (${error.runtimeType})',
+          // );
+          // FB Changed (20261228): the warning now starts with the tile name, so
+          // a report shows the error belongs to the Local radar tile. The old
+          // line is kept, commented, for history.
+          // AppLog.instance.warn('NWS radar station list failed: $error');
           AppLog.instance.warn(
-            'NWS radar station list failed (${error.runtimeType})',
+            'Local radar tile: NWS station list failed: $error',
           );
         }
       }
@@ -5673,8 +5969,17 @@ class AppController extends ChangeNotifier {
           rethrow;
         } catch (error) {
           lastError = error;
+          // FB Changed (20261228): the warning now includes the error text, so
+          // a bug report shows why the radar source failed (lookup, HTTP code
+          // or decode). The old lines are kept, commented, for history.
+          // AppLog.instance.warn(
+          //   'Local radar ${candidate.id} failed (${error.runtimeType})',
+          // );
+          // FB Changed (20261228): the warning now starts with the tile name.
+          // The old line is kept, commented, for history.
+          // AppLog.instance.warn('Local radar ${candidate.id} failed: $error');
           AppLog.instance.warn(
-            'Local radar ${candidate.id} failed (${error.runtimeType})',
+            'Local radar tile: source ${candidate.id} failed: $error',
           );
         }
       }
@@ -5694,7 +5999,12 @@ class AppController extends ChangeNotifier {
               height: _radarFrameHeight(bounds),
             );
           } catch (error) {
-            AppLog.instance.warn('Local radar state lines failed ($error)');
+            // FB Changed (20261228): the warning now starts with the tile name.
+            // The old line is kept, commented, for history.
+            // AppLog.instance.warn('Local radar state lines failed ($error)');
+            AppLog.instance.warn(
+              'Local radar tile: state lines failed ($error)',
+            );
           }
         }
       }
@@ -5786,7 +6096,10 @@ class AppController extends ChangeNotifier {
             location.roadsFailedAt = null;
           } catch (error) {
             location.roadsFailedAt = DateTime.now();
-            AppLog.instance.warn('Local radar roads failed ($error)');
+            // FB Changed (20261228): the warning now starts with the tile name.
+            // The old line is kept, commented, for history.
+            // AppLog.instance.warn('Local radar roads failed ($error)');
+            AppLog.instance.warn('Local radar tile: roads failed ($error)');
           }
         }
         if (run == feed.run && roads != null) {
@@ -5811,7 +6124,12 @@ class AppController extends ChangeNotifier {
             if (run == feed.run) {
               location.countiesFailedAt = DateTime.now();
             }
-            AppLog.instance.warn('Local radar counties failed ($error)');
+            // FB Changed (20261228): the warning now starts with the tile name.
+            // The old line is kept, commented, for history.
+            // AppLog.instance.warn('Local radar counties failed ($error)');
+            AppLog.instance.warn(
+              'Local radar tile: counties failed ($error)',
+            );
           }
         }
         if (run == feed.run &&
@@ -5831,7 +6149,14 @@ class AppController extends ChangeNotifier {
       }
     } catch (error) {
       if (run == feed.run) {
-        AppLog.instance.warn('Local radar failed (${error.runtimeType})');
+        // FB Changed (20261228): the warning now includes the error text, so a
+        // bug report shows why the local radar fetch failed. The old line is
+        // kept, commented, for history.
+        // AppLog.instance.warn('Local radar failed (${error.runtimeType})');
+        // FB Changed (20261228): the warning now starts with the tile name.
+        // The old line is kept, commented, for history.
+        // AppLog.instance.warn('Local radar failed: $error');
+        AppLog.instance.warn('Local radar tile: fetch failed: $error');
         feed.frames = <ImageFrame>[];
         location.localRadarBorder = null;
         location.localRadarRoads = null;
@@ -6070,7 +6395,10 @@ class AppController extends ChangeNotifier {
       // return null;
       return const _AlertOverlayLoad(paused: true);
     } catch (error) {
-      AppLog.instance.warn('Local radar $label failed ($error)');
+      // FB Changed (20261228): the warning now starts with the tile name. The
+      // old line is kept, commented, for history.
+      // AppLog.instance.warn('Local radar $label failed ($error)');
+      AppLog.instance.warn('Local radar tile: $label fetch failed ($error)');
       // FB Changed (20261228): old line kept, commented, for history.
       // return null;
       return const _AlertOverlayLoad(failed: true);
@@ -6162,7 +6490,12 @@ class AppController extends ChangeNotifier {
     try {
       await Future.wait(tasks);
     } catch (error) {
-      AppLog.instance.warn('Local radar alert refresh failed ($error)');
+      // FB Changed (20261228): the warning now starts with the tile name. The
+      // old line is kept, commented, for history.
+      // AppLog.instance.warn('Local radar alert refresh failed ($error)');
+      AppLog.instance.warn(
+        'Local radar tile: alert refresh failed ($error)',
+      );
     }
   }
 
@@ -6441,7 +6774,12 @@ class AppController extends ChangeNotifier {
       location.localRadarHazardsFailedAt = hazardsFailedAt;
       notifyListeners();
     } catch (error) {
-      AppLog.instance.warn('Local radar alert refresh failed ($error)');
+      // FB Changed (20261228): the warning now starts with the tile name. The
+      // old line is kept, commented, for history.
+      // AppLog.instance.warn('Local radar alert refresh failed ($error)');
+      AppLog.instance.warn(
+        'Local radar tile: alert refresh failed ($error)',
+      );
     } finally {
       if (location.localRadarAlertsRun == alertsRun) {
         location.localRadarAlertsBusy = false;
@@ -6611,7 +6949,12 @@ class AppController extends ChangeNotifier {
       return '${_alertNoteScope(warningsOld, hazardsOld)} old · '
           '${age(oldTimes.first)}';
     } catch (error) {
-      AppLog.instance.warn('Local radar alert status note failed ($error)');
+      // FB Changed (20261228): the warning now starts with the tile name. The
+      // old line is kept, commented, for history.
+      // AppLog.instance.warn('Local radar alert status note failed ($error)');
+      AppLog.instance.warn(
+        'Local radar tile: alert status note failed ($error)',
+      );
       return null;
     }
   }
@@ -6739,7 +7082,12 @@ class AppController extends ChangeNotifier {
       }
       return null;
     } catch (error) {
-      AppLog.instance.warn('Local radar alert tap lookup failed ($error)');
+      // FB Changed (20261228): the warning now starts with the tile name. The
+      // old line is kept, commented, for history.
+      // AppLog.instance.warn('Local radar alert tap lookup failed ($error)');
+      AppLog.instance.warn(
+        'Local radar tile: alert tap lookup failed ($error)',
+      );
       return null;
     }
   }
@@ -6786,7 +7134,12 @@ class AppController extends ChangeNotifier {
       }
       return null;
     } catch (error) {
-      AppLog.instance.warn('Local radar alert area lookup failed ($error)');
+      // FB Changed (20261228): the warning now starts with the tile name. The
+      // old line is kept, commented, for history.
+      // AppLog.instance.warn('Local radar alert area lookup failed ($error)');
+      AppLog.instance.warn(
+        'Local radar tile: alert area lookup failed ($error)',
+      );
       return null;
     }
   }
@@ -6878,7 +7231,10 @@ class AppController extends ChangeNotifier {
         if (frames.isEmpty) {
           rethrow;
         }
-        AppLog.instance.warn('Local radar frame failed: $error');
+        // FB Changed (20261228): the warning now starts with the tile name.
+        // The old line is kept, commented, for history.
+        // AppLog.instance.warn('Local radar frame failed: $error');
+        AppLog.instance.warn('Local radar tile: frame fetch failed: $error');
         break;
       }
     }
@@ -7149,7 +7505,12 @@ class AppController extends ChangeNotifier {
       }
       return decodeCachedIssTle(await file.readAsString());
     } catch (error) {
-      AppLog.instance.warn('ISS orbit cache read failed (${error.runtimeType})');
+      // FB Changed (20261228): the warning now starts with the tile name. The
+      // old line is kept, commented, for history.
+      // AppLog.instance.warn('ISS orbit cache read failed (${error.runtimeType})');
+      AppLog.instance.warn(
+        'ISS tile: orbit cache read failed (${error.runtimeType})',
+      );
       return null;
     }
   }
@@ -7161,7 +7522,12 @@ class AppController extends ChangeNotifier {
         flush: true,
       );
     } catch (error) {
-      AppLog.instance.warn('ISS orbit cache save failed (${error.runtimeType})');
+      // FB Changed (20261228): the warning now starts with the tile name. The
+      // old line is kept, commented, for history.
+      // AppLog.instance.warn('ISS orbit cache save failed (${error.runtimeType})');
+      AppLog.instance.warn(
+        'ISS tile: orbit cache save failed (${error.runtimeType})',
+      );
     }
   }
 
@@ -7422,20 +7788,31 @@ class AppController extends ChangeNotifier {
           // The old line is kept, commented, for history.
           // await _saveIssTleCache(now, fresh);
         } on RateLimited catch (error) {
-          AppLog.instance.warn('ISS orbit refresh paused: ${error.message}');
+          // FB Changed (20261228): the warnings now start with the tile name.
+          // The old lines are kept, commented, for history.
+          // AppLog.instance.warn('ISS orbit refresh paused: ${error.message}');
+          AppLog.instance.warn(
+            'ISS tile: orbit refresh paused: ${error.message}',
+          );
           if (tle == null) {
             rethrow;
           }
           note = 'Orbit data could not refresh; using the saved record.';
         } on IssTleException catch (error) {
-          AppLog.instance.warn('ISS orbit refresh failed: ${error.message}');
+          // AppLog.instance.warn('ISS orbit refresh failed: ${error.message}');
+          AppLog.instance.warn(
+            'ISS tile: orbit refresh failed: ${error.message}',
+          );
           if (tle == null) {
             rethrow;
           }
           note = 'Orbit data could not refresh; using the saved record.';
         } catch (error) {
+          // AppLog.instance.warn(
+          //   'ISS orbit refresh failed (${error.runtimeType})',
+          // );
           AppLog.instance.warn(
-            'ISS orbit refresh failed (${error.runtimeType})',
+            'ISS tile: orbit refresh failed (${error.runtimeType})',
           );
           if (tle == null) {
             throw IssTleException('The ISS orbit data is not available');
@@ -7478,7 +7855,10 @@ class AppController extends ChangeNotifier {
       _scheduleIssRecompute(location, passes, finishedAt);
     } on RateLimited catch (error) {
       if (run == location.issRun) {
-        AppLog.instance.warn('ISS passes paused: ${error.message}');
+        // FB Changed (20261228): the warning now starts with the tile name. The
+        // old line is kept, commented, for history.
+        // AppLog.instance.warn('ISS passes paused: ${error.message}');
+        AppLog.instance.warn('ISS tile: passes paused: ${error.message}');
         _pauseFor('iss', error);
         if (location.issPasses.isEmpty) {
           location.issMessage =
@@ -7489,7 +7869,12 @@ class AppController extends ChangeNotifier {
       }
     } catch (error) {
       if (run == location.issRun) {
-        AppLog.instance.warn('ISS passes failed (${error.runtimeType})');
+        // FB Changed (20261228): the warning now starts with the tile name. The
+        // old line is kept, commented, for history.
+        // AppLog.instance.warn('ISS passes failed (${error.runtimeType})');
+        AppLog.instance.warn(
+          'ISS tile: passes failed (${error.runtimeType})',
+        );
         location.issPasses = <IssPass>[];
         location.issMessage = 'ISS passes are not available';
         health.ensure('iss', 'ISS passes');
@@ -7572,8 +7957,13 @@ class AppController extends ChangeNotifier {
       }
       return decodeSantaRouteCache(await file.readAsString());
     } catch (error) {
+      // FB Changed (20261228): the warning now starts with the tile name. The
+      // old lines are kept, commented, for history.
+      // AppLog.instance.warn(
+      //   'Santa route cache read failed (${error.runtimeType})',
+      // );
       AppLog.instance.warn(
-        'Santa route cache read failed (${error.runtimeType})',
+        'Santa tracker tile: route cache read failed (${error.runtimeType})',
       );
       return null;
     }
@@ -7589,8 +7979,13 @@ class AppController extends ChangeNotifier {
         flush: true,
       );
     } catch (error) {
+      // FB Changed (20261228): the warning now starts with the tile name. The
+      // old lines are kept, commented, for history.
+      // AppLog.instance.warn(
+      //   'Santa route cache save failed (${error.runtimeType})',
+      // );
       AppLog.instance.warn(
-        'Santa route cache save failed (${error.runtimeType})',
+        'Santa tracker tile: route cache save failed (${error.runtimeType})',
       );
     }
   }
@@ -7666,19 +8061,34 @@ class AppController extends ChangeNotifier {
         health.ensure('santa', 'Santa tracker');
         health.markOk('santa', message: _santaHealthMessage(fresh.length));
       } on RateLimited catch (error) {
-        AppLog.instance.warn('Santa tracker refresh paused: ${error.message}');
+        // FB Changed (20261228): the warning now starts with the tile name.
+        // The old line is kept, commented, for history.
+        // AppLog.instance.warn('Santa tracker refresh paused: ${error.message}');
+        AppLog.instance.warn(
+          'Santa tracker tile: route refresh paused: ${error.message}',
+        );
         _pauseFor('santa', error);
         if (run == _santaRun) {
           _santaAfterFailure(raw);
         }
       } on SantaFeedException catch (error) {
-        AppLog.instance.warn('Santa tracker refresh failed: ${error.message}');
+        // FB Changed (20261228): the warning now starts with the tile name.
+        // The old line is kept, commented, for history.
+        // AppLog.instance.warn('Santa tracker refresh failed: ${error.message}');
+        AppLog.instance.warn(
+          'Santa tracker tile: route refresh failed: ${error.message}',
+        );
         if (run == _santaRun) {
           _santaAfterFailure(raw);
         }
       } catch (error) {
+        // FB Changed (20261228): the warning now starts with the tile name.
+        // The old lines are kept, commented, for history.
+        // AppLog.instance.warn(
+        //   'Santa tracker refresh failed (${error.runtimeType})',
+        // );
         AppLog.instance.warn(
-          'Santa tracker refresh failed (${error.runtimeType})',
+          'Santa tracker tile: route refresh failed (${error.runtimeType})',
         );
         if (run == _santaRun) {
           _santaAfterFailure(raw);
@@ -8752,8 +9162,13 @@ class AppController extends ChangeNotifier {
     } catch (error) {
       // Do not log an exception text that may contain the request URL and its
       // token query parameter. The type is enough to diagnose the failure.
+      // FB Changed (20261228): the warning now starts with the tile name. The
+      // old lines are kept, commented, for history.
+      // AppLog.instance.warn(
+      //   'Temperature history lookup failed (${error.runtimeType})',
+      // );
       AppLog.instance.warn(
-        'Temperature history lookup failed (${error.runtimeType})',
+        'Temperature tile: history lookup failed (${error.runtimeType})',
       );
     }
   }
@@ -9111,8 +9526,13 @@ class AppController extends ChangeNotifier {
         stillCurrent: () => _runtimeIsCurrent(runtime),
       );
     } catch (error) {
+      // FB Changed (20261228): the warning now starts with the tile name. The
+      // old lines are kept, commented, for history.
+      // AppLog.instance.warn(
+      //   'Temperature history lookup failed (${error.runtimeType})',
+      // );
       AppLog.instance.warn(
-        'Temperature history lookup failed (${error.runtimeType})',
+        'Temperature tile: history lookup failed (${error.runtimeType})',
       );
     }
   }
@@ -9135,7 +9555,12 @@ class AppController extends ChangeNotifier {
         unawaited(loadTemperatureHistoryFor(runtime));
       });
     } catch (error) {
-      AppLog.instance.warn('History retry could not start: $error');
+      // FB Changed (20261228): the warning now starts with the tile name.
+      // The old line is kept, commented, for history.
+      // AppLog.instance.warn('History retry could not start: $error');
+      AppLog.instance.warn(
+        'Temperature tile: history retry could not start: $error',
+      );
     }
   }
 
@@ -9220,8 +9645,14 @@ class AppController extends ChangeNotifier {
     } catch (error) {
       // The error text may hold the request URL with the token, so log the
       // type only.
+      // FB Changed (20261228): the warning now names the tiles that use the
+      // station statistics. The old lines are kept, commented, for history.
+      // AppLog.instance.warn(
+      //   'Lightning statistics failed (${error.runtimeType})',
+      // );
       AppLog.instance.warn(
-        'Lightning statistics failed (${error.runtimeType})',
+        'Lightning/Rain/Wind tiles: station statistics fetch failed '
+        '(${error.runtimeType})',
       );
       lightningStatsMessage = 'Lightning statistics are not available';
       health.markError('lightning', lightningStatsMessage!);
@@ -9261,7 +9692,12 @@ class AppController extends ChangeNotifier {
         unawaited(_loadLightningStats());
       });
     } catch (error) {
-      AppLog.instance.warn('Lightning stats retry could not start: $error');
+      // FB Changed (20261228): the warning now names the tiles that use the
+      // station statistics. The old line is kept, commented, for history.
+      // AppLog.instance.warn('Lightning stats retry could not start: $error');
+      AppLog.instance.warn(
+        'Lightning/Rain/Wind tiles: stats retry could not start: $error',
+      );
     }
   }
 
@@ -9324,8 +9760,14 @@ class AppController extends ChangeNotifier {
         after: wait > Duration.zero ? wait + const Duration(seconds: 5) : null,
       );
     } on WeatherFlowException catch (error) {
+      // FB Changed (20261228): the warning now names the tiles that use the
+      // station statistics. The old lines are kept, commented, for history.
+      // AppLog.instance.warn(
+      //   'Lightning statistics failed (${error.runtimeType})',
+      // );
       AppLog.instance.warn(
-        'Lightning statistics failed (${error.runtimeType})',
+        'Lightning/Rain/Wind tiles: station statistics fetch failed '
+        '(${error.runtimeType})',
       );
       runtime.lightningStatsMessage = 'Lightning statistics are not available';
       runtime.health.markError(
@@ -9342,8 +9784,14 @@ class AppController extends ChangeNotifier {
         _scheduleStationStatsRetry(runtime);
       }
     } catch (error) {
+      // FB Changed (20261228): the warning now names the tiles that use the
+      // station statistics. The old lines are kept, commented, for history.
+      // AppLog.instance.warn(
+      //   'Lightning statistics failed (${error.runtimeType})',
+      // );
       AppLog.instance.warn(
-        'Lightning statistics failed (${error.runtimeType})',
+        'Lightning/Rain/Wind tiles: station statistics fetch failed '
+        '(${error.runtimeType})',
       );
       runtime.lightningStatsMessage = 'Lightning statistics are not available';
       runtime.health.markError(
@@ -9383,7 +9831,12 @@ class AppController extends ChangeNotifier {
         unawaited(loadLightningStatsFor(runtime));
       });
     } catch (error) {
-      AppLog.instance.warn('Lightning stats retry could not start: $error');
+      // FB Changed (20261228): the warning now names the tiles that use the
+      // station statistics. The old line is kept, commented, for history.
+      // AppLog.instance.warn('Lightning stats retry could not start: $error');
+      AppLog.instance.warn(
+        'Lightning/Rain/Wind tiles: stats retry could not start: $error',
+      );
     }
   }
 

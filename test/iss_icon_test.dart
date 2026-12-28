@@ -74,7 +74,34 @@ Future<(int, int, int, int)> _shot(WidgetTester tester) async {
 
 // FB Changed (20261221): the icon on a black box, so the fade shows up as
 // black pixels.
-Widget _iconBox({bool reducedMotion = false}) {
+// FB Changed (20261228): the box can set the Android disableAnimations flag
+// and the iOS reduceMotion flag apart from each other, so the tests check
+// that only reduceMotion stops the station. The old helper is kept, commented,
+// for history.
+// Widget _iconBox({bool reducedMotion = false}) {
+//   const icon = SizedBox(
+//     width: 66,
+//     height: 30,
+//     child: ColoredBox(
+//       color: Color(0xFF000000),
+//       child: IssPassingIcon(width: 66, height: 30),
+//     ),
+//   );
+//   return MaterialApp(
+//     home: Center(
+//       child: RepaintBoundary(
+//         key: const ValueKey('iss-fade'),
+//         child: reducedMotion
+//             ? const MediaQuery(
+//                 data: MediaQueryData(disableAnimations: true),
+//                 child: icon,
+//               )
+//             : icon,
+//       ),
+//     ),
+//   );
+// }
+Widget _iconBox({bool reducedMotion = false, bool disableAnimations = false}) {
   const icon = SizedBox(
     width: 66,
     height: 30,
@@ -83,16 +110,20 @@ Widget _iconBox({bool reducedMotion = false}) {
       child: IssPassingIcon(width: 66, height: 30),
     ),
   );
+  final Widget content = !reducedMotion && !disableAnimations
+      ? icon
+      : MediaQuery(
+          data: MediaQueryData(
+            reduceMotion: reducedMotion,
+            disableAnimations: disableAnimations,
+          ),
+          child: icon,
+        );
   return MaterialApp(
     home: Center(
       child: RepaintBoundary(
         key: const ValueKey('iss-fade'),
-        child: reducedMotion
-            ? const MediaQuery(
-                data: MediaQueryData(disableAnimations: true),
-                child: icon,
-              )
-            : icon,
+        child: content,
       ),
     ),
   );
@@ -249,6 +280,31 @@ void main() {
     final second = await _shot(tester);
     expect(second.$1, first.$1);
     expect(second.$2, first.$2);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(tester.takeException(), isNull);
+  });
+
+  // FB Changed (20261228): Android sets disableAnimations from its animation
+  // scale even when the Remove animations setting is off. The pass must still
+  // run then, and only reduceMotion keeps the icon still. This test is new.
+  testWidgets('the ISS icon still animates when Android disables animations', (
+    WidgetTester tester,
+  ) async {
+    // FB Changed (20261228): the debug flag also sets the engine level
+    // disableAnimations flag, so this test fails if the controller loses its
+    // preserve behavior and shortens the pass. These two lines are new.
+    debugSemanticsDisableAnimations = true;
+    addTearDown(() => debugSemanticsDisableAnimations = null);
+    await tester.pumpWidget(
+      _iconBox(reducedMotion: false, disableAnimations: true),
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 7));
+    final middle = await _shot(tester);
+    expect(middle.$2, greaterThan(500));
+    await tester.pump(const Duration(milliseconds: 6900));
+    final nearEnd = await _shot(tester);
+    expect(nearEnd.$2, lessThan(middle.$2 ~/ 2));
     await tester.pumpWidget(const SizedBox.shrink());
     expect(tester.takeException(), isNull);
   });

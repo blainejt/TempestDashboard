@@ -311,7 +311,11 @@ class CycloneClient {
       }
       return null;
     } catch (error) {
-      AppLog.instance.warn('KMZ parse failed: $error');
+      // FB Changed (20261228): the warning now starts with the tile name, so a
+      // report shows the error belongs to the Cyclone tile. The old line is
+      // kept, commented, for history.
+      // AppLog.instance.warn('KMZ parse failed: $error');
+      AppLog.instance.warn('Cyclone tile: storm track KMZ parse failed: $error');
       return null;
     }
   }

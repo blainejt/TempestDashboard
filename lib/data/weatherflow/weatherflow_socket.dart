@@ -20,6 +20,15 @@ import 'models.dart';
 enum SocketState { stopped, connecting, live, waiting, rejected }
 
 class WeatherFlowSocket {
+  // FB Changed (20261228): every socket log line starts with this label, so a
+  // report shows which tiles the socket feeds. This constant is new.
+  // FB Changed (20261228): the label now comes from the shared log constant, so
+  // the socket and the controller use one text. The old literal lines are kept,
+  // commented, for history.
+  // static const String _logLabel =
+  //     'Tempest station tiles (Temperature, Wind, Rain, Lightning, Pressure)';
+  static const String _logLabel = tempestStationTilesLogLabel;
+
   // FB Changed (20261226): a station can hold several devices, so one socket
   // listens to every device id of the active stations on the account. The old
   // single device constructor is kept, commented, for history.
@@ -77,7 +86,11 @@ class WeatherFlowSocket {
     _retry = null;
     _subscription?.cancel();
     _subscription = null;
-    _channel?.sink.close();
+    // FB Changed (20261228): close through _closeChannel, so an asynchronous
+    // close error on a failed socket stays out of the app zone. The old line
+    // is kept, commented, for history.
+    // _channel?.sink.close();
+    _closeChannel(_channel);
     _channel = null;
     _setState(SocketState.stopped, null);
   }
@@ -107,11 +120,40 @@ class WeatherFlowSocket {
       );
       final channel = WebSocketChannel.connect(uri);
       _channel = channel;
+      // FB Changed (20261228): one failed connection can report on the stream,
+      // on the ready future and on the sink done future. The fail helper logs
+      // once for this channel and starts one retry. The old stream listeners
+      // called _dropAndRetry from onError and onDone without this guard, and
+      // the ready and sink done errors were never caught, so a failed host
+      // lookup became an uncaught error in the app zone. This block is new.
+      var failureHandled = false;
+      void fail(Object error, String message) {
+        if (failureHandled) {
+          return;
+        }
+        failureHandled = true;
+        // FB Changed (20261228): the warning starts with the tile label, so a
+        // socket error in the log names the tiles it feeds. The old line is
+        // kept, commented, for history.
+        // AppLog.instance.warn('$message: $error');
+        AppLog.instance.warn('$_logLabel $message: $error');
+        if (identical(_channel, channel)) {
+          _dropAndRetry();
+        }
+      }
+
       _subscription = channel.stream.listen(
         _onMessage,
         onError: (Object error) {
-          AppLog.instance.warn('WeatherFlow socket error: $error');
-          _dropAndRetry();
+          // FB Changed (20261228): the old warn and drop lines are kept,
+          // commented, for history.
+          // AppLog.instance.warn('WeatherFlow socket error: $error');
+          // _dropAndRetry();
+          // FB Changed (20261228): the fail helper adds the tile label, so the
+          // message no longer names the socket. The old line is kept,
+          // commented, for history.
+          // fail(error, 'WeatherFlow socket error');
+          fail(error, 'socket error');
         },
         onDone: () {
           final code = channel.closeCode;
@@ -119,7 +161,16 @@ class WeatherFlowSocket {
             _reject('WeatherFlow closed the socket: check the token');
             return;
           }
-          _dropAndRetry();
+          // FB Changed (20261228): a close drops the socket once, and a close
+          // after a handled failure does nothing. The old line is kept,
+          // commented, for history.
+          // _dropAndRetry();
+          if (!failureHandled) {
+            failureHandled = true;
+            if (identical(_channel, channel)) {
+              _dropAndRetry();
+            }
+          }
         },
         cancelOnError: false,
       );
@@ -140,22 +191,77 @@ class WeatherFlowSocket {
       //   // 'id': 'tempest-console-rapid',
       //   'id': 'tempest-dashboard-rapid',
       // });
-      for (final deviceId in deviceIds) {
-        _send(<String, dynamic>{
-          'type': 'listen_start',
-          'device_id': deviceId,
-          'id': 'tempest-dashboard-obs-$deviceId',
-        });
-        _send(<String, dynamic>{
-          'type': 'listen_rapid_start',
-          'device_id': deviceId,
-          'id': 'tempest-dashboard-rapid-$deviceId',
-        });
-      }
-      _attempt = 0;
-      _setState(SocketState.live, null);
+      // FB Changed (20261228): the send block, the attempt reset and the live
+      // state moved into the ready handler below, so they run only after the
+      // connection is open. The old lines are kept, commented, for history.
+      // for (final deviceId in deviceIds) {
+      //   _send(<String, dynamic>{
+      //     'type': 'listen_start',
+      //     'device_id': deviceId,
+      //     'id': 'tempest-dashboard-obs-$deviceId',
+      //   });
+      //   _send(<String, dynamic>{
+      //     'type': 'listen_rapid_start',
+      //     'device_id': deviceId,
+      //     'id': 'tempest-dashboard-rapid-$deviceId',
+      //   });
+      // }
+      // _attempt = 0;
+      // _setState(SocketState.live, null);
+      // FB Changed (20261228): the listen frames are sent, and the socket is
+      // marked live, only after the connection is ready. The retry count now
+      // resets on a real connection, so a failed lookup waits 1, 2, 4, 8, 16
+      // and 30 seconds between tries instead of trying every second. The
+      // ready error handler also keeps a failed connection from escaping as
+      // an uncaught error. This block is new.
+      unawaited(
+        channel.ready.then<void>(
+          (_) {
+            if (_stopped || !identical(_channel, channel)) {
+              return;
+            }
+            for (final deviceId in deviceIds) {
+              _send(<String, dynamic>{
+                'type': 'listen_start',
+                'device_id': deviceId,
+                'id': 'tempest-dashboard-obs-$deviceId',
+              });
+              _send(<String, dynamic>{
+                'type': 'listen_rapid_start',
+                'device_id': deviceId,
+                'id': 'tempest-dashboard-rapid-$deviceId',
+              });
+            }
+            _attempt = 0;
+            _setState(SocketState.live, null);
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            // FB Changed (20261228): the fail helper adds the tile label. The
+            // old line is kept, commented, for history.
+            // fail(error, 'WeatherFlow socket connect failed');
+            fail(error, 'socket connect failed');
+          },
+        ),
+      );
+      // FB Changed (20261228): the sink done future can also finish with the
+      // connection error. This handler keeps that error in the socket and
+      // sends it to the same one time retry path. This block is new.
+      unawaited(
+        channel.sink.done.then<void>(
+          (_) {},
+          onError: (Object error, StackTrace stackTrace) {
+            // FB Changed (20261228): the fail helper adds the tile label. The
+            // old line is kept, commented, for history.
+            // fail(error, 'WeatherFlow socket connect failed');
+            fail(error, 'socket connect failed');
+          },
+        ),
+      );
     } catch (error) {
-      AppLog.instance.warn('WeatherFlow socket connect failed: $error');
+      // FB Changed (20261228): the warning starts with the tile label. The old
+      // line is kept, commented, for history.
+      // AppLog.instance.warn('WeatherFlow socket connect failed: $error');
+      AppLog.instance.warn('$_logLabel socket connect failed: $error');
       _channel = null;
       _scheduleRetry();
     }
@@ -172,20 +278,56 @@ class WeatherFlowSocket {
       final value = Platform.environment['FLUTTER_TEST'];
       return value != null && value != 'false';
     } catch (error) {
-      AppLog.instance.warn('WeatherFlow test check failed: $error');
+      // FB Changed (20261228): the warning starts with the tile label. The old
+      // line is kept, commented, for history.
+      // AppLog.instance.warn('WeatherFlow test check failed: $error');
+      AppLog.instance.warn('$_logLabel socket test check failed: $error');
       return false;
+    }
+  }
+
+  // FB Changed (20261228): closes a socket and catches both a synchronous and
+  // an asynchronous close error. A failed connection can make the close
+  // future fail too, and an unhandled future error becomes an uncaught zone
+  // error. This helper is new.
+  void _closeChannel(WebSocketChannel? channel) {
+    if (channel == null) {
+      return;
+    }
+    try {
+      unawaited(
+        channel.sink.close().then<void>(
+          (_) {},
+          onError: (Object error, StackTrace stackTrace) {
+            // FB Changed (20261228): the warning starts with the tile label.
+            // The old line is kept, commented, for history.
+            // AppLog.instance.warn('WeatherFlow socket close failed: $error');
+            AppLog.instance.warn('$_logLabel socket close failed: $error');
+          },
+        ),
+      );
+    } catch (error) {
+      // FB Changed (20261228): the warning starts with the tile label. The old
+      // line is kept, commented, for history.
+      // AppLog.instance.warn('WeatherFlow socket close failed: $error');
+      AppLog.instance.warn('$_logLabel socket close failed: $error');
     }
   }
 
   void _dropAndRetry() {
     _subscription?.cancel();
     _subscription = null;
-    try {
-      _channel?.sink.close();
-    } catch (_) {
-      // Closing an already closed socket is not an error.
-    }
+    // FB Changed (20261228): close through _closeChannel, so an asynchronous
+    // close error on a failed socket stays out of the app zone. The old block
+    // is kept, commented, for history.
+    // try {
+    //   _channel?.sink.close();
+    // } catch (_) {
+    //   // Closing an already closed socket is not an error.
+    // }
+    final channel = _channel;
     _channel = null;
+    _closeChannel(channel);
     if (!_stopped) {
       _scheduleRetry();
     }
@@ -209,7 +351,10 @@ class WeatherFlowSocket {
     try {
       _channel?.sink.add(jsonEncode(message));
     } catch (error) {
-      AppLog.instance.warn('WeatherFlow socket send failed: $error');
+      // FB Changed (20261228): the warning starts with the tile label. The old
+      // line is kept, commented, for history.
+      // AppLog.instance.warn('WeatherFlow socket send failed: $error');
+      AppLog.instance.warn('$_logLabel socket send failed: $error');
     }
   }
 
@@ -311,14 +456,23 @@ class WeatherFlowSocket {
             _reject('WeatherFlow rejected the token');
             return;
           }
-          AppLog.instance.warn('WeatherFlow socket error frame: ${decoded['status_message']}');
+          // FB Changed (20261228): the warning starts with the tile label, so
+          // a service error frame names the tiles it feeds. The old line is
+          // kept, commented, for history.
+          // AppLog.instance.warn('WeatherFlow socket error frame: ${decoded['status_message']}');
+          AppLog.instance.warn(
+            '$_logLabel socket error frame: ${decoded['status_message']}',
+          );
         case 'ack':
           break;
         default:
           break;
       }
     } catch (error) {
-      AppLog.instance.warn('WeatherFlow socket message skipped: $error');
+      // FB Changed (20261228): the warning starts with the tile label. The old
+      // line is kept, commented, for history.
+      // AppLog.instance.warn('WeatherFlow socket message skipped: $error');
+      AppLog.instance.warn('$_logLabel socket message skipped: $error');
     }
   }
 
@@ -334,12 +488,17 @@ class WeatherFlowSocket {
     _stopped = true;
     _subscription?.cancel();
     _subscription = null;
-    try {
-      _channel?.sink.close();
-    } catch (_) {
-      // Closing an already closed socket is not an error.
-    }
+    // FB Changed (20261228): close through _closeChannel, so an asynchronous
+    // close error on a failed socket stays out of the app zone. The old block
+    // is kept, commented, for history.
+    // try {
+    //   _channel?.sink.close();
+    // } catch (_) {
+    //   // Closing an already closed socket is not an error.
+    // }
+    final channel = _channel;
     _channel = null;
+    _closeChannel(channel);
     _setState(SocketState.rejected, message);
   }
 

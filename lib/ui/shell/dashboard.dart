@@ -470,6 +470,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
 
   // FB Changed (20261213): the owner can open the layout editor from the top
   // bar instead of hunting through Settings.
+  // FB Changed (20261228): the layout editor now opens from the top bar menu,
+  // not from a title bar button. This note is new.
   void _openLayoutEditor() {
     SettingsScope.maybeOf(context)?.openLayoutEditor();
   }
@@ -976,14 +978,20 @@ class _TopBar extends StatelessWidget {
                               ? 'Exit full screen'
                               : 'Full screen',
                         ),
-                      IconButton(
-                        onPressed: onLayout,
-                        icon: const Icon(Icons.dashboard_customize_outlined),
-                        tooltip: 'Edit layout',
-                      ),
+                      // FB Changed (20261228): the layout editor button moved
+                      // from the top bar into the menu. The old button is kept,
+                      // commented, for history.
+                      // IconButton(
+                      //   onPressed: onLayout,
+                      //   icon: const Icon(Icons.dashboard_customize_outlined),
+                      //   tooltip: 'Edit layout',
+                      // ),
                       // FB Changed (20261225): the gear button opens a menu with
                       // Settings, About and What's new. The old Settings-only
                       // button is kept, commented, for history.
+                      // FB Changed (20261228): the menu now holds Settings,
+                      // Layout editor, What's new and About last. This note is
+                      // new.
                       // IconButton(
                       //   onPressed: onSettings,
                       //   icon: const Icon(Icons.settings_outlined),
@@ -1003,6 +1011,11 @@ class _TopBar extends StatelessWidget {
                             case 'settings':
                               onSettings();
                               break;
+                            // FB Changed (20261228): the menu now opens the
+                            // layout editor too. This case is new.
+                            case 'layout':
+                              onLayout();
+                              break;
                             case 'about':
                               onAbout();
                               break;
@@ -1011,6 +1024,10 @@ class _TopBar extends StatelessWidget {
                               break;
                           }
                         },
+                        // FB Changed (20261228): the menu order is Settings,
+                        // Layout editor, What's new and About last. The old
+                        // list and order are kept, commented, for history.
+                        /*
                         itemBuilder: (context) => const <PopupMenuEntry<String>>[
                           PopupMenuItem<String>(
                             key: Key('top-menu-settings'),
@@ -1042,6 +1059,56 @@ class _TopBar extends StatelessWidget {
                                 Icon(Icons.new_releases_outlined, size: 18),
                                 SizedBox(width: 10),
                                 Text("What's new"),
+                              ],
+                            ),
+                          ),
+                        ],
+                        */
+                        itemBuilder: (context) => const <PopupMenuEntry<String>>[
+                          PopupMenuItem<String>(
+                            key: Key('top-menu-settings'),
+                            value: 'settings',
+                            child: Row(
+                              children: <Widget>[
+                                Icon(Icons.settings_outlined, size: 18),
+                                SizedBox(width: 10),
+                                Text('Settings'),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem<String>(
+                            key: Key('top-menu-layout'),
+                            value: 'layout',
+                            child: Row(
+                              children: <Widget>[
+                                Icon(
+                                  Icons.dashboard_customize_outlined,
+                                  size: 18,
+                                ),
+                                SizedBox(width: 10),
+                                Text('Layout editor'),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem<String>(
+                            key: Key('top-menu-whats-new'),
+                            value: 'whats-new',
+                            child: Row(
+                              children: <Widget>[
+                                Icon(Icons.new_releases_outlined, size: 18),
+                                SizedBox(width: 10),
+                                Text("What's new"),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem<String>(
+                            key: Key('top-menu-about'),
+                            value: 'about',
+                            child: Row(
+                              children: <Widget>[
+                                Icon(Icons.info_outline, size: 18),
+                                SizedBox(width: 10),
+                                Text('About'),
                               ],
                             ),
                           ),
@@ -1218,7 +1285,12 @@ class _GridPage extends StatelessWidget {
                     child: tile.type == 'spacer'
                         ? const SizedBox.shrink()
                         : TileFrame(
-                            title: tile.title,
+                            // FB Changed (20261228): a Tempest station tile
+                            // adds its station name to the frame title, so the
+                            // page shows which station the tile uses. The old
+                            // line is kept, commented, for history.
+                            // title: tile.title,
+                            title: controller.tileDisplayTitle(tile),
                             // FB Changed (20261226): station tiles show their
                             // own runtime data time. The old line is kept,
                             // commented, for history.
