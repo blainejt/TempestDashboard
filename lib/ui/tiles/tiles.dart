@@ -8067,6 +8067,145 @@ class _ImageTileState extends State<_ImageTile> {
     );
   }
 
+  // FB Changed (20261228): builds the alert badge for the local radar tile
+  // from the alerts already loaded for the tile location. The badge shows the
+  // count and the colour of the most serious alert. It returns null when this
+  // is not a local radar tile, in the read-only large view, when the local
+  // radar alert setting is off, or when the location has no active alert.
+  Widget? _buildLocalRadarAlertBadge() {
+    final location = widget.location;
+    if (widget.overlayKind != _ImageOverlayKind.localRadar ||
+        widget.readOnly ||
+        location == null ||
+        !widget.controller.profile.showLocalRadarAlerts) {
+      return null;
+    }
+    final sorted = sortedAlertsNewestFirst(location.alerts);
+    if (sorted.isEmpty) {
+      return null;
+    }
+    // FB Changed (20261228): the alert kind values run from warning to other,
+    // so the first kind with an alert sets the badge colour.
+    // FB Changed (20261228): the severity order is now written out here, like
+    // the ticker order, so a later enum reorder cannot change the badge
+    // colour. The old loop lines are kept, commented, for history.
+    // var primaryKind = WeatherAlertKind.other;
+    // for (final kind in WeatherAlertKind.values) {
+    //   if (sorted.any((alert) => alert.kind == kind)) {
+    //     primaryKind = kind;
+    //     break;
+    //   }
+    // }
+    var primaryKind = WeatherAlertKind.other;
+    for (final kind in const <WeatherAlertKind>[
+      WeatherAlertKind.warning,
+      WeatherAlertKind.watch,
+      WeatherAlertKind.advisory,
+      WeatherAlertKind.statement,
+      WeatherAlertKind.other,
+    ]) {
+      if (sorted.any((alert) => alert.kind == kind)) {
+        primaryKind = kind;
+        break;
+      }
+    }
+    final accent = alertKindColor(primaryKind);
+    final countLabel = alertCountLabel(sorted);
+    final summary = alertSummaryLabel(sorted);
+    final openHint = sorted.length > 1
+        ? 'Press to see all alerts.'
+        : 'Press to see the alert details.';
+    return Semantics(
+      container: true,
+      button: true,
+      label: '$summary. $openHint',
+      child: Tooltip(
+        message: summary,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            // FB Changed (20261228): the badge key lets tests find and press
+            // the badge.
+            key: const ValueKey<String>('local-radar-alerts-badge'),
+            onTap: () => _openLocalRadarAlertDetails(),
+            borderRadius: BorderRadius.circular(6),
+            child: Container(
+              // FB Changed (20261228): a slightly larger badge gives a steadier
+              // touch target, so a near miss is less likely to open the large
+              // radar view. The old line is kept, commented, for history.
+              // padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.62),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: accent.withValues(alpha: 0.7)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  // FB Changed (20261228): the icon grows with the badge
+                  // padding. The old line is kept, commented, for history.
+                  // Icon(Icons.warning_amber_rounded, size: 13, color: accent),
+                  Icon(Icons.warning_amber_rounded, size: 15, color: accent),
+                  const SizedBox(width: 4),
+                  Text(
+                    countLabel,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: const TextStyle(
+                      // FB Changed (20261228): the count grows with the badge
+                      // padding. The old line is kept, commented, for history.
+                      // fontSize: 10.5,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // FB Changed (20261228): opens the alert details from the badge. One active
+  // alert opens its details dialog; two or more open the full alert list, the
+  // same rule as the footer alert ticker. The dialog listens to the controller,
+  // so a changed or expired alert does not stay stale. A dialog that fails to
+  // open is logged and never stops the tile.
+  Future<void> _openLocalRadarAlertDetails() async {
+    final location = widget.location;
+    if (location == null) {
+      return;
+    }
+    final controller = widget.controller;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => AnimatedBuilder(
+          animation: controller,
+          builder: (context, _) {
+            final current = sortedAlertsNewestFirst(location.alerts);
+            if (current.length == 1) {
+              return AlertDetailDialog(
+                alert: current.first,
+                hour12: controller.profile.hour12,
+              );
+            }
+            return AlertListDialog(
+              alerts: current,
+              hour12: controller.profile.hour12,
+            );
+          },
+        ),
+      );
+    } catch (error) {
+      AppLog.instance.warn('Local radar alert details dialog failed: $error');
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -8148,7 +8287,12 @@ class _ImageTileState extends State<_ImageTile> {
         context,
       ).colorScheme.onSurface.withValues(alpha: 0.55);
       final warning = _freshnessWarning(hasImage: false);
-      return Column(
+      // FB Changed (20261228): the empty tile content is kept in a local
+      // variable, so the alert badge can sit over it while the radar image
+      // is still loading or failed. The old return line is kept, commented,
+      // for history.
+      // return Column(
+      final emptyContent = Column(
         children: [
           Expanded(
             child: _Empty(
@@ -8182,6 +8326,20 @@ class _ImageTileState extends State<_ImageTile> {
               ).copyWith(color: _warningColour()),
             ),
           const SizedBox(height: 2),
+        ],
+      );
+      // FB Changed (20261228): the alert badge also shows while the radar
+      // image is loading or failed, so active alerts stay one press away.
+      // The badge keeps its own press for the alert details.
+      final emptyBadge = _buildLocalRadarAlertBadge();
+      if (emptyBadge == null) {
+        return emptyContent;
+      }
+      return Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          emptyContent,
+          Positioned(top: 6, left: 6, child: emptyBadge),
         ],
       );
     }
@@ -8377,6 +8535,9 @@ class _ImageTileState extends State<_ImageTile> {
     // FB Changed (20261214): the frame and update times move into a left
     // column beside the image. The old line is kept for history.
     // final content = Stack(
+    // FB Changed (20261228): build the tile alert badge once for this frame.
+    // It reads the alerts already loaded for the tile location.
+    final alertBadge = _buildLocalRadarAlertBadge();
     final imageContent = Stack(
       fit: StackFit.expand,
       children: [
@@ -8465,6 +8626,12 @@ class _ImageTileState extends State<_ImageTile> {
             ),
           ),
         ),
+        // FB Changed (20261228): the alert badge sits on the map corner of the
+        // local radar tile. It is the last child, so it paints over the radar
+        // image and its own press opens the alert details, not the large
+        // radar view.
+        if (alertBadge != null)
+          Positioned(top: 6, left: 6, child: alertBadge),
       ],
     );
     // FB Changed (20261214): the two times sit at the left edge, outside the

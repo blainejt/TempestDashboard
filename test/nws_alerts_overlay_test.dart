@@ -22,6 +22,9 @@ import 'package:tempest_dashboard/core/paths.dart';
 import 'package:tempest_dashboard/core/profile.dart';
 // FB Changed (20261228): the retry pause test needs the RateLimited error.
 import 'package:tempest_dashboard/core/rate_limit.dart';
+// FB Changed (20261228): the local radar alert badge tests build active
+// alerts for one location.
+import 'package:tempest_dashboard/data/sources/alerts.dart';
 import 'package:tempest_dashboard/data/sources/image_source.dart';
 // FB Changed (20261228): the controller load test uses a fake NEXRAD client
 // with a saved loop.
@@ -34,6 +37,9 @@ import 'package:tempest_dashboard/state/app_controller.dart';
 // FB Changed (20261228): the controller load test reads one location runtime.
 import 'package:tempest_dashboard/state/location_state.dart';
 import 'package:tempest_dashboard/state/providers.dart';
+// FB Changed (20261228): the local radar alert badge tests check the alert
+// details and alert list dialogs that the badge opens.
+import 'package:tempest_dashboard/ui/alerts/alert_ticker.dart';
 import 'package:tempest_dashboard/ui/layout/layout_spec.dart';
 import 'package:tempest_dashboard/ui/settings/settings_screen.dart';
 // FB Changed (20261228): the visible page test mounts the dashboard.
@@ -53,6 +59,19 @@ ImageFrame _frame() => ImageFrame(
   sourceId: 'test',
   attribution: 'Test source',
   licence: 'Test licence',
+);
+
+// FB Changed (20261228): one active alert for the local radar badge tests.
+// The event name sets the alert kind.
+WeatherAlert _alert(String id, String event) => WeatherAlert(
+  id: id,
+  title: event,
+  severity: 'Severe',
+  source: 'NWS',
+  event: event,
+  sent: DateTime.utc(2026, 12, 28, 12),
+  description: 'Alert text for $event.',
+  instruction: 'Take shelter.',
 );
 
 AppController _controller(Directory support) {
@@ -1018,6 +1037,136 @@ void main() {
     await tester.tap(switchFinder);
     await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(switchFinder).value, isFalse);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261228): the local radar tile badge shows the number of
+  // alerts already loaded for the tile location, hides when there are none,
+  // and follows the local radar alert setting.
+  testWidgets('the local radar tile badge shows the location alert count', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_alerts_badge');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    final runtime = controller.locationRuntimeForTile(_localTile);
+    runtime.localRadarFeed.frames = <ImageFrame>[_frame()];
+    runtime.localRadarFeed.bounds = const LatLngBounds(
+      south: 33.1,
+      west: -100.7,
+      north: 37.9,
+      east: -94.3,
+    );
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    final badge = find.byKey(
+      const ValueKey<String>('local-radar-alerts-badge'),
+    );
+    expect(badge, findsNothing);
+
+    runtime.alerts = <WeatherAlert>[_alert('a1', 'Tornado Warning')];
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(badge, findsOneWidget);
+    expect(
+      find.descendant(of: badge, matching: find.text('1 alert')),
+      findsOneWidget,
+    );
+
+    runtime.alerts = <WeatherAlert>[
+      _alert('a1', 'Tornado Warning'),
+      _alert('a2', 'Flood Watch'),
+    ];
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(
+      find.descendant(of: badge, matching: find.text('2 alerts')),
+      findsOneWidget,
+    );
+
+    runtime.alerts = <WeatherAlert>[];
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(badge, findsNothing);
+
+    // FB Changed (20261228): the profile save writes a real file, so let the
+    // async work finish outside the fake widget clock.
+    runtime.alerts = <WeatherAlert>[_alert('a1', 'Tornado Warning')];
+    await tester.runAsync(
+      () => controller.updateProfile(showLocalRadarAlerts: false),
+    );
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(badge, findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261228): pressing the local radar alert badge opens the
+  // details dialog for one alert and the alert list for several alerts. The
+  // large radar view does not open from the badge press.
+  testWidgets('the local radar alert badge opens the alert details', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_alerts_badge_tap',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    final runtime = controller.locationRuntimeForTile(_localTile);
+    // FB Changed (20261228): the badge must also work while the radar image
+    // is still loading. The old line set one frame first and is kept,
+    // commented, for history.
+    // runtime.localRadarFeed.frames = <ImageFrame>[_frame()];
+    runtime.alerts = <WeatherAlert>[_alert('a1', 'Tornado Warning')];
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(find.text('Waiting for the first image'), findsOneWidget);
+    final badge = find.byKey(
+      const ValueKey<String>('local-radar-alerts-badge'),
+    );
+    expect(badge, findsOneWidget);
+    await tester.tap(badge);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDetailDialog), findsOneWidget);
+    expect(find.byKey(const Key('alert-detail-dialog')), findsOneWidget);
+    expect(find.text('Tornado Warning'), findsWidgets);
+    expect(
+      find.text('Live view. Press Esc or click outside to close.'),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const Key('alert-detail-close')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDetailDialog), findsNothing);
+
+    // FB Changed (20261228): load a radar frame and add a second alert, so
+    // the loaded tile badge opens the alert list.
+    runtime.localRadarFeed.frames = <ImageFrame>[_frame()];
+    runtime.alerts = <WeatherAlert>[
+      _alert('a1', 'Tornado Warning'),
+      _alert('a2', 'Flood Watch'),
+    ];
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    await tester.tap(badge);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertListDialog), findsOneWidget);
+    expect(find.byKey(const Key('alerts-dialog')), findsOneWidget);
+    expect(find.text('Active alerts (2)'), findsOneWidget);
+    expect(
+      find.text('Live view. Press Esc or click outside to close.'),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const Key('alerts-dialog-close')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertListDialog), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
