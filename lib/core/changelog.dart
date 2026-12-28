@@ -26,6 +26,39 @@ class AppRelease {
 /// decreasing version order, so the newest changes are at the top of the
 /// What's new dialog. Add the new version at the top on each release.
 const List<AppRelease> appReleases = <AppRelease>[
+  // FB Changed (20261228): added the 0.8.3 release notes for the local radar
+  // NWS alert overlays and alert count badge, the footer Data status dialog
+  // with error causes, and the socket error reporting and recovery fixes.
+  AppRelease(
+    version: '0.8.3',
+    date: '2026-12-28',
+    changes: <String>[
+      'The local radar tile now draws the official NWS warning and hazard '
+          'areas over USA locations. New switches turn the short-fuse '
+          'warnings and the watches and advisories on or off, an opacity '
+          'slider sets how solid they look, and they refresh every two '
+          'minutes.',
+      'The radar overlay turns off from its setting, stays in sync on the '
+          'tile and large view, and shows a short note when the alert areas '
+          'are old, failed to load or paused.',
+      'The local radar tile now shows an alert count badge. Press the badge '
+          'to open one alert or the alert list. Press an alert area on the '
+          'tile or its large view to open that alert.',
+      'The footer data status icon and each footer source now open a Data '
+          'status dialog with the cause and last good time for error, stale '
+          'and no-data states. A config error now opens a dialog with the '
+          'error details.',
+      'WebSocket failures and rejected tokens now show in station health. '
+          'The old single-station socket stops when saved accounts take '
+          'over, and socket errors retry with a growing wait.',
+      'The layout editor is now in the top bar menu, and About is the last '
+          'menu item. Tempest tile titles include the station name, tile '
+          'update times follow the live data of each station, and tile '
+          'fetch errors name the tile or station in the log.',
+      'The ISS pass keeps its motion on Android, and the Help text covers '
+          'the new radar alert and footer status controls.',
+    ],
+  ),
   // FB Changed (20261227): added the 0.8.2 release notes for the hamburger
   // menu icon in the top bar and the updated help text and docs screenshots.
   AppRelease(
