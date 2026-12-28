@@ -377,6 +377,145 @@ class _FakeAlerts extends AlertsClient {
   }
 }
 
+// FB Changed (20261228): one alert with several rectangle areas, like the
+// merged zone polygons of a watch across the radar box.
+WeatherAlert _areaAlertMulti(
+  String id,
+  String event,
+  List<LatLngBounds> boxes,
+) {
+  return WeatherAlert(
+    id: id,
+    title: event,
+    severity: 'Unknown',
+    source: 'NWS',
+    event: event,
+    sent: DateTime.utc(2026, 12, 28, 12),
+    areas: <WeatherAlertArea>[
+      for (final box in boxes)
+        WeatherAlertArea(<List<LatLng>>[
+          <LatLng>[
+            LatLng(box.south, box.west),
+            LatLng(box.south, box.east),
+            LatLng(box.north, box.east),
+            LatLng(box.north, box.west),
+          ],
+        ]),
+    ],
+  );
+}
+
+// FB Changed (20261228): fake alert area client for the local radar box. It
+// records each layer call, can fail, hold or rate limit one layer, and returns
+// the loaded area alerts for that layer with no network call.
+class _FakeAlertAreas extends NwsAlertAreasClient {
+  final List<String> calls = <String>[];
+  final Set<String> failIds = <String>{};
+  bool warningRateLimited = false;
+  Completer<void>? warningGate;
+  Completer<void>? hazardGate;
+  List<WeatherAlert> warningAreas = <WeatherAlert>[];
+  List<WeatherAlert> hazardAreas = <WeatherAlert>[];
+
+  @override
+  Future<List<WeatherAlert>> fetchAreas(
+    LatLngBounds bounds, {
+    required bool shortFuse,
+  }) async {
+    final label = shortFuse ? 'areas_warnings' : 'areas_hazards';
+    calls.add(label);
+    if (shortFuse && warningGate != null) {
+      await warningGate!.future;
+    }
+    if (!shortFuse && hazardGate != null) {
+      await hazardGate!.future;
+    }
+    if (failIds.contains(label)) {
+      throw AlertsException('failed $label');
+    }
+    if (shortFuse && warningRateLimited) {
+      warningRateLimited = false;
+      throw RateLimited(
+        'slow down',
+        DateTime.now().toUtc().add(const Duration(minutes: 5)),
+      );
+    }
+    return List<WeatherAlert>.of(shortFuse ? warningAreas : hazardAreas);
+  }
+}
+
+// FB Changed (20261228): fake zone resolver for the zone based alert tap
+// tests. It returns the set zone shapes with no network call, records each
+// call, can hold a call and can answer one call with a rate limit.
+class _FakeZones extends NwsZonesClient {
+  final List<String> calls = <String>[];
+  final Map<String, List<WeatherAlertArea>> shapes =
+      <String, List<WeatherAlertArea>>{};
+  final Set<String> failZones = <String>{};
+  bool rateLimited = false;
+  Completer<void>? gate;
+
+  @override
+  Future<Map<String, List<WeatherAlertArea>>> resolveZones(
+    Iterable<String> zones, {
+    int maxNewZones = nwsZoneMaxFetchPerCall,
+  }) async {
+    final keys = zones.toList(growable: false);
+    calls.add(keys.join(','));
+    if (rateLimited) {
+      rateLimited = false;
+      throw RateLimited(
+        'slow down',
+        DateTime.now().toUtc().add(const Duration(minutes: 5)),
+      );
+    }
+    if (gate != null) {
+      await gate!.future;
+    }
+    final result = <String, List<WeatherAlertArea>>{};
+    for (final zone in keys) {
+      if (failZones.contains(zone)) {
+        continue;
+      }
+      final value = shapes[zone];
+      if (value != null) {
+        result[zone] = value;
+      }
+    }
+    return result;
+  }
+}
+
+// FB Changed (20261228): a WeatherAlert with no polygon of its own, only zone
+// keys, like a zone based alert from the NWS point feed.
+WeatherAlert _zoneAlert(String id, String event, List<String> zones) {
+  return WeatherAlert(
+    id: id,
+    title: event,
+    severity: 'Moderate',
+    source: 'NWS',
+    event: event,
+    sent: DateTime.utc(2026, 12, 28, 12),
+    description: 'Alert text for $event.',
+    instruction: 'Take care.',
+    zones: zones,
+  );
+}
+
+// FB Changed (20261228): one rectangle zone shape for the zone resolver tests.
+List<WeatherAlertArea> _zoneShape(LatLngBounds box) {
+  return <WeatherAlertArea>[
+    WeatherAlertArea(<List<LatLng>>[
+      <LatLng>[
+        LatLng(box.south, box.west),
+        LatLng(box.south, box.east),
+        LatLng(box.north, box.east),
+        LatLng(box.north, box.west),
+      ],
+    ]),
+  ];
+}
+
 // FB Changed (20261228): an alerts registry with one enabled NWS source, so
 // pollAlertsFor reads the fake alert feed for a USA point.
 SourceRegistry _alertsRegistry() {
@@ -2768,6 +2907,1109 @@ void main() {
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
     expect(largeView, findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261228): the local radar tap finds alerts whose areas were
+  // loaded for the whole radar box, away from the tile point, even when the
+  // location alert list is empty. The box areas follow the layer switches, the
+  // overlay setting and the busy guard.
+  test('a local radar tap returns the box area alert away from the point',
+      () async {
+    final support = Directory.systemTemp.createTempSync('tempest_box_tap');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    controller.setVisibleLayoutPage(0);
+    final loader = _FakeAlertLoader();
+    final areas = _FakeAlertAreas();
+    controller.setLocationClientsForTest(
+      images: loader,
+      nwsRadar: _FakeNwsRadar(),
+      nexrad: _FakeNexrad(),
+      alertAreas: areas,
+    );
+    final runtime = _nexradRuntime(controller);
+    areas.warningAreas = <WeatherAlert>[
+      _areaAlert(
+        'urn:oid:tor',
+        'Tornado Warning',
+        const LatLngBounds(
+          south: 33.4,
+          west: -100.4,
+          north: 33.8,
+          east: -100.0,
+        ),
+      ),
+    ];
+    areas.hazardAreas = <WeatherAlert>[
+      _areaAlertMulti('urn:oid:watch', 'Flood Watch', const <LatLngBounds>[
+        LatLngBounds(
+          south: 37.0,
+          west: -95.4,
+          north: 37.4,
+          east: -95.0,
+        ),
+        LatLngBounds(
+          south: 37.4,
+          west: -95.4,
+          north: 37.8,
+          east: -95.0,
+        ),
+      ]),
+    ];
+    await controller.pollLocalRadarFor(runtime);
+    expect(runtime.localRadarWarnings, isNotNull);
+    expect(runtime.localRadarHazards, isNotNull);
+    expect(runtime.localRadarWarningAreas, hasLength(1));
+    expect(runtime.localRadarHazardAreas, hasLength(1));
+    expect(areas.calls, <String>['areas_warnings', 'areas_hazards']);
+    expect(runtime.alerts, isEmpty);
+
+    const tornadoSpot = LatLng(33.6, -100.2);
+    const watchSpotA = LatLng(37.2, -95.2);
+    const watchSpotB = LatLng(37.6, -95.2);
+    const outside = LatLng(35.5, -97.5);
+    expect(
+      controller.localRadarAlertAtTap(runtime, tornadoSpot)?.id,
+      'urn:oid:tor',
+    );
+    expect(
+      controller.localRadarAlertAtTap(runtime, watchSpotA)?.id,
+      'urn:oid:watch',
+    );
+    expect(
+      controller.localRadarAlertAtTap(runtime, watchSpotB)?.id,
+      'urn:oid:watch',
+    );
+    expect(controller.localRadarAlertAtTap(runtime, outside), isNull);
+    expect(
+      controller.localRadarAlertAreaById(runtime, 'urn:oid:tor')?.title,
+      'Tornado Warning',
+    );
+    expect(
+      controller.localRadarAlertAreaById(runtime, 'urn:oid:watch')?.title,
+      'Flood Watch',
+    );
+    expect(controller.localRadarAlertAreaById(runtime, 'urn:oid:none'), isNull);
+
+    // A busy refresh keeps the loaded box areas tappable and starts no load.
+    final gate = Completer<void>();
+    areas.warningGate = gate;
+    areas.calls.clear();
+    final refresh = controller.refreshLocalRadarAlertOverlaysFor(runtime);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(runtime.localRadarAlertsBusy, isTrue);
+    areas.calls.clear();
+    expect(
+      controller.localRadarAlertAtTap(runtime, tornadoSpot)?.id,
+      'urn:oid:tor',
+    );
+    expect(
+      controller.localRadarAlertAtTap(runtime, watchSpotA)?.id,
+      'urn:oid:watch',
+    );
+    expect(areas.calls, isEmpty);
+    expect(runtime.localRadarAlertsBusy, isTrue);
+    gate.complete();
+    areas.warningGate = null;
+    await refresh;
+
+    // With the warnings layer off its box area is not tappable, and the
+    // hazards area stays tappable.
+    await controller.updateProfile(showLocalRadarAlertWarnings: false);
+    expect(runtime.localRadarWarningAreas, isEmpty);
+    expect(controller.localRadarAlertAtTap(runtime, tornadoSpot), isNull);
+    expect(controller.localRadarAlertAreaById(runtime, 'urn:oid:tor'), isNull);
+    expect(
+      controller.localRadarAlertAtTap(runtime, watchSpotA)?.id,
+      'urn:oid:watch',
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(runtime.localRadarHazards, isNotNull);
+
+    // With both layers off no box area is tappable.
+    await controller.updateProfile(showLocalRadarAlertHazards: false);
+    expect(runtime.localRadarHazardAreas, isEmpty);
+    expect(controller.localRadarAlertAtTap(runtime, watchSpotA), isNull);
+
+    // The overlay setting off clears the box areas too.
+    await controller.updateProfile(
+      showLocalRadarAlertWarnings: true,
+      showLocalRadarAlertHazards: true,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(runtime.localRadarWarningAreas, isNotEmpty);
+    await controller.updateProfile(showLocalRadarAlerts: false);
+    expect(runtime.localRadarWarningAreas, isEmpty);
+    expect(runtime.localRadarHazardAreas, isEmpty);
+    expect(controller.localRadarAlertAtTap(runtime, tornadoSpot), isNull);
+  });
+
+  // FB Changed (20261228): a zone based location alert with no polygon of its
+  // own is tappable through the box area alert with the same id, and the tap
+  // returns the full location alert with its warning text.
+  test('a box area alert matches a zone location alert with the same id',
+      () async {
+    final support = Directory.systemTemp.createTempSync('tempest_box_zone');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    controller.setVisibleLayoutPage(0);
+    final areas = _FakeAlertAreas();
+    controller.setLocationClientsForTest(
+      images: _FakeAlertLoader(),
+      nwsRadar: _FakeNwsRadar(),
+      nexrad: _FakeNexrad(),
+      alertAreas: areas,
+    );
+    final runtime = _nexradRuntime(controller);
+    areas.hazardAreas = <WeatherAlert>[
+      _areaAlert(
+        'urn:oid:zone',
+        'Flood Watch',
+        const LatLngBounds(
+          south: 37.0,
+          west: -95.4,
+          north: 37.4,
+          east: -95.0,
+        ),
+      ),
+    ];
+    final full = WeatherAlert(
+      id: 'urn:oid:zone',
+      title: 'Flood Watch',
+      severity: 'Moderate',
+      source: 'NWS',
+      event: 'Flood Watch',
+      sent: DateTime.utc(2026, 12, 28, 13),
+      description: 'Full watch text.',
+      instruction: 'Be ready.',
+    );
+    runtime.alerts = <WeatherAlert>[full];
+    await controller.pollLocalRadarFor(runtime);
+    expect(runtime.localRadarHazardAreas, hasLength(1));
+    expect(runtime.localRadarHazardAreas.first.areas, isNotEmpty);
+    final tapped = controller.localRadarAlertAtTap(
+      runtime,
+      const LatLng(37.2, -95.2),
+    );
+    expect(tapped, same(full));
+    expect(tapped?.description, 'Full watch text.');
+    expect(
+      controller.localRadarAlertAtTap(runtime, const LatLng(35.5, -97.5)),
+      isNull,
+    );
+  });
+
+  // FB Changed (20261228): an alert area load failure or rate limit drops only
+  // that layer and its box areas, while the other layer stays drawn and
+  // tappable. The pause keeps the paused layer out of later loads.
+  test('a failed or paused alert area load clears only its layer', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_box_fail');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    controller.setVisibleLayoutPage(0);
+    final areas = _FakeAlertAreas();
+    controller.setLocationClientsForTest(
+      images: _FakeAlertLoader(),
+      nwsRadar: _FakeNwsRadar(),
+      nexrad: _FakeNexrad(),
+      alertAreas: areas,
+    );
+    final runtime = _nexradRuntime(controller);
+    areas.warningAreas = <WeatherAlert>[
+      _areaAlert(
+        'urn:oid:tor',
+        'Tornado Warning',
+        const LatLngBounds(
+          south: 33.4,
+          west: -100.4,
+          north: 33.8,
+          east: -100.0,
+        ),
+      ),
+    ];
+    areas.hazardAreas = <WeatherAlert>[
+      _areaAlert(
+        'urn:oid:watch',
+        'Flood Watch',
+        const LatLngBounds(
+          south: 37.0,
+          west: -95.4,
+          north: 37.4,
+          east: -95.0,
+        ),
+      ),
+    ];
+    await controller.pollLocalRadarFor(runtime);
+    const tornadoSpot = LatLng(33.6, -100.2);
+    const watchSpot = LatLng(37.2, -95.2);
+    expect(
+      controller.localRadarAlertAtTap(runtime, tornadoSpot)?.id,
+      'urn:oid:tor',
+    );
+
+    // A failed warning area load clears the warning frame and its areas.
+    areas.failIds.add('areas_warnings');
+    areas.calls.clear();
+    await controller.pollLocalRadarFor(runtime);
+    expect(areas.calls, <String>['areas_warnings', 'areas_hazards']);
+    expect(runtime.localRadarWarnings, isNull);
+    expect(runtime.localRadarWarningsFailedAt, isNotNull);
+    expect(runtime.localRadarWarningAreas, isEmpty);
+    expect(runtime.localRadarHazards, isNotNull);
+    expect(runtime.localRadarHazardAreas, hasLength(1));
+    expect(controller.localRadarAlertAtTap(runtime, tornadoSpot), isNull);
+    expect(controller.localRadarAlertAreaById(runtime, 'urn:oid:tor'), isNull);
+    expect(controller.localRadarAlertAtTap(runtime, watchSpot)?.id, 'urn:oid:watch');
+    expect(
+      controller.localRadarAlertStatusNote(runtime),
+      'Warning areas failed to load',
+    );
+
+    // The tap started no load and the failed layer stays cleared.
+    areas.calls.clear();
+    expect(controller.localRadarAlertAtTap(runtime, watchSpot)?.id, 'urn:oid:watch');
+    expect(areas.calls, isEmpty);
+    expect(runtime.localRadarWarnings, isNull);
+
+    // A rate limited warning area load pauses the warning layer, and the next
+    // refresh loads only the hazards layer.
+    areas.failIds.clear();
+    areas.warningRateLimited = true;
+    await controller.pollLocalRadarFor(runtime);
+    expect(runtime.localRadarWarnings, isNull);
+    expect(runtime.localRadarWarningAreas, isEmpty);
+    expect(
+      controller.localRadarAlertStatusNote(runtime),
+      startsWith('Warning areas paused'),
+    );
+    expect(controller.localRadarAlertAtTap(runtime, tornadoSpot), isNull);
+    areas.calls.clear();
+    await controller.refreshLocalRadarAlertOverlaysFor(runtime);
+    expect(areas.calls, <String>['areas_hazards']);
+    expect(controller.localRadarAlertAtTap(runtime, watchSpot)?.id, 'urn:oid:watch');
+    expect(controller.localRadarAlertAtTap(runtime, tornadoSpot), isNull);
+  });
+
+  // FB Changed (20261228): a cancelled refresh leaves the old box alert areas
+  // and frames in place until the last layer finishes, so no half-written area
+  // state shows on a tap.
+  test('a cancelled alert refresh leaves no half-written box areas', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_box_atomic');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    controller.setVisibleLayoutPage(0);
+    final loader = _FakeAlertLoader();
+    final areas = _FakeAlertAreas();
+    controller.setLocationClientsForTest(
+      images: loader,
+      nwsRadar: _FakeNwsRadar(),
+      nexrad: _FakeNexrad(),
+      alertAreas: areas,
+    );
+    final runtime = _nexradRuntime(controller);
+    areas.warningAreas = <WeatherAlert>[
+      _areaAlert(
+        'urn:oid:tor',
+        'Tornado Warning',
+        const LatLngBounds(
+          south: 33.4,
+          west: -100.4,
+          north: 33.8,
+          east: -100.0,
+        ),
+      ),
+    ];
+    areas.hazardAreas = <WeatherAlert>[
+      _areaAlert(
+        'urn:oid:watch',
+        'Flood Watch',
+        const LatLngBounds(
+          south: 37.0,
+          west: -95.4,
+          north: 37.4,
+          east: -95.0,
+        ),
+      ),
+    ];
+    await controller.pollLocalRadarFor(runtime);
+    final oldWarnings = runtime.localRadarWarnings;
+    final oldHazards = runtime.localRadarHazards;
+    final oldWarningAreas = runtime.localRadarWarningAreas;
+    final oldHazardAreas = runtime.localRadarHazardAreas;
+    expect(oldWarnings, isNotNull);
+    expect(oldHazards, isNotNull);
+    expect(oldWarningAreas, isNotEmpty);
+    expect(oldHazardAreas, isNotEmpty);
+    const tornadoSpot = LatLng(33.6, -100.2);
+    const watchSpot = LatLng(37.2, -95.2);
+
+    final gate = Completer<void>();
+    areas.hazardGate = gate;
+    areas.failIds.add('areas_warnings');
+    areas.calls.clear();
+    final pending = controller.refreshLocalRadarAlertOverlaysFor(runtime);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(areas.calls, <String>['areas_warnings', 'areas_hazards']);
+    // The failed warning areas and the held hazards load have written nothing
+    // yet, so the old box areas stay tappable until the refresh ends.
+    expect(identical(runtime.localRadarWarnings, oldWarnings), isTrue);
+    expect(identical(runtime.localRadarHazards, oldHazards), isTrue);
+    expect(
+      identical(runtime.localRadarWarningAreas, oldWarningAreas),
+      isTrue,
+    );
+    expect(identical(runtime.localRadarHazardAreas, oldHazardAreas), isTrue);
+    expect(
+      controller.localRadarAlertAtTap(runtime, tornadoSpot)?.id,
+      'urn:oid:tor',
+    );
+    expect(controller.localRadarAlertStatusNote(runtime), isNull);
+    gate.complete();
+    areas.hazardGate = null;
+    await pending;
+    expect(runtime.localRadarWarnings, isNull);
+    expect(runtime.localRadarWarningAreas, isEmpty);
+    expect(runtime.localRadarHazards, isNotNull);
+    expect(runtime.localRadarHazardAreas, isNotEmpty);
+    expect(controller.localRadarAlertAtTap(runtime, tornadoSpot), isNull);
+    expect(controller.localRadarAlertAtTap(runtime, watchSpot)?.id, 'urn:oid:watch');
+    expect(
+      controller.localRadarAlertStatusNote(runtime),
+      'Warning areas failed to load',
+    );
+  });
+
+  // FB Changed (20261228): a tap on a box alert area away from the tile point
+  // opens that alert's details in the tile and the large view. The dialog
+  // follows the loaded box areas, so a layer switch off turns it into the empty
+  // alert list.
+  testWidgets('a tap on a box alert area away from the point opens its details', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_box_dialog');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    final runtime = controller.locationRuntimeForTile(_localTile);
+    const bounds = LatLngBounds(
+      south: 33.1,
+      west: -100.7,
+      north: 37.9,
+      east: -94.3,
+    );
+    runtime.localRadarFeed.frames = <ImageFrame>[_frame()];
+    runtime.localRadarFeed.bounds = bounds;
+    runtime.localRadarSourceId = 'noaa_l2_ktlx';
+    runtime.localRadarWarnings = _frame();
+    runtime.localRadarHazards = _frame();
+    runtime.localRadarWarningAreas = <WeatherAlert>[
+      _areaAlert(
+        'urn:oid:tor',
+        'Tornado Warning',
+        const LatLngBounds(
+          south: 33.4,
+          west: -100.4,
+          north: 33.8,
+          east: -100.0,
+        ),
+      ),
+    ];
+    runtime.localRadarHazardAreas = <WeatherAlert>[
+      WeatherAlert(
+        id: 'urn:oid:watch',
+        title: 'Flood Watch',
+        severity: 'Unknown',
+        source: 'NWS',
+        event: 'Flood Watch',
+        sent: DateTime.utc(2026, 12, 28, 12),
+        url: 'https://api.weather.gov/alerts/urn:oid:watch',
+        areas: <WeatherAlertArea>[
+          WeatherAlertArea(<List<LatLng>>[
+            <LatLng>[
+              const LatLng(37.0, -95.4),
+              const LatLng(37.0, -95.0),
+              const LatLng(37.4, -95.0),
+              const LatLng(37.4, -95.4),
+            ],
+          ]),
+        ],
+      ),
+    ];
+    const tornadoSpot = LatLng(33.6, -100.2);
+    const watchSpot = LatLng(37.2, -95.2);
+    final mapTap = find.byKey(const ValueKey<String>('local-radar-map-tap'));
+    final largeView = find.text(
+      'Live view. Press Esc or click outside to close.',
+    );
+
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    // The location alert list is empty, so only the box areas give the alert.
+    expect(runtime.alerts, isEmpty);
+    await tester.tapAt(_mapScreenPoint(tester, mapTap, bounds, watchSpot));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDetailDialog), findsOneWidget);
+    expect(find.text('Flood Watch'), findsWidgets);
+    expect(find.text('Open official page'), findsOneWidget);
+    expect(largeView, findsNothing);
+
+    // The open dialog follows the box areas: turning the hazards layer off
+    // removes the alert, so the dialog shows the empty alert list.
+    await tester.runAsync(
+      () => controller.updateProfile(showLocalRadarAlertHazards: false),
+    );
+    await tester.pump();
+    expect(find.byType(AlertDetailDialog), findsNothing);
+    expect(find.byType(AlertListDialog), findsOneWidget);
+    expect(find.text('Active alerts (0)'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('alerts-dialog-close')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertListDialog), findsNothing);
+
+    // The warning box area opens its details in the tile too.
+    await tester.tapAt(_mapScreenPoint(tester, mapTap, bounds, tornadoSpot));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDetailDialog), findsOneWidget);
+    expect(find.text('Tornado Warning'), findsWidgets);
+    await tester.tap(find.byKey(const Key('alert-detail-close')));
+    await tester.pumpAndSettle();
+
+    // The large view tap on a box alert area opens its details as well.
+    await tester.tap(find.byTooltip('Open large Local radar view'));
+    await tester.pumpAndSettle();
+    final largeMapTap = mapTap.last;
+    await tester.tapAt(_mapScreenPoint(tester, largeMapTap, bounds, tornadoSpot));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDetailDialog), findsOneWidget);
+    expect(find.text('Tornado Warning'), findsWidgets);
+    await tester.tap(find.byKey(const Key('alert-detail-close')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261228): the drawn map layers do not split by the short-fuse
+  // name rule. The hazards layer draws short-fuse warnings too, and the
+  // warnings layer draws Snow Squall warnings. A box area is tappable when its
+  // alert is in a shown layer list, so both cases follow the map.
+  test('box alert areas follow the layer lists, not the event names', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_box_layers');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    controller.setVisibleLayoutPage(0);
+    final areas = _FakeAlertAreas();
+    controller.setLocationClientsForTest(
+      images: _FakeAlertLoader(),
+      nwsRadar: _FakeNwsRadar(),
+      nexrad: _FakeNexrad(),
+      alertAreas: areas,
+    );
+    final runtime = _nexradRuntime(controller);
+    areas.warningAreas = <WeatherAlert>[
+      _areaAlert(
+        'urn:oid:sq',
+        'Snow Squall Warning',
+        const LatLngBounds(
+          south: 33.4,
+          west: -100.4,
+          north: 33.8,
+          east: -100.0,
+        ),
+      ),
+    ];
+    areas.hazardAreas = <WeatherAlert>[
+      _areaAlert(
+        'urn:oid:ffw',
+        'Flash Flood Warning',
+        const LatLngBounds(
+          south: 37.0,
+          west: -95.4,
+          north: 37.4,
+          east: -95.0,
+        ),
+      ),
+    ];
+    // A zone based Flash Flood Warning at the location point has no polygon of
+    // its own; the hazards box area gives it a tappable polygon.
+    final fullFfw = WeatherAlert(
+      id: 'urn:oid:ffw',
+      title: 'Flash Flood Warning',
+      severity: 'Severe',
+      source: 'NWS',
+      event: 'Flash Flood Warning',
+      sent: DateTime.utc(2026, 12, 28, 13),
+      description: 'Full flood text.',
+    );
+    runtime.alerts = <WeatherAlert>[fullFfw];
+    await controller.pollLocalRadarFor(runtime);
+    const squallSpot = LatLng(33.6, -100.2);
+    const floodSpot = LatLng(37.2, -95.2);
+    expect(
+      controller.localRadarAlertAtTap(runtime, squallSpot)?.id,
+      'urn:oid:sq',
+    );
+    expect(controller.localRadarAlertAtTap(runtime, floodSpot), same(fullFfw));
+
+    // With the hazards layer off, the Snow Squall area on the warnings layer
+    // stays tappable and the hazards box area does not.
+    await controller.updateProfile(showLocalRadarAlertHazards: false);
+    expect(
+      controller.localRadarAlertAtTap(runtime, squallSpot)?.id,
+      'urn:oid:sq',
+    );
+    expect(controller.localRadarAlertAtTap(runtime, floodSpot), isNull);
+    expect(
+      controller.localRadarAlertAreaById(runtime, 'urn:oid:sq')?.id,
+      'urn:oid:sq',
+    );
+    expect(controller.localRadarAlertAreaById(runtime, 'urn:oid:ffw'), isNull);
+
+    // With the warnings layer off and the hazards layer on, the Flash Flood
+    // Warning area on the hazards layer is tappable, and the Snow Squall area
+    // is not.
+    await controller.updateProfile(
+      showLocalRadarAlertHazards: true,
+      showLocalRadarAlertWarnings: false,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(runtime.localRadarWarningAreas, isEmpty);
+    expect(runtime.localRadarHazards, isNotNull);
+    expect(controller.localRadarAlertAtTap(runtime, floodSpot), same(fullFfw));
+    expect(controller.localRadarAlertAtTap(runtime, squallSpot), isNull);
+    expect(controller.localRadarAlertAreaById(runtime, 'urn:oid:sq'), isNull);
+    expect(
+      controller.localRadarAlertAreaById(runtime, 'urn:oid:ffw')?.id,
+      'urn:oid:ffw',
+    );
+  });
+
+  // FB Changed (20261228): the box alert areas clear with a failed WMS layer
+  // frame and with a location change, so no stale area stays tappable.
+  test('box alert areas clear on a location change and a failed layer frame',
+      () async {
+    final support = Directory.systemTemp.createTempSync('tempest_box_clear');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    controller.setVisibleLayoutPage(0);
+    final loader = _FakeAlertLoader();
+    final areas = _FakeAlertAreas();
+    controller.setLocationClientsForTest(
+      images: loader,
+      nwsRadar: _FakeNwsRadar(),
+      nexrad: _FakeNexrad(),
+      alertAreas: areas,
+    );
+    final runtime = _nexradRuntime(controller);
+    areas.warningAreas = <WeatherAlert>[
+      _areaAlert(
+        'urn:oid:tor',
+        'Tornado Warning',
+        const LatLngBounds(
+          south: 33.4,
+          west: -100.4,
+          north: 33.8,
+          east: -100.0,
+        ),
+      ),
+    ];
+    areas.hazardAreas = <WeatherAlert>[
+      _areaAlert(
+        'urn:oid:watch',
+        'Flood Watch',
+        const LatLngBounds(
+          south: 37.0,
+          west: -95.4,
+          north: 37.4,
+          east: -95.0,
+        ),
+      ),
+    ];
+    await controller.pollLocalRadarFor(runtime);
+    expect(runtime.localRadarWarningAreas, isNotEmpty);
+    expect(runtime.localRadarHazardAreas, isNotEmpty);
+    const tornadoSpot = LatLng(33.6, -100.2);
+    const watchSpot = LatLng(37.2, -95.2);
+
+    // A failed warning frame stops before the area fetch and clears both the
+    // warning frame and its box areas.
+    loader.failIds.add('nws_alert_warnings');
+    areas.calls.clear();
+    await controller.pollLocalRadarFor(runtime);
+    expect(areas.calls, <String>['areas_hazards']);
+    expect(runtime.localRadarWarnings, isNull);
+    expect(runtime.localRadarWarningAreas, isEmpty);
+    expect(runtime.localRadarHazardAreas, isNotEmpty);
+    expect(controller.localRadarAlertAtTap(runtime, tornadoSpot), isNull);
+    expect(
+      controller.localRadarAlertAtTap(runtime, watchSpot)?.id,
+      'urn:oid:watch',
+    );
+    expect(controller.localRadarAlertAreaById(runtime, 'urn:oid:tor'), isNull);
+
+    // A location change clears the frames, the box areas and the source id.
+    runtime.clearForLocationChange();
+    expect(runtime.localRadarWarnings, isNull);
+    expect(runtime.localRadarHazards, isNull);
+    expect(runtime.localRadarWarningAreas, isEmpty);
+    expect(runtime.localRadarHazardAreas, isEmpty);
+    expect(controller.localRadarAlertAtTap(runtime, watchSpot), isNull);
+    expect(
+      controller.localRadarAlertAreaById(runtime, 'urn:oid:watch'),
+      isNull,
+    );
+  });
+
+  // FB Changed (20261228): a zone based alert with no polygon of its own is
+  // resolved to its affected zone shapes per layer, so it is tappable where
+  // the zone is drawn, away from the location point. The layer switches stay
+  // the guard: a layer resolves only the alerts it can draw.
+  test('zone based alerts become tappable through their zone shapes',
+      () async {
+    final support = Directory.systemTemp.createTempSync('tempest_zone_tap');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    controller.setVisibleLayoutPage(0);
+    final areas = _FakeAlertAreas();
+    final zones = _FakeZones();
+    controller.setLocationClientsForTest(
+      images: _FakeAlertLoader(),
+      nwsRadar: _FakeNwsRadar(),
+      nexrad: _FakeNexrad(),
+      alertAreas: areas,
+      zones: zones,
+    );
+    final runtime = _nexradRuntime(controller);
+    const advisoryBox = LatLngBounds(
+      south: 36.6,
+      west: -96.2,
+      north: 37.2,
+      east: -95.4,
+    );
+    const countyBox = LatLngBounds(
+      south: 35.0,
+      west: -99.6,
+      north: 35.6,
+      east: -99.0,
+    );
+    const tornadoBox = LatLngBounds(
+      south: 33.4,
+      west: -100.4,
+      north: 33.8,
+      east: -100.0,
+    );
+    const ownBox = LatLngBounds(
+      south: 34.2,
+      west: -98.4,
+      north: 34.6,
+      east: -98.0,
+    );
+    const watchBox = LatLngBounds(
+      south: 37.0,
+      west: -95.4,
+      north: 37.4,
+      east: -95.0,
+    );
+    zones.shapes['forecast/PAZ057'] = _zoneShape(advisoryBox);
+    zones.shapes['county/PAC101'] = _zoneShape(countyBox);
+    zones.shapes['forecast/PAZ058'] = _zoneShape(tornadoBox);
+    zones.shapes['forecast/PAZ099'] = _zoneShape(ownBox);
+    zones.shapes['forecast/PAZ100'] = _zoneShape(watchBox);
+    final advisory = _zoneAlert(
+      'urn:oid:adv',
+      'Winter Weather Advisory',
+      <String>['forecast/PAZ057', 'county/PAC101'],
+    );
+    final tornado = _zoneAlert(
+      'urn:oid:tor',
+      'Tornado Warning',
+      <String>['forecast/PAZ058'],
+    );
+    // own: the feed already gave it a polygon.
+    final own = WeatherAlert(
+      id: 'urn:oid:own',
+      title: 'Flood Watch',
+      severity: 'Moderate',
+      source: 'NWS',
+      event: 'Flood Watch',
+      zones: <String>['forecast/PAZ099'],
+      areas: _zoneShape(ownBox),
+    );
+    // boxedWatch: the hazards box area gives this alert its polygon.
+    final boxedWatch = _zoneAlert(
+      'urn:oid:boxed',
+      'Flood Watch',
+      <String>['forecast/PAZ100'],
+    );
+    runtime.alerts = <WeatherAlert>[advisory, tornado, own, boxedWatch];
+    areas.hazardAreas = <WeatherAlert>[
+      _areaAlert('urn:oid:boxed', 'Flood Watch', watchBox),
+    ];
+    await controller.pollLocalRadarFor(runtime);
+
+    // The warnings layer resolves only the short fuse warning zone, and the
+    // hazards layer resolves every remaining zone alert. An alert with its own
+    // polygon or with a shown box polygon is not resolved again.
+    expect(zones.calls, <String>[
+      'forecast/PAZ058',
+      'forecast/PAZ057,county/PAC101,forecast/PAZ058',
+    ]);
+    expect(runtime.localRadarWarningAreas, hasLength(1));
+    expect(runtime.localRadarWarningAreas.single.id, 'urn:oid:tor');
+    expect(runtime.localRadarWarningAreas.single.areas, hasLength(1));
+    expect(runtime.localRadarHazardAreas, hasLength(3));
+    expect(
+      runtime.localRadarHazardAreas.map((alert) => alert.id),
+      <String>['urn:oid:boxed', 'urn:oid:adv', 'urn:oid:tor'],
+    );
+    expect(runtime.localRadarHazardAreas[1].zones, <String>[
+      'forecast/PAZ057',
+      'county/PAC101',
+    ]);
+    expect(runtime.localRadarHazardAreas[1].areas, hasLength(2));
+    // The location alert list keeps the full alerts with no shapes added.
+    expect(advisory.areas, isEmpty);
+    expect(tornado.areas, isEmpty);
+
+    // Taps away from the tile point find the full location alert through the
+    // resolved zone shapes.
+    const advisorySpot = LatLng(36.9, -95.8);
+    const countySpot = LatLng(35.3, -99.3);
+    const tornadoSpot = LatLng(33.6, -100.2);
+    const ownSpot = LatLng(34.4, -98.2);
+    const watchSpot = LatLng(37.2, -95.2);
+    expect(
+      controller.localRadarAlertAtTap(runtime, advisorySpot),
+      same(advisory),
+    );
+    expect(
+      controller.localRadarAlertAtTap(runtime, countySpot),
+      same(advisory),
+    );
+    expect(
+      controller.localRadarAlertAtTap(runtime, tornadoSpot),
+      same(tornado),
+    );
+    expect(controller.localRadarAlertAtTap(runtime, ownSpot), same(own));
+    expect(
+      controller.localRadarAlertAtTap(runtime, watchSpot),
+      same(boxedWatch),
+    );
+    expect(
+      controller.localRadarAlertAtTap(runtime, const LatLng(35.5, -97.5)),
+      isNull,
+    );
+    expect(
+      controller.localRadarAlertAreaById(runtime, 'urn:oid:adv')?.areas,
+      hasLength(2),
+    );
+    expect(
+      controller.localRadarAlertAreaById(runtime, 'urn:oid:tor')?.areas,
+      hasLength(1),
+    );
+
+    // With the hazards layer off, the zone shapes of that layer clear at once
+    // and the warning layer zone alert stays tappable.
+    zones.calls.clear();
+    await controller.updateProfile(showLocalRadarAlertHazards: false);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(zones.calls, isEmpty);
+    expect(runtime.localRadarHazardAreas, isEmpty);
+    expect(runtime.localRadarWarningAreas, hasLength(1));
+    expect(controller.localRadarAlertAtTap(runtime, advisorySpot), isNull);
+    expect(controller.localRadarAlertAtTap(runtime, watchSpot), isNull);
+    expect(
+      controller.localRadarAlertAtTap(runtime, tornadoSpot),
+      same(tornado),
+    );
+    expect(controller.localRadarAlertAreaById(runtime, 'urn:oid:adv'), isNull);
+    expect(
+      controller.localRadarAlertAreaById(runtime, 'urn:oid:tor')?.id,
+      'urn:oid:tor',
+    );
+
+    // With the warnings layer off and the hazards layer on, the hazards layer
+    // resolves every zone alert again.
+    zones.calls.clear();
+    await controller.updateProfile(
+      showLocalRadarAlertHazards: true,
+      showLocalRadarAlertWarnings: false,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(runtime.localRadarWarningAreas, isEmpty);
+    expect(runtime.localRadarHazards, isNotNull);
+    expect(zones.calls, <String>[
+      'forecast/PAZ057,county/PAC101,forecast/PAZ058',
+    ]);
+    expect(
+      controller.localRadarAlertAtTap(runtime, advisorySpot),
+      same(advisory),
+    );
+    expect(
+      controller.localRadarAlertAtTap(runtime, tornadoSpot),
+      same(tornado),
+    );
+    expect(
+      controller.localRadarAlertAtTap(runtime, watchSpot),
+      same(boxedWatch),
+    );
+
+    // With both layers off the zone shapes clear and nothing is tappable.
+    await controller.updateProfile(showLocalRadarAlertHazards: false);
+    expect(runtime.localRadarHazardAreas, isEmpty);
+    expect(runtime.localRadarWarningAreas, isEmpty);
+    expect(controller.localRadarAlertAtTap(runtime, advisorySpot), isNull);
+    expect(controller.localRadarAlertAreaById(runtime, 'urn:oid:adv'), isNull);
+  });
+
+  // FB Changed (20261228): the existing busy, pause and failure guards cover
+  // the zone resolution too. A failed zone lookup keeps the layer without that
+  // shape, a busy refresh changes nothing, and a zone rate limit pauses the
+  // layer through the same layer pause key.
+  test('zone resolution keeps the busy, pause and failure guards', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_zone_guard');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    controller.setVisibleLayoutPage(0);
+    final loader = _FakeAlertLoader();
+    final areas = _FakeAlertAreas();
+    final zones = _FakeZones();
+    controller.setLocationClientsForTest(
+      images: loader,
+      nwsRadar: _FakeNwsRadar(),
+      nexrad: _FakeNexrad(),
+      alertAreas: areas,
+      zones: zones,
+    );
+    final runtime = _nexradRuntime(controller);
+    const advisoryBox = LatLngBounds(
+      south: 36.6,
+      west: -96.2,
+      north: 37.2,
+      east: -95.4,
+    );
+    const advisorySpot = LatLng(36.9, -95.8);
+    zones.shapes['forecast/PAZ057'] = _zoneShape(advisoryBox);
+    final advisory = _zoneAlert(
+      'urn:oid:adv',
+      'Winter Weather Advisory',
+      <String>['forecast/PAZ057'],
+    );
+    runtime.alerts = <WeatherAlert>[advisory];
+
+    // A failed zone lookup keeps both frames and leaves the alert without a
+    // tappable shape. The layer reports no failure note.
+    zones.failZones.add('forecast/PAZ057');
+    await controller.pollLocalRadarFor(runtime);
+    expect(runtime.localRadarHazards, isNotNull);
+    expect(runtime.localRadarWarnings, isNotNull);
+    expect(runtime.localRadarHazardAreas, isEmpty);
+    expect(runtime.localRadarWarningAreas, isEmpty);
+    expect(controller.localRadarAlertAtTap(runtime, advisorySpot), isNull);
+    expect(controller.localRadarAlertStatusNote(runtime), isNull);
+
+    // The next refresh after the zone comes back resolves it again.
+    zones.failZones.clear();
+    await controller.refreshLocalRadarAlertOverlaysFor(runtime);
+    expect(runtime.localRadarHazardAreas, hasLength(1));
+    final oldHazardAreas = runtime.localRadarHazardAreas;
+    final oldHazards = runtime.localRadarHazards;
+    expect(
+      controller.localRadarAlertAtTap(runtime, advisorySpot),
+      same(advisory),
+    );
+
+    // A busy refresh changes nothing: the old shapes stay tappable and a
+    // timer tick during it starts no layer, image or zone call. The busy
+    // guard lives in the timer and radar poll callers.
+    final gate = Completer<void>();
+    zones.gate = gate;
+    zones.calls.clear();
+    loader.calls.clear();
+    areas.calls.clear();
+    final pending = controller.refreshLocalRadarAlertOverlaysFor(runtime);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(runtime.localRadarAlertsBusy, isTrue);
+    final busyZones = zones.calls.length;
+    final busyLoader = loader.calls.length;
+    final busyAreas = areas.calls.length;
+    await controller.pollLocalRadarAlertOverlays();
+    expect(zones.calls, hasLength(busyZones));
+    expect(loader.calls, hasLength(busyLoader));
+    expect(areas.calls, hasLength(busyAreas));
+    expect(identical(runtime.localRadarHazardAreas, oldHazardAreas), isTrue);
+    expect(identical(runtime.localRadarHazards, oldHazards), isTrue);
+    expect(
+      controller.localRadarAlertAtTap(runtime, advisorySpot),
+      same(advisory),
+    );
+    gate.complete();
+    zones.gate = null;
+    await pending;
+    expect(runtime.localRadarAlertsBusy, isFalse);
+    expect(
+      controller.localRadarAlertAtTap(runtime, advisorySpot),
+      same(advisory),
+    );
+
+    // A zone rate limit pauses the hazards layer through the existing layer
+    // pause key: the frame and the resolved zone shapes clear, the note names
+    // the paused layer, and the next refresh skips the paused layer.
+    zones.rateLimited = true;
+    loader.calls.clear();
+    areas.calls.clear();
+    zones.calls.clear();
+    await controller.pollLocalRadarFor(runtime);
+    expect(runtime.localRadarHazards, isNull);
+    expect(runtime.localRadarHazardAreas, isEmpty);
+    expect(runtime.localRadarWarnings, isNotNull);
+    expect(controller.localRadarAlertAtTap(runtime, advisorySpot), isNull);
+    final note = controller.localRadarAlertStatusNote(runtime);
+    expect(note, isNotNull);
+    expect(
+      RegExp(
+        r'^Watch and advisory areas paused · retry \d{2}:\d{2}$',
+      ).hasMatch(note!),
+      isTrue,
+    );
+    loader.calls.clear();
+    areas.calls.clear();
+    zones.calls.clear();
+    await controller.refreshLocalRadarAlertOverlaysFor(runtime);
+    expect(loader.calls, <String>['nws_alert_warnings']);
+    expect(areas.calls, <String>['areas_warnings']);
+    expect(zones.calls, isEmpty);
+    expect(runtime.localRadarHazards, isNull);
+    expect(runtime.localRadarHazardAreas, isEmpty);
+    expect(controller.localRadarAlertAtTap(runtime, advisorySpot), isNull);
+  });
+
+  // FB Changed (20261228): the warnings raster draws Snow Squall warnings, so
+  // a zone based Snow Squall Warning resolves on the warnings layer when only
+  // that layer is on.
+  test('a zone based Snow Squall Warning resolves on the warnings layer',
+      () async {
+    final support = Directory.systemTemp.createTempSync('tempest_squall_zone');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    controller.setVisibleLayoutPage(0);
+    final zones = _FakeZones();
+    controller.setLocationClientsForTest(
+      images: _FakeAlertLoader(),
+      nwsRadar: _FakeNwsRadar(),
+      nexrad: _FakeNexrad(),
+      alertAreas: _FakeAlertAreas(),
+      zones: zones,
+    );
+    final runtime = _nexradRuntime(controller);
+    const squallBox = LatLngBounds(
+      south: 34.0,
+      west: -98.2,
+      north: 34.4,
+      east: -97.8,
+    );
+    const squallSpot = LatLng(34.2, -98.0);
+    zones.shapes['forecast/PAZ077'] = _zoneShape(squallBox);
+    final squall = _zoneAlert(
+      'urn:oid:sq',
+      'Snow Squall Warning',
+      <String>['forecast/PAZ077'],
+    );
+    runtime.alerts = <WeatherAlert>[squall];
+    await controller.updateProfile(showLocalRadarAlertHazards: false);
+    await controller.pollLocalRadarFor(runtime);
+    expect(zones.calls, <String>['forecast/PAZ077']);
+    expect(runtime.localRadarWarningAreas, hasLength(1));
+    expect(runtime.localRadarHazardAreas, isEmpty);
+    expect(controller.localRadarAlertAtTap(runtime, squallSpot), same(squall));
+    expect(
+      controller.localRadarAlertAreaById(runtime, 'urn:oid:sq')?.id,
+      'urn:oid:sq',
+    );
+  });
+
+  // FB Changed (20261228): a tap on a resolved zone area away from the point
+  // opens the full alert details, with the location alert text.
+  testWidgets('a tap on a resolved zone area opens the zone alert details', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_zone_dialog');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    final runtime = controller.locationRuntimeForTile(_localTile);
+    const bounds = LatLngBounds(
+      south: 33.1,
+      west: -100.7,
+      north: 37.9,
+      east: -94.3,
+    );
+    runtime.localRadarFeed.frames = <ImageFrame>[_frame()];
+    runtime.localRadarFeed.bounds = bounds;
+    runtime.localRadarSourceId = 'noaa_l2_ktlx';
+    runtime.localRadarHazards = _frame();
+    const advisoryBox = LatLngBounds(
+      south: 36.6,
+      west: -96.2,
+      north: 37.2,
+      east: -95.4,
+    );
+    final advisory = _zoneAlert(
+      'urn:oid:adv',
+      'Winter Weather Advisory',
+      <String>['forecast/PAZ057'],
+    );
+    runtime.alerts = <WeatherAlert>[advisory];
+    // FB Changed (20261228): the layer list copy now comes from
+    // WeatherAlert.withAreas, so the test copy helper is no longer needed.
+    runtime.localRadarHazardAreas = <WeatherAlert>[
+      advisory.withAreas(_zoneShape(advisoryBox)),
+    ];
+    const advisorySpot = LatLng(36.9, -95.8);
+    final mapTap = find.byKey(const ValueKey<String>('local-radar-map-tap'));
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    await tester.tapAt(_mapScreenPoint(tester, mapTap, bounds, advisorySpot));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDetailDialog), findsOneWidget);
+    expect(find.text('Winter Weather Advisory'), findsWidgets);
+    expect(
+      find.text('Alert text for Winter Weather Advisory.'),
+      findsOneWidget,
+    );
+    expect(find.text('Take care.'), findsOneWidget);
+    expect(
+      find.text('Live view. Press Esc or click outside to close.'),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const Key('alert-detail-close')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDetailDialog), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

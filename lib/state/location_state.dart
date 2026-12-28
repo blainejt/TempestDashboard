@@ -111,6 +111,11 @@ class LocationRuntime {
   // local radar of this location. Null means no overlay or the setting is off.
   ImageFrame? localRadarWarnings;
   ImageFrame? localRadarHazards;
+  // FB Changed (20261228): the alerts with their polygons across the whole
+  // local radar box, one list per alert layer, loaded with the layer frame. The
+  // tap lookup uses these for areas away from the tile point.
+  List<WeatherAlert> localRadarWarningAreas = <WeatherAlert>[];
+  List<WeatherAlert> localRadarHazardAreas = <WeatherAlert>[];
   // FB Changed (20261228): when the last load of each alert layer failed or
   // was paused. Null after a good load, so the tile can tell a failed layer
   // from one that is still loading. The tile and the large view read these
@@ -177,6 +182,10 @@ class LocationRuntime {
     // FB Changed (20261228): drop the alert overlays with the old point.
     localRadarWarnings = null;
     localRadarHazards = null;
+    // FB Changed (20261228): drop the box alert area polygons with the old
+    // point.
+    localRadarWarningAreas = <WeatherAlert>[];
+    localRadarHazardAreas = <WeatherAlert>[];
     // FB Changed (20261228): drop the alert failure times with the old point.
     localRadarWarningsFailedAt = null;
     localRadarHazardsFailedAt = null;

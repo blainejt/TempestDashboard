@@ -2,6 +2,8 @@
 // FB Changed (20261212): added this test. It checks that the alert issue time
 // and the official https link are kept for the alert tile.
 
+// FB Changed (20261228): Completer for the shared zone request test.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +15,9 @@ import 'package:http/testing.dart';
 import 'package:tempest_dashboard/data/sources/alerts.dart';
 // import 'package:tempest_console/data/sources/registry.dart';
 import 'package:tempest_dashboard/data/sources/registry.dart';
+// FB Changed (20261228): the alert area client test checks the rate limit
+// error type.
+import 'package:tempest_dashboard/core/rate_limit.dart';
 
 void main() {
   const point = LatLng(40.0, -75.0);
@@ -575,5 +580,887 @@ void main() {
     );
     expect(alertIsShortFuseWarning(alertOf('a6', 'Flood Watch')), isFalse);
     expect(alertIsShortFuseWarning(alertOf('a7', 'Wind Advisory')), isFalse);
+  });
+
+  // FB Changed (20261228): the warnings raster draws Snow Squall warnings too,
+  // so the zone resolution treats Snow Squall as a warnings layer event while
+  // the old short-fuse rule stays the same.
+  test('Snow Squall warnings use the warnings layer events', () {
+    final squall = WeatherAlert(
+      id: 'sq',
+      title: 'Snow Squall Warning',
+      severity: 'Severe',
+      source: 'NWS',
+      event: 'Snow Squall Warning',
+    );
+    expect(alertIsNwsWarningsLayerEvent(squall), isTrue);
+    expect(alertIsShortFuseWarning(squall), isFalse);
+    final tornado = WeatherAlert(
+      id: 'tor',
+      title: 'Tornado Warning',
+      severity: 'Severe',
+      source: 'NWS',
+      event: 'Tornado Warning',
+    );
+    expect(alertIsNwsWarningsLayerEvent(tornado), isTrue);
+    final watch = WeatherAlert(
+      id: 'watch',
+      title: 'Flood Watch',
+      severity: 'Moderate',
+      source: 'NWS',
+      event: 'Flood Watch',
+    );
+    expect(alertIsNwsWarningsLayerEvent(watch), isFalse);
+  });
+
+  // FB Changed (20261228): the alert area query addresses the two official
+  // NOAA watch, warning and advisory layers with the radar box, simplified
+  // geometry and one page of results.
+  test('the NWS alert area query uses the official layers and the radar box',
+      () {
+    const box = LatLngBounds(
+      south: 33.1,
+      west: -100.7,
+      north: 37.9,
+      east: -94.3,
+    );
+    final warnings = nwsAlertAreasUri(box, shortFuse: true);
+    expect(warnings.toString(), startsWith('$nwsAlertAreasBaseUrl/0/query?'));
+    expect(warnings.host, 'mapservices.weather.noaa.gov');
+    expect(warnings.queryParameters['geometry'], '-100.7,33.1,-94.3,37.9');
+    expect(warnings.queryParameters['geometryType'], 'esriGeometryEnvelope');
+    expect(warnings.queryParameters['inSR'], '4326');
+    expect(warnings.queryParameters['outSR'], '4326');
+    expect(
+      warnings.queryParameters['spatialRel'],
+      'esriSpatialRelIntersects',
+    );
+    expect(warnings.queryParameters['outFields'], contains('cap_id'));
+    expect(warnings.queryParameters['outFields'], contains('prod_type'));
+    expect(warnings.queryParameters['returnGeometry'], 'true');
+    expect(warnings.queryParameters['maxAllowableOffset'], '0.01');
+    expect(warnings.queryParameters['geometryPrecision'], '3');
+    expect(warnings.queryParameters['f'], 'geojson');
+    expect(warnings.queryParameters['resultOffset'], '0');
+    expect(warnings.queryParameters['resultRecordCount'], '4000');
+
+    final hazards = nwsAlertAreasUri(box, shortFuse: false, offset: 8000);
+    expect(hazards.toString(), startsWith('$nwsAlertAreasBaseUrl/1/query?'));
+    expect(hazards.queryParameters['resultOffset'], '8000');
+  });
+
+  // FB Changed (20261228): the alert area parser merges the zone features of
+  // one alert into one alert with every polygon, normalizes wrapped names,
+  // keeps the office sender and ignores bad features.
+  test('the NWS alert areas merge zone features and keep the sender', () {
+    Map<String, dynamic> rect(
+      double south,
+      double west,
+      double north,
+      double east,
+    ) {
+      return <String, dynamic>{
+        'type': 'Polygon',
+        'coordinates': <dynamic>[
+          <dynamic>[
+            <dynamic>[west, south],
+            <dynamic>[east, south],
+            <dynamic>[east, north],
+            <dynamic>[west, north],
+            <dynamic>[west, south],
+          ],
+        ],
+      };
+    }
+
+    Map<String, dynamic> feature(
+      String capId,
+      String product,
+      Map<String, dynamic>? geometry, {
+      String? url,
+      String? issuance,
+      String? ends,
+      String? expiration,
+      String? wfo,
+    }) {
+      return <String, dynamic>{
+        'type': 'Feature',
+        'geometry': geometry,
+        'properties': <String, dynamic>{
+          'cap_id': capId,
+          'prod_type': product,
+          'url': url,
+          'issuance': issuance,
+          'ends': ends,
+          'expiration': expiration,
+          'wfo': wfo,
+        },
+      };
+    }
+
+    final features = <Object?>[
+      feature(
+        'urn:oid:watch',
+        'Flood Watch',
+        rect(35.0, -98.0, 35.5, -97.5),
+        url: 'https://api.weather.gov/alerts/urn:oid:watch',
+        issuance: '2026-12-28T11:33:00-05:00',
+        ends: ' ',
+        expiration: '2026-12-29T06:00:00-05:00',
+        wfo: 'KPHI',
+      ),
+      feature(
+        'urn:oid:watch',
+        'Flood Watch',
+        rect(35.5, -98.0, 36.0, -97.5),
+      ),
+      feature(
+        'urn:oid:ffw',
+        'Flash Flood Warning',
+        rect(36.0, -97.0, 36.2, -96.8),
+        url: 'http://not-secure.example/alert',
+        ends: '2026-12-28T15:00:00Z',
+      ),
+      feature(
+        'urn:oid:wrap',
+        'Coastal Flood\nWatch',
+        rect(36.5, -97.0, 36.6, -96.9),
+      ),
+      feature('urn:oid:none', 'Wind Advisory', null),
+      feature('urn:oid:bad', '  ', rect(36.0, -97.0, 36.1, -96.9)),
+    ];
+
+    final alerts = mergeNwsAlertAreas(features);
+    expect(alerts.map((alert) => alert.id), <String>[
+      'urn:oid:watch',
+      'urn:oid:ffw',
+      'urn:oid:wrap',
+    ]);
+    final watch = alerts.first;
+    expect(watch.title, 'Flood Watch');
+    expect(watch.event, 'Flood Watch');
+    expect(watch.source, 'NWS');
+    expect(watch.senderName, 'NWS KPHI');
+    expect(watch.areas, hasLength(2));
+    expect(watch.sent, DateTime.utc(2026, 12, 28, 16, 33));
+    expect(watch.ends, DateTime.utc(2026, 12, 29, 11));
+    expect(watch.url, 'https://api.weather.gov/alerts/urn:oid:watch');
+    expect(alertContainsPoint(watch, const LatLng(35.25, -97.75)), isTrue);
+    expect(alertContainsPoint(watch, const LatLng(35.75, -97.75)), isTrue);
+    expect(alerts[2].title, 'Coastal Flood Watch');
+
+    final ffw = alerts[1];
+    expect(ffw.id, 'urn:oid:ffw');
+    expect(ffw.title, 'Flash Flood Warning');
+    expect(ffw.url, isNull);
+    expect(ffw.senderName, isNull);
+    expect(ffw.sent, isNull);
+    expect(ffw.ends, DateTime.utc(2026, 12, 28, 15));
+    expect(alertIsShortFuseWarning(ffw), isTrue);
+    expect(mergeNwsAlertAreas(const <Object?>['bad', 3]), isEmpty);
+  });
+
+  // FB Changed (20261228): the alert area client pages through the service,
+  // merges the pages and turns a rate limit, an error status and a broken
+  // document into the matching error.
+  test('the NWS alert area client pages and merges the results', () async {
+    final requested = <Uri>[];
+    Map<String, dynamic> body(String id, double south, {required bool more}) {
+      return <String, dynamic>{
+        'type': 'FeatureCollection',
+        'exceededTransferLimit': more,
+        'features': <dynamic>[
+          <String, dynamic>{
+            'type': 'Feature',
+            'properties': <String, dynamic>{
+              'cap_id': id,
+              'prod_type': 'Flood Watch',
+            },
+            'geometry': <String, dynamic>{
+              'type': 'Polygon',
+              'coordinates': <dynamic>[
+                <dynamic>[
+                  <dynamic>[-98.0, south],
+                  <dynamic>[-97.5, south],
+                  <dynamic>[-97.5, south + 0.5],
+                  <dynamic>[-98.0, south + 0.5],
+                  <dynamic>[-98.0, south],
+                ],
+              ],
+            },
+          },
+        ],
+      };
+    }
+
+    final client = NwsAlertAreasClient(
+      client: MockClient((request) async {
+        requested.add(request.url);
+        if (requested.length == 1) {
+          return http.Response(
+            jsonEncode(body('urn:oid:watch', 35.0, more: true)),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode(body('urn:oid:watch', 35.5, more: false)),
+          200,
+        );
+      }),
+    );
+    const box = LatLngBounds(
+      south: 33.1,
+      west: -100.7,
+      north: 37.9,
+      east: -94.3,
+    );
+    final areas = await client.fetchAreas(box, shortFuse: false);
+    expect(requested, hasLength(2));
+    expect(requested[0].path, contains('/MapServer/1/query'));
+    expect(requested[0].queryParameters['resultOffset'], '0');
+    expect(requested[1].path, contains('/MapServer/1/query'));
+    expect(requested[1].queryParameters['resultOffset'], '1');
+    expect(areas, hasLength(1));
+    expect(areas.first.id, 'urn:oid:watch');
+    expect(areas.first.areas, hasLength(2));
+    client.close();
+
+    final limited = NwsAlertAreasClient(
+      client: MockClient((request) async {
+        return http.Response(
+          'slow down',
+          429,
+          headers: <String, String>{'retry-after': '120'},
+        );
+      }),
+    );
+    await expectLater(
+      limited.fetchAreas(box, shortFuse: true),
+      throwsA(isA<RateLimited>()),
+    );
+    limited.close();
+
+    final failing = NwsAlertAreasClient(
+      client: MockClient((request) async => http.Response('nope', 500)),
+    );
+    await expectLater(
+      failing.fetchAreas(box, shortFuse: true),
+      throwsA(isA<AlertsException>()),
+    );
+    failing.close();
+
+    final broken = NwsAlertAreasClient(
+      client: MockClient((request) async => http.Response('not json', 200)),
+    );
+    await expectLater(
+      broken.fetchAreas(box, shortFuse: true),
+      throwsA(isA<AlertsException>()),
+    );
+    broken.close();
+  });
+
+  // FB Changed (20261228): an endless exceeded page answer fails the load
+  // instead of returning a partial set of alert areas.
+  test('the NWS alert area client stops after the page limit', () async {
+    var calls = 0;
+    final client = NwsAlertAreasClient(
+      client: MockClient((request) async {
+        calls++;
+        final offset = int.parse(
+          request.url.queryParameters['resultOffset'] ?? '0',
+        );
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'exceededTransferLimit': true,
+            'features': <dynamic>[
+              <String, dynamic>{
+                'type': 'Feature',
+                'properties': <String, dynamic>{
+                  'cap_id': 'urn:oid:$offset',
+                  'prod_type': 'Flood Watch',
+                },
+                'geometry': <String, dynamic>{
+                  'type': 'Polygon',
+                  'coordinates': <dynamic>[
+                    <dynamic>[
+                      <dynamic>[-98.0 + offset, 35.0],
+                      <dynamic>[-97.9 + offset, 35.0],
+                      <dynamic>[-97.9 + offset, 35.1],
+                      <dynamic>[-98.0 + offset, 35.1],
+                      <dynamic>[-98.0 + offset, 35.0],
+                    ],
+                  ],
+                },
+              },
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    await expectLater(
+      client.fetchAreas(
+        const LatLngBounds(south: 33, west: -101, north: 38, east: -94),
+        shortFuse: false,
+      ),
+      throwsA(isA<AlertsException>()),
+    );
+    expect(calls, nwsAlertAreasMaxPages);
+    client.close();
+  });
+
+  // FB Changed (20261228): the warnings layer keeps every event of its own
+  // page, including Snow Squall Warning, and a malformed page fails the load.
+  test('the NWS alert area client keeps the layer events and rejects bad pages',
+      () async {
+    final requested = <Uri>[];
+    Map<String, dynamic> feature(String id, String product) {
+      return <String, dynamic>{
+        'type': 'Feature',
+        'properties': <String, dynamic>{'cap_id': id, 'prod_type': product},
+        'geometry': <String, dynamic>{
+          'type': 'Polygon',
+          'coordinates': <dynamic>[
+            <dynamic>[
+              <dynamic>[-98.0, 35.0],
+              <dynamic>[-97.5, 35.0],
+              <dynamic>[-97.5, 35.5],
+              <dynamic>[-98.0, 35.5],
+              <dynamic>[-98.0, 35.0],
+            ],
+          ],
+        },
+      };
+    }
+
+    final client = NwsAlertAreasClient(
+      client: MockClient((request) async {
+        requested.add(request.url);
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'type': 'FeatureCollection',
+            'features': <dynamic>[
+              feature('urn:oid:sq', 'Snow Squall Warning'),
+              feature('urn:oid:tor', 'Tornado Warning'),
+              feature('urn:oid:watch', 'Flood Watch'),
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    const box = LatLngBounds(
+      south: 33.1,
+      west: -100.7,
+      north: 37.9,
+      east: -94.3,
+    );
+    final areas = await client.fetchAreas(box, shortFuse: true);
+    expect(requested, hasLength(1));
+    expect(requested.first.path, contains('/MapServer/0/query'));
+    expect(areas.map((alert) => alert.title), <String>[
+      'Snow Squall Warning',
+      'Tornado Warning',
+      'Flood Watch',
+    ]);
+    client.close();
+
+    final noList = NwsAlertAreasClient(
+      client: MockClient((request) async {
+        return http.Response(
+          jsonEncode(<String, dynamic>{'type': 'FeatureCollection'}),
+          200,
+        );
+      }),
+    );
+    await expectLater(
+      noList.fetchAreas(box, shortFuse: false),
+      throwsA(isA<AlertsException>()),
+    );
+    noList.close();
+
+    final emptyExceeded = NwsAlertAreasClient(
+      client: MockClient((request) async {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'exceededTransferLimit': true,
+            'features': <dynamic>[],
+          }),
+          200,
+        );
+      }),
+    );
+    await expectLater(
+      emptyExceeded.fetchAreas(box, shortFuse: false),
+      throwsA(isA<AlertsException>()),
+    );
+    emptyExceeded.close();
+  });
+
+  // FB Changed (20261228): a zone based NWS alert keeps only official zone
+  // links as plain keys. A link on another host, a bad type, a bad id or a
+  // duplicate is dropped, and an alert without affected zones keeps none.
+  test('NWS alerts keep their affected zone keys', () async {
+    final client = AlertsClient(
+      client: MockClient((request) async {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'features': <dynamic>[
+              <String, dynamic>{
+                'properties': <String, dynamic>{
+                  'id': 'urn:oid:zone',
+                  'headline': 'Wind Advisory',
+                  'event': 'Wind Advisory',
+                  'severity': 'Moderate',
+                  'geometry': null,
+                  'affectedZones': <dynamic>[
+                    'https://api.weather.gov/zones/forecast/PAZ057',
+                    'https://api.weather.gov/zones/county/PAC101',
+                    'https://api.weather.gov/zones/Forecast/PAZ057/',
+                    'https://api.weather.gov/zones/forecast/PAZ057',
+                    'http://api.weather.gov/zones/forecast/PAZ058',
+                    'https://example.com/zones/forecast/PAZ059',
+                    'https://api.weather.gov/zones/space/PAZ060',
+                    'https://api.weather.gov/zones/forecast/PAZ-061',
+                    'https://api.weather.gov/zones/forecast/PAZ062/extra',
+                    'https://api.weather.gov/zones/forecast/ABCDEFGHIJKLMNOPQ',
+                    42,
+                  ],
+                },
+              },
+              <String, dynamic>{
+                'properties': <String, dynamic>{
+                  'id': 'urn:oid:plain',
+                  'headline': 'Flood Watch',
+                  'event': 'Flood Watch',
+                  'geometry': null,
+                },
+              },
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    final alerts = await client.fetchNws(point);
+    expect(alerts, hasLength(2));
+    final zone = alerts.firstWhere((alert) => alert.id == 'urn:oid:zone');
+    final plain = alerts.firstWhere((alert) => alert.id == 'urn:oid:plain');
+    expect(zone.zones, <String>['forecast/PAZ057', 'county/PAC101']);
+    expect(zone.areas, isEmpty);
+    expect(plain.zones, isEmpty);
+    client.close();
+  });
+
+  // FB Changed (20261228): a zone list longer than the cap is cut, so one
+  // alert with many zones cannot ask for an endless set of shapes.
+  test('NWS alerts cap the affected zone list', () async {
+    final zones = <String>[
+      for (var i = 0; i < nwsAlertMaxZonesPerAlert + 20; i++)
+        'https://api.weather.gov/zones/forecast/PAZ${i.toString().padLeft(3, '0')}',
+    ];
+    final client = AlertsClient(
+      client: MockClient((request) async {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'features': <dynamic>[
+              <String, dynamic>{
+                'properties': <String, dynamic>{
+                  'id': 'urn:oid:many',
+                  'headline': 'Wind Advisory',
+                  'event': 'Wind Advisory',
+                  'affectedZones': zones,
+                },
+              },
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    final alerts = await client.fetchNws(point);
+    expect(alerts.single.zones, hasLength(nwsAlertMaxZonesPerAlert));
+    expect(alerts.single.zones.last, 'forecast/PAZ099');
+    client.close();
+  });
+
+  // FB Changed (20261228): the zone helpers accept only the official https
+  // zone links and plain keys, so a bad link never builds a request.
+  test('the NWS zone helpers accept only official zone keys', () {
+    expect(
+      nwsZoneKeyFromUrl('https://api.weather.gov/zones/forecast/PAZ057'),
+      'forecast/PAZ057',
+    );
+    expect(
+      nwsZoneKeyFromUrl('https://api.weather.gov/zones/Forecast/PAZ057/'),
+      'forecast/PAZ057',
+    );
+    for (final bad in <String>[
+      'http://api.weather.gov/zones/forecast/PAZ057',
+      'https://api.weather.gov.evil.test/zones/forecast/PAZ057',
+      'https://example.com/zones/forecast/PAZ057',
+      'https://api.weather.gov/zones/PAZ057',
+      'https://api.weather.gov/zones/space/PAZ057',
+      'https://api.weather.gov/zones/forecast/PAZ-057',
+      'https://api.weather.gov/zones/forecast/ABCDEFGHIJKLMNOPQ',
+      'https://api.weather.gov/zones/forecast/PAZ057/extra',
+      'not a url',
+    ]) {
+      expect(nwsZoneKeyFromUrl(bad), isNull, reason: bad);
+    }
+    expect(nwsZoneKey(' forecast/PAZ057 '), 'forecast/PAZ057');
+    for (final bad in <String>[
+      'space/PAZ057',
+      'forecast/PAZ-057',
+      'forecast',
+      'forecast/PAZ057/extra',
+      '../PAZ057',
+      'forecast/../alerts',
+    ]) {
+      expect(nwsZoneKey(bad), isNull, reason: bad);
+    }
+    expect(
+      nwsZoneUri('forecast/PAZ057').toString(),
+      'https://api.weather.gov/zones/forecast/PAZ057',
+    );
+    expect(nwsZoneUri('forecast/../alerts'), isNull);
+  });
+
+  // FB Changed (20261228): the zone client resolves zone keys through the
+  // official zone endpoint, caches good shapes, holds a failed zone for a
+  // short time, asks again after the hold and the cache lifetime, and ignores
+  // a bad key with no request.
+  test('the NWS zone client resolves, caches and holds zones', () async {
+    var now = DateTime.utc(2026, 12, 28, 12);
+    final requested = <Uri>[];
+    final agents = <String>[];
+    var zoneDown = true;
+    Map<String, dynamic> polygon(double south) {
+      return <String, dynamic>{
+        'type': 'Polygon',
+        'coordinates': <dynamic>[
+          <dynamic>[
+            <dynamic>[-98.0, south],
+            <dynamic>[-97.5, south],
+            <dynamic>[-97.5, south + 0.5],
+            <dynamic>[-98.0, south + 0.5],
+            <dynamic>[-98.0, south],
+          ],
+        ],
+      };
+    }
+
+    final client = NwsZonesClient(
+      now: () => now,
+      client: MockClient((request) async {
+        requested.add(request.url);
+        for (final entry in request.headers.entries) {
+          if (entry.key.toLowerCase() == 'user-agent') {
+            agents.add(entry.value);
+          }
+        }
+        final path = request.url.path;
+        if (path == '/zones/forecast/PAZ057') {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'type': 'Feature',
+              'geometry': polygon(35.0),
+            }),
+            200,
+          );
+        }
+        if (path == '/zones/county/PAC101') {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'type': 'Feature',
+              'geometry': <String, dynamic>{
+                'type': 'MultiPolygon',
+                'coordinates': <dynamic>[
+                  <dynamic>[
+                    <dynamic>[
+                      <dynamic>[-97.0, 37.0],
+                      <dynamic>[-96.5, 37.0],
+                      <dynamic>[-96.5, 37.5],
+                      <dynamic>[-97.0, 37.5],
+                      <dynamic>[-97.0, 37.0],
+                    ],
+                  ],
+                  <dynamic>[
+                    <dynamic>[
+                      <dynamic>[-96.4, 37.0],
+                      <dynamic>[-96.0, 37.0],
+                      <dynamic>[-96.0, 37.5],
+                      <dynamic>[-96.4, 37.5],
+                      <dynamic>[-96.4, 37.0],
+                    ],
+                  ],
+                ],
+              },
+            }),
+            200,
+          );
+        }
+        if (path == '/zones/forecast/PAZ999' && !zoneDown) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'type': 'Feature',
+              'geometry': polygon(36.5),
+            }),
+            200,
+          );
+        }
+        return http.Response('nope', 500);
+      }),
+    );
+
+    final first = await client.resolveZones(<String>[
+      'forecast/PAZ057',
+      'county/PAC101',
+      'forecast/PAZ999',
+      'bad/key',
+    ]);
+    expect(requested, hasLength(3));
+    expect(
+      requested[0].toString(),
+      'https://api.weather.gov/zones/forecast/PAZ057',
+    );
+    expect(requested[0].host, 'api.weather.gov');
+    expect(requested[1].path, '/zones/county/PAC101');
+    expect(requested[2].path, '/zones/forecast/PAZ999');
+    expect(
+      agents,
+      everyElement(
+        'TempestDashboard/1.0 (weather dashboard; contact: station owner)',
+      ),
+    );
+    expect(
+      first.keys.toList(),
+      <String>['forecast/PAZ057', 'county/PAC101'],
+    );
+    final forecast = WeatherAlert(
+      id: 'urn:oid:adv',
+      title: 'Wind Advisory',
+      severity: 'Moderate',
+      source: 'NWS',
+      zones: <String>['forecast/PAZ057'],
+      areas: first['forecast/PAZ057']!,
+    );
+    expect(alertContainsPoint(forecast, const LatLng(35.25, -97.75)), isTrue);
+    expect(alertContainsPoint(forecast, const LatLng(37.25, -96.2)), isFalse);
+    final county = WeatherAlert(
+      id: 'urn:oid:adv',
+      title: 'Wind Advisory',
+      severity: 'Moderate',
+      source: 'NWS',
+      zones: <String>['county/PAC101'],
+      areas: first['county/PAC101']!,
+    );
+    expect(county.areas, hasLength(2));
+    expect(alertContainsPoint(county, const LatLng(37.25, -96.75)), isTrue);
+    expect(alertContainsPoint(county, const LatLng(37.25, -96.2)), isTrue);
+    expect(alertContainsPoint(county, const LatLng(37.25, -95.9)), isFalse);
+
+    // Cached shapes are returned with no request, and the failed zone stays
+    // out for its short hold.
+    final again = await client.resolveZones(<String>[
+      'forecast/PAZ057',
+      'county/PAC101',
+      'forecast/PAZ999',
+    ]);
+    expect(requested, hasLength(3));
+    expect(
+      again.keys.toList(),
+      <String>['forecast/PAZ057', 'county/PAC101'],
+    );
+
+    // After the hold the failed zone is asked again, and a good answer is
+    // kept.
+    now = now.add(const Duration(minutes: 6));
+    zoneDown = false;
+    final retried = await client.resolveZones(<String>[
+      'forecast/PAZ057',
+      'county/PAC101',
+      'forecast/PAZ999',
+    ]);
+    expect(requested, hasLength(4));
+    expect(requested.last.path, '/zones/forecast/PAZ999');
+    expect(retried.keys.toList(), <String>[
+      'forecast/PAZ057',
+      'county/PAC101',
+      'forecast/PAZ999',
+    ]);
+
+    // After the cache lifetime the shapes are asked again.
+    now = now.add(nwsZoneCacheTtl + const Duration(minutes: 1));
+    zoneDown = true;
+    final stale = await client.resolveZones(<String>[
+      'forecast/PAZ057',
+      'county/PAC101',
+      'forecast/PAZ999',
+    ]);
+    expect(requested, hasLength(7));
+    expect(stale.keys.toList(), <String>['forecast/PAZ057', 'county/PAC101']);
+    client.close();
+  });
+
+  // FB Changed (20261228): a zone pass keeps within its new fetch budget, stops
+  // after a few failures in a row, holds a zone with no shape, and passes a
+  // rate limit to the caller.
+  test('the NWS zone client limits its pass and passes a rate limit', () async {
+    final requested = <String>[];
+    final client = NwsZonesClient(
+      client: MockClient((request) async {
+        requested.add(request.url.path);
+        if (request.url.path == '/zones/forecast/PAZ001') {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'type': 'Feature',
+              'geometry': <String, dynamic>{
+                'type': 'Polygon',
+                'coordinates': <dynamic>[],
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'type': 'Feature',
+            'geometry': <String, dynamic>{
+              'type': 'Polygon',
+              'coordinates': <dynamic>[
+                <dynamic>[
+                  <dynamic>[-98.0, 35.0],
+                  <dynamic>[-97.5, 35.0],
+                  <dynamic>[-97.5, 35.5],
+                  <dynamic>[-98.0, 35.5],
+                  <dynamic>[-98.0, 35.0],
+                ],
+              ],
+            },
+          }),
+          200,
+        );
+      }),
+    );
+    final limited = await client.resolveZones(
+      <String>['forecast/PAZ001', 'forecast/PAZ002', 'forecast/PAZ003'],
+      maxNewZones: 2,
+    );
+    expect(requested, hasLength(2));
+    expect(limited.keys.toList(), <String>['forecast/PAZ002']);
+    final next = await client.resolveZones(<String>[
+      'forecast/PAZ001',
+      'forecast/PAZ002',
+      'forecast/PAZ003',
+    ]);
+    expect(requested, hasLength(3));
+    expect(next.keys.toList(), <String>['forecast/PAZ002', 'forecast/PAZ003']);
+    client.close();
+
+    // A zone with no shape is a failed zone, held for a short time: it gives
+    // no error and no request repeats during the hold.
+    final empty = <String>[];
+    final noShape = NwsZonesClient(
+      client: MockClient((request) async {
+        empty.add(request.url.path);
+        return http.Response(
+          jsonEncode(<String, dynamic>{'type': 'Feature', 'geometry': null}),
+          200,
+        );
+      }),
+    );
+    expect(await noShape.resolveZones(<String>['forecast/PAZ001']), isEmpty);
+    expect(await noShape.resolveZones(<String>['forecast/PAZ001']), isEmpty);
+    expect(empty, hasLength(1));
+    noShape.close();
+
+    // A few failed zones in a row stop the pass, so a down service cannot hold
+    // the layer for one timeout per zone.
+    final failing = <String>[];
+    final down = NwsZonesClient(
+      client: MockClient((request) async {
+        failing.add(request.url.path);
+        return http.Response('nope', 503);
+      }),
+    );
+    final none = await down.resolveZones(<String>[
+      'forecast/PAZ001',
+      'forecast/PAZ002',
+      'forecast/PAZ003',
+      'forecast/PAZ004',
+      'forecast/PAZ005',
+    ]);
+    expect(none, isEmpty);
+    expect(failing, hasLength(nwsZoneMaxFailuresPerCall));
+    down.close();
+
+    // Two callers that ask for the same zone at the same time share one
+    // request, and a cached zone after a full budget still joins the result.
+    final sharedPaths = <String>[];
+    final gate = Completer<void>();
+    final sharedClient = NwsZonesClient(
+      client: MockClient((request) async {
+        sharedPaths.add(request.url.path);
+        await gate.future;
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'type': 'Feature',
+            'geometry': <String, dynamic>{
+              'type': 'Polygon',
+              'coordinates': <dynamic>[
+                <dynamic>[
+                  <dynamic>[-98.0, 35.0],
+                  <dynamic>[-97.5, 35.0],
+                  <dynamic>[-97.5, 35.5],
+                  <dynamic>[-98.0, 35.5],
+                  <dynamic>[-98.0, 35.0],
+                ],
+              ],
+            },
+          }),
+          200,
+        );
+      }),
+    );
+    final firstCall = sharedClient.resolveZones(<String>['forecast/PAZ010']);
+    final secondCall = sharedClient.resolveZones(<String>['forecast/PAZ010']);
+    await Future<void>.delayed(Duration.zero);
+    gate.complete();
+    final both = await Future.wait(<Future<Map<String, List<WeatherAlertArea>>>>[
+      firstCall,
+      secondCall,
+    ]);
+    expect(sharedPaths, <String>['/zones/forecast/PAZ010']);
+    expect(both[0].keys, <String>['forecast/PAZ010']);
+    expect(both[1].keys, <String>['forecast/PAZ010']);
+    final cachedAfterBudget = await sharedClient.resolveZones(
+      <String>['forecast/PAZ011', 'forecast/PAZ012', 'forecast/PAZ010'],
+      maxNewZones: 1,
+    );
+    expect(sharedPaths, <String>[
+      '/zones/forecast/PAZ010',
+      '/zones/forecast/PAZ011',
+    ]);
+    expect(cachedAfterBudget.keys.toList(), <String>[
+      'forecast/PAZ011',
+      'forecast/PAZ010',
+    ]);
+    sharedClient.close();
+
+    final slow = NwsZonesClient(
+      client: MockClient((request) async {
+        return http.Response(
+          'slow down',
+          429,
+          headers: <String, String>{'retry-after': '120'},
+        );
+      }),
+    );
+    await expectLater(
+      slow.resolveZones(<String>['forecast/PAZ001']),
+      throwsA(isA<RateLimited>()),
+    );
+    slow.close();
   });
 }

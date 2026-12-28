@@ -46,6 +46,11 @@ class WeatherAlert {
     // FB Changed (20261228): the alert area polygons from the feed geometry.
     // The list is empty when the feed gives no polygon, so old alerts work.
     this.areas = const <WeatherAlertArea>[],
+    // FB Changed (20261228): the affected zone keys of an NWS zone based
+    // alert, such as 'forecast/PAZ057'. The list is empty when the feed gives
+    // no zone, so old alerts still work. The zone shapes are resolved later
+    // for the local radar tap.
+    this.zones = const <String>[],
   });
 
   final String id;
@@ -78,6 +83,35 @@ class WeatherAlert {
   // missing shape leaves the list empty, so the alert still shows in the
   // lists while it has no tappable area on the map.
   final List<WeatherAlertArea> areas;
+
+  // FB Changed (20261228): the official zone keys of an NWS zone based alert,
+  // for example 'forecast/PAZ057'. Such an alert has no geometry of its own,
+  // so the local radar tap resolves these zones to area shapes.
+  final List<String> zones;
+
+  // FB Changed (20261228): a copy of this alert with other area polygons and
+  // every other field unchanged. A box area alert and a zone resolved alert
+  // use it, so the full alert data stays in one copy place. The old code
+  // copied the fields by hand in each place; this helper is new.
+  WeatherAlert withAreas(List<WeatherAlertArea> areas) {
+    return WeatherAlert(
+      id: id,
+      title: title,
+      severity: severity,
+      source: source,
+      onset: onset,
+      sent: sent,
+      ends: ends,
+      url: url,
+      area: area,
+      event: event,
+      description: description,
+      instruction: instruction,
+      senderName: senderName,
+      zones: zones,
+      areas: areas,
+    );
+  }
 
   // FB Changed (20261222): the alert type for the ticker and its count.
   // The event name wins, then the title, so old feeds still classify. It is
@@ -230,6 +264,19 @@ bool alertIsShortFuseWarning(WeatherAlert alert) {
       name.contains('severe thunderstorm warning') ||
       name.contains('flash flood warning') ||
       name.contains('special marine warning');
+}
+
+// FB Changed (20261228): true when the alert is an event the NWS warnings
+// raster layer draws. That layer draws the four short-fuse warnings and Snow
+// Squall Warning, so a zone based Snow Squall Warning is also resolved for the
+// warnings layer. All other alerts are on the hazards layer. The old short
+// fuse rule is unchanged. This helper is new.
+bool alertIsNwsWarningsLayerEvent(WeatherAlert alert) {
+  if (alertIsShortFuseWarning(alert)) {
+    return true;
+  }
+  return alert.kind == WeatherAlertKind.warning &&
+      (alert.event ?? alert.title).toLowerCase().contains('snow squall warning');
 }
 
 // FB Changed (20261222): the number of alerts of each type, in the order the
@@ -519,6 +566,9 @@ class AlertsClient {
         // FB Changed (20261228): keep the alert area polygons for the local
         // radar alert tap. A feed without a polygon shape gives an empty list.
         areas: _parseAreas(feature['geometry']),
+        // FB Changed (20261228): keep the affected zone keys of a zone based
+        // NWS alert, so the local radar tap can resolve them to area shapes.
+        zones: _parseZones(properties),
       ));
     }
     return result;
@@ -638,6 +688,39 @@ class AlertsClient {
     return rings;
   }
 
+  // FB Changed (20261228): reads the affected zone links of an NWS alert. A
+  // link is kept only when it points at the official api.weather.gov zones
+  // path with a known zone type and a plain zone id, so the app never fetches
+  // any other address. Duplicates are dropped and the list is capped. The old
+  // parser never read the zones; this helper is new.
+  static List<String> _parseZones(Map<String, dynamic> properties) {
+    final raw = properties['affectedZones'];
+    if (raw is! List) {
+      return const <String>[];
+    }
+    final zones = <String>[];
+    final seen = <String>{};
+    try {
+      for (final item in raw) {
+        if (item is! String) {
+          continue;
+        }
+        final key = nwsZoneKeyFromUrl(item);
+        if (key == null || !seen.add(key)) {
+          continue;
+        }
+        zones.add(key);
+        if (zones.length >= nwsAlertMaxZonesPerAlert) {
+          break;
+        }
+      }
+    } catch (error) {
+      AppLog.instance.warn('Alert zones skipped ($error)');
+      return const <String>[];
+    }
+    return zones;
+  }
+
   void close() {
     try {
       _client.close();
@@ -645,6 +728,506 @@ class AlertsClient {
       AppLog.instance.warn('Alerts client close failed: $error');
     }
   }
+}
+
+// FB Changed (20261228): the official NOAA event-driven watch, warning and
+// advisory map service. Its two polygon layers match the NWS alert overlay
+// layers of the local radar: short-fuse warnings and the longer hazards. The
+// query returns simplified GeoJSON polygons for the radar box, so every alert
+// area drawn across the box can be tapped, not only the areas at the tile
+// point. The old code read only the location alert list and is kept, commented,
+// for history.
+// (no old code here; this box area feature is new)
+const String nwsAlertAreasBaseUrl =
+    'https://mapservices.weather.noaa.gov/eventdriven/rest/services/WWA/'
+    'watch_warn_adv/MapServer';
+
+// FB Changed (20261228): layer 0 holds the current short-fuse warnings and
+// layer 1 holds the watches, warnings and advisories with their zone polygons.
+const int nwsAlertWarningsAreaLayer = 0;
+const int nwsAlertHazardsAreaLayer = 1;
+const int nwsAlertAreasPageSize = 4000;
+const int nwsAlertAreasMaxPages = 5;
+
+// FB Changed (20261228): the query address of one alert area page for a radar
+// box. maxAllowableOffset and geometryPrecision keep the polygons light enough
+// for the two-minute refresh; the error is a few pixels at most on the tile.
+// (no old code here; this helper is new)
+Uri nwsAlertAreasUri(
+  LatLngBounds bounds, {
+  required bool shortFuse,
+  int offset = 0,
+}) {
+  final layer =
+      shortFuse ? nwsAlertWarningsAreaLayer : nwsAlertHazardsAreaLayer;
+  return Uri.parse('$nwsAlertAreasBaseUrl/$layer/query').replace(
+    queryParameters: <String, String>{
+      'where': '1=1',
+      'geometry':
+          '${bounds.west},${bounds.south},${bounds.east},${bounds.north}',
+      'geometryType': 'esriGeometryEnvelope',
+      'inSR': '4326',
+      'spatialRel': 'esriSpatialRelIntersects',
+      'outFields':
+          'cap_id,prod_type,url,issuance,onset,ends,expiration,wfo,sig,phenom',
+      'returnGeometry': 'true',
+      'outSR': '4326',
+      'maxAllowableOffset': '0.01',
+      'geometryPrecision': '3',
+      'f': 'geojson',
+      'resultOffset': '$offset',
+      'resultRecordCount': '$nwsAlertAreasPageSize',
+    },
+  );
+}
+
+// FB Changed (20261228): the User-Agent sent to the official NOAA alert area
+// service and the official NWS zone service, so both new clients share one
+// copy. This constant is new.
+const String nwsServiceUserAgent =
+    'TempestDashboard/1.0 (weather dashboard; contact: station owner)';
+
+// FB Changed (20261228): one GET to an official NWS or NOAA address that
+// answers a JSON object. A 429 becomes RateLimited and keeps the layer pause;
+// an unreachable host, another status or a broken document becomes an
+// AlertsException with the source name. The old code repeated these steps in
+// the box area client and the zone client; this shared helper is new.
+Future<Map<String, dynamic>> nwsGetJsonObject(
+  http.Client client, {
+  required Uri uri,
+  required String source,
+  required Duration timeout,
+}) async {
+  final http.Response response;
+  try {
+    response = await client
+        .get(
+          uri,
+          headers: const <String, String>{
+            'User-Agent': nwsServiceUserAgent,
+            'Accept': 'application/geo+json',
+          },
+        )
+        .timeout(timeout);
+  } catch (error) {
+    throw AlertsException('$source could not be reached: $error');
+  }
+  if (response.statusCode == 429) {
+    throw RateLimited(
+      '$source asked us to slow down',
+      retryAfterFrom(response),
+    );
+  }
+  if (response.statusCode != 200) {
+    throw AlertsException('$source returned HTTP ${response.statusCode}');
+  }
+  final Object? decoded;
+  try {
+    decoded = jsonDecode(response.body);
+  } catch (error) {
+    throw AlertsException('$source sent an unexpected document');
+  }
+  if (decoded is! Map<String, dynamic>) {
+    throw AlertsException('$source sent an unexpected document');
+  }
+  return decoded;
+}
+
+// FB Changed (20261228): reads the alert area polygons of one radar box from
+// the official NOAA watch, warning and advisory service. The service sends the
+// zone polygons of one alert as many features with the same cap_id, so the
+// parser merges them into one alert with all its areas. A rate limit answers as
+// RateLimited, so the layer keeps its pause; any other failure is an
+// AlertsException. The old code had no box area call; this class is new.
+class NwsAlertAreasClient {
+  NwsAlertAreasClient({http.Client? client})
+    : _client = client ?? http.Client();
+
+  final http.Client _client;
+
+  Future<List<WeatherAlert>> fetchAreas(
+    LatLngBounds bounds, {
+    required bool shortFuse,
+  }) async {
+    final features = <Object?>[];
+    for (var page = 0; page < nwsAlertAreasMaxPages; page++) {
+      final uri = nwsAlertAreasUri(
+        bounds,
+        shortFuse: shortFuse,
+        offset: features.length,
+      );
+      // FB Changed (20261228): the get, the rate limit, the status check and
+      // the JSON decode now use the shared nwsGetJsonObject helper, so the box
+      // area client and the zone client keep one copy of those steps. The old
+      // inline lines were new in this change and are replaced.
+      final decoded = await nwsGetJsonObject(
+        _client,
+        uri: uri,
+        source: 'NOAA alert areas',
+        timeout: const Duration(seconds: 20),
+      );
+      final pageFeatures = decoded['features'];
+      // FB Changed (20261228): a document without a feature list is malformed,
+      // so the layer fails instead of reporting an empty success. The old
+      // guard skipped a missing list and is kept, commented, for history.
+      // var added = 0;
+      // if (pageFeatures is List) {
+      //   for (final feature in pageFeatures) {
+      //     features.add(feature);
+      //     added++;
+      //   }
+      // }
+      if (pageFeatures is! List) {
+        throw const AlertsException('NOAA sent an unexpected alert document');
+      }
+      final added = pageFeatures.length;
+      features.addAll(pageFeatures);
+      // FB Changed (20261228): a short page is the last page. A page that says
+      // more features exist asks for the next offset, up to the page limit. A
+      // page that claims more features but carries none is a failure too.
+      if (decoded['exceededTransferLimit'] != true) {
+        return mergeNwsAlertAreas(features);
+      }
+      if (added == 0 || page == nwsAlertAreasMaxPages - 1) {
+        throw const AlertsException('NOAA sent too many alert areas');
+      }
+    }
+    return mergeNwsAlertAreas(features);
+  }
+
+  void close() {
+    try {
+      _client.close();
+    } catch (error) {
+      AppLog.instance.warn('Alert areas client close failed: $error');
+    }
+  }
+}
+
+// FB Changed (20261228): turns the GeoJSON features of one alert area layer
+// into alerts. The fetched layer already holds the events that layer draws, so
+// every feature of the page stays. Features with the same cap_id merge into
+// one alert with every polygon. A feature without a name or without a polygon
+// is skipped. A blank or broken time stays null, so a bad field never stops
+// the load. The old parser never read these features; this function is new.
+// FB Changed (20261228): the short-fuse name filter was removed, because the
+// hazards layer draws the short-fuse warnings too and the warnings layer also
+// draws Snow Squall warnings. Layer membership follows the fetched layer list.
+List<WeatherAlert> mergeNwsAlertAreas(Iterable<Object?> features) {
+  final order = <String>[];
+  // FB Changed (20261228): the polygons of one alert id gather in one list, so
+  // the alert is built once at the end instead of copying its area list for
+  // every zone feature. The old map of built alerts is kept, commented, for
+  // history.
+  // final byId = <String, WeatherAlert>{};
+  final firstById = <String, WeatherAlert>{};
+  final areasById = <String, List<WeatherAlertArea>>{};
+  for (final feature in features) {
+    if (feature is! Map<String, dynamic>) {
+      continue;
+    }
+    final properties = feature['properties'];
+    if (properties is! Map<String, dynamic>) {
+      continue;
+    }
+    // FB Changed (20261228): some service names wrap onto a second line inside
+    // the field. One space keeps the name readable.
+    final rawTitle = AlertsClient._firstString(properties, <String>[
+      'prod_type',
+    ]);
+    final title = rawTitle?.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (title == null || title.isEmpty) {
+      continue;
+    }
+    final areas = AlertsClient._parseAreas(feature['geometry']);
+    if (areas.isEmpty) {
+      continue;
+    }
+    final url = AlertsClient._alertUrl(properties, null);
+    final capId = AlertsClient._firstString(properties, <String>['cap_id']);
+    final onset = AlertsClient._parseTime(properties['onset']);
+    final sent = AlertsClient._parseTime(properties['issuance']) ?? onset;
+    final wfo = AlertsClient._firstString(properties, <String>['wfo']);
+    final id =
+        capId ??
+        url ??
+        'nws_area_${title}_${wfo ?? ''}_'
+            '${sent?.toIso8601String() ?? ''}';
+    // FB Changed (20261228): the old filter dropped events that did not match
+    // the short-fuse name rule, but each fetched layer list is the event set
+    // the map draws, so no event is dropped here. The old filter is kept,
+    // commented, for history.
+    // if (alertIsShortFuseWarning(alert) != shortFuse) {
+    //   continue;
+    // }
+    if (firstById.containsKey(id)) {
+      areasById[id]!.addAll(areas);
+      continue;
+    }
+    final alert = WeatherAlert(
+      id: id,
+      title: title,
+      // FB Changed (20261228): the service gives the VTEC signature code, not
+      // an NWS severity word, so the severity stays Unknown.
+      severity: 'Unknown',
+      source: 'NWS',
+      onset: onset,
+      sent: sent,
+      ends:
+          AlertsClient._parseTime(properties['ends']) ??
+          AlertsClient._parseTime(properties['expiration']),
+      url: url,
+      event: title,
+      // FB Changed (20261228): the issuing office code adds a sender name like
+      // "NWS KPHI" to the details of a box area alert.
+      senderName: wfo == null ? null : 'NWS $wfo',
+      areas: const <WeatherAlertArea>[],
+    );
+    firstById[id] = alert;
+    areasById[id] = <WeatherAlertArea>[...areas];
+    order.add(id);
+  }
+  // FB Changed (20261228): one alert is built per id with all its zone
+  // polygons. The old loop that copied the alert on every zone feature is
+  // kept, commented, for history.
+  // return <WeatherAlert>[for (final id in order) byId[id]!];
+  // FB Changed (20261228): the copy build now comes from WeatherAlert.withAreas,
+  // so the box area merge, the zone shape copy and the tests share one copy
+  // place. The old field-by-field copy lines were new in this change and are
+  // replaced.
+  final result = <WeatherAlert>[];
+  for (final id in order) {
+    result.add(firstById[id]!.withAreas(areasById[id]!));
+  }
+  return result;
+}
+
+// FB Changed (20261228): the official NWS zone types from the API schema. A
+// zone link or key with any other type is ignored. This list is new.
+const Set<String> nwsZoneTypes = <String>{
+  'land',
+  'marine',
+  'forecast',
+  'public',
+  'coastal',
+  'offshore',
+  'fire',
+  'county',
+};
+
+// FB Changed (20261228): limits for zone resolution: the zone count kept per
+// alert, the new zones fetched in one pass, the failures in a row that stop a
+// pass, and the cache lifetimes. These constants are new.
+const int nwsAlertMaxZonesPerAlert = 100;
+const int nwsZoneMaxFetchPerCall = 40;
+const int nwsZoneMaxFailuresPerCall = 3;
+const Duration nwsZoneCacheTtl = Duration(hours: 12);
+const Duration nwsZoneRetryAfterFailure = Duration(minutes: 5);
+
+// FB Changed (20261228): turns a plain 'type/zoneId' zone key into the same
+// key with a lower case type. Only a known official zone type and a plain zone
+// id of letters and digits are accepted; any other text gives null. This helper
+// is new.
+String? nwsZoneKey(String value) {
+  final parts = value.trim().split('/');
+  if (parts.length != 2) {
+    return null;
+  }
+  final type = parts[0].toLowerCase();
+  final zoneId = parts[1];
+  if (!nwsZoneTypes.contains(type)) {
+    return null;
+  }
+  if (!RegExp(r'^[A-Za-z0-9]{1,16}$').hasMatch(zoneId)) {
+    return null;
+  }
+  return '$type/$zoneId';
+}
+
+// FB Changed (20261228): turns an affected zone link of an NWS alert into a
+// plain zone key. Only an https link on api.weather.gov with the zones path
+// is accepted, so no other host is ever queried. This helper is new.
+String? nwsZoneKeyFromUrl(String value) {
+  final uri = Uri.tryParse(value.trim());
+  if (uri == null || uri.scheme != 'https' || uri.host != 'api.weather.gov') {
+    return null;
+  }
+  final segments = uri.pathSegments
+      .where((segment) => segment.isNotEmpty)
+      .toList(growable: false);
+  if (segments.length != 3 || segments[0] != 'zones') {
+    return null;
+  }
+  return nwsZoneKey('${segments[1]}/${segments[2]}');
+}
+
+// FB Changed (20261228): the official api.weather.gov address of one zone, or
+// null when the key is not a valid zone key. The check keeps a bad key from
+// building any other address. This helper is new.
+Uri? nwsZoneUri(String zone) {
+  final key = nwsZoneKey(zone);
+  if (key == null) {
+    return null;
+  }
+  return Uri.parse('https://api.weather.gov/zones/$key');
+}
+
+// FB Changed (20261228): resolves the affected zones of a zone based NWS alert
+// to area shapes for the local radar tap. It uses the official
+// api.weather.gov zone endpoint, keeps each zone shape in memory for a while
+// because zone lines rarely change, keeps a failed zone out for a short hold,
+// stops a pass after a few failures in a row, and pauses the caller on a rate
+// limit. The old code had no zone resolver; this class is new.
+class NwsZonesClient {
+  NwsZonesClient({http.Client? client, DateTime Function()? now})
+    : _client = client ?? http.Client(),
+      _now = now ?? DateTime.now;
+
+  final http.Client _client;
+  final DateTime Function() _now;
+  final Map<String, _NwsZoneCacheEntry> _cache =
+      <String, _NwsZoneCacheEntry>{};
+  final Map<String, DateTime> _failedAt = <String, DateTime>{};
+  // FB Changed (20261228): the zone requests in flight, shared by all radar
+  // locations, so one zone is never asked twice at the same time. This map is
+  // new.
+  final Map<String, Future<List<WeatherAlertArea>>> _inFlight =
+      <String, Future<List<WeatherAlertArea>>>{};
+
+  Future<Map<String, List<WeatherAlertArea>>> resolveZones(
+    Iterable<String> zones, {
+    int maxNewZones = nwsZoneMaxFetchPerCall,
+  }) async {
+    final result = <String, List<WeatherAlertArea>>{};
+    final keys = <String>[];
+    for (final zone in zones) {
+      final key = nwsZoneKey(zone);
+      if (key != null && !keys.contains(key)) {
+        keys.add(key);
+      }
+    }
+    final now = _now().toUtc();
+    // FB Changed (20261228): old cache entries and old failure holds are
+    // dropped on each pass, so the two maps stay small for the life of the
+    // process. This cleanup is new.
+    _cache.removeWhere(
+      (key, entry) => now.difference(entry.at) >= nwsZoneCacheTtl,
+    );
+    _failedAt.removeWhere(
+      (key, at) => now.difference(at) >= nwsZoneRetryAfterFailure,
+    );
+    var fetched = 0;
+    var failures = 0;
+    for (final key in keys) {
+      final cached = _cache[key];
+      if (cached != null) {
+        result[key] = cached.areas;
+        continue;
+      }
+      if (_failedAt.containsKey(key)) {
+        continue;
+      }
+      // FB Changed (20261228): a zone already loading for another radar
+      // location is shared, so two tiles never fetch the same zone twice.
+      final shared = _inFlight[key];
+      if (shared == null) {
+        if (fetched >= maxNewZones) {
+          AppLog.instance.warn('NWS zone lookup reached its fetch limit');
+          // FB Changed (20261228): a full budget skips a new zone instead of
+          // ending the pass, so a cached zone later in the list still joins
+          // the result. The old break line is kept, commented, for history.
+          // break;
+          continue;
+        }
+        fetched++;
+      }
+      try {
+        // FB Changed (20261228): the fetch is shared through _zoneFetch, so a
+        // second caller waits on the same request. The old direct fetch line
+        // is kept, commented, for history.
+        // final areas = await _fetchZone(key);
+        // FB Changed (20261228): the good fetch now clears the failed hold
+        // only inside _zoneFetch, so the duplicate remove line here was cut.
+        // It was new in this change.
+        // _failedAt.remove(key);
+        final areas = await _zoneFetch(key, now);
+        result[key] = areas;
+        failures = 0;
+      } on RateLimited {
+        rethrow;
+      } catch (error) {
+        _failedAt[key] = now;
+        failures++;
+        AppLog.instance.warn('NWS zone $key failed ($error)');
+        if (failures >= nwsZoneMaxFailuresPerCall) {
+          AppLog.instance.warn('NWS zone lookup stopped after failures');
+          break;
+        }
+      }
+    }
+    return result;
+  }
+
+  // FB Changed (20261228): starts or reuses one official zone request. A
+  // second caller for the same zone waits on the same future. A good answer is
+  // cached and a good zone leaves the failed hold; the future is dropped from
+  // the map when it ends. This helper is new.
+  Future<List<WeatherAlertArea>> _zoneFetch(String key, DateTime now) {
+    final running = _inFlight[key];
+    if (running != null) {
+      return running;
+    }
+    final future = _fetchZone(key)
+        .then((areas) {
+          _cache[key] = _NwsZoneCacheEntry(areas: areas, at: now);
+          _failedAt.remove(key);
+          return areas;
+        })
+        .whenComplete(() {
+          _inFlight.remove(key);
+        });
+    _inFlight[key] = future;
+    return future;
+  }
+
+  Future<List<WeatherAlertArea>> _fetchZone(String key) async {
+    final uri = nwsZoneUri(key);
+    if (uri == null) {
+      throw AlertsException('Bad zone key $key');
+    }
+    // FB Changed (20261228): the get, the rate limit, the status check and
+    // the JSON decode now use the shared nwsGetJsonObject helper, so the zone
+    // client and the box area client keep one copy of those steps. The old
+    // inline lines were new in this change and are replaced.
+    final decoded = await nwsGetJsonObject(
+      _client,
+      uri: uri,
+      source: 'NWS zone',
+      timeout: const Duration(seconds: 15),
+    );
+    final areas = AlertsClient._parseAreas(decoded['geometry']);
+    if (areas.isEmpty) {
+      throw const AlertsException('NWS zone has no area shape');
+    }
+    return areas;
+  }
+
+  void close() {
+    try {
+      _client.close();
+    } catch (error) {
+      AppLog.instance.warn('Zones client close failed: $error');
+    }
+  }
+}
+
+// FB Changed (20261228): one cached zone shape and the time it was read. This
+// class is new.
+class _NwsZoneCacheEntry {
+  const _NwsZoneCacheEntry({required this.areas, required this.at});
+
+  final List<WeatherAlertArea> areas;
+  final DateTime at;
 }
 
 class AlertsException implements Exception {

@@ -7689,11 +7689,16 @@ class _ForecastIcon extends StatelessWidget {
 // shows the empty alert list. The Alerts tile and the local radar alert tap
 // share this dialog. A dialog that fails to open is logged and never stops
 // the tile.
+// FB Changed (20261228): the dialog can also follow an alert from the box
+// areas of the local radar map (includeRadarAreas). The Alerts tile keeps the
+// default false, so it still shows only the location alert list. A lookup
+// failure is logged and shows the empty list, never stops the tile.
 Future<void> _showLiveAlertDetails(
   BuildContext context, {
   required AppController controller,
   required LocationRuntime location,
   required WeatherAlert alert,
+  bool includeRadarAreas = false,
 }) async {
   try {
     await showDialog<void>(
@@ -7705,6 +7710,20 @@ Future<void> _showLiveAlertDetails(
             if (item.id == alert.id) {
               return AlertDetailDialog(
                 alert: item,
+                hour12: controller.profile.hour12,
+              );
+            }
+          }
+          // FB Changed (20261228): an alert drawn on the map away from the
+          // tile point is found in the loaded box areas of the shown layers.
+          if (includeRadarAreas) {
+            final areaAlert = controller.localRadarAlertAreaById(
+              location,
+              alert.id,
+            );
+            if (areaAlert != null) {
+              return AlertDetailDialog(
+                alert: areaAlert,
                 hour12: controller.profile.hour12,
               );
             }
@@ -8407,11 +8426,15 @@ class _ImageTileState extends State<_ImageTile> {
     }
     if (alert != null && location != null) {
       unawaited(
+        // FB Changed (20261228): the map tap dialog also follows the box alert
+        // areas, so an alert away from the tile point keeps its details while
+        // its layer stays shown and loaded.
         _showLiveAlertDetails(
           context,
           controller: widget.controller,
           location: location,
           alert: alert,
+          includeRadarAreas: true,
         ),
       );
       return;

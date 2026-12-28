@@ -121,16 +121,25 @@ const String localRadarAlertFailedSuffix = 'failed to load';
 // FB Changed (20261228): the outcome of one alert overlay layer load, so the
 // refresh can tell a good frame from a failed load or a rate limit pause and
 // the tile can show the matching status note.
+// FB Changed (20261228): each alert layer load now also carries the alert area
+// polygons for the whole radar box, so the tap lookup can find an area away
+// from the tile point. The frame and its areas are one result, so a failed,
+// paused or cancelled layer never keeps stale tappable areas.
 class _AlertOverlayLoad {
   const _AlertOverlayLoad({
     this.frame,
     this.failed = false,
     this.paused = false,
+    this.areas = const <WeatherAlert>[],
   });
 
   final ImageFrame? frame;
   final bool failed;
   final bool paused;
+  // FB Changed (20261228): the alerts with their polygons across the radar box
+  // for this layer. The list is empty when the load failed, paused or no area
+  // client is set.
+  final List<WeatherAlert> areas;
 }
 
 // FB Changed (20261226): a test can build the account socket with this factory
@@ -1673,6 +1682,12 @@ class AppController extends ChangeNotifier {
   // FB Changed (20261222): the alert client from a test or the real client.
   // The injected value is kept so bootstrap can choose it.
   AlertsClient? _alertsClient;
+  // FB Changed (20261228): reads the alert area polygons of the local radar
+  // box from the official NOAA watch, warning and advisory service.
+  NwsAlertAreasClient? _alertAreasClient;
+  // FB Changed (20261228): resolves the affected zones of zone based NWS
+  // alerts to area shapes for the local radar tap.
+  NwsZonesClient? _zonesClient;
   CycloneClient? _cycloneClient;
   AirClient? _airClient;
   ImageSourceLoader? _images;
@@ -2530,6 +2545,10 @@ class AppController extends ChangeNotifier {
     // is given. The old line is kept, commented, for history.
     // _alertsClient = AlertsClient();
     _alertsClient = _injectedAlertsClient ?? AlertsClient();
+    // FB Changed (20261228): the alert area service for the local radar box.
+    _alertAreasClient = NwsAlertAreasClient();
+    // FB Changed (20261228): the zone shape resolver for zone based alerts.
+    _zonesClient = NwsZonesClient();
     _cycloneClient = CycloneClient();
     _airClient = AirClient();
     _nwsRadar = NwsRadarClient();
@@ -5865,6 +5884,10 @@ class AppController extends ChangeNotifier {
   void _clearLocalRadarAlertOverlays(LocationRuntime location) {
     location.localRadarWarnings = null;
     location.localRadarHazards = null;
+    // FB Changed (20261228): drop the box alert area polygons with the layers,
+    // so a cleared overlay never keeps tappable areas.
+    location.localRadarWarningAreas = <WeatherAlert>[];
+    location.localRadarHazardAreas = <WeatherAlert>[];
     location.localRadarWarningsFailedAt = null;
     location.localRadarHazardsFailedAt = null;
   }
@@ -5900,10 +5923,29 @@ class AppController extends ChangeNotifier {
   // Future<ImageFrame?> _loadLocalRadarAlertOverlay({
   // FB Changed (20261228): a failure is logged and returns a failed result, so
   // the radar still shows and the note can say the layer failed.
+  // FB Changed (20261228): the load now takes the layer flag, so it also asks
+  // the alert area service for the polygons of that layer across the radar
+  // box. The old signature is kept, commented, for history.
+  // Future<_AlertOverlayLoad> _loadLocalRadarAlertOverlay({
+  //   required SourceSpec source,
+  //   required LatLngBounds bounds,
+  //   required String label,
+  // }) async {
+  // FB Changed (20261228): the load also takes the location alert snapshot, so
+  // the zone based alerts of this layer can resolve their affected zones to
+  // area shapes. The old signature is kept, commented, for history.
+  // Future<_AlertOverlayLoad> _loadLocalRadarAlertOverlay({
+  //   required SourceSpec source,
+  //   required LatLngBounds bounds,
+  //   required String label,
+  //   required bool shortFuse,
+  // }) async {
   Future<_AlertOverlayLoad> _loadLocalRadarAlertOverlay({
     required SourceSpec source,
     required LatLngBounds bounds,
     required String label,
+    required bool shortFuse,
+    required List<WeatherAlert> zoneAlerts,
   }) async {
     final loader = _images;
     if (loader == null) {
@@ -5926,14 +5968,100 @@ class AppController extends ChangeNotifier {
       //   width: 900,
       //   height: _radarFrameHeight(bounds),
       // );
-      return _AlertOverlayLoad(
-        frame: await loader.load(
-          source: source,
-          bounds: bounds,
-          width: 900,
-          height: _radarFrameHeight(bounds),
-        ),
+      // FB Changed (20261228): the frame and the box alert areas load as one
+      // layer result. An area failure or rate limit below drops the frame too,
+      // so a failed, paused or loading layer keeps no stale tappable areas.
+      // The old return lines are kept, commented, for history.
+      // return _AlertOverlayLoad(
+      //   frame: await loader.load(
+      //     source: source,
+      //     bounds: bounds,
+      //     width: 900,
+      //     height: _radarFrameHeight(bounds),
+      //   ),
+      // );
+      final frame = await loader.load(
+        source: source,
+        bounds: bounds,
+        width: 900,
+        height: _radarFrameHeight(bounds),
       );
+      // FB Changed (20261228): without an area client (before startup or in an
+      // old test) the layer keeps its image and has no box areas, so the tap
+      // falls back to the location alert list.
+      // FB Changed (20261228): the box areas now start a growable list, so the
+      // zone resolved alerts can join the same layer result. The old const
+      // list line is kept, commented, for history.
+      // var areas = const <WeatherAlert>[];
+      final areas = <WeatherAlert>[];
+      final areasClient = _alertAreasClient;
+      if (areasClient != null) {
+        areas.addAll(
+          await areasClient.fetchAreas(bounds, shortFuse: shortFuse),
+        );
+      }
+      // FB Changed (20261228): a zone based location alert has no polygon of
+      // its own. Resolve its affected zones to area shapes for this layer, so
+      // the alert is tappable where its zones are drawn. The shapes ride in
+      // the same layer result, so a failed, paused, off or cancelled layer
+      // never keeps stale zone areas. The old code had no zone resolution.
+      final zonesClient = _zonesClient;
+      if (zonesClient != null && zoneAlerts.isNotEmpty) {
+        final areaIds = areas.map((alert) => alert.id).toSet();
+        // FB Changed (20261228): one layer rule decides which zone alerts this
+        // layer can draw, so the collect pass and the shape pass cannot drift.
+        // An alert with its own polygon or with a shown box polygon is skipped.
+        // The warnings layer draws the short fuse warnings and Snow Squall
+        // warnings, while the hazards layer draws every watch, warning and
+        // advisory. The layer guard stays: an alert is resolved for a layer
+        // only when that layer can draw it.
+        bool canResolve(WeatherAlert alert) {
+          if (alert.areas.isNotEmpty || alert.zones.isEmpty) {
+            return false;
+          }
+          if (areaIds.contains(alert.id)) {
+            return false;
+          }
+          // FB Changed (20261228): the old guard line is kept, commented, for
+          // history.
+          // return !shortFuse || alertIsShortFuseWarning(alert);
+          return !shortFuse || alertIsNwsWarningsLayerEvent(alert);
+        }
+
+        final zoneKeys = <String>{};
+        for (final alert in zoneAlerts) {
+          if (canResolve(alert)) {
+            zoneKeys.addAll(alert.zones);
+          }
+        }
+        if (zoneKeys.isNotEmpty) {
+          // FB Changed (20261228): the zone client logs and skips a bad zone
+          // and throws only a rate limit, so the call needs no extra catch. A
+          // rate limit reaches the layer RateLimited catch below and pauses
+          // this layer through the same layer pause key as the overlay and the
+          // box areas. Any unexpected error reaches the layer catch below and
+          // marks the layer failed. The old inner try and catch lines were new
+          // in this change and are replaced.
+          final resolved = await zonesClient.resolveZones(zoneKeys);
+          for (final alert in zoneAlerts) {
+            if (!canResolve(alert)) {
+              continue;
+            }
+            final shapes = <WeatherAlertArea>[
+              for (final zone in alert.zones) ...?resolved[zone],
+            ];
+            if (shapes.isEmpty) {
+              continue;
+            }
+            // FB Changed (20261228): the copy with the resolved zone shapes
+            // now comes from WeatherAlert.withAreas, so the alert copy lives
+            // in one place. The old helper call line was new in this change
+            // and is replaced.
+            areas.add(alert.withAreas(shapes));
+          }
+        }
+      }
+      return _AlertOverlayLoad(frame: frame, areas: areas);
     } on RateLimited catch (error) {
       // FB Changed (20261228): honor the retry time when an alert layer
       // answers 429, instead of trying again on every radar poll.
@@ -6138,6 +6266,10 @@ class AppController extends ChangeNotifier {
         location.localRadarAlertsRun != alertsRun ||
         feed.run != radarRun ||
         !profile.showLocalRadarAlerts;
+    // FB Changed (20261228): a snapshot of the location alert list for the zone
+    // resolution, so a list change during the await cannot change what this
+    // refresh resolves. The old code had no zone resolution.
+    final zoneAlerts = List<WeatherAlert>.of(location.alerts);
     try {
       // FB Changed (20261228): the old block loaded both alert layers on every
       // refresh and stored both results. It now loads only the layers whose
@@ -6204,6 +6336,11 @@ class AppController extends ChangeNotifier {
       */
       ImageFrame? warnings;
       ImageFrame? hazards;
+      // FB Changed (20261228): the box alert areas are held in locals too, so
+      // the frames, the areas and the failure times are written together after
+      // the last stale check. The old lines kept no area lists.
+      List<WeatherAlert> warningAreas = const <WeatherAlert>[];
+      List<WeatherAlert> hazardAreas = const <WeatherAlert>[];
       // FB Changed (20261228): the failure times are held in locals too, so the
       // frames and their failure times are written together after the last
       // stale check. The old lines wrote each failure time to the runtime
@@ -6216,15 +6353,36 @@ class AppController extends ChangeNotifier {
       DateTime? warningsFailedAt;
       DateTime? hazardsFailedAt;
       if (wantWarnings) {
+        // FB Changed (20261228): the warning layer load also fetches the box
+        // warning areas. The old call lines are kept, commented, for history.
+        // final warningLoad = await _loadLocalRadarAlertOverlay(
+        //   source: nwsAlertWarningsSourceFor(bounds),
+        //   bounds: bounds,
+        //   label: 'alert warnings',
+        // );
+        // FB Changed (20261228): the warning layer load also resolves the
+        // affected zones of the zone based warning alerts. The old call lines
+        // are kept, commented, for history.
+        // final warningLoad = await _loadLocalRadarAlertOverlay(
+        //   source: nwsAlertWarningsSourceFor(bounds),
+        //   bounds: bounds,
+        //   label: 'alert warnings',
+        //   shortFuse: true,
+        // );
         final warningLoad = await _loadLocalRadarAlertOverlay(
           source: nwsAlertWarningsSourceFor(bounds),
           bounds: bounds,
           label: 'alert warnings',
+          shortFuse: true,
+          zoneAlerts: zoneAlerts,
         );
         if (isStale()) {
           return;
         }
         warnings = warningLoad.frame;
+        // FB Changed (20261228): the box warning areas load and clear with the
+        // warning frame.
+        warningAreas = warningLoad.areas;
         // FB Changed (20261228): a failed or paused load marks the layer, and a
         // good frame leaves the mark null until the write below.
         if (warningLoad.failed || warningLoad.paused) {
@@ -6232,15 +6390,36 @@ class AppController extends ChangeNotifier {
         }
       }
       if (wantHazards) {
+        // FB Changed (20261228): the hazards layer load also fetches the box
+        // hazard areas. The old call lines are kept, commented, for history.
+        // final hazardLoad = await _loadLocalRadarAlertOverlay(
+        //   source: nwsAlertHazardsSourceFor(bounds),
+        //   bounds: bounds,
+        //   label: 'alert hazards',
+        // );
+        // FB Changed (20261228): the hazards layer load also resolves the
+        // affected zones of the zone based hazard alerts. The old call lines
+        // are kept, commented, for history.
+        // final hazardLoad = await _loadLocalRadarAlertOverlay(
+        //   source: nwsAlertHazardsSourceFor(bounds),
+        //   bounds: bounds,
+        //   label: 'alert hazards',
+        //   shortFuse: false,
+        // );
         final hazardLoad = await _loadLocalRadarAlertOverlay(
           source: nwsAlertHazardsSourceFor(bounds),
           bounds: bounds,
           label: 'alert hazards',
+          shortFuse: false,
+          zoneAlerts: zoneAlerts,
         );
         if (isStale()) {
           return;
         }
         hazards = hazardLoad.frame;
+        // FB Changed (20261228): the box hazard areas load and clear with the
+        // hazard frame.
+        hazardAreas = hazardLoad.areas;
         // FB Changed (20261228): same failure mark for the hazards layer.
         if (hazardLoad.failed || hazardLoad.paused) {
           hazardsFailedAt = DateTime.now().toUtc();
@@ -6253,6 +6432,11 @@ class AppController extends ChangeNotifier {
       // location.localRadarHazards = hazards;
       location.localRadarWarnings = warnings;
       location.localRadarHazards = hazards;
+      // FB Changed (20261228): the box area polygons are written with the
+      // frames and failure times, so a failed, paused, off or cancelled layer
+      // never keeps stale tappable areas. The old lines kept no area lists.
+      location.localRadarWarningAreas = warningAreas;
+      location.localRadarHazardAreas = hazardAreas;
       location.localRadarWarningsFailedAt = warningsFailedAt;
       location.localRadarHazardsFailedAt = hazardsFailedAt;
       notifyListeners();
@@ -6463,7 +6647,35 @@ class AppController extends ChangeNotifier {
       if (!showWarnings && !showHazards) {
         return null;
       }
-      final sorted = sortedAlertsNewestFirst(location.alerts);
+      // FB Changed (20261228): the lookup now includes the alert areas loaded
+      // for the whole radar box on each shown layer, so an area away from the
+      // tile point is tappable too. The location alert list still wins for the
+      // same id, because it carries the full warning text. The old sorted line
+      // and the old single-area map are kept, commented, for history.
+      // final sorted = sortedAlertsNewestFirst(location.alerts);
+      // final boxAreaById = <String, WeatherAlert>{};
+      final candidatesById = <String, WeatherAlert>{};
+      final hitById = <String, List<WeatherAlert>>{};
+      for (final alert in location.alerts) {
+        candidatesById[alert.id] = alert;
+        hitById.putIfAbsent(alert.id, () => <WeatherAlert>[]).add(alert);
+      }
+      // FB Changed (20261228): the map draws the hazards layer with every
+      // watch, warning and advisory, the short-fuse warnings included, and the
+      // warnings layer with its short-fuse warnings. Each fetched box list
+      // therefore names the alerts of a shown layer, so layer membership comes
+      // from the list and not from the alert name.
+      final shownBoxIds = <String>{};
+      final boxAlerts = <WeatherAlert>[
+        if (showHazards) ...location.localRadarHazardAreas,
+        if (showWarnings) ...location.localRadarWarningAreas,
+      ];
+      for (final alert in boxAlerts) {
+        shownBoxIds.add(alert.id);
+        hitById.putIfAbsent(alert.id, () => <WeatherAlert>[]).add(alert);
+        candidatesById.putIfAbsent(alert.id, () => alert);
+      }
+      final sorted = sortedAlertsNewestFirst(candidatesById.values);
       if (sorted.isEmpty) {
         return null;
       }
@@ -6480,14 +6692,47 @@ class AppController extends ChangeNotifier {
           if (alert.kind != kind) {
             continue;
           }
-          final shortFuse = alertIsShortFuseWarning(alert);
-          if (shortFuse && !showWarnings) {
-            continue;
+          // FB Changed (20261228): an alert loaded in a shown layer box list
+          // belongs to that drawn layer. A location alert with no box list
+          // entry keeps the old short-fuse rule, so a feed without box areas
+          // behaves as before. The old guard lines are kept, commented, for
+          // history.
+          // final shortFuse = alertIsShortFuseWarning(alert);
+          // if (shortFuse && !showWarnings) {
+          //   continue;
+          // }
+          // if (!shortFuse && !showHazards) {
+          //   continue;
+          // }
+          if (!shownBoxIds.contains(alert.id)) {
+            final shortFuse = alertIsShortFuseWarning(alert);
+            if (shortFuse && !showWarnings) {
+              continue;
+            }
+            if (!shortFuse && !showHazards) {
+              continue;
+            }
           }
-          if (!shortFuse && !showHazards) {
-            continue;
+          // FB Changed (20261228): every polygon known for the alert id is
+          // tested: the location alert's own polygon and each shown layer's
+          // box polygons. The old hit lines are kept, commented, for history.
+          // if (alertContainsPoint(alert, point)) {
+          //   return alert;
+          // }
+          // final boxAlert = boxAreaById[alert.id];
+          // if (alertContainsPoint(alert, point) ||
+          //     (boxAlert != null && alertContainsPoint(boxAlert, point))) {
+          //   return alert;
+          // }
+          final hitAlerts = hitById[alert.id] ?? const <WeatherAlert>[];
+          var contains = false;
+          for (final item in hitAlerts) {
+            if (alertContainsPoint(item, point)) {
+              contains = true;
+              break;
+            }
           }
-          if (alertContainsPoint(alert, point)) {
+          if (contains) {
             return alert;
           }
         }
@@ -6495,6 +6740,53 @@ class AppController extends ChangeNotifier {
       return null;
     } catch (error) {
       AppLog.instance.warn('Local radar alert tap lookup failed ($error)');
+      return null;
+    }
+  }
+
+  // FB Changed (20261228): the alert with the given id from the box areas of
+  // the shown layers, so the open details dialog keeps showing an alert that
+  // is drawn away from the tile point. A layer that is off, failed, paused or
+  // loading has no frame or no areas, so its alerts are not found. The lookup
+  // reads loaded state only and starts no load.
+  WeatherAlert? localRadarAlertAreaById(LocationRuntime? location, String id) {
+    try {
+      final currentProfile = profile;
+      if (location == null ||
+          id.isEmpty ||
+          !currentProfile.showLocalRadarAlerts) {
+        return null;
+      }
+      // FB Changed (20261228): the same radar source guard as the tap lookup,
+      // so a dialog left open while the radar falls back to RIDGE or fails
+      // drops the box alert too. The old guard had no source check.
+      final locationPoint = location.point;
+      final sourceId = location.localRadarSourceId;
+      if (locationPoint == null ||
+          sourceId == null ||
+          !_isNexradOverlaySource(sourceId) ||
+          !_inNwsCoverage(locationPoint)) {
+        return null;
+      }
+      if (currentProfile.showLocalRadarAlertWarnings &&
+          location.localRadarWarnings != null) {
+        for (final alert in location.localRadarWarningAreas) {
+          if (alert.id == id) {
+            return alert;
+          }
+        }
+      }
+      if (currentProfile.showLocalRadarAlertHazards &&
+          location.localRadarHazards != null) {
+        for (final alert in location.localRadarHazardAreas) {
+          if (alert.id == id) {
+            return alert;
+          }
+        }
+      }
+      return null;
+    } catch (error) {
+      AppLog.instance.warn('Local radar alert area lookup failed ($error)');
       return null;
     }
   }
@@ -6731,6 +7023,12 @@ class AppController extends ChangeNotifier {
     // FB Changed (20261228): NEXRAD client for a saved local radar loop, so
     // the alert overlay tests run with no network download or decode.
     NexradLevel2Client? nexrad,
+    // FB Changed (20261228): alert area client for the local radar box, so the
+    // whole box tap tests run with no network call.
+    NwsAlertAreasClient? alertAreas,
+    // FB Changed (20261228): zone resolver for zone based alert tests, so they
+    // run with no network call.
+    NwsZonesClient? zones,
   }) {
     if (alerts != null) {
       _alertsClient = alerts;
@@ -6749,6 +7047,14 @@ class AppController extends ChangeNotifier {
     }
     if (nexrad != null) {
       _nexradClient = nexrad;
+    }
+    // FB Changed (20261228): the box alert area client for the tap tests.
+    if (alertAreas != null) {
+      _alertAreasClient = alertAreas;
+    }
+    // FB Changed (20261228): the zone resolver for the zone tap tests.
+    if (zones != null) {
+      _zonesClient = zones;
     }
   }
 
@@ -10181,6 +10487,9 @@ class AppController extends ChangeNotifier {
         if (!profile.showLocalRadarAlerts ||
             !profile.showLocalRadarAlertWarnings) {
           location.localRadarWarnings = null;
+          // FB Changed (20261228): a switched off layer also drops its box
+          // alert areas, so its old areas are not tappable.
+          location.localRadarWarningAreas = <WeatherAlert>[];
           // FB Changed (20261228): a layer switched off drops its failure
           // time, so no failed note stays on the tile.
           location.localRadarWarningsFailedAt = null;
@@ -10188,6 +10497,8 @@ class AppController extends ChangeNotifier {
         if (!profile.showLocalRadarAlerts ||
             !profile.showLocalRadarAlertHazards) {
           location.localRadarHazards = null;
+          // FB Changed (20261228): same for the hazards box areas.
+          location.localRadarHazardAreas = <WeatherAlert>[];
           // FB Changed (20261228): same for the hazards layer.
           location.localRadarHazardsFailedAt = null;
         }
@@ -10858,6 +11169,10 @@ class AppController extends ChangeNotifier {
     _startedStationPolls.clear();
     _wf?.close();
     _alertsClient?.close();
+    // FB Changed (20261228): close the alert area client with the app.
+    _alertAreasClient?.close();
+    // FB Changed (20261228): close the zone resolver with the app.
+    _zonesClient?.close();
     _cycloneClient?.close();
     _airClient?.close();
     _images?.close();
