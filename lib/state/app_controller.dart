@@ -152,6 +152,10 @@ typedef WeatherStationSocketBuilder = WeatherFlowSocket Function({
   required void Function(int deviceId, RapidWind) onRapidWind,
   required void Function(int deviceId, Strike) onStrike,
   required void Function(SocketState state, String? message) onState,
+  // FB Changed (20261228): the builder also passes the socket problem callback,
+  // so a fake socket can report the same failure cause as the real one. This
+  // parameter is new.
+  required void Function(String message) onProblem,
 });
 
 class AppController extends ChangeNotifier {
@@ -2384,6 +2388,16 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  /// FB Changed (20261228): masked error text for a health message. The footer
+  /// Data status dialog shows it as the cause of an error. This method is new.
+  String _causeText(Object error) {
+    try {
+      return AppLog.instance.mask('$error');
+    } catch (_) {
+      return error.runtimeType.toString();
+    }
+  }
+
   /// FB Changed (20261226): keeps the active station runtimes in step with the
   /// current layout and the station catalog. The legacy runtime is always
   /// kept, because old tests write its fields directly.
@@ -2965,6 +2979,11 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> _startWeather() async {
+    // FB Changed (20261228): saved accounts own the station data, so the old
+    // single station start is skipped while accounts exist. This block is new.
+    if (profile.stationSources.isNotEmpty) {
+      return;
+    }
     _wf?.close();
     // FB Changed (20261215): the client factory builds the real client in the
     // app and the fake client in a test. The old line is kept, commented, for
@@ -3035,6 +3054,12 @@ class AppController extends ChangeNotifier {
       AppLog.instance.warn(
         '$_stationTilesLogLabel: station lookup failed: $error',
       );
+      // FB Changed (20261228): saved accounts took over while the lookup ran,
+      // so a late failure must not mark the hidden legacy entry or show the
+      // old setup banner. These lines are new.
+      if (profile.stationSources.isNotEmpty) {
+        return;
+      }
       health.markError('weatherflow', error.message);
       setupMessage = error.message;
       notifyListeners();
@@ -3046,7 +3071,20 @@ class AppController extends ChangeNotifier {
         '$_stationTilesLogLabel: station lookup failed',
         error,
       );
-      health.markError('weatherflow', 'Could not read the station list');
+      // FB Changed (20261228): saved accounts took over while the lookup ran,
+      // so a late failure must not mark the hidden legacy entry. These lines
+      // are new.
+      if (profile.stationSources.isNotEmpty) {
+        return;
+      }
+      // FB Changed (20261228): the health message now keeps the masked cause,
+      // so the footer Data status dialog shows why the lookup failed. The old
+      // line is kept, commented, for history.
+      // health.markError('weatherflow', 'Could not read the station list');
+      health.markError(
+        'weatherflow',
+        'Could not read the station list: ${_causeText(error)}',
+      );
     }
   }
 
@@ -3058,6 +3096,12 @@ class AppController extends ChangeNotifier {
     //   socketState = SocketState.stopped;
     //   return;
     // }
+    // FB Changed (20261228): saved accounts own the station data, so the old
+    // single station path does not open a second socket. This block is new.
+    if (profile.stationSources.isNotEmpty) {
+      socketState = SocketState.stopped;
+      return;
+    }
     final deviceIds = found.deviceIds;
     if (deviceIds.isEmpty || token == null) {
       socketState = SocketState.stopped;
@@ -3140,7 +3184,25 @@ class AppController extends ChangeNotifier {
       onState: (state, message) {
         socketState = state;
         socketMessage = message;
+        // FB Changed (20261228): a socket that WeatherFlow rejected marks the
+        // station health as an error, so the footer shows it and the Data
+        // status dialog names the cause. This block is new.
+        if (state == SocketState.rejected) {
+          health.markError(
+            'weatherflow',
+            message ?? 'WeatherFlow closed the live socket',
+          );
+        }
         notifyListeners();
+      },
+      // FB Changed (20261228): a socket failure marks the station health as an
+      // error with its cause, so the footer dialog can show it. These lines are
+      // new.
+      onProblem: (message) {
+        health.markError('weatherflow', message);
+        if (!_disposed) {
+          notifyListeners();
+        }
       },
     );
   }
@@ -3409,6 +3471,30 @@ class AppController extends ChangeNotifier {
         }
         runtime.socketState = state;
         runtime.socketMessage = message;
+        // FB Changed (20261228): a socket that WeatherFlow rejected marks the
+        // station health as an error, so the footer shows it and the Data
+        // status dialog names the cause. This block is new.
+        if (state == SocketState.rejected) {
+          runtime.health.markError(
+            runtime.dataHealthId,
+            message ?? 'WeatherFlow closed the live socket',
+          );
+        }
+      }
+      if (!_disposed) {
+        notifyListeners();
+      }
+    }
+
+    // FB Changed (20261228): a socket failure marks the station health of the
+    // account as an error with its cause, so the footer dialog can show it.
+    // This callback is new.
+    void onProblem(String message) {
+      for (final runtime in _stationRuntimes.values) {
+        if (runtime.key.sourceId != sourceId) {
+          continue;
+        }
+        runtime.health.markError(runtime.dataHealthId, message);
       }
       if (!_disposed) {
         notifyListeners();
@@ -3427,6 +3513,8 @@ class AppController extends ChangeNotifier {
         onRapidWind: onRapidWind,
         onStrike: onStrike,
         onState: onState,
+        // FB Changed (20261228): pass the problem callback to the fake socket.
+        onProblem: onProblem,
       );
     }
     return WeatherFlowSocket(
@@ -3436,13 +3524,62 @@ class AppController extends ChangeNotifier {
       onRapidWind: onRapidWind,
       onStrike: onStrike,
       onState: onState,
+      // FB Changed (20261228): pass the problem callback to the real socket.
+      onProblem: onProblem,
     );
+  }
+
+  // FB Changed (20261228): stops the old single station live socket and its
+  // client when saved accounts take over the station data. The WeatherFlow
+  // WebSocket guide asks for one connection per client, so the old socket must
+  // not stay open beside an account socket. This method is new.
+  void _stopLegacyLive() {
+    final socket = _socket;
+    _socket = null;
+    if (socket != null) {
+      try {
+        socket.stop();
+      } catch (error) {
+        AppLog.instance.warn(
+          '$_stationTilesLogLabel: legacy socket stop failed: '
+          '${_causeText(error)}',
+        );
+      }
+    }
+    final client = _wf;
+    _wf = null;
+    if (client != null) {
+      try {
+        client.close();
+      } catch (error) {
+        AppLog.instance.warn(
+          '$_stationTilesLogLabel: legacy client close failed: '
+          '${_causeText(error)}',
+        );
+      }
+    }
+    legacyStationRuntime.socketState = SocketState.stopped;
+    legacyStationRuntime.socketMessage = null;
   }
 
   // FB Changed (20261226): keep one socket for each account. A socket is reused
   // while its device id list and token stay the same, and stopped and rebuilt
   // when either changes. No account opens more than one socket.
   void _syncSourceSockets() {
+    // FB Changed (20261228): saved accounts own the station data. Stop the old
+    // single station socket and client first, so the app never holds two live
+    // WeatherFlow connections for the same token. The old first line is kept,
+    // commented, for history.
+    // final wanted = <String, List<int>>{};
+    if (profile.stationSources.isNotEmpty) {
+      _stopLegacyLive();
+    }
+    // FB Changed (20261228): the old single station health entries are hidden
+    // while saved accounts own the station data, and shown again when no
+    // account remains. This stops waiting or off rows that name no account in
+    // the footer and the Data status dialog. These lines are new.
+    health.setHidden('weatherflow', profile.stationSources.isNotEmpty);
+    health.setHidden('lightning', profile.stationSources.isNotEmpty);
     final wanted = <String, List<int>>{};
     for (final runtime in _activeSourceRuntimes()) {
       final sourceId = runtime.key.sourceId;
@@ -4039,6 +4176,12 @@ class AppController extends ChangeNotifier {
       AppLog.instance.warn(
         '$_stationTilesLogLabel: observation fetch failed: ${error.message}',
       );
+      // FB Changed (20261228): saved accounts took over while the request ran,
+      // so a late failure must not mark the hidden legacy entry. These lines
+      // are new.
+      if (profile.stationSources.isNotEmpty) {
+        return;
+      }
       health.markError('weatherflow', error.message);
       if (error.fatal) {
         setupMessage = error.message;
@@ -4051,7 +4194,20 @@ class AppController extends ChangeNotifier {
         '$_stationTilesLogLabel: observation fetch failed',
         error,
       );
-      health.markError('weatherflow', 'Observation request failed');
+      // FB Changed (20261228): saved accounts took over while the request ran,
+      // so a late failure must not mark the hidden legacy entry. These lines
+      // are new.
+      if (profile.stationSources.isNotEmpty) {
+        return;
+      }
+      // FB Changed (20261228): the health message now keeps the masked cause,
+      // so the footer Data status dialog shows why the fetch failed. The old
+      // line is kept, commented, for history.
+      // health.markError('weatherflow', 'Observation request failed');
+      health.markError(
+        'weatherflow',
+        'Observation request failed: ${_causeText(error)}',
+      );
     } finally {
       _busyWeather = false;
     }
@@ -4231,9 +4387,16 @@ class AppController extends ChangeNotifier {
         'observation fetch failed',
         error,
       );
+      // FB Changed (20261228): the health message now keeps the masked cause,
+      // so the footer Data status dialog shows why the fetch failed. The old
+      // lines are kept, commented, for history.
+      // runtime.health.markError(
+      //   runtime.dataHealthId,
+      //   'Observation request failed',
+      // );
       runtime.health.markError(
         runtime.dataHealthId,
-        'Observation request failed',
+        'Observation request failed: ${_causeText(error)}',
       );
       if (!_disposed) {
         notifyListeners();
@@ -4515,6 +4678,10 @@ class AppController extends ChangeNotifier {
       final collected = <WeatherAlert>[];
       var used = 0;
       var paused = false;
+      // FB Changed (20261228): remember the first failed source reason, so a
+      // total failure shows as an error with its cause in the footer dialog.
+      // This line is new.
+      String? firstFailure;
       if (registry != null) {
         for (final source in registry.enabled) {
           if (source.bounds != null && !source.bounds!.contains(point)) {
@@ -4564,9 +4731,18 @@ class AppController extends ChangeNotifier {
             // FB Changed (20261228): the warning now names the Alerts tile.
             // The old line is kept, commented, for history.
             // AppLog.instance.warn('Alert source ${source.id} failed: $error');
+            // FB Changed (20261228): the log line and the remembered failure
+            // use masked error text, so a key in a source URL stays out of the
+            // log and the footer dialog. The old line is kept, commented, for
+            // history.
+            // AppLog.instance.warn(
+            //   'Alerts tile: source ${source.id} failed: $error',
+            // );
             AppLog.instance.warn(
-              'Alerts tile: source ${source.id} failed: $error',
+              'Alerts tile: source ${source.id} failed: '
+              '${_causeText(error)}',
             );
+            firstFailure ??= _causeText(error);
           }
         }
       }
@@ -4581,12 +4757,26 @@ class AppController extends ChangeNotifier {
           .toSet();
       location.alerts = collected;
       if (!paused) {
-        location.alertsMessage = used == 0
-            ? 'No alert feed covers this station'
-            : null;
+        // FB Changed (20261228): when every alert source failed, the health
+        // entry now shows an error with the masked cause instead of saying no
+        // feed covers the station. The old lines are kept, commented, for
+        // history.
+        // location.alertsMessage = used == 0
+        //     ? 'No alert feed covers this station'
+        //     : null;
+        // if (used > 0) {
+        //   health.markOk('alerts', message: '${collected.length} active');
+        // } else {
+        //   health.markDisabled('alerts', 'No feed for this region');
+        // }
         if (used > 0) {
+          location.alertsMessage = null;
           health.markOk('alerts', message: '${collected.length} active');
+        } else if (firstFailure != null) {
+          location.alertsMessage = 'Alerts are not available';
+          health.markError('alerts', 'Alerts fetch failed: $firstFailure');
         } else {
+          location.alertsMessage = 'No alert feed covers this station';
           health.markDisabled('alerts', 'No feed for this region');
         }
       }
@@ -4699,8 +4889,18 @@ class AppController extends ChangeNotifier {
       // FB Changed (20261228): the log line now names the Cyclone tile. The old
       // line is kept, commented, for history.
       // AppLog.instance.error('Storm poll failed', error);
-      AppLog.instance.error('Cyclone tile: storm fetch failed', error);
-      health.markError('cyclone', 'Storm request failed');
+      // FB Changed (20261228): the log and the health message now use masked
+      // error text, so the footer Data status dialog shows why storms failed.
+      // The old lines are kept, commented, for history.
+      // AppLog.instance.error('Cyclone tile: storm fetch failed', error);
+      // health.markError('cyclone', 'Storm request failed');
+      AppLog.instance.error(
+        'Cyclone tile: storm fetch failed: ${_causeText(error)}',
+      );
+      health.markError(
+        'cyclone',
+        'Storm request failed: ${_causeText(error)}',
+      );
     } finally {
       _busyStorms = false;
     }
@@ -4764,8 +4964,15 @@ class AppController extends ChangeNotifier {
       if (run != _airRun) {
         return;
       }
-      AppLog.instance.error('Air poll failed', error);
-      health.markError('air', 'Air request failed');
+      // FB Changed (20261228): the log and the health message now use masked
+      // error text, so a key in the request URL stays out of them. The old
+      // lines are kept, commented, for history.
+      // AppLog.instance.error('Air poll failed', error);
+      // health.markError('air', 'Air request failed');
+      AppLog.instance.error(
+        'Air poll failed: ${_causeText(error)}',
+      );
+      health.markError('air', 'Air request failed: ${_causeText(error)}');
     } finally {
       // FB Changed (20261222): an old run after a location change must not
       // clear the busy flag of the new run. The old line is kept, commented,
@@ -4836,8 +5043,15 @@ class AppController extends ChangeNotifier {
       // FB Changed (20261228): the log line now names the Air tile. The old
       // line is kept, commented, for history.
       // AppLog.instance.error('Air poll failed', error);
-      AppLog.instance.error('Air tile: air quality fetch failed', error);
-      health.markError('air', 'Air request failed');
+      // FB Changed (20261228): the log and the health message now use masked
+      // error text, so a key in the request URL stays out of them. The old
+      // lines are kept, commented, for history.
+      // AppLog.instance.error('Air tile: air quality fetch failed', error);
+      // health.markError('air', 'Air request failed');
+      AppLog.instance.error(
+        'Air tile: air quality fetch failed: ${_causeText(error)}',
+      );
+      health.markError('air', 'Air request failed: ${_causeText(error)}');
     } finally {
       if (run == location.airRun) {
         location.busyAir = false;
@@ -5187,9 +5401,15 @@ class AppController extends ChangeNotifier {
         //   '${kind == 'radar' ? 'Radar tile' : 'Satellite tile'}: '
         //   'fetch failed: $error',
         // );
-        AppLog.instance.warn('$tileLabel: fetch failed: $error');
+        // FB Changed (20261228): the log and the health message now use masked
+        // error text, so a key in a source URL does not show in the footer or
+        // the Data status dialog. The old lines are kept, commented, for
+        // history.
+        // AppLog.instance.warn('$tileLabel: fetch failed: $error');
+        AppLog.instance.warn('$tileLabel: fetch failed: ${_causeText(error)}');
         feed.freshness = feed.freshness.copyWith(fetchFailed: true);
-        feed.message = '$error';
+        // feed.message = '$error';
+        feed.message = _causeText(error);
         health.markError(kind, feed.message!);
         if (!_disposed) {
           notifyListeners();
@@ -6156,7 +6376,13 @@ class AppController extends ChangeNotifier {
         // FB Changed (20261228): the warning now starts with the tile name.
         // The old line is kept, commented, for history.
         // AppLog.instance.warn('Local radar failed: $error');
-        AppLog.instance.warn('Local radar tile: fetch failed: $error');
+        // FB Changed (20261228): the log line and the health message now use
+        // masked error text, so a key in a request URL stays out of them. The
+        // old line is kept, commented, for history.
+        // AppLog.instance.warn('Local radar tile: fetch failed: $error');
+        AppLog.instance.warn(
+          'Local radar tile: fetch failed: ${_causeText(error)}',
+        );
         feed.frames = <ImageFrame>[];
         location.localRadarBorder = null;
         location.localRadarRoads = null;
@@ -6180,7 +6406,15 @@ class AppController extends ChangeNotifier {
         feed.imageHash = null;
         feed.message = 'Local radar is not available';
         health.ensure('localRadar', 'Local radar');
-        health.markError('localRadar', feed.message!);
+        // FB Changed (20261228): the health message keeps the masked cause, so
+        // the footer Data status dialog shows why the radar failed while the
+        // tile keeps its short text. The old line is kept, commented, for
+        // history.
+        // health.markError('localRadar', feed.message!);
+        health.markError(
+          'localRadar',
+          '${feed.message!}: ${_causeText(error)}',
+        );
         if (!_disposed) {
           notifyListeners();
         }
@@ -7667,7 +7901,11 @@ class AppController extends ChangeNotifier {
         issPasses = <IssPass>[];
         issMessage = 'ISS passes are not available';
         health.ensure('iss', 'ISS passes');
-        health.markError('iss', issMessage!);
+        // FB Changed (20261228): the health message now keeps the masked cause,
+        // so the footer Data status dialog shows why the ISS passes failed.
+        // The old line is kept, commented, for history.
+        // health.markError('iss', issMessage!);
+        health.markError('iss', '${issMessage!}: ${_causeText(error)}');
       }
     } finally {
       _busyIss = false;
@@ -7878,7 +8116,14 @@ class AppController extends ChangeNotifier {
         location.issPasses = <IssPass>[];
         location.issMessage = 'ISS passes are not available';
         health.ensure('iss', 'ISS passes');
-        health.markError('iss', location.issMessage!);
+        // FB Changed (20261228): the health message now keeps the masked cause,
+        // so the footer Data status dialog shows why the ISS passes failed.
+        // The old line is kept, commented, for history.
+        // health.markError('iss', location.issMessage!);
+        health.markError(
+          'iss',
+          '${location.issMessage!}: ${_causeText(error)}',
+        );
       }
     } finally {
       if (run == location.issRun) {
@@ -9627,6 +9872,12 @@ class AppController extends ChangeNotifier {
           staleAfter: const Duration(minutes: 40),
         );
       } else {
+        // FB Changed (20261228): saved accounts took over while the request
+        // ran, so a late answer must not mark the hidden legacy entry. These
+        // lines are new.
+        if (profile.stationSources.isNotEmpty) {
+          return;
+        }
         lightningStatsMessage = 'Lightning statistics are not readable';
         health.markError('lightning', lightningStatsMessage!);
         // FB Changed (20261223): a response with no usable rows retries soon
@@ -9654,8 +9905,21 @@ class AppController extends ChangeNotifier {
         'Lightning/Rain/Wind tiles: station statistics fetch failed '
         '(${error.runtimeType})',
       );
+      // FB Changed (20261228): saved accounts took over while the request ran,
+      // so a late failure must not mark the hidden legacy entry. These lines
+      // are new.
+      if (profile.stationSources.isNotEmpty) {
+        return;
+      }
       lightningStatsMessage = 'Lightning statistics are not available';
-      health.markError('lightning', lightningStatsMessage!);
+      // FB Changed (20261228): the health message now keeps the masked cause,
+      // so the footer Data status dialog shows why the statistics failed. The
+      // old line is kept, commented, for history.
+      // health.markError('lightning', lightningStatsMessage!);
+      health.markError(
+        'lightning',
+        '$lightningStatsMessage: ${_causeText(error)}',
+      );
       notifyListeners();
       // FB Changed (20261223): retry a failed read after a short delay unless
       // the token was rejected. A startup network error no longer leaves the
@@ -9770,9 +10034,16 @@ class AppController extends ChangeNotifier {
         '(${error.runtimeType})',
       );
       runtime.lightningStatsMessage = 'Lightning statistics are not available';
+      // FB Changed (20261228): the health message now keeps the service reason,
+      // so the footer Data status dialog shows why the statistics failed. The
+      // old lines are kept, commented, for history.
+      // runtime.health.markError(
+      //   runtime.statsHealthId,
+      //   runtime.lightningStatsMessage!,
+      // );
       runtime.health.markError(
         runtime.statsHealthId,
-        runtime.lightningStatsMessage!,
+        '${runtime.lightningStatsMessage!}: ${error.message}',
       );
       if (error.fatal) {
         _markSourceAuthError(sourceId, error.message);
@@ -9794,9 +10065,16 @@ class AppController extends ChangeNotifier {
         '(${error.runtimeType})',
       );
       runtime.lightningStatsMessage = 'Lightning statistics are not available';
+      // FB Changed (20261228): the health message now keeps the masked cause,
+      // so the footer Data status dialog shows why the statistics failed. The
+      // old lines are kept, commented, for history.
+      // runtime.health.markError(
+      //   runtime.statsHealthId,
+      //   runtime.lightningStatsMessage!,
+      // );
       runtime.health.markError(
         runtime.statsHealthId,
-        runtime.lightningStatsMessage!,
+        '${runtime.lightningStatsMessage!}: ${_causeText(error)}',
       );
       if (!_disposed) {
         notifyListeners();

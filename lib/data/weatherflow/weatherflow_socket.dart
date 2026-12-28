@@ -47,6 +47,10 @@ class WeatherFlowSocket {
     required this.onRapidWind,
     required this.onStrike,
     required this.onState,
+    // FB Changed (20261228): optional callback that reports a masked socket
+    // failure, so the station health entry and the Data status dialog show the
+    // cause. This parameter is new.
+    this.onProblem,
   }) : deviceIds = List<int>.unmodifiable(
          deviceIds.where((id) => id > 0).toSet(),
        );
@@ -64,6 +68,9 @@ class WeatherFlowSocket {
   final void Function(int deviceId, RapidWind) onRapidWind;
   final void Function(int deviceId, Strike) onStrike;
   final void Function(SocketState state, String? message) onState;
+  // FB Changed (20261228): reports a masked socket problem to the owner. This
+  // field is new.
+  final void Function(String message)? onProblem;
 
   final Backoff _backoff = Backoff();
   WebSocketChannel? _channel;
@@ -127,6 +134,10 @@ class WeatherFlowSocket {
       // the ready and sink done errors were never caught, so a failed host
       // lookup became an uncaught error in the app zone. This block is new.
       var failureHandled = false;
+      // FB Changed (20261228): remembers that the connection opened, so a late
+      // sink close error after a good connection does not log a false connect
+      // failure. This line is new.
+      var readyReached = false;
       void fail(Object error, String message) {
         if (failureHandled) {
           return;
@@ -136,7 +147,16 @@ class WeatherFlowSocket {
         // socket error in the log names the tiles it feeds. The old line is
         // kept, commented, for history.
         // AppLog.instance.warn('$message: $error');
-        AppLog.instance.warn('$_logLabel $message: $error');
+        // FB Changed (20261228): the error text is masked before it goes to
+        // the log, so a token in a socket URL never shows in a bug report. The
+        // old line is kept, commented, for history.
+        // AppLog.instance.warn('$_logLabel $message: $error');
+        final reason = AppLog.instance.mask('$error');
+        AppLog.instance.warn('$_logLabel $message: $reason');
+        // FB Changed (20261228): the same masked cause goes to the owner, so
+        // the footer data status icon and the Data status dialog show why the
+        // live socket failed. This line is new.
+        _reportProblem('Live socket $message: $reason');
         if (identical(_channel, channel)) {
           _dropAndRetry();
         }
@@ -165,8 +185,12 @@ class WeatherFlowSocket {
           // after a handled failure does nothing. The old line is kept,
           // commented, for history.
           // _dropAndRetry();
+          // FB Changed (20261228): onDone no longer marks the failure as
+          // handled, so a connect error that arrives after the close still
+          // writes its cause to the log. The old line is kept, commented, for
+          // history.
+          // failureHandled = true;
           if (!failureHandled) {
-            failureHandled = true;
             if (identical(_channel, channel)) {
               _dropAndRetry();
             }
@@ -220,6 +244,9 @@ class WeatherFlowSocket {
             if (_stopped || !identical(_channel, channel)) {
               return;
             }
+            // FB Changed (20261228): mark the open connection ready. This line
+            // is new.
+            readyReached = true;
             for (final deviceId in deviceIds) {
               _send(<String, dynamic>{
                 'type': 'listen_start',
@@ -253,7 +280,13 @@ class WeatherFlowSocket {
             // FB Changed (20261228): the fail helper adds the tile label. The
             // old line is kept, commented, for history.
             // fail(error, 'WeatherFlow socket connect failed');
-            fail(error, 'socket connect failed');
+            // FB Changed (20261228): only a connect time sink error is a
+            // connect failure; a late error after the socket was live is not
+            // reported as one. The old call is kept, commented, for history.
+            // fail(error, 'socket connect failed');
+            if (!readyReached) {
+              fail(error, 'socket connect failed');
+            }
           },
         ),
       );
@@ -261,7 +294,15 @@ class WeatherFlowSocket {
       // FB Changed (20261228): the warning starts with the tile label. The old
       // line is kept, commented, for history.
       // AppLog.instance.warn('WeatherFlow socket connect failed: $error');
-      AppLog.instance.warn('$_logLabel socket connect failed: $error');
+      // FB Changed (20261228): the error text is masked before it goes to the
+      // log, so a token in a socket URL never shows in a bug report. The old
+      // line is kept, commented, for history.
+      // AppLog.instance.warn('$_logLabel socket connect failed: $error');
+      final reason = AppLog.instance.mask('$error');
+      AppLog.instance.warn('$_logLabel socket connect failed: $reason');
+      // FB Changed (20261228): report the connect failure cause to the owner
+      // too, so the footer dialog can show it. This line is new.
+      _reportProblem('Live socket connect failed: $reason');
       _channel = null;
       _scheduleRetry();
     }
@@ -450,18 +491,42 @@ class WeatherFlowSocket {
         case 'error':
           // FB Changed (20261212): the service reports a rejected token in an
           // error frame. Stop retrying instead of cycling every 30 seconds.
-          final status =
-              decoded['status_code'] is num ? (decoded['status_code'] as num).toInt() : null;
+          // FB Changed (20261228): the error frame can carry its status and
+          // reason in a nested status map or in the top level fields. Read both
+          // shapes, so a rejected token is still caught and the reason text
+          // reaches the log. The old lines are kept, commented, for history.
+          // final status =
+          //     decoded['status_code'] is num ? (decoded['status_code'] as num).toInt() : null;
+          final statusRaw = decoded['status'];
+          final statusMap = statusRaw is Map ? statusRaw : null;
+          final codeRaw = decoded['status_code'] ?? statusMap?['status_code'];
+          final status = codeRaw is num ? codeRaw.toInt() : null;
+          final messageRaw =
+              decoded['status_message'] ?? statusMap?['status_message'];
+          final reason = messageRaw is String && messageRaw.trim().isNotEmpty
+              ? messageRaw.trim()
+              : 'no reason text';
           if (status == 401 || status == 403) {
             _reject('WeatherFlow rejected the token');
             return;
           }
           // FB Changed (20261228): the warning starts with the tile label, so
-          // a service error frame names the tiles it feeds. The old line is
-          // kept, commented, for history.
+          // a service error frame names the tiles it feeds. The reason text is
+          // masked. The old line is kept, commented, for history.
           // AppLog.instance.warn('WeatherFlow socket error frame: ${decoded['status_message']}');
+          final maskedReason = AppLog.instance.mask(reason);
           AppLog.instance.warn(
-            '$_logLabel socket error frame: ${decoded['status_message']}',
+            '$_logLabel socket error frame: '
+            '${status == null ? '' : '[$status] '}'
+            '$maskedReason',
+          );
+          // FB Changed (20261228): a service error frame also reaches the
+          // owner, so the footer and the Data status dialog show its cause.
+          // This line is new.
+          _reportProblem(
+            'Live socket error frame: '
+            '${status == null ? '' : '[$status] '}'
+            '$maskedReason',
           );
         case 'ack':
           break;
@@ -482,6 +547,24 @@ class WeatherFlowSocket {
   @visibleForTesting
   void handleMessageForTest(dynamic raw) {
     _onMessage(raw);
+  }
+
+  // FB Changed (20261228): sends a masked socket problem to the owner callback.
+  // A callback error is logged and never escapes the socket. This method is
+  // new.
+  void _reportProblem(String message) {
+    final callback = onProblem;
+    if (callback == null) {
+      return;
+    }
+    try {
+      callback(message);
+    } catch (error) {
+      AppLog.instance.warn(
+        '$_logLabel socket problem callback failed: '
+        '${AppLog.instance.mask('$error')}',
+      );
+    }
   }
 
   void _reject(String message) {

@@ -1369,6 +1369,30 @@ class _StatusStrip extends StatelessWidget {
   // is new.
   final VoidCallback? onOpenSettings;
 
+  // FB Changed (20261228): opens the Data status dialog from a press on the
+  // footer data status icon or a footer source. A dialog failure is logged and
+  // shows a short message, never a crash. This method is new.
+  Future<void> _openDataStatus(BuildContext context, {String? focusId}) async {
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => _DataStatusDialog(
+          health: health,
+          focusId: focusId,
+        ),
+      );
+    } catch (error) {
+      AppLog.instance.warn('Data status dialog failed: $error');
+      if (context.mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(
+            content: Text('The Data status dialog did not open.'),
+          ),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -1407,6 +1431,11 @@ class _StatusStrip extends StatelessWidget {
         final badItems = health.badItems;
         final worstState = health.worstState;
         final statusSummary = health.statusSummary;
+        // FB Changed (20261228): the tooltip names the press action only when
+        // there is a problem to read. This line is new.
+        final statusHint = badItems.isEmpty
+            ? statusSummary
+            : '$statusSummary. Press to show the cause.';
         // FB Changed (20261226): the ticker follows the located alerts when
         // they are given, so a layout without an Alerts tile shows no ticker.
         // The old line is kept, commented, for history.
@@ -1477,13 +1506,51 @@ class _StatusStrip extends StatelessWidget {
                 */
                 Padding(
                   padding: const EdgeInsets.only(right: 6),
-                  child: Tooltip(
-                    key: const Key('footer-data-status'),
-                    message: statusSummary,
-                    child: Icon(
-                      _statusIcon(worstState),
-                      size: 18,
-                      color: _colour(worstState),
+                  // FB Changed (20261228): a press on the status icon opens the
+                  // Data status dialog with the cause of each problem while the
+                  // ticker stays open behind it. The old display only block is
+                  // kept, commented, for history.
+                  // child: Tooltip(
+                  //   key: const Key('footer-data-status'),
+                  //   message: statusSummary,
+                  //   child: Icon(
+                  //     _statusIcon(worstState),
+                  //     size: 18,
+                  //     color: _colour(worstState),
+                  //   ),
+                  // ),
+                  child: InkWell(
+                    key: const Key('footer-data-status-button'),
+                    onTap: () => _openDataStatus(context),
+                    borderRadius: BorderRadius.circular(4),
+                    // FB Changed (20261228): the icon sits in a 36 px touch
+                    // target, so a finger can press it on a tablet. The old
+                    // Tooltip child is kept, commented, for history.
+                    /*
+                    child: Tooltip(
+                      key: const Key('footer-data-status'),
+                      message: '$statusSummary. Press to show the cause.',
+                      child: Icon(
+                        _statusIcon(worstState),
+                        size: 18,
+                        color: _colour(worstState),
+                      ),
+                    ),
+                    */
+                    child: SizedBox(
+                      width: 36,
+                      height: 36,
+                      child: Center(
+                        child: Tooltip(
+                          key: const Key('footer-data-status'),
+                          message: statusHint,
+                          child: Icon(
+                            _statusIcon(worstState),
+                            size: 18,
+                            color: _colour(worstState),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -1542,13 +1609,50 @@ class _StatusStrip extends StatelessWidget {
                   //     color: _colour(_worstState(items)),
                   //   ),
                   // ),
-                  child: Tooltip(
-                    key: const Key('footer-data-status'),
-                    message: statusSummary,
-                    child: Icon(
-                      _statusIcon(worstState),
-                      size: 18,
-                      color: _colour(worstState),
+                  // FB Changed (20261228): a press on the status icon opens the
+                  // Data status dialog with the cause of each problem. The old
+                  // display only block is kept, commented, for history.
+                  // child: Tooltip(
+                  //   key: const Key('footer-data-status'),
+                  //   message: statusSummary,
+                  //   child: Icon(
+                  //     _statusIcon(worstState),
+                  //     size: 18,
+                  //     color: _colour(worstState),
+                  //   ),
+                  // ),
+                  child: InkWell(
+                    key: const Key('footer-data-status-button'),
+                    onTap: () => _openDataStatus(context),
+                    borderRadius: BorderRadius.circular(4),
+                    // FB Changed (20261228): the icon sits in a 36 px touch
+                    // target, so a finger can press it on a tablet. The old
+                    // Tooltip child is kept, commented, for history.
+                    /*
+                    child: Tooltip(
+                      key: const Key('footer-data-status'),
+                      message: '$statusSummary. Press to show the cause.',
+                      child: Icon(
+                        _statusIcon(worstState),
+                        size: 18,
+                        color: _colour(worstState),
+                      ),
+                    ),
+                    */
+                    child: SizedBox(
+                      width: 36,
+                      height: 36,
+                      child: Center(
+                        child: Tooltip(
+                          key: const Key('footer-data-status'),
+                          message: statusHint,
+                          child: Icon(
+                            _statusIcon(worstState),
+                            size: 18,
+                            color: _colour(worstState),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -1598,23 +1702,86 @@ class _StatusStrip extends StatelessWidget {
                       for (final item in items)
                         Padding(
                           padding: const EdgeInsets.only(right: 14),
-                          child: Row(
-                            children: <Widget>[
-                              Icon(
-                                _icon(item.state),
-                                size: 11,
-                                color: _colour(item.state),
+                          // FB Changed (20261228): a press on a footer health
+                          // item opens the Data status dialog at that source,
+                          // with its cause and last good data. The old display
+                          // only row is kept, commented, for history.
+                          // child: Row(
+                          //   children: <Widget>[
+                          //     Icon(
+                          //       _icon(item.state),
+                          //       size: 11,
+                          //       color: _colour(item.state),
+                          //     ),
+                          //     const SizedBox(width: 4),
+                          //     Text(
+                          //       '${item.label} ${_stateLabel(item)}',
+                          //       style: TextStyle(
+                          //         fontSize: 10.5,
+                          //         color: Colors.white
+                          //             .withValues(alpha: 0.65),
+                          //       ),
+                          //     ),
+                          //   ],
+                          // ),
+                          child: InkWell(
+                            key: Key('footer-health-${item.id}'),
+                            onTap: () => _openDataStatus(
+                              context,
+                              focusId: item.id,
+                            ),
+                            borderRadius: BorderRadius.circular(4),
+                            // FB Changed (20261228): the row is 40 px tall so a
+                            // finger can press it on a tablet. The old padding
+                            // block is kept, commented, for history.
+                            /*
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 6,
                               ),
-                              const SizedBox(width: 4),
-                              Text(
-                                '${item.label} ${_stateLabel(item)}',
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  color: Colors.white
-                                      .withValues(alpha: 0.65),
-                                ),
+                              child: Row(
+                                children: <Widget>[
+                                  Icon(
+                                    _icon(item.state),
+                                    size: 11,
+                                    color: _colour(item.state),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '${item.label} ${_stateLabel(item)}',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      color: Colors.white.withValues(
+                                        alpha: 0.65,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
+                            ),
+                            */
+                            child: SizedBox(
+                              height: 40,
+                              child: Row(
+                                children: <Widget>[
+                                  Icon(
+                                    _icon(item.state),
+                                    size: 11,
+                                    color: _colour(item.state),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '${item.label} ${_stateLabel(item)}',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      color: Colors.white.withValues(
+                                        alpha: 0.65,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                     ],
@@ -1823,6 +1990,343 @@ class _StatusStrip extends StatelessWidget {
   }
 }
 
+// FB Changed (20261228): created this dialog. A press on the footer data
+// status icon or on a footer source opens it. It lists the cause of each
+// error, stale and no data state, with the last good data time, and updates
+// while it stays open.
+class _DataStatusDialog extends StatelessWidget {
+  const _DataStatusDialog({required this.health, this.focusId});
+
+  final HealthRegistry health;
+  final String? focusId;
+
+  static String _stateName(HealthState state) {
+    switch (state) {
+      case HealthState.error:
+        return 'Error';
+      case HealthState.stale:
+        return 'Stale';
+      case HealthState.disabled:
+        return 'Off';
+      case HealthState.unknown:
+        return 'Waiting';
+      case HealthState.ok:
+        return 'OK';
+    }
+  }
+
+  static String _causeText(SourceHealth item) {
+    final message = item.message?.trim() ?? '';
+    if (message.isNotEmpty) {
+      return message;
+    }
+    switch (item.state) {
+      case HealthState.error:
+        return 'No cause text was saved. Check the log file for the details.';
+      case HealthState.stale:
+        return 'No new data arrived in the time this source allows.';
+      case HealthState.disabled:
+        return 'This source is off, or it has no feed for this place.';
+      case HealthState.unknown:
+        return 'Waiting for the first data.';
+      case HealthState.ok:
+        return 'Working.';
+    }
+  }
+
+  // FB Changed (20261228): the old focus helper is no longer used; the
+  // selected source now has its own section at the top of the dialog. It is
+  // kept, commented, for history.
+  /*
+  // FB Changed (20261228): the old focus helper is no longer used; the
+  // selected source now has its own section at the top of the dialog. It is
+  // kept, commented, for history.
+  /*
+  static List<SourceHealth> _focusedFirst(
+    Iterable<SourceHealth> source,
+    String? focusId,
+  ) {
+    final list = source.toList();
+    if (focusId == null) {
+      return list;
+    }
+    final index = list.indexWhere((item) => item.id == focusId);
+    if (index <= 0) {
+      return list;
+    }
+    final first = list.removeAt(index);
+    list.insert(0, first);
+    return list;
+  }
+  */
+  */
+
+  List<Widget> _section(String title, List<SourceHealth> items) {
+    return <Widget>[
+      Padding(
+        padding: const EdgeInsets.fromLTRB(8, 10, 8, 4),
+        child: Text(
+          title,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.6,
+            color: Colors.white.withValues(alpha: 0.55),
+          ),
+        ),
+      ),
+      for (final item in items)
+        _DataStatusRow(item: item, focused: item.id == focusId),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: health,
+      builder: (context, _) {
+        final items = health.items
+            .where((item) => item.id != 'config')
+            .toList(growable: false);
+        // FB Changed (20261228): the selected source now shows in its own
+        // section at the top, so a tapped no data or working item is visible
+        // even when the Problems list is long. The old group only focus order
+        // is kept, commented, for history.
+        // final bad = _focusedFirst(
+        //   items.where((item) => item.isBad),
+        //   focusId,
+        // );
+        // final idle = _focusedFirst(
+        //   items.where(
+        //     (item) => !item.isBad && item.state != HealthState.ok,
+        //   ),
+        //   focusId,
+        // );
+        // final ok = _focusedFirst(
+        //   items.where((item) => item.state == HealthState.ok),
+        //   focusId,
+        // );
+        final selected = focusId == null
+            ? const <SourceHealth>[]
+            : items
+                  .where((item) => item.id == focusId)
+                  .toList(growable: false);
+        bool notSelected(SourceHealth item) =>
+            focusId == null || item.id != focusId;
+        final bad = items
+            .where((item) => item.isBad && notSelected(item))
+            .toList(growable: false);
+        final idle = items
+            .where(
+              (item) =>
+                  !item.isBad &&
+                  item.state != HealthState.ok &&
+                  notSelected(item),
+            )
+            .toList(growable: false);
+        final ok = items
+            .where((item) => item.state == HealthState.ok && notSelected(item))
+            .toList(growable: false);
+        final worst = health.worstState;
+        final hasProblem =
+            worst == HealthState.error || worst == HealthState.stale;
+        final problemCount = items.where((item) => item.isBad).length;
+        final summary = problemCount == 0
+            ? 'No problems. Every data source is current.'
+            : '$problemCount '
+                  '${problemCount == 1 ? 'source needs' : 'sources need'} '
+                  'attention.';
+        return Dialog(
+          key: const Key('data-status-dialog'),
+          insetPadding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640, maxHeight: 640),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 8, 4),
+                  child: Row(
+                    children: <Widget>[
+                      Icon(
+                        hasProblem
+                            ? _StatusStrip._statusIcon(worst)
+                            : Icons.info_outline,
+                        size: 22,
+                        color: _StatusStrip._colour(worst),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            const Text(
+                              'Data status',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              summary,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: Colors.white.withValues(alpha: 0.65),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        key: const Key('data-status-close'),
+                        onPressed: () => Navigator.of(context).pop(),
+                        tooltip: 'Close',
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Flexible(
+                  child: items.isEmpty
+                      ? const Padding(
+                          padding: EdgeInsets.all(20),
+                          child: Text('No data sources are listed yet.'),
+                        )
+                      : SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              // FB Changed (20261228): the tapped source comes
+                              // first, so it is on screen without scrolling.
+                              if (selected.isNotEmpty)
+                                ..._section('Selected source', selected),
+                              if (bad.isNotEmpty)
+                                ..._section('Problems', bad),
+                              if (idle.isNotEmpty)
+                                ..._section('No data or off', idle),
+                              if (ok.isNotEmpty) ..._section('Working', ok),
+                            ],
+                          ),
+                        ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+// FB Changed (20261228): one source row in the Data status dialog. It shows the
+// state, the cause text and, for a problem, the last good data time.
+class _DataStatusRow extends StatelessWidget {
+  const _DataStatusRow({required this.item, required this.focused});
+
+  final SourceHealth item;
+  final bool focused;
+
+  @override
+  Widget build(BuildContext context) {
+    final colour = _StatusStrip._colour(item.state);
+    final cause = _DataStatusDialog._causeText(item);
+    final lastSuccess = item.lastSuccess;
+    final showLastGood =
+        item.state == HealthState.error || item.state == HealthState.stale;
+    return Container(
+      key: Key('data-status-item-${item.id}'),
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: focused
+            ? Colors.white.withValues(alpha: 0.06)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: focused
+              ? colour.withValues(alpha: 0.6)
+              : Colors.white.withValues(alpha: 0.08),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(
+              _StatusStrip._icon(item.state),
+              size: 15,
+              color: colour,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        item.label,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      _DataStatusDialog._stateName(item.state),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: colour,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      age(lastSuccess),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Colors.white.withValues(alpha: 0.55),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  cause,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.white.withValues(alpha: 0.82),
+                  ),
+                ),
+                if (showLastGood) ...<Widget>[
+                  const SizedBox(height: 3),
+                  Text(
+                    lastSuccess == null
+                        ? 'Last good data: none yet'
+                        : 'Last good data: ${age(lastSuccess)}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Colors.white.withValues(alpha: 0.55),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 // FB Changed (20261224): created this widget. It takes the whole footer while
 // a local config file is bad, so the error is hard to miss. The red bar shows
 // the file name and reason; the next good config reload removes it.
@@ -1837,6 +2341,79 @@ class _ConfigErrorBar extends StatelessWidget {
   // is new.
   final VoidCallback? onOpenSettings;
 
+  // FB Changed (20261228): opens a dialog with the full config file error when
+  // the bar is pressed. The gear button still opens Settings. A dialog failure
+  // is logged and shows a short message. This method is new.
+  Future<void> _showConfigError(BuildContext context, String text) async {
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => Dialog(
+          key: const Key('config-error-dialog'),
+          insetPadding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 8, 4),
+                  child: Row(
+                    children: <Widget>[
+                      const Icon(
+                        Icons.error_outline,
+                        size: 22,
+                        color: Color(0xFFFF5A5A),
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'Config file error',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        key: const Key('config-error-close'),
+                        onPressed: () => Navigator.of(dialogContext).pop(),
+                        tooltip: 'Close',
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                ),
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+                    child: Text(
+                      text,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white.withValues(alpha: 0.85),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (error) {
+      AppLog.instance.warn('Config error dialog failed: $error');
+      if (context.mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(
+            content: Text('The config error dialog did not open.'),
+          ),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final text = message.trim().isEmpty ? 'A config file is wrong.' : message;
@@ -1845,7 +2422,13 @@ class _ConfigErrorBar extends StatelessWidget {
       liveRegion: true,
       label: 'Config file error. $text',
       excludeSemantics: true,
-      child: Container(
+      // FB Changed (20261228): a press on the error bar opens the cause dialog.
+      // The old Container child is kept, commented, for history.
+      // child: Container(
+      child: InkWell(
+        key: const Key('footer-config-error-button'),
+        onTap: () => _showConfigError(context, text),
+        child: Container(
         key: const Key('footer-config-error'),
         width: double.infinity,
         // FB Changed (20261224): the error bar keeps the normal footer height,
@@ -1898,6 +2481,7 @@ class _ConfigErrorBar extends StatelessWidget {
               ),
           ],
         ),
+      ),
       ),
     );
   }

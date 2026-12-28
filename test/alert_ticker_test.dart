@@ -743,9 +743,23 @@ void main() {
 
     // FB Changed (20261222): the status icon is display only, so a tap on it
     // never closes the ticker. Only the X button does.
+    // FB Changed (20261228): the status icon now opens the Data status dialog
+    // with the cause, while the ticker stays open behind it. Close the dialog
+    // before the ticker X press. The old tap checks are kept, commented, for
+    // history.
+    // await tester.tap(status);
+    // await tester.pump();
     await tester.tap(status);
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.byKey(const Key('alert-ticker')), findsOneWidget);
+    expect(find.byKey(const Key('data-status-dialog')), findsOneWidget);
+    expect(find.text('Data status'), findsOneWidget);
+    expect(find.text('No fresh data'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('data-status-close')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('data-status-dialog')), findsNothing);
 
     await tester.tap(find.byKey(const Key('alert-ticker-close')));
     await tester.pump();
@@ -814,6 +828,24 @@ void main() {
       findsOneWidget,
     );
     expect(find.byTooltip('Open Settings'), findsOneWidget);
+    // FB Changed (20261228): a press on the error bar opens a dialog with the
+    // full config error, and its close button hides the dialog. The gear press
+    // below stays. These lines are new.
+    await tester.tap(find.descendant(of: bar, matching: find.text(message)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('config-error-dialog')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('config-error-dialog')),
+        matching: find.text(message),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('config-error-close')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('config-error-dialog')), findsNothing);
     await tester.tap(find.byKey(const Key('footer-config-error-open')));
     await tester.pump();
     expect(tester.takeException(), isNull);
@@ -1488,5 +1520,144 @@ void main() {
       controller.alerts.map((alert) => alert.title).toList(),
       <String>['Winter Storm Watch'],
     );
+  });
+
+  // FB Changed (20261228): a press on a footer health item opens the Data
+  // status dialog at that source, with its cause and last good data time. This
+  // test is new.
+  testWidgets('a footer health item opens the Data status dialog', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(760, 500);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support = Directory.systemTemp.createTempSync('tempest_data_status');
+    _cleanUpTemp(support);
+    final controller = _controller(support);
+    controller.health.ensure('weatherflow', 'WeatherFlow');
+    controller.health.ensure('radar', 'Radar');
+    controller.health.markOk('weatherflow', message: 'Live');
+    controller.health.markOk('radar', message: 'Live');
+    controller.health.markError(
+      'radar',
+      'Radar fetch failed: Connection refused',
+    );
+    await _pumpDashboard(tester, controller);
+    expect(tester.takeException(), isNull);
+
+    final item = find.byKey(const Key('footer-health-radar'));
+    expect(item, findsOneWidget);
+    await tester.ensureVisible(item);
+    await tester.pump();
+    await tester.tap(item);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('data-status-dialog')), findsOneWidget);
+    expect(find.text('Data status'), findsOneWidget);
+    expect(find.byKey(const Key('data-status-item-radar')), findsOneWidget);
+    expect(
+      find.text('Radar fetch failed: Connection refused'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Last good data:'), findsOneWidget);
+    expect(find.textContaining('needs attention'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('data-status-close')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('data-status-dialog')), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261228): the footer data status icon opens the dialog with
+  // every error, off and waiting cause, and a waiting source with no message
+  // gets a plain no data reason. This test is new.
+  testWidgets('the status icon shows error and no data causes', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(760, 500);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support = Directory.systemTemp.createTempSync('tempest_data_icon');
+    _cleanUpTemp(support);
+    final controller = _controller(support);
+    controller.health.ensure('weatherflow', 'WeatherFlow');
+    controller.health.ensure('radar', 'Radar');
+    controller.health.ensure('satellite', 'Satellite');
+    controller.health.markError('weatherflow', 'No internet connection.');
+    controller.health.markDisabled('radar', 'No feed for this region');
+    await _pumpDashboard(tester, controller);
+    expect(tester.takeException(), isNull);
+
+    final status = find.byKey(const Key('footer-data-status'));
+    expect(status, findsOneWidget);
+    await tester.tap(status);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('data-status-dialog')), findsOneWidget);
+    expect(find.text('No internet connection.'), findsOneWidget);
+    expect(find.text('No feed for this region'), findsOneWidget);
+    // FB Changed (20261228): more than one source can wait with no message, so
+    // the plain waiting reason is checked on the Satellite row itself. The old
+    // global counts are kept, commented, for history.
+    // expect(find.text('Waiting for the first data.'), findsOneWidget);
+    // expect(find.text('Waiting'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('data-status-item-satellite')),
+        matching: find.text('Waiting for the first data.'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('data-status-item-satellite')),
+        matching: find.text('Waiting'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Error'), findsOneWidget);
+    expect(find.text('Off'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('data-status-close')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('data-status-dialog')), findsNothing);
+
+    // A press on a footer source with no message shows the plain waiting
+    // reason and opens at that source.
+    final satellite = find.byKey(const Key('footer-health-satellite'));
+    await tester.ensureVisible(satellite);
+    await tester.pump();
+    await tester.tap(satellite);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('data-status-dialog')), findsOneWidget);
+    expect(
+      find.byKey(const Key('data-status-item-satellite')),
+      findsOneWidget,
+    );
+    // FB Changed (20261228): the tapped source comes first in the dialog, above
+    // the error rows, so it is on screen without scrolling. These lines are
+    // new.
+    final selectedTop = tester
+        .getTopLeft(find.byKey(const Key('data-status-item-satellite')))
+        .dy;
+    final weatherflowTop = tester
+        .getTopLeft(find.byKey(const Key('data-status-item-weatherflow')))
+        .dy;
+    expect(selectedTop, lessThan(weatherflowTop));
+
+    await tester.tap(find.byKey(const Key('data-status-close')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('data-status-dialog')), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
   });
 }

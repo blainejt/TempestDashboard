@@ -17,6 +17,11 @@ class SourceHealth {
     // FB Changed (20261224): local file checks, such as Config files, can turn
     // the stale timer off. The old default behavior stays true for data feeds.
     this.monitorStale = true,
+    // FB Changed (20261228): a hidden entry stays tracked but is left out of
+    // the footer and the Source health lists, so old single station entries do
+    // not show as waiting while saved accounts supply the data. This parameter
+    // is new.
+    this.hidden = false,
   });
 
   final String id;
@@ -34,6 +39,10 @@ class SourceHealth {
   // their files change. This field is new.
   final bool monitorStale;
 
+  // FB Changed (20261228): true hides the entry from the visible health lists
+  // without a state change. This field is new.
+  bool hidden;
+
   Duration get age => lastSuccess == null
       ? const Duration(days: 3650)
       : DateTime.now().toUtc().difference(lastSuccess!);
@@ -44,12 +53,22 @@ class SourceHealth {
 class HealthRegistry extends ChangeNotifier {
   final Map<String, SourceHealth> _items = <String, SourceHealth>{};
 
-  List<SourceHealth> get items => _items.values.toList(growable: false);
+  // FB Changed (20261228): hidden entries are left out of the visible health
+  // lists. The old getter line is kept, commented, for history.
+  // List<SourceHealth> get items => _items.values.toList(growable: false);
+  List<SourceHealth> get items => _items.values
+      .where((item) => !item.hidden)
+      .toList(growable: false);
 
   // FB Changed (20261222): the sources that are stale or in error, in the
   // order they were added. The footer uses this for its data status icon.
-  List<SourceHealth> get badItems =>
-      _items.values.where((item) => item.isBad).toList(growable: false);
+  // FB Changed (20261228): hidden entries no longer count as problems. The old
+  // getter lines are kept, commented, for history.
+  // List<SourceHealth> get badItems =>
+  //     _items.values.where((item) => item.isBad).toList(growable: false);
+  List<SourceHealth> get badItems => _items.values
+      .where((item) => !item.hidden && item.isBad)
+      .toList(growable: false);
 
   // FB Changed (20261224): the config health entry when a config file failed to
   // load. The footer uses this for the full-width error bar. This getter is new.
@@ -68,6 +87,10 @@ class HealthRegistry extends ChangeNotifier {
   HealthState get worstState {
     var worst = HealthState.ok;
     for (final item in _items.values) {
+      // FB Changed (20261228): hidden entries do not set the footer icon.
+      if (item.hidden) {
+        continue;
+      }
       if (item.state == HealthState.error) {
         return HealthState.error;
       }
@@ -126,7 +149,21 @@ class HealthRegistry extends ChangeNotifier {
       lastSuccess: item.lastSuccess,
       staleAfter: item.staleAfter,
       monitorStale: item.monitorStale,
+      // FB Changed (20261228): keep the hidden flag across a relabel.
+      hidden: item.hidden,
     );
+    notifyListeners();
+  }
+
+  // FB Changed (20261228): hides or shows a health entry without a state
+  // change. Saved accounts hide the old single station entries, so the footer
+  // and the Data status dialog do not show them as waiting. This method is new.
+  void setHidden(String id, bool hidden) {
+    final item = _items[id];
+    if (item == null || item.hidden == hidden) {
+      return;
+    }
+    item.hidden = hidden;
     notifyListeners();
   }
 

@@ -427,8 +427,16 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'on. A data status icon sits at the left of the ticker: green when '
         'data is current, amber when data is stale and red when a source, '
         'the internet connection or the Tempest station has an error. Close '
+        // FB Changed (20261228): the ticker help now names the Data status
+        // dialog that opens from the status icon or a footer source. The old
+        // wording is kept, commented, for history.
+        // 'the ticker, or read the normal footer, to see every source time and '
+        // 'state. In the normal footer the icon shows at the left of the age '
+        // 'when any source is stale or in error. Off hides the ticker and '
         'the ticker, or read the normal footer, to see every source time and '
-        'state. In the normal footer the icon shows at the left of the age '
+        'state. Press the status icon or a footer source to open the Data '
+        'status dialog with the cause of each error or missing data. In the '
+        'normal footer the icon shows at the left of the age '
         'when any source is stale or in error. Off hides the ticker and '
         // FB Changed (20261228): the old last line is kept, commented, for
         // history. The local radar alert overlay switch follows it.
@@ -508,7 +516,13 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'The Config files entry checks the local layout, theme and source '
         'JSON files. It shows in Source health. The footer hides the entry '
         'when the files load and shows a red error bar across the footer when '
-        'a file is wrong.',
+        'a file is wrong.\n\n'
+        // FB Changed (20261228): the health help now says that a press on a
+        // footer item or the status icon opens the Data status dialog. These
+        // lines are new.
+        'Press the data status icon or a source in the footer to open the '
+        'Data status dialog. It shows each error, stale or no data cause, '
+        'with the last good data time.',
   ),
   'configfolder': HelpTopic(
     title: 'Config folder',

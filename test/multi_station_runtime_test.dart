@@ -11,6 +11,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+// FB Changed (20261228): the socket rejection test checks the health state.
+import 'package:tempest_dashboard/core/health.dart';
 import 'package:tempest_dashboard/core/paths.dart';
 import 'package:tempest_dashboard/core/secrets.dart';
 import 'package:tempest_dashboard/core/weather_station_source.dart';
@@ -31,6 +33,8 @@ class _RecordingSocket extends WeatherFlowSocket {
     required super.onRapidWind,
     required super.onStrike,
     required super.onState,
+    // FB Changed (20261228): record the socket problem callback too.
+    required super.onProblem,
   });
 
   bool started = false;
@@ -43,6 +47,19 @@ class _RecordingSocket extends WeatherFlowSocket {
   @override
   void stop() {
     started = false;
+  }
+
+  // FB Changed (20261228): sends a socket state through the same callback the
+  // real socket uses, so a test can check the controller reaction. This method
+  // is new.
+  void emitState(SocketState state, String? message) {
+    onState(state, message);
+  }
+
+  // FB Changed (20261228): sends a socket problem through the same callback the
+  // real socket uses. This method is new.
+  void emitProblem(String message) {
+    onProblem?.call(message);
   }
 }
 
@@ -758,6 +775,7 @@ void main() {
         required void Function(int, RapidWind) onRapidWind,
         required void Function(int, Strike) onStrike,
         required void Function(SocketState, String?) onState,
+        required void Function(String) onProblem,
       }) {
         final socket = _RecordingSocket(
           token: token,
@@ -766,6 +784,7 @@ void main() {
           onRapidWind: onRapidWind,
           onStrike: onStrike,
           onState: onState,
+          onProblem: onProblem,
         );
         sockets.add(socket);
         return socket;
@@ -838,6 +857,7 @@ void main() {
         required void Function(int, RapidWind) onRapidWind,
         required void Function(int, Strike) onStrike,
         required void Function(SocketState, String?) onState,
+        required void Function(String) onProblem,
       }) {
         final socket = _RecordingSocket(
           token: token,
@@ -846,6 +866,7 @@ void main() {
           onRapidWind: onRapidWind,
           onStrike: onStrike,
           onState: onState,
+          onProblem: onProblem,
         );
         sockets.add(socket);
         return socket;
@@ -877,6 +898,128 @@ void main() {
     expect(runtime.observation?.temperature, closeTo(20, 0.001));
     expect(sockets, hasLength(1));
     expect(sockets.single.started, isFalse);
+  });
+
+  // FB Changed (20261228): a socket the service rejects marks the station
+  // health as an error with the cause, so the footer and the Data status dialog
+  // can show it. This test is new.
+  test('a rejected account socket marks station health with the cause', () async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_socket_rejected',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final mock = MockClient((request) async => _json(<String, dynamic>{}, 404));
+    final sockets = <_RecordingSocket>[];
+    final controller = _makeController(
+      support,
+      mock,
+      socketFor: ({
+        required String token,
+        required List<int> deviceIds,
+        required void Function(int, Observation) onObservation,
+        required void Function(int, RapidWind) onRapidWind,
+        required void Function(int, Strike) onStrike,
+        required void Function(SocketState, String?) onState,
+        required void Function(String) onProblem,
+      }) {
+        final socket = _RecordingSocket(
+          token: token,
+          deviceIds: deviceIds,
+          onObservation: onObservation,
+          onRapidWind: onRapidWind,
+          onStrike: onStrike,
+          onState: onState,
+          onProblem: onProblem,
+        );
+        sockets.add(socket);
+        return socket;
+      },
+    );
+    addTearDown(controller.dispose);
+    const source = WeatherStationSource(
+      id: 'wf-1',
+      brand: 'weatherflow',
+      model: 'tempest_home',
+      label: 'Home',
+    );
+    controller.profile.stationSources.add(source);
+    final station = Station.fromJson(
+      _homeStation(111, 'Home', <Map<String, dynamic>>[_device(101)]),
+    );
+    expect(station, isNotNull);
+    controller.stationCatalog.replaceStations(source, <Station>[station!]);
+    final secretFile = controller.paths.stationSecretFile('wf-1', 'token');
+    secretFile.parent.createSync(recursive: true);
+    secretFile.writeAsStringSync('tok-saved');
+    const key111 = StationKey(sourceId: 'wf-1', stationId: 111);
+    final runtime = controller.runtimeFor(key111)..setStation(station);
+    controller.prepareSourceSocketForTest('wf-1', <int>[101]);
+    expect(sockets, hasLength(1));
+
+    sockets.single.emitState(
+      SocketState.rejected,
+      'WeatherFlow rejected the token',
+    );
+
+    expect(runtime.socketState, SocketState.rejected);
+    final item = controller.health.items.firstWhere(
+      (entry) => entry.id == runtime.dataHealthId,
+    );
+    expect(item.state, HealthState.error);
+    expect(item.message, 'WeatherFlow rejected the token');
+
+    // FB Changed (20261228): a connect failure reason also reaches the station
+    // health entry, so the footer dialog shows the cause. These lines are new.
+    sockets.single.emitProblem(
+      'Live socket connect failed: Failed host lookup',
+    );
+    final problem = controller.health.items.firstWhere(
+      (entry) => entry.id == runtime.dataHealthId,
+    );
+    expect(problem.state, HealthState.error);
+    expect(
+      problem.message,
+      'Live socket connect failed: Failed host lookup',
+    );
+  });
+
+  // FB Changed (20261228): a socket error frame in the nested status shape
+  // reports its masked reason to the problem callback, and a nested 401 frame
+  // rejects the socket. This test is new.
+  test('a socket error frame reports its reason and nested 401 rejects', () {
+    final problems = <String>[];
+    final states = <SocketState>[];
+    final socket = WeatherFlowSocket(
+      token: 'tok-frame',
+      deviceIds: <int>[101],
+      onObservation: (deviceId, observation) {},
+      onRapidWind: (deviceId, wind) {},
+      onStrike: (deviceId, strike) {},
+      onState: (state, message) => states.add(state),
+      onProblem: problems.add,
+    );
+    socket.handleMessageForTest(
+      jsonEncode(<String, dynamic>{
+        'type': 'error',
+        'status': <String, dynamic>{
+          'status_code': 400,
+          'status_message': 'listen_start failed token=secret',
+        },
+      }),
+    );
+    expect(problems, hasLength(1));
+    expect(problems.single, contains('listen_start failed'));
+    expect(problems.single, isNot(contains('secret')));
+    socket.handleMessageForTest(
+      jsonEncode(<String, dynamic>{
+        'type': 'error',
+        'status': <String, dynamic>{
+          'status_code': 401,
+          'status_message': 'bad token',
+        },
+      }),
+    );
+    expect(states, contains(SocketState.rejected));
   });
 
   // FB Changed (20261226): a real socket does not connect during a test run.
