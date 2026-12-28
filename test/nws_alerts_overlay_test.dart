@@ -84,6 +84,30 @@ WeatherAlert _alert(String id, String event) => WeatherAlert(
   instruction: 'Take shelter.',
 );
 
+// FB Changed (20261228): one alert with a rectangle area for the local radar
+// alert tap tests. The event name sets the kind and the layer.
+WeatherAlert _areaAlert(String id, String event, LatLngBounds area) {
+  final ring = <LatLng>[
+    LatLng(area.south, area.west),
+    LatLng(area.south, area.east),
+    LatLng(area.north, area.east),
+    LatLng(area.north, area.west),
+  ];
+  return WeatherAlert(
+    id: id,
+    title: event,
+    severity: 'Severe',
+    source: 'NWS',
+    event: event,
+    sent: DateTime.utc(2026, 12, 28, 12),
+    description: 'Alert text for $event.',
+    instruction: 'Take shelter.',
+    areas: <WeatherAlertArea>[
+      WeatherAlertArea(<List<LatLng>>[ring]),
+    ],
+  );
+}
+
 AppController _controller(Directory support) {
   return AppController(
     paths: AppPaths(supportDir: support, cacheDir: support),
@@ -103,6 +127,71 @@ Widget _tileApp(TileSpec tile, AppController controller) => MaterialApp(
   ),
 );
 
+// FB Changed (20261228): the screen point of a map latitude and longitude
+// inside a local radar image area. The frame image centers the map box with
+// the bounds aspect ratio inside the image area, so the test uses the same
+// layout to find where to tap.
+Offset _mapScreenPoint(
+  WidgetTester tester,
+  Finder mapTap,
+  LatLngBounds bounds,
+  LatLng point,
+) {
+  final area = tester.getRect(mapTap);
+  final spanX = (bounds.east - bounds.west).abs();
+  final spanY = (bounds.north - bounds.south).abs();
+  final widthLimited = area.width / area.height <= spanX / spanY;
+  final mapWidth = widthLimited ? area.width : area.height * spanX / spanY;
+  final mapHeight = mapWidth * spanY / spanX;
+  final left = area.left + (area.width - mapWidth) / 2;
+  final top = area.top + (area.height - mapHeight) / 2;
+  final fractionX =
+      (point.longitude - bounds.west) / (bounds.east - bounds.west);
+  final fractionY =
+      (bounds.north - point.latitude) / (bounds.north - bounds.south);
+  return Offset(
+    left + fractionX * mapWidth,
+    top + fractionY * mapHeight,
+  );
+}
+
+// FB Changed (20261228): the screen point of a map latitude and longitude on
+// a zoomed local radar tile. The zoomed map box is scaled about the center of
+// the image area, so the test scales the unzoomed map point the same way.
+Offset _zoomedMapScreenPoint(
+  WidgetTester tester,
+  Finder mapTap,
+  LatLngBounds bounds,
+  LatLng point,
+  double zoom,
+) {
+  // FB Changed (20261228): the unzoomed map point helper now does the box
+  // layout, so this helper only scales that point about the area center. The
+  // old layout lines are kept, commented, for history.
+  /*
+  final area = tester.getRect(mapTap);
+  final spanX = (bounds.east - bounds.west).abs();
+  final spanY = (bounds.north - bounds.south).abs();
+  final widthLimited = area.width / area.height <= spanX / spanY;
+  final mapWidth = widthLimited ? area.width : area.height * spanX / spanY;
+  final mapHeight = mapWidth * spanY / spanX;
+  final left = area.left + (area.width - mapWidth) / 2;
+  final top = area.top + (area.height - mapHeight) / 2;
+  final fractionX =
+      (point.longitude - bounds.west) / (bounds.east - bounds.west);
+  final fractionY =
+      (bounds.north - point.latitude) / (bounds.north - bounds.south);
+  final unzoomed = Offset(
+    left + fractionX * mapWidth,
+    top + fractionY * mapHeight,
+  );
+  return area.center + (unzoomed - area.center) * zoom;
+  */
+  final area = tester.getRect(mapTap);
+  final unzoomed = _mapScreenPoint(tester, mapTap, bounds, point);
+  return area.center + (unzoomed - area.center) * zoom;
+}
+
 // FB Changed (20261228): the USA local radar tile shared by the tests.
 const TileSpec _localTile = TileSpec(
   id: 'local',
@@ -113,6 +202,23 @@ const TileSpec _localTile = TileSpec(
   w: 4,
   h: 3,
   options: <String, dynamic>{'latitude': 35.5, 'longitude': -97.5},
+);
+
+// FB Changed (20261228): a zoomed USA local radar tile for the alert tap zoom
+// test. The zoom option is the same tile option that the layout editor saves.
+const TileSpec _zoomedLocalTile = TileSpec(
+  id: 'local',
+  type: 'localRadar',
+  title: 'Local radar',
+  x: 0,
+  y: 0,
+  w: 4,
+  h: 3,
+  options: <String, dynamic>{
+    'latitude': 35.5,
+    'longitude': -97.5,
+    'zoom': 2.0,
+  },
 );
 
 // FB Changed (20261228): a local radar tile with no point. The draw tests use
@@ -2213,5 +2319,457 @@ void main() {
     expect(identical(runtime.localRadarHazards, hazards), isTrue);
     expect(runtime.localRadarAlertsBusy, isFalse);
     expect(runtime.localRadarAlertsPending, isFalse);
+  });
+
+  // FB Changed (20261228): a tap on the local radar map returns the alert whose
+  // area covers the point. The most serious kind wins an overlap, then the
+  // newest alert, and the lookup follows both layer switches and the overlay
+  // setting. It reads loaded state only and starts no load.
+  test('a local radar tap returns the alert under the point', () async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_radar_alert_tap',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    controller.setVisibleLayoutPage(0);
+    final loader = _FakeAlertLoader();
+    controller.setLocationClientsForTest(
+      images: loader,
+      nwsRadar: _FakeNwsRadar(),
+      nexrad: _FakeNexrad(),
+    );
+    final runtime = _nexradRuntime(controller);
+    await controller.pollLocalRadarFor(runtime);
+    expect(runtime.localRadarWarnings, isNotNull);
+    expect(runtime.localRadarHazards, isNotNull);
+
+    // The tornado warning is newest on the warnings layer and covers the tile
+    // point. The flash flood warning is older on the same layer and covers a
+    // wider box. The flood watch is newer on the hazards layer and covers the
+    // tile point too. The winter storm warning is a warning by name but sits
+    // on the hazards layer, away from the point.
+    final tornado = _areaAlert(
+      'a1',
+      'Tornado Warning',
+      const LatLngBounds(
+        south: 35.45,
+        west: -97.55,
+        north: 35.55,
+        east: -97.45,
+      ),
+    );
+    final flashFlood = WeatherAlert(
+      id: 'a2',
+      title: 'Flash Flood Warning',
+      severity: 'Severe',
+      source: 'NWS',
+      event: 'Flash Flood Warning',
+      sent: DateTime.utc(2026, 12, 28, 11),
+      areas: <WeatherAlertArea>[
+        WeatherAlertArea(<List<LatLng>>[
+          <LatLng>[
+            const LatLng(35.3, -97.7),
+            const LatLng(35.3, -97.3),
+            const LatLng(35.7, -97.3),
+            const LatLng(35.7, -97.7),
+          ],
+        ]),
+      ],
+    );
+    final watch = _areaAlert(
+      'a3',
+      'Flood Watch',
+      const LatLngBounds(
+        south: 35.0,
+        west: -98.0,
+        north: 35.6,
+        east: -97.4,
+      ),
+    );
+    final winter = _areaAlert(
+      'a4',
+      'Winter Storm Warning',
+      const LatLngBounds(
+        south: 36.5,
+        west: -97.5,
+        north: 36.7,
+        east: -97.3,
+      ),
+    );
+    runtime.alerts = <WeatherAlert>[watch, tornado, flashFlood, winter];
+    const center = LatLng(35.5, -97.5);
+    const warningOnly = LatLng(35.65, -97.65);
+    const watchOnly = LatLng(35.1, -97.9);
+    const winterOnly = LatLng(36.6, -97.4);
+    const outside = LatLng(34.5, -96.5);
+    final alertsRun = runtime.localRadarAlertsRun;
+    loader.calls.clear();
+
+    // The warning beats the newer watch and the older flash flood warning.
+    expect(controller.localRadarAlertAtTap(runtime, center)?.id, 'a1');
+    // Inside the wide warning box only the flash flood warning is there.
+    expect(controller.localRadarAlertAtTap(runtime, warningOnly)?.id, 'a2');
+    expect(controller.localRadarAlertAtTap(runtime, watchOnly)?.id, 'a3');
+    expect(controller.localRadarAlertAtTap(runtime, winterOnly)?.id, 'a4');
+    expect(controller.localRadarAlertAtTap(runtime, outside), isNull);
+    expect(controller.localRadarAlertAtTap(null, center), isNull);
+    // The lookup reads loaded state only and starts no overlay load.
+    expect(loader.calls, isEmpty);
+    expect(runtime.localRadarAlertsRun, alertsRun);
+    expect(runtime.localRadarAlertsBusy, isFalse);
+
+    // FB Changed (20261228): a tap during a busy alert refresh reads the
+    // loaded frames, so it still finds the alert, starts no load and leaves
+    // the busy state, run and pending flag as they are.
+    final gate = Completer<void>();
+    loader.warningGate = gate;
+    loader.calls.clear();
+    final refresh = controller.refreshLocalRadarAlertOverlaysFor(runtime);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(runtime.localRadarAlertsBusy, isTrue);
+    expect(loader.calls, <String>['nws_alert_warnings']);
+    final busyRun = runtime.localRadarAlertsRun;
+    loader.calls.clear();
+    expect(controller.localRadarAlertAtTap(runtime, center)?.id, 'a1');
+    expect(controller.localRadarAlertAtTap(runtime, warningOnly)?.id, 'a2');
+    expect(loader.calls, isEmpty);
+    expect(runtime.localRadarAlertsBusy, isTrue);
+    expect(runtime.localRadarAlertsRun, busyRun);
+    expect(runtime.localRadarAlertsPending, isFalse);
+    gate.complete();
+    loader.warningGate = null;
+    await refresh;
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(runtime.localRadarAlertsBusy, isFalse);
+    expect(runtime.localRadarWarnings, isNotNull);
+    expect(runtime.localRadarHazards, isNotNull);
+    expect(controller.localRadarAlertAtTap(runtime, center)?.id, 'a1');
+
+    // With the hazards layer off, the watch and winter warning areas are not
+    // tappable, while the warning layer stays tappable.
+    await controller.updateProfile(showLocalRadarAlertHazards: false);
+    expect(runtime.localRadarHazards, isNull);
+    expect(controller.localRadarAlertAtTap(runtime, watchOnly), isNull);
+    expect(controller.localRadarAlertAtTap(runtime, winterOnly), isNull);
+    expect(controller.localRadarAlertAtTap(runtime, center)?.id, 'a1');
+    expect(controller.localRadarAlertAtTap(runtime, warningOnly)?.id, 'a2');
+
+    // Turn the hazards layer back on and the warnings layer off. The watch
+    // area becomes tappable again and the warning areas do not.
+    await controller.updateProfile(
+      showLocalRadarAlertHazards: true,
+      showLocalRadarAlertWarnings: false,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(runtime.localRadarHazards, isNotNull);
+    expect(runtime.localRadarWarnings, isNull);
+    expect(controller.localRadarAlertAtTap(runtime, center)?.id, 'a3');
+    expect(controller.localRadarAlertAtTap(runtime, watchOnly)?.id, 'a3');
+    expect(controller.localRadarAlertAtTap(runtime, winterOnly)?.id, 'a4');
+    expect(controller.localRadarAlertAtTap(runtime, warningOnly), isNull);
+
+    // With the alert overlay setting off, no alert area is tappable.
+    await controller.updateProfile(showLocalRadarAlerts: false);
+    expect(runtime.localRadarWarnings, isNull);
+    expect(runtime.localRadarHazards, isNull);
+    expect(controller.localRadarAlertAtTap(runtime, center), isNull);
+    expect(controller.localRadarAlertAtTap(runtime, watchOnly), isNull);
+  });
+
+  // FB Changed (20261228): a failed or paused alert layer has no overlay image,
+  // so its area is not tappable, while the other loaded layer stays tappable.
+  // The tap lookup starts no load and leaves the layer pause in place.
+  test('a local radar tap skips a failed or paused alert layer', () async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_radar_alert_tap_guard',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    controller.setVisibleLayoutPage(0);
+    final loader = _FakeAlertLoader();
+    controller.setLocationClientsForTest(
+      images: loader,
+      nwsRadar: _FakeNwsRadar(),
+      nexrad: _FakeNexrad(),
+    );
+    final runtime = _nexradRuntime(controller);
+    await controller.pollLocalRadarFor(runtime);
+    expect(runtime.localRadarWarnings, isNotNull);
+    expect(runtime.localRadarHazards, isNotNull);
+
+    final tornado = _areaAlert(
+      'a1',
+      'Tornado Warning',
+      const LatLngBounds(
+        south: 35.45,
+        west: -97.55,
+        north: 35.55,
+        east: -97.45,
+      ),
+    );
+    final watch = _areaAlert(
+      'a3',
+      'Flood Watch',
+      const LatLngBounds(
+        south: 35.0,
+        west: -98.0,
+        north: 35.6,
+        east: -97.4,
+      ),
+    );
+    runtime.alerts = <WeatherAlert>[tornado, watch];
+    const center = LatLng(35.5, -97.5);
+    const watchOnly = LatLng(35.1, -97.9);
+    expect(controller.localRadarAlertAtTap(runtime, center)?.id, 'a1');
+
+    // A failed warning load clears the warning image and marks the failure.
+    // The warning area is no longer tappable, and the tap falls to the watch
+    // area under the same point.
+    loader.failIds.add('nws_alert_warnings');
+    await controller.pollLocalRadarFor(runtime);
+    expect(runtime.localRadarWarningsFailedAt, isNotNull);
+    expect(runtime.localRadarWarnings, isNull);
+    expect(runtime.localRadarHazards, isNotNull);
+    final alertsRun = runtime.localRadarAlertsRun;
+    loader.calls.clear();
+    expect(controller.localRadarAlertAtTap(runtime, center)?.id, 'a3');
+    expect(controller.localRadarAlertAtTap(runtime, watchOnly)?.id, 'a3');
+    expect(loader.calls, isEmpty);
+    expect(runtime.localRadarAlertsRun, alertsRun);
+    expect(runtime.localRadarAlertsBusy, isFalse);
+
+    // A rate-limited warning load pauses the warning layer and clears its
+    // image too. The pause stays, and the warning area is still not tappable.
+    loader.failIds.clear();
+    loader.warningRateLimited = true;
+    await controller.pollLocalRadarFor(runtime);
+    expect(runtime.localRadarWarnings, isNull);
+    expect(runtime.localRadarHazards, isNotNull);
+    expect(
+      controller.localRadarAlertStatusNote(runtime),
+      startsWith('Warning areas paused'),
+    );
+    expect(controller.localRadarAlertAtTap(runtime, center)?.id, 'a3');
+    expect(controller.localRadarAlertAtTap(runtime, watchOnly)?.id, 'a3');
+    loader.calls.clear();
+    expect(controller.localRadarAlertAtTap(runtime, center)?.id, 'a3');
+    expect(loader.calls, isEmpty);
+  });
+
+  // FB Changed (20261228): a tap on an alert area of the local radar tile
+  // opens that alert's details. A tap outside the shown areas keeps the old
+  // tile action and opens the large view, and the open large view also opens
+  // the details of an alert area under the finger. A layer switch off makes
+  // its areas not tappable.
+  testWidgets('a tap on a local radar alert area opens the alert details', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_radar_alert_map_tap',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    final runtime = controller.locationRuntimeForTile(_localTile);
+    const bounds = LatLngBounds(
+      south: 33.1,
+      west: -100.7,
+      north: 37.9,
+      east: -94.3,
+    );
+    runtime.localRadarFeed.frames = <ImageFrame>[_frame()];
+    runtime.localRadarFeed.bounds = bounds;
+    runtime.localRadarSourceId = 'noaa_l2_ktlx';
+    runtime.localRadarWarnings = _frame();
+    runtime.localRadarHazards = _frame();
+    runtime.alerts = <WeatherAlert>[
+      _areaAlert(
+        'a1',
+        'Tornado Warning',
+        const LatLngBounds(
+          south: 35.3,
+          west: -97.8,
+          north: 35.7,
+          east: -97.2,
+        ),
+      ),
+      _areaAlert(
+        'a2',
+        'Winter Storm Warning',
+        const LatLngBounds(
+          south: 34.2,
+          west: -100.5,
+          north: 34.6,
+          east: -100.0,
+        ),
+      ),
+    ];
+    const center = LatLng(35.5, -97.5);
+    const corner = LatLng(34.4, -100.25);
+    final mapTap = find.byKey(const ValueKey<String>('local-radar-map-tap'));
+    final largeView = find.text(
+      'Live view. Press Esc or click outside to close.',
+    );
+
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(mapTap, findsOneWidget);
+
+    // The tile tap on the tornado warning area opens its details and not the
+    // large radar view.
+    await tester.tapAt(_mapScreenPoint(tester, mapTap, bounds, center));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDetailDialog), findsOneWidget);
+    expect(find.text('Tornado Warning'), findsWidgets);
+    expect(largeView, findsNothing);
+
+    // FB Changed (20261228): the open map alert details follow the alert
+    // list, so a removed alert turns the dialog into the empty alert list.
+    final keptAlerts = runtime.alerts;
+    runtime.alerts = <WeatherAlert>[keptAlerts.last];
+    await tester.runAsync(
+      () => controller.updateProfile(showLocalRadarAlerts: true),
+    );
+    await tester.pump();
+    expect(find.byType(AlertDetailDialog), findsNothing);
+    expect(find.byType(AlertListDialog), findsOneWidget);
+    expect(find.byKey(const Key('alerts-dialog')), findsOneWidget);
+    expect(find.text('Active alerts (0)'), findsOneWidget);
+    expect(find.text('No active alerts'), findsWidgets);
+    await tester.tap(find.byKey(const Key('alerts-dialog-close')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertListDialog), findsNothing);
+    runtime.alerts = keptAlerts;
+
+    // The tile tap on the winter storm warning area, on the hazards layer,
+    // opens its details too.
+    await tester.tapAt(_mapScreenPoint(tester, mapTap, bounds, corner));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDetailDialog), findsOneWidget);
+    expect(find.text('Winter Storm Warning'), findsWidgets);
+    expect(largeView, findsNothing);
+    await tester.tap(find.byKey(const Key('alert-detail-close')));
+    await tester.pumpAndSettle();
+
+    // With the warnings layer off, the tornado warning area is not tappable,
+    // so a tap there keeps the old tile action and opens the large view. The
+    // profile save writes a real file, so let the async work finish outside
+    // the fake widget clock.
+    await tester.runAsync(
+      () => controller.updateProfile(showLocalRadarAlertWarnings: false),
+    );
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(runtime.localRadarWarnings, isNull);
+    await tester.tapAt(_mapScreenPoint(tester, mapTap, bounds, center));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDetailDialog), findsNothing);
+    expect(largeView, findsOneWidget);
+
+    // In the open large view, the hazards-layer alert area opens its details.
+    // The large view has its own map tap area, so take the last match.
+    final largeMapTap = mapTap.last;
+    await tester.tapAt(_mapScreenPoint(tester, largeMapTap, bounds, corner));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDetailDialog), findsOneWidget);
+    expect(find.text('Winter Storm Warning'), findsWidgets);
+    await tester.tap(find.byKey(const Key('alert-detail-close')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDetailDialog), findsNothing);
+    expect(largeView, findsOneWidget);
+
+    // A large view tap outside an alert area does nothing: the large view
+    // stays open and no other dialog opens.
+    await tester.tapAt(_mapScreenPoint(tester, largeMapTap, bounds, center));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDetailDialog), findsNothing);
+    expect(largeView, findsOneWidget);
+
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(largeView, findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261228): a zoomed local radar tile maps a tap through the
+  // zoom transform, so the alert area under the finger opens its details. The
+  // alert polygon is off the map center, so a tap that ignores the zoom would
+  // decode to another point and miss it.
+  testWidgets('a zoomed local radar tile maps the alert tap to the map point', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_radar_alert_zoom_tap',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    final runtime = controller.locationRuntimeForTile(_zoomedLocalTile);
+    const bounds = LatLngBounds(
+      south: 33.1,
+      west: -100.7,
+      north: 37.9,
+      east: -94.3,
+    );
+    runtime.localRadarFeed.frames = <ImageFrame>[_frame()];
+    runtime.localRadarFeed.bounds = bounds;
+    runtime.localRadarSourceId = 'noaa_l2_ktlx';
+    runtime.localRadarWarnings = _frame();
+    runtime.localRadarHazards = _frame();
+    runtime.alerts = <WeatherAlert>[
+      _areaAlert(
+        'a1',
+        'Tornado Warning',
+        const LatLngBounds(
+          south: 35.8,
+          west: -97.9,
+          north: 36.2,
+          east: -97.5,
+        ),
+      ),
+    ];
+    const inside = LatLng(36.0, -97.7);
+    const outside = LatLng(35.5, -97.5);
+    final mapTap = find.byKey(const ValueKey<String>('local-radar-map-tap'));
+    final largeView = find.text(
+      'Live view. Press Esc or click outside to close.',
+    );
+
+    await tester.pumpWidget(_tileApp(_zoomedLocalTile, controller));
+    await tester.pump();
+    expect(mapTap, findsOneWidget);
+
+    await tester.tapAt(
+      _zoomedMapScreenPoint(tester, mapTap, bounds, inside, 2),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDetailDialog), findsOneWidget);
+    expect(find.text('Tornado Warning'), findsWidgets);
+    expect(largeView, findsNothing);
+    await tester.tap(find.byKey(const Key('alert-detail-close')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDetailDialog), findsNothing);
+
+    // The map center has no alert area, so the same tile keeps the old action
+    // and opens the large view.
+    await tester.tapAt(
+      _zoomedMapScreenPoint(tester, mapTap, bounds, outside, 2),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDetailDialog), findsNothing);
+    expect(largeView, findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(largeView, findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
   });
 }

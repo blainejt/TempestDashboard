@@ -12,6 +12,15 @@ import '../../core/log.dart';
 import '../../core/rate_limit.dart';
 import 'registry.dart';
 
+// FB Changed (20261228): one alert area from the feed geometry. The first ring
+// is the outer edge and any other rings are holes. Each ring is a list of
+// points; the closing point may repeat the first point, which is harmless.
+class WeatherAlertArea {
+  const WeatherAlertArea(this.rings);
+
+  final List<List<LatLng>> rings;
+}
+
 class WeatherAlert {
   WeatherAlert({
     required this.id,
@@ -34,6 +43,9 @@ class WeatherAlert {
     // FB Changed (20261222): the issuing office name from NWS, such as
     // "NWS State College PA". Optional, so older alerts still work.
     this.senderName,
+    // FB Changed (20261228): the alert area polygons from the feed geometry.
+    // The list is empty when the feed gives no polygon, so old alerts work.
+    this.areas = const <WeatherAlertArea>[],
   });
 
   final String id;
@@ -61,6 +73,11 @@ class WeatherAlert {
   // FB Changed (20261222): the office that issued the alert, when the feed
   // gives one. A missing value is null.
   final String? senderName;
+
+  // FB Changed (20261228): the alert area polygons from the feed geometry. A
+  // missing shape leaves the list empty, so the alert still shows in the
+  // lists while it has no tappable area on the map.
+  final List<WeatherAlertArea> areas;
 
   // FB Changed (20261222): the alert type for the ticker and its count.
   // The event name wins, then the title, so old feeds still classify. It is
@@ -161,6 +178,58 @@ List<WeatherAlert> sortedAlertsNewestFirst(Iterable<WeatherAlert> alerts) {
     return a.id.compareTo(b.id);
   });
   return list;
+}
+
+// FB Changed (20261228): true when the point lies inside the alert area. The
+// even-odd rule counts crossings over all rings of one polygon, so a hole ring
+// takes its area out again. An alert without an area polygon never matches.
+// The longitude and latitude are used as a flat grid, the same linear box as
+// the local radar map drawing.
+bool alertContainsPoint(WeatherAlert alert, LatLng point) {
+  if (!point.latitude.isFinite || !point.longitude.isFinite) {
+    return false;
+  }
+  for (final area in alert.areas) {
+    var inside = false;
+    for (final ring in area.rings) {
+      if (ring.length < 3) {
+        continue;
+      }
+      for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        final a = ring[i];
+        final b = ring[j];
+        if ((a.latitude > point.latitude) != (b.latitude > point.latitude)) {
+          final crossing =
+              (b.longitude - a.longitude) *
+                  (point.latitude - a.latitude) /
+                  (b.latitude - a.latitude) +
+              a.longitude;
+          if (point.longitude < crossing) {
+            inside = !inside;
+          }
+        }
+      }
+    }
+    if (inside) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// FB Changed (20261228): true when the alert is drawn on the NWS short-fuse
+// warnings layer (wwa:warnings): tornado, severe thunderstorm, flash flood and
+// special marine warnings. All other alerts are on the watches and advisories
+// layer (wwa:hazards), which draws the long-duration hazards.
+bool alertIsShortFuseWarning(WeatherAlert alert) {
+  if (alert.kind != WeatherAlertKind.warning) {
+    return false;
+  }
+  final name = (alert.event ?? alert.title).toLowerCase();
+  return name.contains('tornado warning') ||
+      name.contains('severe thunderstorm warning') ||
+      name.contains('flash flood warning') ||
+      name.contains('special marine warning');
 }
 
 // FB Changed (20261222): the number of alerts of each type, in the order the
@@ -447,6 +516,9 @@ class AlertsClient {
         // FB Changed (20261222): pass the issuing office name to the alert
         // display.
         senderName: senderName,
+        // FB Changed (20261228): keep the alert area polygons for the local
+        // radar alert tap. A feed without a polygon shape gives an empty list.
+        areas: _parseAreas(feature['geometry']),
       ));
     }
     return result;
@@ -486,6 +558,84 @@ class AlertsClient {
       return DateTime.tryParse(value)?.toUtc();
     }
     return null;
+  }
+
+  // FB Changed (20261228): reads the alert area polygons from the GeoJSON
+  // geometry. A Polygon has one list of rings and a MultiPolygon has a list of
+  // polygons. Each point is [longitude, latitude] in degrees. A missing or bad
+  // shape gives no area, so the alert still shows in the alert lists. The old
+  // parser never read the geometry; the parser now calls this helper.
+  static List<WeatherAlertArea> _parseAreas(Object? value) {
+    if (value is! Map) {
+      return const <WeatherAlertArea>[];
+    }
+    final type = value['type'];
+    final coordinates = value['coordinates'];
+    if (coordinates is! List) {
+      return const <WeatherAlertArea>[];
+    }
+    final areas = <WeatherAlertArea>[];
+    try {
+      if (type == 'Polygon') {
+        final rings = _parseRings(coordinates);
+        if (rings.isNotEmpty) {
+          areas.add(WeatherAlertArea(rings));
+        }
+      } else if (type == 'MultiPolygon') {
+        for (final item in coordinates) {
+          if (item is! List) {
+            continue;
+          }
+          final rings = _parseRings(item);
+          if (rings.isNotEmpty) {
+            areas.add(WeatherAlertArea(rings));
+          }
+        }
+      }
+    } catch (error) {
+      AppLog.instance.warn('Alert area geometry skipped ($error)');
+      return const <WeatherAlertArea>[];
+    }
+    return areas;
+  }
+
+  // FB Changed (20261228): one polygon as a list of rings. A ring needs at
+  // least three points with a finite latitude and longitude in range. A point
+  // with a bad shape is skipped, and a ring with fewer than three good points
+  // is dropped.
+  static List<List<LatLng>> _parseRings(List<dynamic> value) {
+    final rings = <List<LatLng>>[];
+    for (final item in value) {
+      if (item is! List) {
+        continue;
+      }
+      final ring = <LatLng>[];
+      for (final point in item) {
+        if (point is! List || point.length < 2) {
+          continue;
+        }
+        final lon = point[0];
+        final lat = point[1];
+        if (lon is! num || lat is! num) {
+          continue;
+        }
+        final latitude = lat.toDouble();
+        final longitude = lon.toDouble();
+        if (!latitude.isFinite ||
+            !longitude.isFinite ||
+            latitude < -90 ||
+            latitude > 90 ||
+            longitude < -180 ||
+            longitude > 180) {
+          continue;
+        }
+        ring.add(LatLng(latitude, longitude));
+      }
+      if (ring.length >= 3) {
+        rings.add(ring);
+      }
+    }
+    return rings;
   }
 
   void close() {

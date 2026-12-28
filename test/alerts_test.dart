@@ -364,4 +364,216 @@ void main() {
     expect(alerts.first.title, 'Winter storm');
     client.close();
   });
+
+  // FB Changed (20261228): the parser keeps the alert area polygons from the
+  // GeoJSON geometry. Each point is [longitude, latitude]. A hole ring stays
+  // with its polygon, a MultiPolygon keeps each polygon, and a missing or bad
+  // shape leaves the list empty so the alert still shows.
+  test('NWS alert keeps its area polygons from the feed geometry', () async {
+    final client = AlertsClient(
+      client: MockClient((request) async {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'features': <dynamic>[
+              <String, dynamic>{
+                'properties': <String, dynamic>{
+                  'event': 'Tornado Warning',
+                  'severity': 'Extreme',
+                  'id': 'poly',
+                },
+                'geometry': <String, dynamic>{
+                  'type': 'Polygon',
+                  'coordinates': <dynamic>[
+                    <dynamic>[
+                      <dynamic>[-97.6, 35.4],
+                      <dynamic>[-97.4, 35.4],
+                      <dynamic>[-97.4, 35.6],
+                      <dynamic>[-97.6, 35.6],
+                      <dynamic>[-97.6, 35.4],
+                    ],
+                    <dynamic>[
+                      <dynamic>[-97.55, 35.45],
+                      <dynamic>[-97.55, 35.55],
+                      <dynamic>[-97.45, 35.55],
+                      <dynamic>[-97.45, 35.45],
+                    ],
+                  ],
+                },
+              },
+              <String, dynamic>{
+                'properties': <String, dynamic>{
+                  'event': 'Flood Watch',
+                  'severity': 'Moderate',
+                  'id': 'multi',
+                },
+                'geometry': <String, dynamic>{
+                  'type': 'MultiPolygon',
+                  'coordinates': <dynamic>[
+                    <dynamic>[
+                      <dynamic>[
+                        <dynamic>[-98.0, 35.0],
+                        <dynamic>[-97.8, 35.0],
+                        <dynamic>[-97.8, 35.2],
+                      ],
+                    ],
+                    <dynamic>[
+                      <dynamic>[
+                        <dynamic>[-96.5, 35.0],
+                        <dynamic>[-96.3, 35.0],
+                        <dynamic>[-96.3, 35.2],
+                      ],
+                    ],
+                  ],
+                },
+              },
+              <String, dynamic>{
+                'properties': <String, dynamic>{
+                  'event': 'Wind Advisory',
+                  'severity': 'Minor',
+                  'id': 'none',
+                },
+                'geometry': null,
+              },
+              <String, dynamic>{
+                'properties': <String, dynamic>{
+                  'event': 'Frost Advisory',
+                  'severity': 'Minor',
+                  'id': 'bad',
+                },
+                'geometry': <String, dynamic>{
+                  'type': 'Polygon',
+                  'coordinates': <dynamic>[
+                    <dynamic>[
+                      <dynamic>[-97.0, 35.0],
+                      <dynamic>[-96.0, 35.0],
+                    ],
+                    'bad ring',
+                    <dynamic>[
+                      <dynamic>['x', 35.0],
+                      <dynamic>[-96.5, 'y'],
+                      'bad point',
+                    ],
+                  ],
+                },
+              },
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    final alerts = await client.fetchNws(point);
+    expect(alerts, hasLength(4));
+    final polygon = alerts[0];
+    expect(polygon.areas, hasLength(1));
+    expect(polygon.areas.first.rings, hasLength(2));
+    expect(polygon.areas.first.rings.first.first.latitude, 35.4);
+    expect(polygon.areas.first.rings.first.first.longitude, -97.6);
+    expect(polygon.areas.first.rings[1], hasLength(4));
+
+    final multi = alerts[1];
+    expect(multi.areas, hasLength(2));
+    expect(multi.areas.first.rings.first, hasLength(3));
+
+    expect(alerts[2].areas, isEmpty);
+    expect(alerts[3].areas, isEmpty);
+    client.close();
+  });
+
+  // FB Changed (20261228): the alert area hit test uses the even-odd rule, so
+  // a point in the hole ring is outside, a point in either MultiPolygon part is
+  // inside, and an alert without an area never matches.
+  test('the alert area hit test finds inside points and skips holes', () {
+    final outer = <LatLng>[
+      const LatLng(35.4, -97.6),
+      const LatLng(35.4, -97.4),
+      const LatLng(35.6, -97.4),
+      const LatLng(35.6, -97.6),
+    ];
+    final hole = <LatLng>[
+      const LatLng(35.45, -97.55),
+      const LatLng(35.45, -97.45),
+      const LatLng(35.55, -97.45),
+      const LatLng(35.55, -97.55),
+    ];
+    final alert = WeatherAlert(
+      id: 'hole',
+      title: 'Tornado Warning',
+      severity: 'Extreme',
+      source: 'NWS',
+      event: 'Tornado Warning',
+      areas: <WeatherAlertArea>[
+        WeatherAlertArea(<List<LatLng>>[outer, hole]),
+      ],
+    );
+    expect(alertContainsPoint(alert, const LatLng(35.42, -97.58)), isTrue);
+    expect(alertContainsPoint(alert, const LatLng(35.5, -97.5)), isFalse);
+    expect(alertContainsPoint(alert, const LatLng(35.7, -97.5)), isFalse);
+    expect(
+      alertContainsPoint(alert, const LatLng(double.nan, -97.5)),
+      isFalse,
+    );
+
+    final multi = WeatherAlert(
+      id: 'multi',
+      title: 'Flood Watch',
+      severity: 'Moderate',
+      source: 'NWS',
+      event: 'Flood Watch',
+      areas: <WeatherAlertArea>[
+        WeatherAlertArea(<List<LatLng>>[outer]),
+        WeatherAlertArea(<List<LatLng>>[
+          <LatLng>[
+            const LatLng(35.0, -96.5),
+            const LatLng(35.0, -96.3),
+            const LatLng(35.2, -96.3),
+          ],
+        ]),
+      ],
+    );
+    expect(alertContainsPoint(multi, const LatLng(35.5, -97.5)), isTrue);
+    expect(alertContainsPoint(multi, const LatLng(35.1, -96.4)), isTrue);
+    expect(alertContainsPoint(multi, const LatLng(36.0, -96.4)), isFalse);
+
+    final none = WeatherAlert(
+      id: 'none',
+      title: 'Wind Advisory',
+      severity: 'Minor',
+      source: 'NWS',
+      event: 'Wind Advisory',
+    );
+    expect(alertContainsPoint(none, const LatLng(35.5, -97.5)), isFalse);
+  });
+
+  // FB Changed (20261228): only the four short-fuse warnings belong to the NWS
+  // warnings layer. Other warnings, watches and advisories belong to the
+  // hazards layer.
+  test('only short-fuse warnings use the warnings layer', () {
+    WeatherAlert alertOf(String id, String event) => WeatherAlert(
+      id: id,
+      title: event,
+      severity: 'Severe',
+      source: 'NWS',
+      event: event,
+    );
+    expect(alertIsShortFuseWarning(alertOf('a1', 'Tornado Warning')), isTrue);
+    expect(
+      alertIsShortFuseWarning(alertOf('a2', 'Severe Thunderstorm Warning')),
+      isTrue,
+    );
+    expect(
+      alertIsShortFuseWarning(alertOf('a3', 'Flash Flood Warning')),
+      isTrue,
+    );
+    expect(
+      alertIsShortFuseWarning(alertOf('a4', 'Special Marine Warning')),
+      isTrue,
+    );
+    expect(
+      alertIsShortFuseWarning(alertOf('a5', 'Winter Storm Warning')),
+      isFalse,
+    );
+    expect(alertIsShortFuseWarning(alertOf('a6', 'Flood Watch')), isFalse);
+    expect(alertIsShortFuseWarning(alertOf('a7', 'Wind Advisory')), isFalse);
+  });
 }

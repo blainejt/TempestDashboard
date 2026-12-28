@@ -1339,10 +1339,27 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // 'The Watches and advisories switch sets the watch, advisory and '
         // 'long-duration hazard areas. The Alert overlay opacity slider sets '
         // 'how solid the areas look.',
+        // FB Changed (20261228): the help now names the alert area tap. The old
+        // last lines are kept, commented, for history.
+        // 'The Watches and advisories switch sets the watch, advisory and '
+        // 'long-duration hazard areas. The Alert overlay opacity slider sets '
+        // 'how solid the areas look. The tile and the large view show a short '
+        // 'note when the alert areas are old, failed to load or paused.',
+        // FB Changed (20261228): the help now says that the tap opens an alert
+        // for this location and that it works in the large view, so the help
+        // does not promise areas that are not loaded for the location. The old
+        // lines are kept, commented, for history.
+        // 'The Watches and advisories switch sets the watch, advisory and '
+        // 'long-duration hazard areas. The Alert overlay opacity slider sets '
+        // 'how solid the areas look. The tile and the large view show a short '
+        // 'note when the alert areas are old, failed to load or paused. Press '
+        // 'an alert area on the map to open that alert\'s details.',
         'The Watches and advisories switch sets the watch, advisory and '
         'long-duration hazard areas. The Alert overlay opacity slider sets '
         'how solid the areas look. The tile and the large view show a short '
-        'note when the alert areas are old, failed to load or paused.',
+        'note when the alert areas are old, failed to load or paused. Press '
+        'an alert area for this location on the map to open that alert\'s '
+        'details in the tile or the large view.',
   ),
   'tile_satellite': HelpTopic(
     title: 'Satellite tile',

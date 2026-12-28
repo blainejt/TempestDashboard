@@ -7684,6 +7684,43 @@ class _ForecastIcon extends StatelessWidget {
   }
 }
 
+// FB Changed (20261228): opens one alert's details dialog from an alert list
+// and follows controller updates, so a changed alert updates and a gone alert
+// shows the empty alert list. The Alerts tile and the local radar alert tap
+// share this dialog. A dialog that fails to open is logged and never stops
+// the tile.
+Future<void> _showLiveAlertDetails(
+  BuildContext context, {
+  required AppController controller,
+  required LocationRuntime location,
+  required WeatherAlert alert,
+}) async {
+  try {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => AnimatedBuilder(
+        animation: controller,
+        builder: (context, _) {
+          for (final item in location.alerts) {
+            if (item.id == alert.id) {
+              return AlertDetailDialog(
+                alert: item,
+                hour12: controller.profile.hour12,
+              );
+            }
+          }
+          return AlertListDialog(
+            alerts: const <WeatherAlert>[],
+            hour12: controller.profile.hour12,
+          );
+        },
+      ),
+    );
+  } catch (error) {
+    AppLog.instance.warn('Alert details dialog failed: $error');
+  }
+}
+
 class _AlertsTile extends StatelessWidget {
   // FB Changed (20261226): the tile reads its own location runtime and point.
   // The old constructor line is kept, commented, for history.
@@ -7871,6 +7908,10 @@ class _AlertsTile extends StatelessWidget {
     BuildContext context,
     WeatherAlert alert,
   ) async {
+    // FB Changed (20261228): the live details dialog moved to the shared
+    // _showLiveAlertDetails helper, so the Alerts tile and the local radar
+    // alert tap use one dialog. The old body is kept, commented, for history.
+    /*
     try {
       await showDialog<void>(
         context: context,
@@ -7904,6 +7945,13 @@ class _AlertsTile extends StatelessWidget {
     } catch (error) {
       AppLog.instance.warn('Alert details dialog failed: $error');
     }
+    */
+    await _showLiveAlertDetails(
+      context,
+      controller: controller,
+      location: location,
+      alert: alert,
+    );
   }
 
   // FB Changed (20261213): alert times follow the 12/24-hour choice too.
@@ -8034,6 +8082,9 @@ class _ImageTileState extends State<_ImageTile> {
   int _frame = 0;
   // FB Changed (20261213): the expand button is brighter on hover.
   bool _hovering = false;
+  // FB Changed (20261228): the map box key maps a tap on the local radar
+  // image to the latitude and longitude under the finger.
+  final GlobalKey _mapBoxKey = GlobalKey();
 
   // FB Changed (20261213): opens the radar or satellite frame in a large
   // dialog. The dialog listens to the controller, so new frames show up while
@@ -8206,6 +8257,167 @@ class _ImageTileState extends State<_ImageTile> {
       );
     } catch (error) {
       AppLog.instance.warn('Local radar alert details dialog failed: $error');
+    }
+  }
+
+  // FB Changed (20261228): the local radar map alert dialog now uses the
+  // shared _showLiveAlertDetails helper, and the tap handler moved its map
+  // point conversion into _localRadarMapPointAt. The old lines are kept,
+  // commented, for history.
+  /*
+  // FB Changed (20261228): opens the details dialog for the alert under a tap
+  // on the local radar map. The dialog listens to the controller and looks the
+  // alert up by id, so a changed alert updates and a gone alert shows the
+  // empty alert list, the same rule as the Alerts tile. A failure is logged
+  // and never stops the tile.
+  Future<void> _openLocalRadarMapAlertDetails(WeatherAlert alert) async {
+    final location = widget.location;
+    if (location == null) {
+      return;
+    }
+    final controller = widget.controller;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => AnimatedBuilder(
+          animation: controller,
+          builder: (context, _) {
+            for (final item in location.alerts) {
+              if (item.id == alert.id) {
+                return AlertDetailDialog(
+                  alert: item,
+                  hour12: controller.profile.hour12,
+                );
+              }
+            }
+            return AlertListDialog(
+              alerts: const <WeatherAlert>[],
+              hour12: controller.profile.hour12,
+            );
+          },
+        ),
+      );
+    } catch (error) {
+      AppLog.instance.warn('Local radar alert details dialog failed: $error');
+    }
+  }
+
+  // FB Changed (20261228): handles a tap on the local radar image area. It
+  // converts the finger position into the map point with the same linear
+  // longitude and latitude box as the drawn plate carree map. A tap inside an
+  // alert area opens that alert's details; any other tap keeps the old tile
+  // behavior and opens the large view. In the read-only large view a tap
+  // outside an alert area does nothing. The controller lookup keeps the
+  // setting guard and the layer guards: a failed or paused layer has no image
+  // and is not tappable, and the tap starts no load, so the busy guard stays.
+  void _handleLocalRadarMapTap(TapUpDetails details) {
+    WeatherAlert? alert;
+    try {
+      final location = widget.location;
+      final bounds = widget.bounds;
+      final box = _mapBoxKey.currentContext?.findRenderObject();
+      if (location != null &&
+          bounds != null &&
+          box is RenderBox &&
+          box.attached &&
+          box.hasSize &&
+          box.size.width > 0 &&
+          box.size.height > 0) {
+        final local = box.globalToLocal(details.globalPosition);
+        final width = box.size.width;
+        final height = box.size.height;
+        final spanX = bounds.east - bounds.west;
+        final spanY = bounds.north - bounds.south;
+        if (local.dx >= 0 &&
+            local.dx <= width &&
+            local.dy >= 0 &&
+            local.dy <= height &&
+            spanX.abs() >= 0.0001 &&
+            spanY.abs() >= 0.0001) {
+          final longitude = bounds.west + (local.dx / width) * spanX;
+          final latitude = bounds.north - (local.dy / height) * spanY;
+          alert = widget.controller.localRadarAlertAtTap(
+            location,
+            LatLng(latitude, longitude),
+          );
+        }
+      }
+    } catch (error) {
+      AppLog.instance.warn('Local radar alert tap failed: $error');
+    }
+    if (alert != null) {
+      unawaited(_openLocalRadarMapAlertDetails(alert));
+      return;
+    }
+    if (!widget.readOnly) {
+      _openLarge();
+    }
+  }
+  */
+
+  // FB Changed (20261228): converts a finger position on the local radar image
+  // into the map point with the same linear longitude and latitude box as the
+  // drawn plate carree map. It returns null when the map box is not laid out,
+  // the bounds are empty or the tap is outside the map box.
+  LatLng? _localRadarMapPointAt(Offset globalPosition) {
+    final bounds = widget.bounds;
+    final box = _mapBoxKey.currentContext?.findRenderObject();
+    if (bounds == null || box is! RenderBox || !box.attached || !box.hasSize) {
+      return null;
+    }
+    final width = box.size.width;
+    final height = box.size.height;
+    final spanX = bounds.east - bounds.west;
+    final spanY = bounds.north - bounds.south;
+    if (width <= 0 ||
+        height <= 0 ||
+        spanX.abs() < 0.0001 ||
+        spanY.abs() < 0.0001) {
+      return null;
+    }
+    final local = box.globalToLocal(globalPosition);
+    if (local.dx < 0 ||
+        local.dx > width ||
+        local.dy < 0 ||
+        local.dy > height) {
+      return null;
+    }
+    return LatLng(
+      bounds.north - (local.dy / height) * spanY,
+      bounds.west + (local.dx / width) * spanX,
+    );
+  }
+
+  // FB Changed (20261228): handles a tap on the local radar image area. A tap
+  // inside an alert area opens that alert's details; any other tap keeps the
+  // old tile behavior and opens the large view. In the read-only large view a
+  // tap outside an alert area does nothing. The controller lookup keeps the
+  // setting guard and the layer guards: a failed or paused layer has no image
+  // and is not tappable, and the tap starts no load, so the busy guard stays.
+  void _handleLocalRadarMapTap(TapUpDetails details) {
+    final location = widget.location;
+    WeatherAlert? alert;
+    try {
+      final point = _localRadarMapPointAt(details.globalPosition);
+      if (location != null && point != null) {
+        alert = widget.controller.localRadarAlertAtTap(location, point);
+      }
+    } catch (error) {
+      AppLog.instance.warn('Local radar alert tap failed: $error');
+    }
+    if (alert != null && location != null) {
+      unawaited(
+        _showLiveAlertDetails(
+          context,
+          controller: widget.controller,
+          location: location,
+          alert: alert,
+        ),
+      );
+      return;
+    }
+    if (!widget.readOnly) {
+      _openLarge();
     }
   }
 
@@ -8613,6 +8825,10 @@ class _ImageTileState extends State<_ImageTile> {
       fit: StackFit.expand,
       children: [
         Positioned.fill(
+          // FB Changed (20261228): a tap on the local radar image now checks
+          // the alert areas under the finger before it opens the large view.
+          // The old block is kept, commented, for history.
+          /*
           child: Opacity(
             opacity: widget.opacity,
             child: ClipRect(
@@ -8632,6 +8848,47 @@ class _ImageTileState extends State<_ImageTile> {
                   // request. The old line is kept, commented, for history.
                   // cities: widget.cities,
                   child: image,
+                ),
+              ),
+            ),
+          ),
+          */
+          child: GestureDetector(
+            key: widget.overlayKind == _ImageOverlayKind.localRadar
+                ? const ValueKey<String>('local-radar-map-tap')
+                : null,
+            behavior: HitTestBehavior.opaque,
+            onTapUp:
+                widget.overlayKind == _ImageOverlayKind.localRadar &&
+                    widget.location != null
+                ? _handleLocalRadarMapTap
+                : null,
+            child: Opacity(
+              opacity: widget.opacity,
+              child: ClipRect(
+                child: Transform.scale(
+                  scale: widget.zoom,
+                  child: _FrameImage(
+                    bounds: widget.bounds,
+                    rings: widget.controller.land.rings,
+                    colour: Colors.white.withValues(alpha: 0.25),
+                    overlay: overlay,
+                    lines: widget.borders,
+                    stateLines: widget.stateLines,
+                    // FB Changed (20261228): the NWS alert overlay sits over
+                    // the map lines, so warnings stay easy to see.
+                    alertOverlay: alertOverlay,
+                    // FB Changed (20261228): the map box key maps a tap on the
+                    // image to the alert area bounds.
+                    boxKey:
+                        widget.overlayKind == _ImageOverlayKind.localRadar
+                        ? _mapBoxKey
+                        : null,
+                    // FB Changed (20261221): the city labels were removed on
+                    // request. The old line is kept, commented, for history.
+                    // cities: widget.cities,
+                    child: image,
+                  ),
                 ),
               ),
             ),
@@ -8876,6 +9133,9 @@ class _FrameImage extends StatelessWidget {
     // FB Changed (20261221): the city labels were removed on request. The old
     // line is kept, commented, for history.
     // this.cities = const <CityReference>[],
+    // FB Changed (20261228): the map box key lets a tap find the map box size
+    // and position. A null key leaves the old layout unchanged.
+    this.boxKey,
   });
 
   final LatLngBounds? bounds;
@@ -8885,6 +9145,9 @@ class _FrameImage extends StatelessWidget {
   final Widget? overlay;
   // FB Changed (20261228): the NWS alert overlay above the map lines.
   final Widget? alertOverlay;
+  // FB Changed (20261228): the map box key lets a tap find the map box size
+  // and position. A null key leaves the old layout unchanged.
+  final Key? boxKey;
   final List<List<LatLng>> lines;
   final List<List<LatLng>> stateLines;
   // FB Changed (20261221): the city list was removed on request. The old line
@@ -8904,6 +9167,9 @@ class _FrameImage extends StatelessWidget {
     }
     return Center(
       child: AspectRatio(
+        // FB Changed (20261228): the map box key lets a tap find the map box
+        // size and position. A null key leaves the old layout unchanged.
+        key: boxKey,
         aspectRatio: spanX / spanY,
         child: Stack(
           fit: StackFit.expand,

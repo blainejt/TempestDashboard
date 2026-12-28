@@ -6432,6 +6432,73 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  // FB Changed (20261228): the alert whose area covers a tap on the local
+  // radar map, or null when no shown alert area is there. A layer can be
+  // tapped only when the alert overlay setting is on, the tile is a NWS map
+  // view, that layer's switch is on and its overlay image is loaded. A layer
+  // that failed, is paused or is still loading has no image, so its guard
+  // stays. When areas overlap, the most serious kind wins, then the newest
+  // alert. The lookup reads loaded state only and starts no load, so the
+  // pause, busy and layer guards of the refresh stay as they are.
+  WeatherAlert? localRadarAlertAtTap(LocationRuntime? location, LatLng point) {
+    try {
+      final currentProfile = profile;
+      if (location == null || !currentProfile.showLocalRadarAlerts) {
+        return null;
+      }
+      final locationPoint = location.point;
+      final sourceId = location.localRadarSourceId;
+      if (locationPoint == null ||
+          sourceId == null ||
+          !_isNexradOverlaySource(sourceId) ||
+          !_inNwsCoverage(locationPoint)) {
+        return null;
+      }
+      final showWarnings =
+          currentProfile.showLocalRadarAlertWarnings &&
+          location.localRadarWarnings != null;
+      final showHazards =
+          currentProfile.showLocalRadarAlertHazards &&
+          location.localRadarHazards != null;
+      if (!showWarnings && !showHazards) {
+        return null;
+      }
+      final sorted = sortedAlertsNewestFirst(location.alerts);
+      if (sorted.isEmpty) {
+        return null;
+      }
+      // FB Changed (20261228): the kind order is the badge and ticker order,
+      // so the most serious alert under an overlap wins the tap.
+      for (final kind in const <WeatherAlertKind>[
+        WeatherAlertKind.warning,
+        WeatherAlertKind.watch,
+        WeatherAlertKind.advisory,
+        WeatherAlertKind.statement,
+        WeatherAlertKind.other,
+      ]) {
+        for (final alert in sorted) {
+          if (alert.kind != kind) {
+            continue;
+          }
+          final shortFuse = alertIsShortFuseWarning(alert);
+          if (shortFuse && !showWarnings) {
+            continue;
+          }
+          if (!shortFuse && !showHazards) {
+            continue;
+          }
+          if (alertContainsPoint(alert, point)) {
+            return alert;
+          }
+        }
+      }
+      return null;
+    } catch (error) {
+      AppLog.instance.warn('Local radar alert tap lookup failed ($error)');
+      return null;
+    }
+  }
+
   // FB Changed (20261226): legacy local radar poller over the default location.
   Future<void> pollLocalRadar() async {
     if (!localRadarWanted) {
