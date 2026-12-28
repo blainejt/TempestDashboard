@@ -103,6 +103,11 @@ import '../ui/theme/theme_spec.dart';
 const String _stationSetupMessage =
     'Add a weather station in Settings, or set a location on each tile.';
 
+// FB Changed (20261228): the NWS alert overlays refresh every two minutes
+// while a local radar map view is visible. This is separate from the
+// four-minute radar frame timer.
+const Duration localRadarAlertsRefreshInterval = Duration(minutes: 2);
+
 // FB Changed (20261226): a test can build the account socket with this factory
 // type, so a test can check that the socket starts without a real WebSocket
 // connection. The app uses the WeatherFlowSocket constructor directly.
@@ -368,6 +373,23 @@ class AppController extends ChangeNotifier {
   String? openAqKey;
 
   LayoutSpec? layout;
+  // FB Changed (20261228): the dashboard page on screen. The two-minute alert
+  // overlay refresh only covers local radar tiles on this page.
+  int _visibleLayoutPage = 0;
+  int get visibleLayoutPage => _visibleLayoutPage;
+  // FB Changed (20261228): the refresh clamps this page to the current layout
+  // page count, so the setter only stores it. The old clamp lines are kept,
+  // commented, for history.
+  // void setVisibleLayoutPage(int index) {
+  //   final current = layout;
+  //   final count = current?.pages.length ?? 0;
+  //   _visibleLayoutPage = count <= 0
+  //       ? 0
+  //       : index.clamp(0, count - 1).toInt();
+  // }
+  void setVisibleLayoutPage(int index) {
+    _visibleLayoutPage = index;
+  }
   ThemeSpec? theme;
   LandOutline land = LandOutline(const []);
   // FB Changed (20261213): country lines for the satellite tile. The file is
@@ -5522,6 +5544,9 @@ class AppController extends ChangeNotifier {
         // FB Changed (20261228): clear the alert overlays with the radar.
         location.localRadarWarnings = null;
         location.localRadarHazards = null;
+        // FB Changed (20261228): clear the source id, so the two-minute alert
+        // timer does not refresh overlays for a stopped radar.
+        location.localRadarSourceId = null;
         feed.bounds = null;
         location.localRadarLabel = null;
         feed.freshness = const ImageFreshness();
@@ -5617,6 +5642,9 @@ class AppController extends ChangeNotifier {
       feed.frames = frames;
       location.localRadarBorder = border;
       feed.bounds = chosen.adapter == 'image' ? null : bounds;
+      // FB Changed (20261228): remember the chosen source, so the two-minute
+      // alert refresh only runs for a NEXRAD map view.
+      location.localRadarSourceId = chosen.id;
       // FB Changed (20261228): a fallback RIDGE image has no map box, so drop
       // the NWS alert overlays from an earlier NEXRAD result.
       if (!_isNexradOverlaySource(chosen.id) || !_inNwsCoverage(point)) {
@@ -5639,6 +5667,11 @@ class AppController extends ChangeNotifier {
         notifyListeners();
       }
       if (_isNexradOverlaySource(chosen.id) && _inNwsCoverage(point)) {
+        // FB Changed (20261228): the inline alert block moved to
+        // refreshLocalRadarAlertOverlaysFor, so the two-minute timer and the
+        // radar poll share the same code. The old blocked lines are kept,
+        // commented, for history.
+        /*
         // FB Changed (20261228): load the NWS warning and hazard map layers for
         // the local radar box when the overlay setting is on. A failed layer
         // clears that overlay, so an old warning does not stay on the radar.
@@ -5669,6 +5702,8 @@ class AppController extends ChangeNotifier {
             }
           }
         }
+        */
+        await refreshLocalRadarAlertOverlaysFor(location);
         var roads = location.localRadarRoads;
         if (roads == null && !_roadsPausedFor(location)) {
           try {
@@ -5734,6 +5769,8 @@ class AppController extends ChangeNotifier {
         // FB Changed (20261228): clear the alert overlays with the radar.
         location.localRadarWarnings = null;
         location.localRadarHazards = null;
+        // FB Changed (20261228): clear the source id with the failed radar.
+        location.localRadarSourceId = null;
         feed.bounds = null;
         location.localRadarLabel = null;
         feed.freshness = feed.freshness.copyWith(fetchFailed: true);
@@ -5785,6 +5822,202 @@ class AppController extends ChangeNotifier {
     } catch (error) {
       AppLog.instance.warn('Local radar $label failed ($error)');
       return null;
+    }
+  }
+
+  // FB Changed (20261228): refreshes the NWS alert overlays for every visible
+  // local radar tile that shows a NEXRAD map view. It never reloads the radar
+  // frames. The two-minute timer calls this while the setting is on.
+  Future<void> pollLocalRadarAlertOverlays() async {
+    final current = layout;
+    // FB Changed (20261228): the image loader check moved into
+    // refreshLocalRadarAlertOverlaysFor, so it is not checked twice. The old
+    // guard lines are kept, commented, for history.
+    // if (current == null ||
+    //     _disposed ||
+    //     _images == null ||
+    //     !profile.showLocalRadarAlerts) {
+    //   return;
+    // }
+    // if (current.pages.isEmpty) {
+    //   return;
+    // }
+    if (current == null ||
+        current.pages.isEmpty ||
+        _disposed ||
+        !profile.showLocalRadarAlerts) {
+      return;
+    }
+    final seen = <String>{};
+    final tasks = <Future<void>>[];
+    // FB Changed (20261228): only the dashboard page on screen counts as
+    // visible. The old loop over every page is kept, commented, for history.
+    // for (final page in current.pages) {
+    final pageIndex = visibleLayoutPage.clamp(
+      0,
+      current.pages.length - 1,
+    ).toInt();
+    final page = current.pages[pageIndex];
+    // FB Changed (20261228): the for loop already handles an empty tile list,
+    // so the wrapper is not needed. The old wrapper lines are kept,
+    // commented, for history.
+    // if (page.tiles.isNotEmpty) {
+    for (final tile in page.tiles) {
+      if (tile.type != 'localRadar') {
+        continue;
+      }
+      final location = locationRuntimeForTile(tile);
+      if (!seen.add(location.key.id)) {
+        continue;
+      }
+      final feed = location.localRadarFeed;
+      if (feed.busy || location.localRadarAlertsBusy) {
+        continue;
+      }
+      // FB Changed (20261228): the frame, bounds, source, coverage and pause
+      // checks live only in refreshLocalRadarAlertOverlaysFor now, so the
+      // timer and the radar poll share one copy. The old lines are kept,
+      // commented, for history.
+      // if (feed.frames.isEmpty || feed.bounds == null) {
+      //   continue;
+      // }
+      // final sourceId = location.localRadarSourceId;
+      // final point = location.point;
+      // if (sourceId == null ||
+      //     !_isNexradOverlaySource(sourceId) ||
+      //     point == null ||
+      //     !_inNwsCoverage(point) ||
+      //     _isPaused('localRadar')) {
+      //   continue;
+      // }
+      tasks.add(refreshLocalRadarAlertOverlaysFor(location));
+    }
+    // FB Changed (20261228): the old closing brace of the removed wrapper is
+    // kept, commented, for history.
+    // }
+    // FB Changed (20261228): awaiting an empty task list is harmless, so the
+    // early return is not needed. The old lines are kept, commented, for
+    // history.
+    // if (tasks.isEmpty) {
+    //   return;
+    // }
+    try {
+      await Future.wait(tasks);
+    } catch (error) {
+      AppLog.instance.warn('Local radar alert refresh failed ($error)');
+    }
+  }
+
+  // FB Changed (20261228): adds the two-minute alert overlay timer. The timer
+  // list cancels it on dispose and on a timer restart.
+  void _addLocalRadarAlertOverlayTimer() {
+    _timers.add(
+      Timer.periodic(localRadarAlertsRefreshInterval, (_) {
+        unawaited(pollLocalRadarAlertOverlays());
+      }),
+    );
+  }
+
+  // FB Changed (20261228): lets a widget test start only the alert overlay
+  // timer with the fake test clock.
+  @visibleForTesting
+  void startLocalRadarAlertTimerForTest() {
+    _addLocalRadarAlertOverlayTimer();
+  }
+
+  // FB Changed (20261228): loads both NWS alert overlays for one local radar
+  // location and stores them. The radar poll and the two-minute timer both call
+  // this. Run counters drop a late reply when the radar changes or a newer
+  // refresh starts. A failed layer clears only its own overlay.
+  Future<void> refreshLocalRadarAlertOverlaysFor(
+    LocationRuntime location,
+  ) async {
+    if (_disposed) {
+      return;
+    }
+    // FB Changed (20261228): updateProfile clears the stored overlays when the
+    // setting turns off, so this only returns. The old clearing block is kept,
+    // commented, for history.
+    // if (!profile.showLocalRadarAlerts) {
+    //   // FB Changed (20261228): turning the setting off drops stored overlays.
+    //   if (location.localRadarWarnings != null ||
+    //       location.localRadarHazards != null) {
+    //     location.localRadarWarnings = null;
+    //     location.localRadarHazards = null;
+    //     notifyListeners();
+    //   }
+    //   return;
+    // }
+    if (!profile.showLocalRadarAlerts) {
+      return;
+    }
+    if (_images == null) {
+      return;
+    }
+    final feed = location.localRadarFeed;
+    final point = location.point;
+    final bounds = feed.bounds;
+    final sourceId = location.localRadarSourceId;
+    if (feed.frames.isEmpty ||
+        bounds == null ||
+        point == null ||
+        sourceId == null ||
+        !_isNexradOverlaySource(sourceId) ||
+        !_inNwsCoverage(point) ||
+        _isPaused('localRadar')) {
+      return;
+    }
+    final radarRun = feed.run;
+    final alertsRun = ++location.localRadarAlertsRun;
+    location.localRadarAlertsBusy = true;
+    // FB Changed (20261228): one stale check for both layers, so the same four
+    // conditions are not repeated. The old check lines are kept, commented,
+    // for history.
+    // if (_disposed ||
+    //     location.localRadarAlertsRun != alertsRun ||
+    //     feed.run != radarRun ||
+    //     !profile.showLocalRadarAlerts) {
+    //   return;
+    // }
+    bool isStale() =>
+        _disposed ||
+        location.localRadarAlertsRun != alertsRun ||
+        feed.run != radarRun ||
+        !profile.showLocalRadarAlerts;
+    try {
+      final warnings = await _loadLocalRadarAlertOverlay(
+        source: nwsAlertWarningsSourceFor(bounds),
+        bounds: bounds,
+        label: 'alert warnings',
+      );
+      if (isStale()) {
+        return;
+      }
+      final hazards = await _loadLocalRadarAlertOverlay(
+        source: nwsAlertHazardsSourceFor(bounds),
+        bounds: bounds,
+        label: 'alert hazards',
+      );
+      // FB Changed (20261228): the second check uses isStale too. The old
+      // check lines are kept, commented, for history.
+      // if (_disposed ||
+      //     location.localRadarAlertsRun != alertsRun ||
+      //     feed.run != radarRun ||
+      //     !profile.showLocalRadarAlerts) {
+      //   return;
+      // }
+      if (isStale()) {
+        return;
+      }
+      location.localRadarWarnings = warnings;
+      location.localRadarHazards = hazards;
+      notifyListeners();
+    } catch (error) {
+      AppLog.instance.warn('Local radar alert refresh failed ($error)');
+    } finally {
+      if (location.localRadarAlertsRun == alertsRun) {
+        location.localRadarAlertsBusy = false;
+      }
     }
   }
 
@@ -8500,6 +8733,17 @@ class AppController extends ChangeNotifier {
         (_) => _pollActiveLocalRadarFeeds(),
       ),
     );
+    // FB Changed (20261228): the NWS alert overlays have their own two-minute
+    // timer while a local radar map view is visible. It does not poll the
+    // radar frames. The old inline timer block is kept, commented, for history.
+    /*
+    _timers.add(
+      Timer.periodic(localRadarAlertsRefreshInterval, (_) {
+        unawaited(pollLocalRadarAlertOverlays());
+      }),
+    );
+    */
+    _addLocalRadarAlertOverlayTimer();
     _timers.add(
       Timer.periodic(
         Duration(seconds: _refreshFor('satellite', 600)),

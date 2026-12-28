@@ -14,6 +14,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+// FB Changed (20261228): the real image loader cache test uses a mock HTTP
+// client and the shared clock.
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:tempest_dashboard/core/paths.dart';
 import 'package:tempest_dashboard/core/profile.dart';
 // FB Changed (20261228): the retry pause test needs the RateLimited error.
@@ -32,6 +36,9 @@ import 'package:tempest_dashboard/state/location_state.dart';
 import 'package:tempest_dashboard/state/providers.dart';
 import 'package:tempest_dashboard/ui/layout/layout_spec.dart';
 import 'package:tempest_dashboard/ui/settings/settings_screen.dart';
+// FB Changed (20261228): the visible page test mounts the dashboard.
+import 'package:tempest_dashboard/ui/shell/dashboard.dart';
+import 'package:tempest_dashboard/ui/theme/theme_spec.dart';
 import 'package:tempest_dashboard/ui/tiles/tiles.dart';
 
 // A 1 by 1 transparent PNG. The test only needs bytes that decode.
@@ -67,6 +74,57 @@ Widget _tileApp(TileSpec tile, AppController controller) => MaterialApp(
   ),
 );
 
+// FB Changed (20261228): the USA local radar tile shared by the tests.
+const TileSpec _localTile = TileSpec(
+  id: 'local',
+  type: 'localRadar',
+  title: 'Local radar',
+  x: 0,
+  y: 0,
+  w: 4,
+  h: 3,
+  options: <String, dynamic>{'latitude': 35.5, 'longitude': -97.5},
+);
+
+// FB Changed (20261228): a local radar tile with no point. The draw tests use
+// it, so the tile reads the default location runtime.
+const TileSpec _defaultLocalTile = TileSpec(
+  id: 'local',
+  type: 'localRadar',
+  title: 'Local radar',
+  x: 0,
+  y: 0,
+  w: 4,
+  h: 3,
+);
+
+// FB Changed (20261228): one page that holds the test tiles. The old body is
+// kept, commented, for history.
+// LayoutSpec _layout(List<TileSpec> tiles) {
+//   return LayoutSpec(
+//     id: 'main',
+//     name: 'main',
+//     grid: const GridSpec(columns: 12, rowHeight: 96, gap: 8, padding: 12),
+//     pages: <PageSpec>[PageSpec(id: 'page1', name: 'Page 1', tiles: tiles)],
+//   );
+// }
+LayoutSpec _layout(List<TileSpec> tiles) {
+  return _pagedLayout(<PageSpec>[
+    PageSpec(id: 'page1', name: 'Page 1', tiles: tiles),
+  ]);
+}
+
+// FB Changed (20261228): a layout with explicit pages, so the test can prove
+// that local radar tiles on a hidden page are skipped.
+LayoutSpec _pagedLayout(List<PageSpec> pages) {
+  return LayoutSpec(
+    id: 'main',
+    name: 'main',
+    grid: const GridSpec(columns: 12, rowHeight: 96, gap: 8, padding: 12),
+    pages: pages,
+  );
+}
+
 // FB Changed (20261228): one NWS radar station for the fake station list.
 class _FakeNwsRadar extends NwsRadarClient {
   @override
@@ -100,7 +158,11 @@ class _FakeNexrad extends NexradLevel2Client {
 class _FakeAlertLoader extends ImageSourceLoader {
   _FakeAlertLoader({this.warningGate});
 
-  final Completer<void>? warningGate;
+  // FB Changed (20261228): the gate can be set after the first poll, so the
+  // timer race test reuses one loader. The old line is kept, commented, for
+  // history.
+  // final Completer<void>? warningGate;
+  Completer<void>? warningGate;
   final List<String> calls = <String>[];
   final Set<String> failIds = <String>{};
   bool warningRateLimited = false;
@@ -141,17 +203,19 @@ class _FakeAlertLoader extends ImageSourceLoader {
 // FB Changed (20261228): a USA local radar runtime with a saved NEXRAD loop.
 // The poll then reaches the NWS alert overlay loading with no network call.
 LocationRuntime _nexradRuntime(AppController controller) {
-  const tile = TileSpec(
-    id: 'local',
-    type: 'localRadar',
-    title: 'Local radar',
-    x: 0,
-    y: 0,
-    w: 4,
-    h: 3,
-    options: <String, dynamic>{'latitude': 35.5, 'longitude': -97.5},
-  );
-  final runtime = controller.locationRuntimeForTile(tile);
+  // FB Changed (20261228): the tile now comes from the shared test constant.
+  // The old tile lines are kept, commented, for history.
+  // const tile = TileSpec(
+  //   id: 'local',
+  //   type: 'localRadar',
+  //   title: 'Local radar',
+  //   x: 0,
+  //   y: 0,
+  //   w: 4,
+  //   h: 3,
+  //   options: <String, dynamic>{'latitude': 35.5, 'longitude': -97.5},
+  // );
+  final runtime = controller.locationRuntimeForTile(_localTile);
   const point = LatLng(35.5, -97.5);
   const site = RadarSite(
     id: 'KTLX',
@@ -195,7 +259,11 @@ void main() {
     expect(warnings.urlTemplate, contains('format=image/png'));
     expect(warnings.urlTemplate, contains('transparent=true'));
     expect(warnings.licence, 'Public domain');
-    expect(warnings.refreshSeconds, 120);
+    // FB Changed (20261228): the cache lifetime is shorter than the two-minute
+    // overlay timer, so every tick fetches a fresh layer. The old line is
+    // kept, commented, for history.
+    // expect(warnings.refreshSeconds, 120);
+    expect(warnings.refreshSeconds, 60);
 
     final hazards = nwsAlertHazardsSourceFor(bounds);
     expect(hazards.adapter, 'wms');
@@ -211,7 +279,11 @@ void main() {
     expect(hazards.urlTemplate, contains('format=image/png'));
     expect(hazards.urlTemplate, contains('transparent=true'));
     expect(hazards.licence, 'Public domain');
-    expect(hazards.refreshSeconds, 120);
+    // FB Changed (20261228): the cache lifetime is shorter than the two-minute
+    // overlay timer, so every tick fetches a fresh layer. The old line is
+    // kept, commented, for history.
+    // expect(hazards.refreshSeconds, 120);
+    expect(hazards.refreshSeconds, 60);
 
     final url = WmsUrl.build(
       template: warnings.urlTemplate,
@@ -283,6 +355,372 @@ void main() {
     expect(loader.calls, isNot(contains('nws_alert_hazards')));
     expect(runtime.localRadarWarnings, isNull);
     expect(runtime.localRadarHazards, isNull);
+  });
+
+  // FB Changed (20261228): the alert overlay timer runs every two minutes.
+  test('the local radar alert overlay refresh interval is two minutes', () {
+    expect(localRadarAlertsRefreshInterval, const Duration(minutes: 2));
+  });
+
+  // FB Changed (20261228): the two-minute refresh reloads only the alert
+  // layers for a visible local radar and leaves the radar frames alone.
+  test('visible local radar alerts refresh without polling radar frames',
+      () async {
+    final support = Directory.systemTemp.createTempSync('tempest_alerts_timer');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    final loader = _FakeAlertLoader();
+    controller.setLocationClientsForTest(
+      images: loader,
+      nwsRadar: _FakeNwsRadar(),
+      nexrad: _FakeNexrad(),
+    );
+    // FB Changed (20261228): the tile now comes from the shared test
+    // constant. The old tile lines are kept, commented, for history.
+    // const tile = TileSpec(
+    //   id: 'local',
+    //   type: 'localRadar',
+    //   title: 'Local radar',
+    //   x: 0,
+    //   y: 0,
+    //   w: 4,
+    //   h: 3,
+    //   options: <String, dynamic>{'latitude': 35.5, 'longitude': -97.5},
+    // );
+    // FB Changed (20261228): use the shared tile directly, so the alias line
+    // is not needed. The old alias line is kept, commented, for history.
+    // const tile = _localTile;
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    final runtime = _nexradRuntime(controller);
+    await controller.pollLocalRadarFor(runtime);
+    expect(runtime.localRadarSourceId, 'noaa_l2_ktlx');
+    final frames = runtime.localRadarFeed.frames;
+    final oldWarnings = runtime.localRadarWarnings;
+    final oldHazards = runtime.localRadarHazards;
+    expect(oldWarnings?.sourceId, 'nws_alert_warnings');
+    expect(oldHazards?.sourceId, 'nws_alert_hazards');
+    loader.calls.clear();
+    await controller.pollLocalRadarAlertOverlays();
+    expect(loader.calls, <String>['nws_alert_warnings', 'nws_alert_hazards']);
+    expect(identical(runtime.localRadarFeed.frames, frames), isTrue);
+    expect(identical(runtime.localRadarWarnings, oldWarnings), isFalse);
+    expect(identical(runtime.localRadarHazards, oldHazards), isFalse);
+    expect(runtime.localRadarWarnings?.sourceId, 'nws_alert_warnings');
+    expect(runtime.localRadarHazards?.sourceId, 'nws_alert_hazards');
+
+    // FB Changed (20261228): a local radar on a hidden page is not visible and
+    // is skipped until its page is shown.
+    controller.layout = _pagedLayout(<PageSpec>[
+      const PageSpec(id: 'page1', name: 'Page 1', tiles: <TileSpec>[]),
+      const PageSpec(id: 'page2', name: 'Page 2', tiles: <TileSpec>[_localTile]),
+    ]);
+    controller.setVisibleLayoutPage(0);
+    loader.calls.clear();
+    await controller.pollLocalRadarAlertOverlays();
+    expect(loader.calls, isEmpty);
+    controller.setVisibleLayoutPage(1);
+    await controller.pollLocalRadarAlertOverlays();
+    expect(loader.calls, <String>['nws_alert_warnings', 'nws_alert_hazards']);
+
+    // FB Changed (20261228): an out-of-range page index clamps to the last
+    // page, and a negative index clamps to the first page. The refresh owns
+    // the clamp, so the setter no longer needs one.
+    loader.calls.clear();
+    controller.setVisibleLayoutPage(99);
+    await controller.pollLocalRadarAlertOverlays();
+    expect(loader.calls, <String>['nws_alert_warnings', 'nws_alert_hazards']);
+    loader.calls.clear();
+    controller.setVisibleLayoutPage(-1);
+    await controller.pollLocalRadarAlertOverlays();
+    expect(loader.calls, isEmpty);
+    controller.setVisibleLayoutPage(1);
+
+    // FB Changed (20261228): a RIDGE fallback image has no map box, so the
+    // timer skips it.
+    runtime.localRadarSourceId = 'noaa_ridge_ktlx';
+    loader.calls.clear();
+    await controller.pollLocalRadarAlertOverlays();
+    expect(loader.calls, isEmpty);
+
+    // FB Changed (20261228): no local radar tile in the layout means no alert
+    // refresh.
+    runtime.localRadarSourceId = 'noaa_l2_ktlx';
+    controller.layout = _layout(const <TileSpec>[]);
+    loader.calls.clear();
+    await controller.pollLocalRadarAlertOverlays();
+    expect(loader.calls, isEmpty);
+
+    // FB Changed (20261228): the off switch stops the timer refresh.
+    // FB Changed (20261228): use the shared tile directly. The old line is
+    // kept, commented, for history.
+    // controller.layout = _layout(<TileSpec>[tile]);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    controller.setVisibleLayoutPage(0);
+    await controller.updateProfile(showLocalRadarAlerts: false);
+    loader.calls.clear();
+    await controller.pollLocalRadarAlertOverlays();
+    expect(loader.calls, isEmpty);
+  });
+
+  // FB Changed (20261228): a real loader expires the alert layer cache before
+  // the two-minute tick, so the tick always makes a new request.
+  test('the alert overlay cache expires before the two-minute tick', () async {
+    var calls = 0;
+    // FB Changed (20261228): start one second after the timer starts, to model
+    // a fetch that completes one second into the two-minute window.
+    var now = DateTime.utc(2026, 12, 28, 12, 0, 1);
+    final loader = ImageSourceLoader(
+      client: MockClient((request) async {
+        calls++;
+        final bytes = Uint8List(128);
+        bytes[0] = 0x89;
+        bytes[1] = 0x50;
+        bytes[2] = 0x4E;
+        bytes[3] = 0x47;
+        return http.Response.bytes(bytes, 200);
+      }),
+      now: () => now,
+    );
+    addTearDown(loader.close);
+    const bounds = LatLngBounds(
+      south: 32.5,
+      west: -100.5,
+      north: 38.0,
+      east: -94.1,
+    );
+    final source = nwsAlertWarningsSourceFor(bounds);
+    expect(
+      source.refreshSeconds,
+      lessThan(localRadarAlertsRefreshInterval.inSeconds),
+    );
+    final first = await loader.load(
+      source: source,
+      bounds: bounds,
+      width: 900,
+      height: 630,
+    );
+    expect(calls, 1);
+    now = now.add(const Duration(seconds: 119));
+    final second = await loader.load(
+      source: source,
+      bounds: bounds,
+      width: 900,
+      height: 630,
+    );
+    expect(calls, 2);
+    expect(identical(first, second), isFalse);
+  });
+
+  // FB Changed (20261228): the actual periodic timer fires at two minutes,
+  // refreshes only the alert layers, and does not fire before then.
+  testWidgets('the two-minute timer refreshes visible local radar alerts', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_alerts_tick');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    // FB Changed (20261228): the tile now comes from the shared test
+    // constant. The old tile lines are kept, commented, for history.
+    // const tile = TileSpec(
+    //   id: 'local',
+    //   type: 'localRadar',
+    //   title: 'Local radar',
+    //   x: 0,
+    //   y: 0,
+    //   w: 4,
+    //   h: 3,
+    //   options: <String, dynamic>{'latitude': 35.5, 'longitude': -97.5},
+    // );
+    // FB Changed (20261228): use the shared tile directly, so the alias line
+    // is not needed. The old alias line is kept, commented, for history.
+    // const tile = _localTile;
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    final runtime = controller.locationRuntimeForTile(_localTile);
+    runtime.localRadarFeed.frames = <ImageFrame>[_frame()];
+    runtime.localRadarFeed.bounds = const LatLngBounds(
+      south: 33.1,
+      west: -100.7,
+      north: 37.9,
+      east: -94.3,
+    );
+    runtime.localRadarSourceId = 'noaa_l2_ktlx';
+    final loader = _FakeAlertLoader();
+    controller.setLocationClientsForTest(images: loader);
+    controller.startLocalRadarAlertTimerForTest();
+    try {
+      await tester.pump(const Duration(seconds: 119));
+      expect(loader.calls, isEmpty);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(loader.calls, <String>['nws_alert_warnings', 'nws_alert_hazards']);
+      expect(runtime.localRadarWarnings?.sourceId, 'nws_alert_warnings');
+      expect(runtime.localRadarHazards?.sourceId, 'nws_alert_hazards');
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  // FB Changed (20261228): the dashboard reports its visible page, so the
+  // alert overlay timer can skip local radar tiles on hidden pages.
+  testWidgets('the dashboard reports the visible page to the controller', (
+    WidgetTester tester,
+  ) async {
+    // FB Changed (20261228): a wider window keeps the page buttons clear of
+    // the centered clock, so the page switch tap lands on the button. The old
+    // size line is kept, commented, for history.
+    // tester.view.physicalSize = const Size(760, 500);
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support = Directory.systemTemp.createTempSync('tempest_alerts_page');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    const tile = TileSpec(
+      id: 'local',
+      type: 'localRadar',
+      title: 'Local radar',
+      x: 0,
+      y: 0,
+      w: 6,
+      h: 3,
+    );
+    controller.layout = _pagedLayout(<PageSpec>[
+      const PageSpec(id: 'page1', name: 'Page 1', tiles: <TileSpec>[tile]),
+      const PageSpec(id: 'page2', name: 'Page 2', tiles: <TileSpec>[]),
+    ]);
+    controller.theme = ThemeSpec.fromJson(
+      jsonDecode(File('config/themes/minimal.json').readAsStringSync())
+          as Map<String, dynamic>,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          appControllerProvider.overrideWith((ref) => controller),
+        ],
+        child: const MaterialApp(home: DashboardScreen()),
+      ),
+    );
+    await tester.pump();
+    expect(controller.visibleLayoutPage, 0);
+    await tester.tap(find.text('Page 2'));
+    await tester.pump();
+    expect(controller.visibleLayoutPage, 1);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261228): a late timer refresh reply after a location change
+  // is dropped and does not leave the busy flag set.
+  test('a late alert overlay timer reply is dropped after a location change',
+      () async {
+    final support = Directory.systemTemp.createTempSync('tempest_alerts_race');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    // FB Changed (20261228): the tile now comes from the shared test
+    // constant. The old tile lines are kept, commented, for history.
+    // const tile = TileSpec(
+    //   id: 'local',
+    //   type: 'localRadar',
+    //   title: 'Local radar',
+    //   x: 0,
+    //   y: 0,
+    //   w: 4,
+    //   h: 3,
+    //   options: <String, dynamic>{'latitude': 35.5, 'longitude': -97.5},
+    // );
+    // FB Changed (20261228): use the shared tile directly, so the alias line
+    // is not needed. The old alias line is kept, commented, for history.
+    // const tile = _localTile;
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    final runtime = _nexradRuntime(controller);
+    final loader = _FakeAlertLoader();
+    controller.setLocationClientsForTest(
+      images: loader,
+      nwsRadar: _FakeNwsRadar(),
+      nexrad: _FakeNexrad(),
+    );
+    await controller.pollLocalRadarFor(runtime);
+    final gate = Completer<void>();
+    loader.warningGate = gate;
+    loader.calls.clear();
+    final pending = controller.refreshLocalRadarAlertOverlaysFor(runtime);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(runtime.localRadarAlertsBusy, isTrue);
+    runtime.clearForLocationChange();
+    gate.complete();
+    await pending;
+    expect(loader.calls, <String>['nws_alert_warnings']);
+    expect(runtime.localRadarWarnings, isNull);
+    expect(runtime.localRadarHazards, isNull);
+    expect(runtime.localRadarAlertsBusy, isFalse);
+    expect(runtime.localRadarSourceId, isNull);
+  });
+
+  // FB Changed (20261228): a timer tick during an in-flight timer refresh
+  // starts no second refresh, so duplicate alert requests are skipped.
+  test('the timer skips a tick while an alert refresh is in flight', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_alerts_busy');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    final loader = _FakeAlertLoader();
+    controller.setLocationClientsForTest(
+      images: loader,
+      nwsRadar: _FakeNwsRadar(),
+      nexrad: _FakeNexrad(),
+    );
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    final runtime = _nexradRuntime(controller);
+    await controller.pollLocalRadarFor(runtime);
+    final gate = Completer<void>();
+    loader.warningGate = gate;
+    loader.calls.clear();
+    final first = controller.pollLocalRadarAlertOverlays();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(runtime.localRadarAlertsBusy, isTrue);
+    await controller.pollLocalRadarAlertOverlays();
+    expect(loader.calls, <String>['nws_alert_warnings']);
+    gate.complete();
+    await first;
+    expect(loader.calls, <String>['nws_alert_warnings', 'nws_alert_hazards']);
+    expect(runtime.localRadarAlertsBusy, isFalse);
+    expect(runtime.localRadarWarnings?.sourceId, 'nws_alert_warnings');
+    expect(runtime.localRadarHazards?.sourceId, 'nws_alert_hazards');
+  });
+
+  // FB Changed (20261228): a full radar poll that starts during a timer alert
+  // refresh replaces it, so new alerts still load when the timers collide.
+  test('a full radar poll replaces an in-flight timer alert refresh', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_alerts_overlap');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    final loader = _FakeAlertLoader();
+    controller.setLocationClientsForTest(
+      images: loader,
+      nwsRadar: _FakeNwsRadar(),
+      nexrad: _FakeNexrad(),
+    );
+    final runtime = _nexradRuntime(controller);
+    await controller.pollLocalRadarFor(runtime);
+    final gate = Completer<void>();
+    loader.warningGate = gate;
+    loader.calls.clear();
+    final timerRefresh = controller.refreshLocalRadarAlertOverlaysFor(runtime);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(runtime.localRadarAlertsBusy, isTrue);
+    final radarPoll = controller.pollLocalRadarFor(runtime);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    gate.complete();
+    await radarPoll;
+    await timerRefresh;
+    expect(runtime.localRadarWarnings?.sourceId, 'nws_alert_warnings');
+    expect(runtime.localRadarHazards?.sourceId, 'nws_alert_hazards');
+    expect(runtime.localRadarAlertsBusy, isFalse);
   });
 
   // FB Changed (20261228): a failed warning layer clears only the warning
@@ -414,15 +852,18 @@ void main() {
     );
     controller.localRadarWarnings = _frame();
     controller.localRadarHazards = _frame();
-    const tile = TileSpec(
-      id: 'local',
-      type: 'localRadar',
-      title: 'Local radar',
-      x: 0,
-      y: 0,
-      w: 4,
-      h: 3,
-    );
+    // FB Changed (20261228): the tile now comes from the shared test
+    // constant. The old tile lines are kept, commented, for history.
+    // const tile = TileSpec(
+    //   id: 'local',
+    //   type: 'localRadar',
+    //   title: 'Local radar',
+    //   x: 0,
+    //   y: 0,
+    //   w: 4,
+    //   h: 3,
+    // );
+    const tile = _defaultLocalTile;
     await tester.pumpWidget(_tileApp(tile, controller));
     await tester.pump();
     expect(
@@ -474,15 +915,18 @@ void main() {
     );
     controller.localRadarWarnings = _frame();
     controller.localRadarHazards = _frame();
-    const tile = TileSpec(
-      id: 'local',
-      type: 'localRadar',
-      title: 'Local radar',
-      x: 0,
-      y: 0,
-      w: 4,
-      h: 3,
-    );
+    // FB Changed (20261228): the tile now comes from the shared test
+    // constant. The old tile lines are kept, commented, for history.
+    // const tile = TileSpec(
+    //   id: 'local',
+    //   type: 'localRadar',
+    //   title: 'Local radar',
+    //   x: 0,
+    //   y: 0,
+    //   w: 4,
+    //   h: 3,
+    // );
+    const tile = _defaultLocalTile;
     await tester.pumpWidget(_tileApp(tile, controller));
     await tester.pump();
     await tester.tap(find.byTooltip('Open large Local radar view'));

@@ -314,6 +314,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     if (_page >= pages.length) {
       _page = 0;
     }
+    // FB Changed (20261228): report the page on screen to the controller, so
+    // the local radar alert overlay timer only refreshes tiles on this page.
+    controller.setVisibleLayoutPage(_page);
     return Scaffold(
       backgroundColor: theme.background,
       body: SafeArea(
@@ -334,7 +337,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
               profile: controller.profile,
               pages: pages,
               page: _page,
-              onPage: (index) => setState(() => _page = index),
+              // FB Changed (20261228): report a page change to the controller,
+              // so the local radar alert overlay timer only refreshes visible
+              // tiles. The old line is kept, commented, for history.
+              // onPage: (index) => setState(() => _page = index),
+              onPage: (index) {
+                controller.setVisibleLayoutPage(index);
+                setState(() => _page = index);
+              },
               onSettings: _openSettings,
               // FB Changed (20261225): the gear menu also opens About and What's
               // new.

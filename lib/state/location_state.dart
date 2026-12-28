@@ -111,6 +111,12 @@ class LocationRuntime {
   // local radar of this location. Null means no overlay or the setting is off.
   ImageFrame? localRadarWarnings;
   ImageFrame? localRadarHazards;
+  // FB Changed (20261228): the chosen local radar source id and the guard for
+  // the two-minute alert overlay refresh. The source id lets the timer skip
+  // RIDGE fallback images, which have no shared map box.
+  String? localRadarSourceId;
+  int localRadarAlertsRun = 0;
+  bool localRadarAlertsBusy = false;
   String? localRadarLabel;
   DateTime? roadsFailedAt;
   DateTime? countiesFailedAt;
@@ -159,6 +165,11 @@ class LocationRuntime {
     // FB Changed (20261228): drop the alert overlays with the old point.
     localRadarWarnings = null;
     localRadarHazards = null;
+    // FB Changed (20261228): cancel an in-flight alert overlay refresh and
+    // drop the source id with the old point.
+    localRadarAlertsRun++;
+    localRadarAlertsBusy = false;
+    localRadarSourceId = null;
     localRadarLabel = null;
     roadsFailedAt = null;
     countiesFailedAt = null;

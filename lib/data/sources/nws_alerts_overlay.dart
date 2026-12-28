@@ -32,7 +32,11 @@ SourceSpec nwsAlertWarningsSourceFor(LatLngBounds bounds) {
     attribution: 'NOAA/NWS WWA short-fuse warnings',
     licence: 'Public domain',
     licenceUrl: 'https://www.weather.gov/disclaimer',
-    refreshSeconds: 120,
+    // FB Changed (20261228): the cached layer expires after 60 seconds, which
+    // is shorter than the 120-second overlay timer, so every timer tick
+    // fetches a fresh layer. The old line is kept, commented, for history.
+    // refreshSeconds: 120,
+    refreshSeconds: 60,
     frames: 1,
   );
 }
@@ -55,7 +59,11 @@ SourceSpec nwsAlertHazardsSourceFor(LatLngBounds bounds) {
     attribution: 'NOAA/NWS WWA hazards',
     licence: 'Public domain',
     licenceUrl: 'https://www.weather.gov/disclaimer',
-    refreshSeconds: 120,
+    // FB Changed (20261228): the cached layer expires after 60 seconds, which
+    // is shorter than the 120-second overlay timer, so every timer tick
+    // fetches a fresh layer. The old line is kept, commented, for history.
+    // refreshSeconds: 120,
+    refreshSeconds: 60,
     frames: 1,
   );
 }
