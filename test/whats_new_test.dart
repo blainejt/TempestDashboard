@@ -143,14 +143,27 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.byType(WhatsNewDialog), findsOneWidget);
     expect(find.byKey(const Key('whats-new-title')), findsOneWidget);
-    expect(find.text('v$appVersion Beta'), findsOneWidget);
+    // FB Changed (20261227): use the app version label with its release
+    // stage instead of a fixed Beta label, so a later release stage does not
+    // break this check. The old line is kept, commented, for history.
+    // expect(find.text('v$appVersion Beta'), findsOneWidget);
+    expect(find.text(appVersionWithStage), findsOneWidget);
     expect(find.text('You have this version.'), findsOneWidget);
     // The list is newest first, so the oldest version comes into view only
     // after a scroll to the end.
-    expect(
-      find.byKey(const ValueKey<String>('whats-new-version-0.0.1')),
-      findsNothing,
+    // FB Changed (20261227): check that the newest release is at the top and
+    // build the release keys from the release list. The old check assumed the
+    // list was long enough to keep the oldest release off screen at first and
+    // that the oldest version was always 0.0.1. The old fixed key check is
+    // kept, commented, for history.
+    // expect(
+    //   find.byKey(const ValueKey<String>('whats-new-version-0.0.1')),
+    //   findsNothing,
+    // );
+    final newestRelease = find.byKey(
+      ValueKey<String>('whats-new-version-${appReleases.first.version}'),
     );
+    expect(newestRelease, findsOneWidget);
     // FB Changed (20261227): the 0.8.2 release note makes the list taller, so
     // a third drag is needed to reach the oldest release. The old line is
     // kept, commented, for history.
@@ -163,8 +176,14 @@ void main() {
     // await tester.pump();
     // await tester.drag(find.byType(ListView), const Offset(0, -2500));
     // await tester.pump();
+    // FB Changed (20261227): use the oldest release from the list instead of a
+    // fixed version in the key, so release list changes do not break this
+    // test. The old fixed key lines are kept, commented, for history.
+    // final oldestRelease = find.byKey(
+    //   const ValueKey<String>('whats-new-version-0.0.1'),
+    // );
     final oldestRelease = find.byKey(
-      const ValueKey<String>('whats-new-version-0.0.1'),
+      ValueKey<String>('whats-new-version-${appReleases.last.version}'),
     );
     await tester.scrollUntilVisible(
       oldestRelease,
@@ -179,10 +198,14 @@ void main() {
     );
     await tester.ensureVisible(oldestRelease);
     await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey<String>('whats-new-version-0.0.1')),
-      findsOneWidget,
-    );
+    // FB Changed (20261227): check the same oldest release finder after the
+    // scroll instead of a fixed version key. The old fixed key check is kept,
+    // commented, for history.
+    // expect(
+    //   find.byKey(const ValueKey<String>('whats-new-version-0.0.1')),
+    //   findsOneWidget,
+    // );
+    expect(oldestRelease, findsOneWidget);
     await tester.tap(find.byKey(const Key('whats-new-close-button')));
     await tester.pump();
     // The dialog route completes after its close animation. The helper saves

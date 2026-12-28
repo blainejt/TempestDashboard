@@ -2288,10 +2288,22 @@ void main() {
     final hintRect = tester.getRect(hintFinder);
     expect(hintRect.top, greaterThanOrEqualTo(viewportRect.bottom - 0.5));
     expect(hintRect.bottom, lessThanOrEqualTo(toggleRect.top + 0.5));
-    await tester.drag(scrollFinder, const Offset(0, -2000));
+    // FB Changed (20261227): size the drag from the current scroll range, so
+    // the test still reaches the end and returns to the top when the tile
+    // content size changes. The old fixed drag lines are kept, commented, for
+    // history.
+    // await tester.drag(scrollFinder, const Offset(0, -2000));
+    final beforeEndScroll =
+        tester.state<ScrollableState>(scrollFinder).position;
+    final endDrag =
+        beforeEndScroll.maxScrollExtent + beforeEndScroll.viewportDimension;
+    await tester.drag(scrollFinder, Offset(0, -endDrag));
     await tester.pump();
     expect(find.byKey(const ValueKey('iss-scroll-hint')), findsNothing);
-    await tester.drag(scrollFinder, const Offset(0, 2000));
+    // await tester.drag(scrollFinder, const Offset(0, 2000));
+    final atEndScroll = tester.state<ScrollableState>(scrollFinder).position;
+    final topDrag = atEndScroll.pixels + atEndScroll.viewportDimension;
+    await tester.drag(scrollFinder, Offset(0, topDrag));
     await tester.pump();
     expect(find.byKey(const ValueKey('iss-scroll-hint')), findsOneWidget);
 
@@ -2636,7 +2648,15 @@ void main() {
     );
     expect(find.byKey(const ValueKey('iss-scroll-hint')), findsOneWidget);
     final viewportBefore = tester.getRect(scrollFinder);
-    await tester.drag(listFinder, const Offset(0, -4000));
+    // FB Changed (20261227): size the drag from the current scroll range, so
+    // the test reaches the end when the tile content size changes. The old
+    // fixed drag line is kept, commented, for history.
+    // await tester.drag(listFinder, const Offset(0, -4000));
+    final beforeEndScroll =
+        tester.state<ScrollableState>(scrollFinder).position;
+    final endDrag =
+        beforeEndScroll.maxScrollExtent + beforeEndScroll.viewportDimension;
+    await tester.drag(listFinder, Offset(0, -endDrag));
     await tester.pump();
     await tester.pump();
     final viewportAfter = tester.getRect(scrollFinder);
