@@ -39,6 +39,9 @@ const Set<String> locationTileTypes = <String>{
   'satellite',
   'cyclone',
   'air',
+  // FB Changed (20261228): the Open-Meteo forecast tile follows the location
+  // tile rules, so it can set its own point or use the default location.
+  'openMeteo',
 };
 
 double? _tileCoordinate(TileSpec tile, String key, double limit) {

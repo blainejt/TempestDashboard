@@ -9,6 +9,8 @@ import 'dart:async';
 import '../core/iss_orbit.dart';
 import '../data/sources/air.dart';
 import '../data/sources/alerts.dart';
+// FB Changed (20261228): the Open-Meteo daily forecast of this location.
+import '../data/sources/open_meteo.dart';
 // FB Changed (20261226): image feed state uses the image frame and freshness
 // types.
 import '../data/sources/image_source.dart';
@@ -89,6 +91,13 @@ class LocationRuntime {
   bool busyAir = false;
   int airRun = 0;
 
+  // FB Changed (20261228): the Open-Meteo daily forecast of this location.
+  // These lines are new and follow the air fields.
+  OpenMeteoForecast? openMeteo;
+  String? openMeteoMessage;
+  bool busyOpenMeteo = false;
+  int openMeteoRun = 0;
+
   // ISS passes of this location, calculated for up to 14 days.
   List<IssPass> issPasses = <IssPass>[];
   DateTime? issPassesAt;
@@ -158,6 +167,12 @@ class LocationRuntime {
     busyAir = false;
     air = null;
     airMessage = null;
+    // FB Changed (20261228): drop the Open-Meteo forecast with the old point.
+    // These lines are new and follow the air reset.
+    openMeteoRun++;
+    busyOpenMeteo = false;
+    openMeteo = null;
+    openMeteoMessage = null;
     issRun++;
     issBusy = false;
     issPasses = <IssPass>[];

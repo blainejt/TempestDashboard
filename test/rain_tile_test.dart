@@ -1047,4 +1047,69 @@ void main() {
     expect(live!.hasDayRain, isFalse);
     expect(live.dayRain, 0);
   });
+
+  // FB Changed (20261228): a clear-day rain tile shows only the still sun and
+  // runs no animation ticker. This test is new.
+  testWidgets('a clear-day rain tile runs no animation ticker', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_rain_clear_day',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    controller.token = 'test-token';
+    controller.profile.stationId = '123';
+    controller.profile.latitude = 35.47;
+    controller.profile.longitude = -97.52;
+    final now = DateTime.now().toUtc();
+    controller.forecast = Forecast(
+      days: <ForecastDay>[
+        ForecastDay(
+          time: now,
+          min: 2,
+          max: 10,
+          icon: 'clear-day',
+          precipProbability: 0,
+          precipMm: 0,
+          windAvg: 1,
+          sunrise: now.subtract(const Duration(hours: 1)),
+          sunset: now.add(const Duration(hours: 1)),
+        ),
+      ],
+      hours: const <ForecastHour>[],
+    );
+    const tile = TileSpec(
+      id: 'rain',
+      type: 'rain',
+      title: 'Rain',
+      x: 0,
+      y: 0,
+      w: 2,
+      h: 2,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 220,
+              height: 170,
+              child: TileBuilder(tile: tile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('rain-condition-icon')), findsOneWidget);
+    expect(tester.binding.transientCallbackCount, 0);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

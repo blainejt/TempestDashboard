@@ -25,6 +25,12 @@ import 'update_client.dart';
 /// for the next piece of the file.
 const Duration updateDownloadTimeout = Duration(seconds: 30);
 
+// FB Changed (20261228): a short connection loss or a slow gap resumes the
+// update file with a byte range request instead of starting over. These lines
+// are new.
+const int updateDownloadMaxAttempts = 5;
+const Duration updateDownloadRetryDelay = Duration(milliseconds: 250);
+
 /// FB Changed (20261218): the largest update file the app will download. The
 /// release files are much smaller; this stops a bad answer from filling the
 /// disk.
@@ -961,6 +967,11 @@ class UpdateInstallService {
 // installer process runs this in its own window; Android install uses it too.
 // A wrong size, wrong SHA-256 or too large file removes the file and throws an
 // UpdateInstallException with a plain message.
+// FB Changed (20261228): the old single try download is kept, commented, for
+// history. The new version resumes a partial file with a byte range request,
+// retries a short connection loss, and asks for no content encoding so the
+// byte size always matches the release file.
+/*
 Future<File> downloadUpdateFile({
   required String downloadUrl,
   required String sha256Hex,
@@ -1073,6 +1084,300 @@ Future<File> downloadUpdateFile({
       }
     }
   }
+}
+*/
+// FB Changed (20261228): resumes and retries the shared download. The old
+// function above is kept, commented, for history.
+Future<File> downloadUpdateFile({
+  required String downloadUrl,
+  required String sha256Hex,
+  required int expectedSize,
+  required String assetName,
+  required String currentVersion,
+  required Directory downloadDir,
+  required UpdateInstallCancelToken cancel,
+  required void Function(UpdateInstallProgress progress) onProgress,
+  http.Client? httpClient,
+}) async {
+  final uri = Uri.tryParse(downloadUrl);
+  if (uri == null || !uri.isScheme('https')) {
+    throw const UpdateInstallException('The update address is not valid.');
+  }
+  if (!RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(sha256Hex)) {
+    throw const UpdateInstallException(
+      'The update file could not be checked. Open the release page to '
+      'download it.',
+    );
+  }
+  if (!await downloadDir.exists()) {
+    await downloadDir.create(recursive: true);
+  }
+  final file = File(_join(downloadDir.path, _safeFileName(assetName)));
+  await _deleteIfExists(file);
+  var lastRetryMessage = 'The update could not be downloaded.';
+  for (var attempt = 1; attempt <= updateDownloadMaxAttempts; attempt++) {
+    if (cancel.isCancelled) {
+      await _deleteIfExists(file);
+      throw const _UpdateCancelled();
+    }
+    final client = httpClient ?? http.Client();
+    final ownClient = httpClient == null;
+    IOSink? sink;
+    try {
+      var resumeFrom = 0;
+      if (await file.exists()) {
+        resumeFrom = await file.length();
+        if (expectedSize > 0 && resumeFrom > expectedSize) {
+          await _deleteIfExists(file);
+          resumeFrom = 0;
+        }
+      }
+      final request = http.Request('GET', uri);
+      request.headers['User-Agent'] = 'TempestDashboard/$currentVersion';
+      request.headers['Accept'] = 'application/octet-stream';
+      // FB Changed (20261228): ask for the raw bytes, so a proxy cannot
+      // compress the APK and change the byte count.
+      request.headers['Accept-Encoding'] = 'identity';
+      if (resumeFrom > 0) {
+        request.headers['Range'] = 'bytes=$resumeFrom-';
+      }
+      final response = await client.send(request).timeout(updateDownloadTimeout);
+      var append = false;
+      var received = resumeFrom;
+      int? total;
+      if (response.statusCode == 206 && resumeFrom > 0) {
+        final rangeStart = _updateContentRangeStart(
+          response.headers['content-range'],
+        );
+        final rangeLength = response.contentLength;
+        // FB Changed (20261228): a legal shorter 206 range is kept, and the
+        // next try asks for the bytes after it. The old exact-size check is
+        // kept, commented, for history.
+        // if (rangeStart != resumeFrom ||
+        //     (expectedSize > 0 &&
+        //         rangeLength != null &&
+        //         resumeFrom + rangeLength != expectedSize)) {
+        if (rangeStart != resumeFrom ||
+            (expectedSize > 0 &&
+                rangeLength != null &&
+                resumeFrom + rangeLength > expectedSize)) {
+          await _discardUpdateResponse(response);
+          await _deleteIfExists(file);
+          throw const _UpdateDownloadRetry('The update download restarted.');
+        }
+        append = true;
+        total = expectedSize > 0
+            ? expectedSize
+            : (rangeLength == null ? null : resumeFrom + rangeLength);
+      } else if (response.statusCode == 200) {
+        // FB Changed (20261228): a server that ignores the Range header sends
+        // the full file again. The partial file is replaced from byte 0.
+        resumeFrom = 0;
+        received = 0;
+        total =
+            response.contentLength ?? (expectedSize > 0 ? expectedSize : null);
+        if (expectedSize > 0 &&
+            response.contentLength != null &&
+            response.contentLength != expectedSize) {
+          await _discardUpdateResponse(response);
+          throw const UpdateInstallException(
+            'The update file size does not match.',
+          );
+        }
+      } else if (response.statusCode == 416 && resumeFrom > 0) {
+        await _discardUpdateResponse(response);
+        await _deleteIfExists(file);
+        throw const _UpdateDownloadRetry('The update download restarted.');
+      } else {
+        final status = response.statusCode;
+        await _discardUpdateResponse(response);
+        if (status >= 500 && attempt < updateDownloadMaxAttempts) {
+          throw _UpdateDownloadRetry('GitHub answered with code $status.');
+        }
+        throw UpdateInstallException('GitHub answered with code $status.');
+      }
+      if (total != null && total > updateMaxDownloadBytes) {
+        await _discardUpdateResponse(response);
+        throw const UpdateInstallException('The update file is too large.');
+      }
+      sink = file.openWrite(mode: append ? FileMode.append : FileMode.write);
+      onProgress(
+        UpdateInstallProgress(
+          UpdateInstallStage.downloading,
+          received: received,
+          total: total,
+        ),
+      );
+      await for (final chunk in response.stream.timeout(updateDownloadTimeout)) {
+        if (cancel.isCancelled) {
+          throw const _UpdateCancelled();
+        }
+        received += chunk.length;
+        if (received > updateMaxDownloadBytes ||
+            (expectedSize > 0 && received > expectedSize)) {
+          throw const UpdateInstallException('The update file is too large.');
+        }
+        sink.add(chunk);
+        onProgress(
+          UpdateInstallProgress(
+            UpdateInstallStage.downloading,
+            received: received,
+            total: total,
+          ),
+        );
+      }
+      await sink.flush();
+      await sink.close();
+      sink = null;
+      if (cancel.isCancelled) {
+        throw const _UpdateCancelled();
+      }
+      if (expectedSize > 0 && received != expectedSize) {
+        if (attempt < updateDownloadMaxAttempts) {
+          throw const _UpdateDownloadRetry('The update file is not complete.');
+        }
+        throw const UpdateInstallException('The update file is not complete.');
+      }
+      onProgress(const UpdateInstallProgress(UpdateInstallStage.checking));
+      final actual = await sha256.bind(file.openRead()).first;
+      if (actual.toString().toLowerCase() != sha256Hex.toLowerCase()) {
+        throw const UpdateInstallException(
+          'The update file did not pass the security check.',
+        );
+      }
+      return file;
+    } on _UpdateCancelled {
+      await _closeUpdateSink(sink);
+      await _deleteIfExists(file);
+      rethrow;
+    } on _UpdateDownloadRetry catch (error) {
+      await _closeUpdateSink(sink);
+      sink = null;
+      lastRetryMessage = error.message;
+      if (attempt >= updateDownloadMaxAttempts) {
+        await _deleteIfExists(file);
+        throw UpdateInstallException(lastRetryMessage);
+      }
+    } on UpdateInstallException {
+      await _closeUpdateSink(sink);
+      await _deleteIfExists(file);
+      rethrow;
+    } catch (error) {
+      await _closeUpdateSink(sink);
+      sink = null;
+      if (!_isRetryableUpdateError(error) ||
+          attempt >= updateDownloadMaxAttempts) {
+        await _deleteIfExists(file);
+        if (error is TimeoutException ||
+            error is HandshakeException ||
+            error is SocketException ||
+            error is http.ClientException ||
+            error is FileSystemException ||
+            error is HttpException) {
+          rethrow;
+        }
+        throw UpdateInstallException(_updateDownloadErrorText(error));
+      }
+      lastRetryMessage = _updateDownloadErrorText(error);
+    } finally {
+      if (ownClient) {
+        try {
+          client.close();
+        } catch (_) {
+          // Closing a client that is already closed is not an app error.
+        }
+      }
+    }
+    if (attempt < updateDownloadMaxAttempts) {
+      await Future<void>.delayed(updateDownloadRetryDelay);
+    }
+  }
+  await _deleteIfExists(file);
+  throw UpdateInstallException(lastRetryMessage);
+}
+
+// FB Changed (20261228): a retry marker for the download loop. It is new.
+class _UpdateDownloadRetry implements Exception {
+  const _UpdateDownloadRetry(this.message);
+
+  final String message;
+}
+
+// FB Changed (20261228): the first byte of a 206 Content-Range header, or null
+// when the header is missing or malformed. It is new.
+int? _updateContentRangeStart(String? header) {
+  if (header == null) {
+    return null;
+  }
+  final match = RegExp(r'^bytes\s+(\d+)-').firstMatch(header.trim());
+  if (match == null) {
+    return null;
+  }
+  return int.tryParse(match.group(1)!);
+}
+
+// FB Changed (20261228): closes a download sink without hiding the first error.
+// It is new.
+Future<void> _closeUpdateSink(IOSink? sink) async {
+  if (sink == null) {
+    return;
+  }
+  try {
+    await sink.flush();
+  } catch (_) {
+    // The partial file stays for the next resume try.
+  }
+  try {
+    await sink.close();
+  } catch (_) {
+    // The partial file stays for the next resume try.
+  }
+}
+
+// FB Changed (20261228): drains a response that will not be used, so its
+// connection returns to the client. It is new.
+Future<void> _discardUpdateResponse(http.StreamedResponse response) async {
+  try {
+    await response.stream.drain<void>();
+  } catch (_) {
+    // The response is already failed, so there is nothing more to release.
+  }
+}
+
+// FB Changed (20261228): true for a connection error that can succeed on a
+// new try. A wrong address or a bad file is never retried. It is new.
+bool _isRetryableUpdateError(Object error) {
+  // FB Changed (20261228): a disk write error is not a network loss, so it is
+  // not retried. This check is new.
+  if (error is FileSystemException) {
+    return false;
+  }
+  return error is TimeoutException ||
+      error is HandshakeException ||
+      error is SocketException ||
+      error is HttpException ||
+      error is http.ClientException ||
+      error is IOException;
+}
+
+// FB Changed (20261228): the short message for a failed download try. It is
+// new.
+String _updateDownloadErrorText(Object error) {
+  if (error is TimeoutException) {
+    return 'The download took too long.';
+  }
+  if (error is HandshakeException) {
+    return 'Could not make a secure connection to GitHub.';
+  }
+  if (error is SocketException ||
+      error is http.ClientException ||
+      error is HttpException) {
+    return 'No internet connection.';
+  }
+  if (error is FileSystemException) {
+    return 'The update file could not be saved.';
+  }
+  return 'The update could not be downloaded.';
 }
 
 // FB Changed (20261221): the helper is the new app in the waiting folder. It

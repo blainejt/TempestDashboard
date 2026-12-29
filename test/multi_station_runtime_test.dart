@@ -13,6 +13,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 // FB Changed (20261228): the socket rejection test checks the health state.
 import 'package:tempest_dashboard/core/health.dart';
+// FB Changed (20261228): the log label tests capture the app log.
+import 'package:tempest_dashboard/core/log.dart';
 import 'package:tempest_dashboard/core/paths.dart';
 import 'package:tempest_dashboard/core/secrets.dart';
 import 'package:tempest_dashboard/core/weather_station_source.dart';
@@ -38,6 +40,21 @@ class _RecordingSocket extends WeatherFlowSocket {
   });
 
   bool started = false;
+  // FB Changed (20261228): the controller reads the socket retry and live
+  // values for the Data status row. A test can set them on the double. These
+  // fields are new.
+  int attemptCountForTest = 0;
+  DateTime? nextRetryForTest;
+  DateTime? lastLiveForTest;
+
+  @override
+  int get attemptCount => attemptCountForTest;
+
+  @override
+  DateTime? get nextRetryAt => nextRetryForTest;
+
+  @override
+  DateTime? get lastLiveAt => lastLiveForTest;
 
   @override
   void start() {
@@ -187,6 +204,22 @@ Future<void> _waitFor(bool Function() ready) async {
   while (!ready() && DateTime.now().isBefore(end)) {
     await Future<void>.delayed(const Duration(milliseconds: 10));
   }
+}
+
+// FB Changed (20261228): waits for one log line in a temp log folder and
+// returns every line read. This helper is new.
+Future<List<String>> _waitForLog(Directory logs, String text) async {
+  final file = File('${logs.path}/tempest_dashboard.log');
+  for (var attempt = 0; attempt < 100; attempt++) {
+    if (file.existsSync()) {
+      final lines = file.readAsLinesSync();
+      if (lines.any((line) => line.contains(text))) {
+        return lines;
+      }
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+  return const <String>[];
 }
 
 LayoutSpec _twoTemperatureLayout() {
@@ -1098,6 +1131,149 @@ void main() {
       problem.message,
       'Live socket connect failed: Failed host lookup',
     );
+
+    // FB Changed (20261228): a good REST read while the socket error is open
+    // must not clear the socket error. These lines are new.
+    runtime.health.markOk(runtime.dataHealthId, message: 'Live');
+    final afterRest = controller.health.items.firstWhere(
+      (entry) => entry.id == runtime.dataHealthId,
+    );
+    expect(afterRest.state, HealthState.error);
+    expect(
+      afterRest.message,
+      'Live socket connect failed: Failed host lookup',
+    );
+
+    // FB Changed (20261228): the Data status row gets the reconnecting phase,
+    // attempt count, next retry time and last live time, and a live socket
+    // clears the error. These lines are new.
+    final nextRetry = DateTime.now().toUtc().add(const Duration(seconds: 12));
+    final lastLive = DateTime.now().toUtc().subtract(const Duration(minutes: 2));
+    sockets.single
+      ..attemptCountForTest = 2
+      ..nextRetryForTest = nextRetry
+      ..lastLiveForTest = lastLive;
+    sockets.single.emitState(SocketState.waiting, 'Reconnecting in 12s');
+    expect(runtime.socketState, SocketState.waiting);
+    final reconnecting = controller.health.items.firstWhere(
+      (entry) => entry.id == runtime.dataHealthId,
+    );
+    expect(reconnecting.state, HealthState.error);
+    expect(reconnecting.liveSocketPhase, LiveSocketPhase.reconnecting);
+    expect(reconnecting.liveSocketAttempt, 2);
+    expect(reconnecting.liveSocketNextRetry, nextRetry);
+    expect(reconnecting.liveSocketLastLive, lastLive);
+
+    sockets.single
+      ..attemptCountForTest = 0
+      ..nextRetryForTest = null;
+    sockets.single.emitState(SocketState.live, null);
+    expect(runtime.socketState, SocketState.live);
+    final live = controller.health.items.firstWhere(
+      (entry) => entry.id == runtime.dataHealthId,
+    );
+    expect(live.state, HealthState.ok);
+    expect(live.message, 'Live');
+    expect(live.liveSocketPhase, LiveSocketPhase.live);
+    expect(live.liveSocketAttempt, 0);
+    expect(live.liveSocketNextRetry, isNull);
+    expect(live.liveSocketLastLive, lastLive);
+  });
+
+  // FB Changed (20261228): the old single station socket follows the same Data
+  // status row details and clears its error when live. This test is new.
+  test('the legacy socket shows retry details and clears its error', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_legacy_row');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final mock = MockClient((request) async => _json(<String, dynamic>{}, 404));
+    final controller = _makeController(support, mock);
+    addTearDown(controller.dispose);
+    const token = 'tok-legacy-row';
+    controller
+      ..token = token
+      ..profile.stationId = '111'
+      ..profile.stationName = 'Old Station'
+      ..profile.latitude = 40.0
+      ..profile.longitude = -89.0;
+    controller.health.ensure('weatherflow', 'WeatherFlow');
+    final station = Station(
+      id: 111,
+      name: 'Old Station',
+      latitude: 40.0,
+      longitude: -89.0,
+      deviceId: 101,
+    );
+    controller.station = station;
+    final socket = controller.prepareSocketForTest(station);
+    expect(socket, isNotNull);
+    final nextRetry = DateTime.now().toUtc().add(const Duration(seconds: 12));
+    final lastLive = DateTime.now().toUtc().subtract(const Duration(minutes: 2));
+    socket!.handleStateForTest(
+      SocketState.waiting,
+      'Reconnecting in 12s',
+      attempt: 2,
+      nextRetry: nextRetry,
+      lastLive: lastLive,
+    );
+    expect(controller.socketState, SocketState.waiting);
+    final waiting = controller.health.items.firstWhere(
+      (entry) => entry.id == 'weatherflow',
+    );
+    expect(waiting.liveSocketPhase, LiveSocketPhase.reconnecting);
+    expect(waiting.liveSocketAttempt, 2);
+    expect(waiting.liveSocketNextRetry, nextRetry);
+    expect(waiting.liveSocketLastLive, lastLive);
+
+    socket.handleStateForTest(
+      SocketState.rejected,
+      'WeatherFlow rejected the token',
+      attempt: 0,
+      nextRetry: null,
+      lastLive: lastLive,
+    );
+    final rejected = controller.health.items.firstWhere(
+      (entry) => entry.id == 'weatherflow',
+    );
+    expect(rejected.state, HealthState.error);
+    expect(rejected.message, 'WeatherFlow rejected the token');
+    expect(rejected.liveSocketPhase, LiveSocketPhase.rejected);
+
+    socket.handleStateForTest(
+      SocketState.live,
+      null,
+      attempt: 0,
+      nextRetry: null,
+      lastLive: lastLive,
+    );
+    final live = controller.health.items.firstWhere(
+      (entry) => entry.id == 'weatherflow',
+    );
+    expect(live.state, HealthState.ok);
+    expect(live.message, 'Live');
+    expect(live.liveSocketPhase, LiveSocketPhase.live);
+    expect(live.liveSocketAttempt, 0);
+    expect(live.liveSocketNextRetry, isNull);
+    expect(live.liveSocketLastLive, lastLive);
+
+    // FB Changed (20261228): a live frame moves the last live time forward, and
+    // a socket live event does not clear an error from another source. These
+    // lines are new.
+    final newerLive = lastLive.add(const Duration(seconds: 30));
+    controller.health.noteLiveSocketTime('weatherflow', newerLive);
+    expect(live.liveSocketLastLive, newerLive);
+    controller.health.markError('weatherflow', 'Could not read the station list');
+    socket.handleStateForTest(
+      SocketState.live,
+      null,
+      attempt: 0,
+      nextRetry: null,
+      lastLive: newerLive,
+    );
+    final keptError = controller.health.items.firstWhere(
+      (entry) => entry.id == 'weatherflow',
+    );
+    expect(keptError.state, HealthState.error);
+    expect(keptError.message, 'Could not read the station list');
   });
 
   // FB Changed (20261228): a socket error frame in the nested status shape
@@ -1222,5 +1398,139 @@ void main() {
     expect(controller.runtimeFor(key111).socketState, SocketState.stopped);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+  });
+
+  // FB Changed (20261228): a bound station forecast failure logs the same
+  // station name that the tile title shows, and uses the shared tile label.
+  test('station tile failure log uses the tile title station name', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_log_name');
+    // FB Changed (20261228): a late async log write can hold the temp file on
+    // Windows, so cleanup ignores a file system error. This teardown is new.
+    addTearDown(() {
+      try {
+        if (support.existsSync()) {
+          support.deleteSync(recursive: true);
+        }
+      } on FileSystemException {
+        // A temp folder held by a late log write must not fail the test.
+      }
+    });
+    final logs = Directory('${support.path}/logs')..createSync(recursive: true);
+    AppLog.instance.attach(logs);
+    final mock = MockClient((request) async {
+      if (request.url.path.endsWith('/stations')) {
+        return _json(<String, dynamic>{
+          'stations': <dynamic>[
+            _homeStation(111, 'Blaineland', <Map<String, dynamic>>[
+              _device(101),
+            ]),
+          ],
+        });
+      }
+      if (request.url.path.endsWith('/better_forecast')) {
+        return _json(<String, dynamic>{}, 500);
+      }
+      return _json(<String, dynamic>{}, 404);
+    });
+    final controller = _makeController(support, mock);
+    addTearDown(controller.dispose);
+    await controller.addWeatherStation(
+      brand: 'weatherflow',
+      model: 'tempest_home',
+      label: 'Home',
+      credentials: <String, String>{'token': 'tok-log'},
+    );
+    const key = StationKey(sourceId: 'wf-1', stationId: 111);
+    final runtime = controller.runtimeFor(key);
+    await controller.pollForecastFor(runtime);
+    final lines = await _waitForLog(
+      logs,
+      'Forecast tile - Blaineland: forecast fetch failed: '
+      'WeatherFlow returned HTTP 500',
+    );
+    expect(
+      lines.any(
+        (line) => line.contains(
+          'Forecast tile - Blaineland: forecast fetch failed: '
+          'WeatherFlow returned HTTP 500',
+        ),
+      ),
+      isTrue,
+      reason: lines.join('\n'),
+    );
+    const tile = TileSpec(
+      id: 't',
+      type: 'temperature',
+      title: 'Temperature',
+      x: 0,
+      y: 0,
+      w: 3,
+      h: 2,
+      options: <String, dynamic>{
+        'stationSource': 'wf-1',
+        'stationId': '111',
+      },
+    );
+    expect(controller.tileDisplayTitle(tile), 'Temperature - Blaineland');
+  });
+
+  // FB Changed (20261228): a forecast 429 pause on the legacy path writes a
+  // log line with the Forecast tile name, not a bare message.
+  test('forecast pause log names the Forecast tile', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_log_pause');
+    // FB Changed (20261228): a late async log write can hold the temp file on
+    // Windows, so cleanup ignores a file system error. This teardown is new.
+    addTearDown(() {
+      try {
+        if (support.existsSync()) {
+          support.deleteSync(recursive: true);
+        }
+      } on FileSystemException {
+        // A temp folder held by a late log write must not fail the test.
+      }
+    });
+    final logs = Directory('${support.path}/logs')..createSync(recursive: true);
+    AppLog.instance.attach(logs);
+    final mock = MockClient((request) async {
+      if (request.url.path.endsWith('/stations')) {
+        return _json(<String, dynamic>{
+          'stations': <dynamic>[
+            _homeStation(111, 'Old Station', <Map<String, dynamic>>[
+              _device(101),
+            ]),
+          ],
+        });
+      }
+      if (request.url.path.endsWith('/better_forecast')) {
+        return _json(<String, dynamic>{}, 429);
+      }
+      return _json(<String, dynamic>{}, 404);
+    });
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+      secretStore: _TestSecretStore(),
+      weatherFlowClientFor: (token) =>
+          WeatherFlowClient(token: token, client: mock),
+      weatherStationClientFor: (token, model) =>
+          WeatherFlowClient(token: token, stationModel: model, client: mock),
+    );
+    addTearDown(controller.dispose);
+    controller.profile.stationId = '111';
+    controller.profile.stationName = 'Old Station';
+    await controller.setToken('tok-pause');
+    final lines = await _waitForLog(
+      logs,
+      'Forecast tile: WeatherFlow asked us to slow down',
+    );
+    expect(
+      lines.any(
+        (line) => line.contains(
+          'Forecast tile: WeatherFlow asked us to slow down',
+        ),
+      ),
+      isTrue,
+      reason: lines.join('\n'),
+    );
   });
 }

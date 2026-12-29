@@ -539,4 +539,99 @@ void main() {
       await fixture.dispose();
     }
   });
+
+  // FB Changed (20261228): the socket exposes the retry attempt count, the next
+  // retry time and the last live time for the Data status row. This test is
+  // new.
+  test('the socket tracks retry and last live times', () async {
+    final fixture = _FakeSocketFixture();
+    final harness = fixture.harness;
+    final before = DateTime.now().toUtc();
+    harness.socket.start();
+    await pumpEventQueue();
+    expect(harness.socket.attemptCount, 0);
+    expect(harness.socket.nextRetryAt, isNull);
+    expect(harness.socket.lastLiveAt, isNull);
+
+    fixture.fake.completeReady();
+    await pumpEventQueue();
+    expect(harness.socket.state, SocketState.live);
+    expect(harness.socket.attemptCount, 0);
+    expect(harness.socket.nextRetryAt, isNull);
+    final firstLive = harness.socket.lastLiveAt;
+    expect(firstLive, isNotNull);
+    expect(firstLive!.isBefore(before), isFalse);
+
+    fixture.fake.closeFromServer();
+    await pumpEventQueue();
+    expect(harness.socket.state, SocketState.waiting);
+    expect(harness.socket.attemptCount, 1);
+    final nextRetry = harness.socket.nextRetryAt;
+    expect(nextRetry, isNotNull);
+    expect(nextRetry!.isAfter(DateTime.now().toUtc()), isTrue);
+    expect(harness.socket.lastLiveAt, firstLive);
+
+    harness.socket.stop();
+    expect(harness.socket.state, SocketState.stopped);
+    expect(harness.socket.attemptCount, 0);
+    expect(harness.socket.nextRetryAt, isNull);
+    expect(harness.socket.lastLiveAt, firstLive);
+  });
+
+  // FB Changed (20261228): after the retry timer fires the socket connects
+  // again, clears the pending retry time and resets the attempt count when the
+  // new connection is live. This test is new.
+  test('a retry clears the next retry time and resets on live', () async {
+    final temp = _attachTempLog();
+    final first = _FakeWebSocketChannel();
+    final second = _FakeWebSocketChannel();
+    var opens = 0;
+    final harness = _SocketHarness(
+      connect: (uri) {
+        opens++;
+        return opens == 1 ? first : second;
+      },
+    );
+    addTearDown(() async {
+      harness.socket.stop();
+      await first.dispose();
+      await second.dispose();
+      _removeTempLog(temp);
+    });
+    harness.socket.start();
+    await pumpEventQueue();
+    first.completeReady();
+    await pumpEventQueue();
+    expect(harness.socket.state, SocketState.live);
+    final firstLive = harness.socket.lastLiveAt;
+    expect(firstLive, isNotNull);
+
+    first.closeFromServer();
+    await pumpEventQueue();
+    expect(harness.socket.state, SocketState.waiting);
+    expect(harness.socket.attemptCount, 1);
+    expect(harness.socket.nextRetryAt, isNotNull);
+
+    final end = DateTime.now().add(const Duration(seconds: 3));
+    while (opens < 2 && DateTime.now().isBefore(end)) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    await pumpEventQueue();
+    expect(opens, 2);
+    expect(harness.socket.state, SocketState.connecting);
+    expect(harness.socket.attemptCount, 1);
+    expect(harness.socket.nextRetryAt, isNull);
+    expect(harness.socket.lastLiveAt, firstLive);
+
+    second.completeReady();
+    await pumpEventQueue();
+    expect(harness.socket.state, SocketState.live);
+    expect(harness.socket.attemptCount, 0);
+    expect(harness.socket.nextRetryAt, isNull);
+    expect(harness.socket.lastLiveAt, isNotNull);
+    expect(
+      harness.socket.lastLiveAt!.isBefore(firstLive!),
+      isFalse,
+    );
+  });
 }

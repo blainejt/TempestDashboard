@@ -175,7 +175,7 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
     body: 'The default location is the latitude and longitude in Settings. '
         'It is used by location tiles that do not set their own point: '
         'alerts, radar, local radar, satellite, sun, moon, ISS, tropical '
-        'storms, Santa and air quality.\n\n'
+        'storms, Santa, air quality and the Open-Meteo forecast.\n\n'
         'Each location tile can set its own latitude and longitude in the '
         'layout editor. Pick Use station location to copy a saved station '
         'point, or pick a named saved location. Type a name in Save as and '
@@ -644,7 +644,8 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'again. A new Tempest tile takes the only station automatically; with '
         'more than one station, choose one.\n\n'
         'Location tiles (alerts, radar, local radar, satellite, sun, moon, '
-        'ISS, Santa, tropical storms and air quality) have Latitude and '
+        'ISS, Santa, tropical storms, air quality and the Open-Meteo '
+        'forecast) have Latitude and '
         'Longitude fields, a saved locations list and a station point '
         'shortcut. The ISS tile also has its own Days ahead and list view '
         'options in the ISS dialog.\n\n'
@@ -1255,6 +1256,22 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'Option: Days sets how many days to show, from 1 to 7.\n\n'
         'In the layout editor, Station picks the weather station account and '
         'station for this tile. With one saved station, the tile binds to it.',
+  ),
+  // FB Changed (20261228): help for the separate Open-Meteo forecast tile.
+  // This topic is new.
+  'tile_openMeteo': HelpTopic(
+    title: 'Open-Meteo forecast tile',
+    body: 'The daily forecast from Open-Meteo for the next days, separate '
+        'from the Tempest station forecast tile. Each day shows the low and '
+        'high temperature, the maximum wind with its direction, and the '
+        'precipitation chance with its type, such as Rain, Snow, Showers or '
+        'Thunderstorm.\n\n'
+        'Option: Days sets how many days to show, from 1 to 7.\n\n'
+        'The tile shows "Forecast powered by Open-Meteo". Press that line to '
+        'open the official Open-Meteo page. Open-Meteo data is offered under '
+        'CC BY 4.0. No API key is needed.\n\n'
+        'In the layout editor, Location sets the latitude and longitude for '
+        'this tile. Clear both to use the default location in Settings.',
   ),
   'tile_alerts': HelpTopic(
     title: 'Alerts tile',

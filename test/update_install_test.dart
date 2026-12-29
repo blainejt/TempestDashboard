@@ -138,7 +138,203 @@ class _FakeInstallService extends UpdateInstallService {
   }
 }
 
+// FB Changed (20261228): a test client that sends part of the file, drops the
+// connection, then answers a Range request with the rest. This class is new.
+class _ResumeClient extends http.BaseClient {
+  _ResumeClient({required this.bytes, required this.cut});
+
+  final List<int> bytes;
+  final int cut;
+  int requests = 0;
+  final List<String?> rangeHeaders = <String?>[];
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    requests++;
+    final range = request.headers['Range'] ?? request.headers['range'];
+    rangeHeaders.add(range);
+    if (requests == 1) {
+      final controller = StreamController<List<int>>();
+      scheduleMicrotask(() {
+        controller.add(bytes.sublist(0, cut));
+        controller.addError(http.ClientException('connection closed'));
+        controller.close();
+      });
+      return http.StreamedResponse(
+        controller.stream,
+        200,
+        contentLength: bytes.length,
+        headers: <String, String>{'content-length': '${bytes.length}'},
+      );
+    }
+    final rest = bytes.sublist(cut);
+    return http.StreamedResponse(
+      Stream<List<int>>.value(rest),
+      206,
+      contentLength: rest.length,
+      headers: <String, String>{
+        'content-length': '${rest.length}',
+        'content-range': 'bytes $cut-${bytes.length - 1}/${bytes.length}',
+      },
+    );
+  }
+}
+
+// FB Changed (20261228): a test client that sends the file in short ranges. A
+// 206 reply can be shorter than the rest of the file; the next Range request
+// continues after it. This class is new.
+class _PartialRangeClient extends http.BaseClient {
+  _PartialRangeClient({required this.bytes, required this.chunk});
+
+  final List<int> bytes;
+  final int chunk;
+  int requests = 0;
+  final List<String?> rangeHeaders = <String?>[];
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    requests++;
+    final range = request.headers['Range'] ?? request.headers['range'];
+    rangeHeaders.add(range);
+    if (requests == 1) {
+      final first = bytes.sublist(0, chunk);
+      return http.StreamedResponse(
+        Stream<List<int>>.value(first),
+        200,
+        contentLength: null,
+      );
+    }
+    final match = RegExp(r'bytes=(\d+)-').firstMatch(range ?? '');
+    final start = match == null ? 0 : int.parse(match.group(1)!);
+    final end = start + chunk > bytes.length ? bytes.length : start + chunk;
+    final part = bytes.sublist(start, end);
+    return http.StreamedResponse(
+      Stream<List<int>>.value(part),
+      206,
+      contentLength: part.length,
+      headers: <String, String>{
+        'content-length': '${part.length}',
+        'content-range': 'bytes $start-${end - 1}/${bytes.length}',
+      },
+    );
+  }
+}
+
+// FB Changed (20261228): a fake installer that sends a burst of progress events,
+// like a real download. This class is new.
+class _BurstInstallService extends UpdateInstallService {
+  _BurstInstallService() : super(platformKey: 'android');
+
+  final Completer<UpdateInstallOutcome> completer =
+      Completer<UpdateInstallOutcome>();
+  int emitted = 0;
+
+  @override
+  Future<UpdateInstallOutcome> install(
+    UpdateInfo update, {
+    required AppPaths paths,
+    required UpdateInstallCancelToken cancel,
+    required void Function(UpdateInstallProgress progress) onProgress,
+  }) {
+    for (var i = 1; i <= 200; i++) {
+      emitted++;
+      onProgress(
+        UpdateInstallProgress(
+          UpdateInstallStage.downloading,
+          received: i,
+          total: 200,
+        ),
+      );
+    }
+    return completer.future;
+  }
+}
+
 void main() {
+  // FB Changed (20261228): a dropped connection resumes from the byte already
+  // saved. This test is new.
+  test('a dropped download resumes with a Range request', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_install_resume');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final bytes = List<int>.generate(128, (index) => index);
+    const cut = 48;
+    final client = _ResumeClient(bytes: bytes, cut: cut);
+    addTearDown(client.close);
+    final downloadDir = Directory('${temp.path}/download');
+    final file = await downloadUpdateFile(
+      downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/'
+          'download/v0.0.4/tempest-dashboard-0.0.4-android.apk',
+      sha256Hex: _sha256Hex(bytes),
+      expectedSize: bytes.length,
+      assetName: 'tempest-dashboard-0.0.4-android.apk',
+      currentVersion: '0.0.3',
+      downloadDir: downloadDir,
+      cancel: UpdateInstallCancelToken(),
+      onProgress: (_) {},
+      httpClient: client,
+    );
+    expect(file.readAsBytesSync(), bytes);
+    expect(client.requests, 2);
+    expect(client.rangeHeaders, <String?>[null, 'bytes=$cut-']);
+    expect(downloadDir.listSync(), hasLength(1));
+  });
+
+  // FB Changed (20261228): a shorter 206 range is kept and the next Range
+  // request continues after it. This test is new.
+  test('a shorter 206 range continues with the next Range request', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_install_range');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final bytes = List<int>.generate(128, (index) => index);
+    final client = _PartialRangeClient(bytes: bytes, chunk: 50);
+    addTearDown(client.close);
+    final file = await downloadUpdateFile(
+      downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/'
+          'download/v0.0.4/tempest-dashboard-0.0.4-android.apk',
+      sha256Hex: _sha256Hex(bytes),
+      expectedSize: bytes.length,
+      assetName: 'tempest-dashboard-0.0.4-android.apk',
+      currentVersion: '0.0.3',
+      downloadDir: Directory('${temp.path}/download'),
+      cancel: UpdateInstallCancelToken(),
+      onProgress: (_) {},
+      httpClient: client,
+    );
+    expect(file.readAsBytesSync(), bytes);
+    expect(client.requests, 3);
+    expect(client.rangeHeaders, <String?>[null, 'bytes=50-', 'bytes=100-']);
+  });
+
+  // FB Changed (20261228): a burst of download progress events does not rebuild
+  // the dashboard for every chunk. This test is new.
+  test('the controller throttles a burst of download progress', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_install_burst');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final fake = _BurstInstallService();
+    final controller = AppController(
+      paths: _paths(support, support),
+      bundle: rootBundle,
+      updateClient: UpdateClient(
+        httpClient: MockClient((request) async => http.Response('{}', 500)),
+        currentVersion: appVersion,
+        platformKey: 'android',
+      ),
+      updateCache: UpdateCache(File('${support.path}/updates/update_check.json')),
+      updateInstaller: fake,
+    );
+    addTearDown(controller.dispose);
+    controller.availableUpdate = _update();
+    var notifications = 0;
+    void listener() => notifications++;
+    controller.addListener(listener);
+    addTearDown(() => controller.removeListener(listener));
+    final pending = controller.installUpdate();
+    await Future<void>.delayed(Duration.zero);
+    expect(fake.emitted, 200);
+    expect(notifications, lessThanOrEqualTo(4));
+    fake.completer.complete(const UpdateInstallOutcome.cancelled());
+    await pending;
+  });
+
   test('a zip update unpacks and the app folder is found', () async {
     final temp = Directory.systemTemp.createTempSync('tempest_install_zip');
     addTearDown(() => temp.deleteSync(recursive: true));

@@ -26,6 +26,37 @@ class AppRelease {
 /// decreasing version order, so the newest changes are at the top of the
 /// What's new dialog. Add the new version at the top on each release.
 const List<AppRelease> appReleases = <AppRelease>[
+  // FB Changed (20261229): added the 0.8.4 release notes for the Open-Meteo
+  // forecast tile, the local radar alert full details and request queue, the
+  // live WebSocket lines in the Data status row, the resumable update
+  // downloads, and the still sky icons on clear and dry looks.
+  AppRelease(
+    version: '0.8.4',
+    date: '2026-12-29',
+    changes: <String>[
+      'New Open-Meteo forecast tile with the daily low and high temperature, '
+          'the maximum wind with its direction, and the precipitation chance '
+          'and type for up to seven days. It has a Days option from 1 to 7, '
+          'can set its own location, and shows a Forecast powered by '
+          'Open-Meteo credit line that opens the official page.',
+      'Every alert drawn in the local radar box now loads its full NWS alert '
+          'record from a map press or the alert badge list. Each alert shows '
+          'its severity, warning text and safety steps, with a loading or '
+          'failure note while the request runs.',
+      'Full alert detail requests stop at four at the same time and the other '
+          'alerts wait in order. A new box alert that appears while the badge '
+          'list is open loads its details without closing the list.',
+      'The footer Data status row now shows the live WebSocket state with the '
+          'retry count, the next retry time and the last live time. A socket '
+          'error stays until the socket is live again, even when a REST read '
+          'succeeds.',
+      'Update downloads now continue from the bytes already saved after a '
+          'short connection loss and retry a server error up to five times '
+          'instead of starting over.',
+      'The Rain tile and sky icons now stop their motion on clear and dry '
+          'looks, and the sun rays stay fixed.',
+    ],
+  ),
   // FB Changed (20261228): added the 0.8.3 release notes for the local radar
   // NWS alert overlays and alert count badge, the footer Data status dialog
   // with error causes, and the socket error reporting and recovery fixes.

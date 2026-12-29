@@ -377,6 +377,53 @@ String alertParagraphText(String? value) {
   return paragraphs.join('\n\n');
 }
 
+// FB Changed (20261228): turns an alert id from the radar box or an official
+// NWS alert link into the plain alert id accepted by GET /alerts/{id} on the
+// official api.weather.gov service. Only the urn:oid alert ids the NWS API
+// sends are accepted, so a synthetic radar id or another address never starts
+// a request. This helper is new.
+String? nwsAlertId(String value) {
+  final raw = value.trim();
+  if (raw.isEmpty || raw.length > 600) {
+    return null;
+  }
+  var id = raw;
+  if (raw.contains('://') || raw.toLowerCase().startsWith('http')) {
+    final uri = Uri.tryParse(raw);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host != 'api.weather.gov' ||
+        uri.userInfo.isNotEmpty ||
+        (uri.hasPort && uri.port != 443) ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      return null;
+    }
+    final segments = uri.pathSegments
+        .where((segment) => segment.isNotEmpty)
+        .toList(growable: false);
+    if (segments.length != 2 || segments[0] != 'alerts') {
+      return null;
+    }
+    id = segments[1];
+  }
+  if (id.length > 512 || !RegExp(r'^urn:oid:[A-Za-z0-9._-]+$').hasMatch(id)) {
+    return null;
+  }
+  return id;
+}
+
+// FB Changed (20261228): the official api.weather.gov address of one alert,
+// or null when the value is not an NWS alert id or official alert link. This
+// helper is new.
+Uri? nwsAlertByIdUri(String value) {
+  final id = nwsAlertId(value);
+  if (id == null) {
+    return null;
+  }
+  return Uri.https('api.weather.gov', '/alerts/$id');
+}
+
 class AlertsClient {
   AlertsClient({http.Client? client}) : _client = client ?? http.Client();
 
@@ -413,6 +460,32 @@ class AlertsClient {
       throw const AlertsException('NWS sent an unexpected document');
     }
     return _parseFeatures(decoded, 'NWS', urlKey: 'id');
+  }
+
+  // FB Changed (20261228): loads the full alert record for one alert id from
+  // the official NWS alerts service (GET /alerts/{id}). The response is one
+  // GeoJSON Feature, so it goes through the same feature parser as the active
+  // alert feed. A bad id, a failed request or a record without an alert gives
+  // an error; the caller keeps its area alert as the fallback. This method is
+  // new.
+  Future<WeatherAlert> fetchNwsAlertById(String id) async {
+    final uri = nwsAlertByIdUri(id);
+    if (uri == null) {
+      throw const AlertsException('Bad NWS alert id');
+    }
+    final decoded = await nwsGetJsonObject(
+      _client,
+      uri: uri,
+      source: 'NWS alert',
+      timeout: const Duration(seconds: 20),
+    );
+    final alerts = _parseFeatures(<String, dynamic>{
+      'features': <Object?>[decoded],
+    }, 'NWS', urlKey: 'id');
+    if (alerts.isEmpty) {
+      throw const AlertsException('NWS sent an unexpected alert document');
+    }
+    return alerts.first;
   }
 
   Future<List<WeatherAlert>> fetchEccc(LatLngBounds bounds) async {

@@ -92,8 +92,17 @@ class WeatherFlowSocket {
   int _attempt = 0;
   bool _stopped = false;
   SocketState _state = SocketState.stopped;
+  // FB Changed (20261228): the next retry time and the last live time are shown
+  // in the Data status row. These fields are new.
+  DateTime? _nextRetryAt;
+  DateTime? _lastLiveAt;
 
   SocketState get state => _state;
+  // FB Changed (20261228): getters for the Data status row: the retry attempt
+  // count, the next retry time and the last live time. These getters are new.
+  int get attemptCount => _attempt;
+  DateTime? get nextRetryAt => _nextRetryAt;
+  DateTime? get lastLiveAt => _lastLiveAt;
 
   void start() {
     _stopped = false;
@@ -104,6 +113,11 @@ class WeatherFlowSocket {
     _stopped = true;
     _retry?.cancel();
     _retry = null;
+    // FB Changed (20261228): a stopped socket has no pending retry and no retry
+    // attempt count. The old last live time stays for the Data status row.
+    // These lines are new.
+    _nextRetryAt = null;
+    _attempt = 0;
     _subscription?.cancel();
     _subscription = null;
     // FB Changed (20261228): close through _closeChannel, so an asynchronous
@@ -138,6 +152,9 @@ class WeatherFlowSocket {
       _setState(SocketState.stopped, null);
       return;
     }
+    // FB Changed (20261228): a retry timer has fired, so no future retry time is
+    // pending while the new connection opens. This line is new.
+    _nextRetryAt = null;
     _setState(SocketState.connecting, null);
     try {
       final uri = Uri.parse(
@@ -289,7 +306,15 @@ class WeatherFlowSocket {
                 'id': 'tempest-dashboard-rapid-$deviceId',
               });
             }
+            // FB Changed (20261228): the socket is live now, so the retry count
+            // resets, no retry time stays pending and the last live time is
+            // saved for the Data status row. The old lines are kept, commented,
+            // for history.
+            // _attempt = 0;
+            // _setState(SocketState.live, null);
             _attempt = 0;
+            _nextRetryAt = null;
+            _lastLiveAt = DateTime.now().toUtc();
             _setState(SocketState.live, null);
           },
           onError: (Object error, StackTrace stackTrace) {
@@ -430,6 +455,9 @@ class WeatherFlowSocket {
     }
     _attempt++;
     final delay = _backoff.delay(_attempt);
+    // FB Changed (20261228): save the next retry time for the Data status row.
+    // This line is new.
+    _nextRetryAt = DateTime.now().toUtc().add(delay);
     _setState(
       SocketState.waiting,
       'Reconnecting in ${delay.inSeconds}s',
@@ -457,6 +485,11 @@ class WeatherFlowSocket {
   void _onMessage(dynamic raw) {
     if (raw is! String) {
       return;
+    }
+    // FB Changed (20261228): a frame on an open socket is live traffic, so the
+    // last live time stays current before a later disconnect. This line is new.
+    if (_state == SocketState.live) {
+      _lastLiveAt = DateTime.now().toUtc();
     }
     try {
       final decoded = jsonDecode(raw);
@@ -616,6 +649,27 @@ class WeatherFlowSocket {
     _onMessage(raw);
   }
 
+  // FB Changed (20261228): lets a focused test send a socket state with retry
+  // details through the real state callback without a network connection. This
+  // method is new.
+  @visibleForTesting
+  void handleStateForTest(
+    SocketState state,
+    String? message, {
+    int? attempt,
+    DateTime? nextRetry,
+    DateTime? lastLive,
+  }) {
+    if (attempt != null) {
+      _attempt = attempt;
+    }
+    _nextRetryAt = nextRetry;
+    if (lastLive != null) {
+      _lastLiveAt = lastLive;
+    }
+    _setState(state, message);
+  }
+
   // FB Changed (20261228): sends a masked socket problem to the owner callback.
   // A callback error is logged and never escapes the socket. This method is
   // new.
@@ -655,6 +709,9 @@ class WeatherFlowSocket {
     final channel = _channel;
     _channel = null;
     _closeChannel(channel);
+    // FB Changed (20261228): a rejected socket waits for no retry, so the Data
+    // status row shows no stale next retry time. This line is new.
+    _nextRetryAt = null;
     _setState(SocketState.rejected, message);
   }
 

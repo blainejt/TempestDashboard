@@ -61,6 +61,17 @@ void main() {
     );
   });
 
+  // FB Changed (20261228): a clear day is a still sun. The other looks keep
+  // their motion. This test is new.
+  test('only a clear day sun stays still', () {
+    expect(rainLookAnimates(RainLook.clearDay), isFalse);
+    expect(rainLookAnimates(RainLook.clearNight), isTrue);
+    expect(rainLookAnimates(RainLook.cloudyDay), isTrue);
+    expect(rainLookAnimates(RainLook.cloudyNight), isTrue);
+    expect(rainLookAnimates(RainLook.rain), isTrue);
+    expect(rainLookAnimates(RainLook.snow), isTrue);
+  });
+
   test('clear sky follows day and night', () {
     expect(look('clear-day'), RainLook.clearDay);
     expect(look('clear-night', night: true), RainLook.clearNight);

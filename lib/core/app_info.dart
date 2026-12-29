@@ -92,6 +92,11 @@
 // date is 2026-12-28; this version adds NWS alert overlays and an alert count
 // badge to the local radar tile, the footer Data status dialog with error
 // causes, and socket error reporting and recovery fixes.
+// FB Changed (20261229): the version is 0.8.4 with build 30 now. The release
+// date is 2026-12-29; this version adds the Open-Meteo forecast tile, full
+// details for every local radar box alert with a capped request queue, live
+// WebSocket lines in the Data status row, resumable update downloads, and
+// still sky icons on clear and dry looks.
 
 import 'dart:math' as math;
 
@@ -170,7 +175,9 @@ const String appName = 'Tempest Dashboard';
 // const String appVersion = '0.8.1';
 // FB Changed (20261228): the version is 0.8.3 now. The old line is kept, commented, for history.
 // const String appVersion = '0.8.2';
-const String appVersion = '0.8.3';
+// FB Changed (20261229): the version is 0.8.4 now. The old line is kept, commented, for history.
+// const String appVersion = '0.8.3';
+const String appVersion = '0.8.4';
 
 // FB Changed (20261221): the public release date of this version, as an ISO
 // date. The About dialog shows it. Update it with appVersion on every release.
@@ -204,7 +211,9 @@ const String appVersion = '0.8.3';
 // FB Changed (20261227): 0.8.2 is released on the same day as 0.8.1, so the release date stays 2026-12-27.
 // FB Changed (20261228): 0.8.3 is released on 2026-12-28, so the release date is 2026-12-28. The old line is kept, commented, for history.
 // const String appReleaseDate = '2026-12-27';
-const String appReleaseDate = '2026-12-28';
+// FB Changed (20261229): 0.8.4 is released on 2026-12-29, so the release date is 2026-12-29. The old line is kept, commented, for history.
+// const String appReleaseDate = '2026-12-28';
+const String appReleaseDate = '2026-12-29';
 
 // FB Changed (20261217): the build number is 2 now. The old line is kept,
 // commented, for history.
@@ -273,7 +282,9 @@ const String appReleaseDate = '2026-12-28';
 // const String appBuild = '27';
 // FB Changed (20261228): the version is 0.8.3 with build 29 now. The old line is kept, commented, for history.
 // const String appBuild = '28';
-const String appBuild = '29';
+// FB Changed (20261229): the version is 0.8.4 with build 30 now. The old line is kept, commented, for history.
+// const String appBuild = '29';
+const String appBuild = '30';
 
 /// FB Changed (20261215): the version in short form, for example "v1.0.0".
 const String appVersionLabel = 'v$appVersion';

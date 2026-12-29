@@ -34,6 +34,9 @@ const Set<String> tileTypes = <String>{
   'satellite',
   'cyclone',
   'air',
+  // FB Changed (20261228): the separate Open-Meteo forecast tile. It does not
+  // replace the Tempest station forecast tile.
+  'openMeteo',
   'clock',
   'status',
   // FB Changed (20261215): the spacer tile holds empty space in a layout, so
@@ -84,6 +87,8 @@ const Map<String, String> tileTypeLabels = <String, String>{
   'satellite': 'Satellite',
   'cyclone': 'Tropical storms',
   'air': 'Air quality',
+  // FB Changed (20261228): the picker label for the Open-Meteo forecast tile.
+  'openMeteo': 'Open-Meteo forecast',
   'clock': 'Clock',
   'status': 'Source status',
   // FB Changed (20261215): the spacer tile in the layout editor picker. The
@@ -125,6 +130,9 @@ const List<TileTypeGroup> tileTypeGroups = <TileTypeGroup>[
     'air',
     'alerts',
     'localRadar',
+    // FB Changed (20261228): the Open-Meteo forecast sits in label order
+    // between Local radar and Radar. This entry is new.
+    'openMeteo',
     'radar',
     'satellite',
     'cyclone',

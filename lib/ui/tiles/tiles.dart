@@ -11,6 +11,9 @@ import 'dart:ui' as ui;
 // because its details dialog owns the official page link. The old import
 // line is kept, commented, for history.
 // import 'package:url_launcher/url_launcher.dart';
+// FB Changed (20261228): the Open-Meteo credit line on the new forecast tile
+// opens the official Open-Meteo page. This import line is new.
+import 'package:url_launcher/url_launcher.dart';
 
 // The SDK marks the material import path; the widgets still build.
 // ignore: deprecated_member_use
@@ -52,6 +55,9 @@ import '../../data/weatherflow/models.dart';
 import '../../data/sources/alerts.dart';
 import '../../data/sources/cyclone.dart';
 import '../../data/sources/image_source.dart';
+// FB Changed (20261228): the Open-Meteo tile reads the daily forecast types
+// and the short credit text.
+import '../../data/sources/open_meteo.dart';
 import '../../data/sources/registry.dart';
 import '../../state/app_controller.dart';
 // FB Changed (20261226): each Tempest station tile reads its own runtime.
@@ -421,6 +427,16 @@ class TileBuilder extends StatelessWidget {
           controller: controller,
           location: airLocation,
           point: controller.locationPointForTile(tile),
+        );
+      // FB Changed (20261228): the separate Open-Meteo forecast tile. It reads
+      // its own location runtime like the other location tiles. This case is
+      // new and leaves the Tempest forecast tile above unchanged.
+      case 'openMeteo':
+        return _OpenMeteoTile(
+          location: controller.locationRuntimeForTile(tile),
+          point: controller.locationPointForTile(tile),
+          units: controller.unitsFor(tile),
+          count: tile.optionInt('count', 4).clamp(1, 7).toInt(),
         );
       case 'clock':
         return _ClockTile(
@@ -3349,10 +3365,33 @@ class _RainTile extends StatefulWidget {
 
 class _RainTileState extends State<_RainTile>
     with SingleTickerProviderStateMixin {
+  // FB Changed (20261228): the drops ticker starts only while rain is
+  // measured. The old field always repeated, so a clear-day sun still ran a
+  // ticker every frame. The old field lines are kept, commented, for history.
+  // late final AnimationController _drops = AnimationController(
+  //   vsync: this,
+  //   duration: const Duration(milliseconds: 1400),
+  // )..repeat();
   late final AnimationController _drops = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1400),
-  )..repeat();
+  );
+  bool? _dropsRaining;
+
+  // FB Changed (20261228): starts the drops for rain and stops them for every
+  // dry look. This method is new.
+  void _syncDrops(bool raining) {
+    if (raining) {
+      if (!_drops.isAnimating) {
+        _drops.repeat();
+      }
+      return;
+    }
+    if (_drops.isAnimating || _drops.value != 0) {
+      _drops.stop();
+      _drops.value = 0;
+    }
+  }
 
   @override
   void dispose() {
@@ -3389,6 +3428,17 @@ class _RainTileState extends State<_RainTile>
           : 0,
     );
     final raining = look == RainLook.rain;
+    // FB Changed (20261228): start or stop the drops after the frame, so a
+    // clear-day sun has no running ticker. These lines are new.
+    if (_dropsRaining != raining) {
+      _dropsRaining = raining;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) {
+          return;
+        }
+        _syncDrops(raining);
+      });
+    }
     // FB Changed (20261213): today's total says Trace when it rained but the
     // amount is below the measurable limit.
     // FB Changed (20261214): the old line used the station daily value, which
@@ -4367,6 +4417,11 @@ class _RainGaugePainter extends CustomPainter {
       oldDelegate.labels.join('|') != labels.join('|');
 }
 
+// FB Changed (20261228): true when the sky icon needs motion frames. A clear
+// day is just the sun, so it stays still and needs no animation timer. This
+// helper is new.
+bool rainLookAnimates(RainLook look) => look != RainLook.clearDay;
+
 class _RainConditionIcon extends StatefulWidget {
   // FB Changed (20261215): the icon takes a key, so the rain tile test can
   // find it in the centre section. The old constructor is kept, commented,
@@ -4385,7 +4440,40 @@ class _RainConditionIconState extends State<_RainConditionIcon>
   late final AnimationController _motion = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 3200),
-  )..repeat();
+  );
+
+  // FB Changed (20261228): the old field started the animation for every look.
+  // The new init starts it only when the look has moving parts. The old field
+  // lines are kept, commented, for history.
+  // late final AnimationController _motion = AnimationController(
+  //   vsync: this,
+  //   duration: const Duration(milliseconds: 3200),
+  // )..repeat();
+  @override
+  void initState() {
+    super.initState();
+    _syncMotion();
+  }
+
+  @override
+  void didUpdateWidget(covariant _RainConditionIcon oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // FB Changed (20261228): a weather change starts or stops the motion.
+    if (oldWidget.look != widget.look) {
+      _syncMotion();
+    }
+  }
+
+  // FB Changed (20261228): starts the motion for an animated look and stops
+  // it at frame zero for a clear day. This method is new.
+  void _syncMotion() {
+    if (rainLookAnimates(widget.look)) {
+      _motion.repeat();
+    } else {
+      _motion.stop();
+      _motion.value = 0;
+    }
+  }
 
   @override
   void dispose() {
@@ -4395,6 +4483,31 @@ class _RainConditionIconState extends State<_RainConditionIcon>
 
   @override
   Widget build(BuildContext context) {
+    final still = !rainLookAnimates(widget.look);
+    // FB Changed (20261228): a clear day builds one still painter with no
+    // ticker listener. The old builder is kept, commented, for history.
+    // child: AnimatedBuilder(
+    //   animation: _motion,
+    //   builder: (context, _) => CustomPaint(
+    //     painter: _WeatherIconPainter(
+    //       look: widget.look,
+    //       progress: _motion.value,
+    //     ),
+    //   ),
+    // ),
+    final icon = still
+        ? CustomPaint(
+            painter: _WeatherIconPainter(look: widget.look, progress: 0),
+          )
+        : AnimatedBuilder(
+            animation: _motion,
+            builder: (context, _) => CustomPaint(
+              painter: _WeatherIconPainter(
+                look: widget.look,
+                progress: _motion.value,
+              ),
+            ),
+          );
     return Semantics(
       label: 'Sky condition',
       // FB Changed (20261213): speak the actual sky, not a generic label.
@@ -4402,15 +4515,7 @@ class _RainConditionIconState extends State<_RainConditionIcon>
       child: SizedBox(
         width: 46,
         height: 46,
-        child: AnimatedBuilder(
-          animation: _motion,
-          builder: (context, _) => CustomPaint(
-            painter: _WeatherIconPainter(
-              look: widget.look,
-              progress: _motion.value,
-            ),
-          ),
-        ),
+        child: icon,
       ),
     );
   }
@@ -4429,14 +4534,20 @@ class _WeatherIconPainter extends CustomPainter {
     final drift = math.sin(progress * 2 * math.pi) * 1.5;
     switch (look) {
       case RainLook.clearDay:
-        _sun(canvas, Offset(w / 2, h / 2), w * 0.32);
+        // FB Changed (20261228): the sun-only icon passes frame zero, so the
+        // rays stay at one angle. The old line is kept, commented, for history.
+        // _sun(canvas, Offset(w / 2, h / 2), w * 0.32);
+        _sun(canvas, Offset(w / 2, h / 2), w * 0.32, rotation: 0);
         break;
       case RainLook.clearNight:
         _moon(canvas, Offset(w / 2, h / 2), w * 0.3);
         _stars(canvas, w, h);
         break;
       case RainLook.cloudyDay:
-        _sun(canvas, Offset(w * 0.34, h * 0.35), w * 0.24);
+        // FB Changed (20261228): the sun rays stay fixed while the cloud
+        // drifts. The old line is kept, commented, for history.
+        // _sun(canvas, Offset(w * 0.34, h * 0.35), w * 0.24);
+        _sun(canvas, Offset(w * 0.34, h * 0.35), w * 0.24, rotation: 0);
         _cloud(
           canvas,
           Offset(w * 0.55 + drift, h * 0.64),
@@ -4491,12 +4602,21 @@ class _WeatherIconPainter extends CustomPainter {
     }
   }
 
-  void _sun(Canvas canvas, Offset centre, double radius) {
+  // FB Changed (20261228): the sun takes a fixed ray rotation. The old method
+  // spun the rays with progress, which made the sun look like a gear. The old
+  // signature and rotation lines are kept, commented, for history.
+  // void _sun(Canvas canvas, Offset centre, double radius) {
+  void _sun(
+    Canvas canvas,
+    Offset centre,
+    double radius, {
+    double rotation = 0,
+  }) {
     final ray = Paint()
       ..color = const Color(0xFFFFC857)
       ..strokeWidth = 1.6
       ..strokeCap = StrokeCap.round;
-    final rotation = progress * 2 * math.pi;
+    // final rotation = progress * 2 * math.pi;
     for (var i = 0; i < 8; i++) {
       final angle = rotation + i * math.pi / 4;
       final start =
@@ -7684,6 +7804,131 @@ class _ForecastIcon extends StatelessWidget {
   }
 }
 
+// FB Changed (20261229): one place for the loading or failure note of a local
+// radar alert's full record, so the map tap, the single badge alert and the
+// badge list use the same words. An alert with full details gets no note, and
+// a lookup failure is logged and gives no note so the dialog still opens.
+// This helper is new.
+String _localRadarAlertDetailsNotice(
+  AppController controller,
+  WeatherAlert alert,
+) {
+  try {
+    // FB Changed (20261229): the full details check comes first, so a loaded
+    // alert shows no loading or failure note. This line is new.
+    if (controller.localRadarAlertHasFullDetails(alert)) {
+      return '';
+    }
+    if (controller.localRadarAlertDetailsLoading(alert.id)) {
+      return 'Loading full alert details...';
+    }
+    if (controller.localRadarAlertDetailsFailed(alert.id)) {
+      return 'Full alert details are not available right now.';
+    }
+    return '';
+  } catch (error) {
+    AppLog.instance.warn(
+      'Local radar tile: alert details notice failed ($error)',
+    );
+    return '';
+  }
+}
+
+// FB Changed (20261229): the box only alert ids of the shown list that still
+// need their full record, in list order. A location alert carries its own
+// record, and an alert with full details or a running request needs no new
+// ask. A failed alert is skipped only when skipFailed is true, so reopening
+// the badge list still retries a failed alert while an open list does not
+// retry it on every rebuild. The pre-dialog prefetch and the open dialog
+// share this rule. This helper is new.
+List<String> _localRadarAlertIdsToLoad(
+  AppController controller,
+  LocationRuntime location,
+  List<WeatherAlert> alerts, {
+  required bool skipFailed,
+}) {
+  final wanted = <String>[];
+  try {
+    final locationAlertIds = <String>{
+      for (final item in location.alerts) item.id,
+    };
+    for (final alert in alerts) {
+      if (locationAlertIds.contains(alert.id) ||
+          controller.localRadarAlertHasFullDetails(alert) ||
+          controller.localRadarAlertDetailsLoading(alert.id)) {
+        continue;
+      }
+      if (skipFailed && controller.localRadarAlertDetailsFailed(alert.id)) {
+        continue;
+      }
+      wanted.add(alert.id);
+    }
+  } catch (error) {
+    AppLog.instance.warn(
+      'Local radar tile: alert details list failed ($error)',
+    );
+    return <String>[];
+  }
+  return wanted;
+}
+
+// FB Changed (20261229): starts the full alert request for each box only alert
+// in the open local radar badge dialog that has no full record yet and no
+// request running or failed. The requests start after the current build ends,
+// because starting one now would notify listeners during the build. A box
+// alert that appears while the list is open loads its details without closing
+// and reopening the list. A failure is logged and never stops the dialog.
+// This helper is new.
+void _scheduleMissingLocalRadarAlertDetails(
+  AppController controller,
+  LocationRuntime location,
+  List<WeatherAlert> alerts,
+) {
+  try {
+    // FB Changed (20261229): the shared rule helper picks the alerts to load.
+    // The old inline loop lines are kept, commented, for history.
+    // final wanted = <String>[];
+    // final locationAlertIds = <String>{
+    //   for (final item in location.alerts) item.id,
+    // };
+    // for (final alert in alerts) {
+    //   if (locationAlertIds.contains(alert.id) ||
+    //       controller.localRadarAlertHasFullDetails(alert) ||
+    //       controller.localRadarAlertDetailsLoading(alert.id) ||
+    //       controller.localRadarAlertDetailsFailed(alert.id)) {
+    //     continue;
+    //   }
+    //   wanted.add(alert.id);
+    // }
+    final wanted = _localRadarAlertIdsToLoad(
+      controller,
+      location,
+      alerts,
+      skipFailed: true,
+    );
+    if (wanted.isEmpty) {
+      return;
+    }
+    // FB Changed (20261229): wait for the end of this frame, so the load call
+    // and its listener notice run outside the build. These lines are new.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      try {
+        for (final id in wanted) {
+          unawaited(controller.loadLocalRadarAlertDetails(id));
+        }
+      } catch (error) {
+        AppLog.instance.warn(
+          'Local radar tile: alert details load failed ($error)',
+        );
+      }
+    });
+  } catch (error) {
+    AppLog.instance.warn(
+      'Local radar tile: alert details load failed ($error)',
+    );
+  }
+}
+
 // FB Changed (20261228): opens one alert's details dialog from an alert list
 // and follows controller updates, so a changed alert updates and a gone alert
 // shows the empty alert list. The Alerts tile and the local radar alert tap
@@ -7701,6 +7946,31 @@ Future<void> _showLiveAlertDetails(
   bool includeRadarAreas = false,
 }) async {
   try {
+    // FB Changed (20261228): an alert tapped on the local radar map away from
+    // the tile point has only its area record at first. Start the full alert
+    // request by id before the dialog opens, so the dialog shows the full
+    // warning text, safety steps, severity and area when the answer arrives.
+    // A location alert and a zone alert with full details start no request.
+    // These lines are new.
+    if (includeRadarAreas) {
+      var inLocationAlerts = false;
+      for (final item in location.alerts) {
+        if (item.id == alert.id) {
+          inLocationAlerts = true;
+          break;
+        }
+      }
+      if (!inLocationAlerts) {
+        final areaAlert = controller.localRadarAlertAreaById(
+          location,
+          alert.id,
+        );
+        if (areaAlert != null &&
+            !controller.localRadarAlertHasFullDetails(areaAlert)) {
+          unawaited(controller.loadLocalRadarAlertDetails(alert.id));
+        }
+      }
+    }
     await showDialog<void>(
       context: context,
       builder: (_) => AnimatedBuilder(
@@ -7722,9 +7992,34 @@ Future<void> _showLiveAlertDetails(
               alert.id,
             );
             if (areaAlert != null) {
+              // FB Changed (20261228): show a loading or failure note while the
+              // full alert record has no text yet. The old return lines are
+              // kept, commented, for history.
+              // return AlertDetailDialog(
+              //   alert: areaAlert,
+              //   hour12: controller.profile.hour12,
+              // );
+              // FB Changed (20261229): the loading or failure note now comes
+              // from the shared helper, so the map tap and the badge list use
+              // the same words. The old lines are kept, commented, for history.
+              // final fullDetails = controller.localRadarAlertHasFullDetails(
+              //   areaAlert,
+              // );
+              // final notice = fullDetails
+              //     ? ''
+              //     : controller.localRadarAlertDetailsLoading(alert.id)
+              //     ? 'Loading full alert details...'
+              //     : controller.localRadarAlertDetailsFailed(alert.id)
+              //     ? 'Full alert details are not available right now.'
+              //     : '';
+              final notice = _localRadarAlertDetailsNotice(
+                controller,
+                areaAlert,
+              );
               return AlertDetailDialog(
                 alert: areaAlert,
                 hour12: controller.profile.hour12,
+                notice: notice,
               );
             }
           }
@@ -8153,7 +8448,11 @@ class _ImageTileState extends State<_ImageTile> {
         !widget.controller.profile.showLocalRadarAlerts) {
       return null;
     }
-    final sorted = sortedAlertsNewestFirst(location.alerts);
+    // FB Changed (20261228): the badge count now comes from every alert drawn
+    // in the radar box, not only the location alert list. The old line is
+    // kept, commented, for history.
+    // final sorted = sortedAlertsNewestFirst(location.alerts);
+    final sorted = widget.controller.localRadarAlertsInBox(location);
     if (sorted.isEmpty) {
       return null;
     }
@@ -8254,22 +8553,125 @@ class _ImageTileState extends State<_ImageTile> {
       return;
     }
     final controller = widget.controller;
+    // FB Changed (20261228): a single box alert opened from the badge loads
+    // its full record by id, so the badge details match the map tap details.
+    // These lines are new.
+    final initial = controller.localRadarAlertsInBox(location);
+    // FB Changed (20261229): every box-only alert in the badge list now loads
+    // its full record by id, so a list of several alerts shows the same full
+    // details as one alert and a map tap. The old single alert guard is kept,
+    // commented, for history.
+    // if (initial.length == 1 &&
+    //     !location.alerts.any((item) => item.id == initial.first.id) &&
+    //     !controller.localRadarAlertHasFullDetails(initial.first)) {
+    //   unawaited(controller.loadLocalRadarAlertDetails(initial.first.id));
+    // }
+    // FB Changed (20261229): the box only alerts that need their full record
+    // now come from the shared rule helper, so the pre-dialog prefetch and
+    // the open dialog skip the same alerts. The old lines are kept,
+    // commented, for history.
+    // final locationAlertIds = <String>{
+    //   for (final item in location.alerts) item.id,
+    // };
+    // for (final alert in initial) {
+    //   if (locationAlertIds.contains(alert.id) ||
+    //       controller.localRadarAlertHasFullDetails(alert)) {
+    //     continue;
+    //   }
+    //   unawaited(controller.loadLocalRadarAlertDetails(alert.id));
+    // }
+    final initialToLoad = _localRadarAlertIdsToLoad(
+      controller,
+      location,
+      initial,
+      skipFailed: false,
+    );
+    for (final id in initialToLoad) {
+      unawaited(controller.loadLocalRadarAlertDetails(id));
+    }
     try {
       await showDialog<void>(
         context: context,
         builder: (_) => AnimatedBuilder(
           animation: controller,
           builder: (context, _) {
-            final current = sortedAlertsNewestFirst(location.alerts);
+            // FB Changed (20261228): the badge list follows the same radar box
+            // alerts as the badge count. The old line is kept, commented, for
+            // history.
+            // final current = sortedAlertsNewestFirst(location.alerts);
+            final current = controller.localRadarAlertsInBox(location);
+            // FB Changed (20261229): a box only alert that appears while the
+            // dialog is open now starts its full alert request after this
+            // build, so the row loads its details without closing and
+            // reopening the list. This line is new.
+            _scheduleMissingLocalRadarAlertDetails(
+              controller,
+              location,
+              current,
+            );
             if (current.length == 1) {
+              // FB Changed (20261228): show a loading or failure note while the
+              // full alert record has no text yet. The old return lines are
+              // kept, commented, for history.
+              // return AlertDetailDialog(
+              //   alert: current.first,
+              //   hour12: controller.profile.hour12,
+              // );
+              final only = current.first;
+              // FB Changed (20261229): the loading or failure note now comes
+              // from the shared helper, so the single badge alert and the
+              // badge list use the same words. The old lines are kept,
+              // commented, for history.
+              // final notice = controller.localRadarAlertHasFullDetails(only)
+              //     ? ''
+              //     : controller.localRadarAlertDetailsLoading(only.id)
+              //     ? 'Loading full alert details...'
+              //     : controller.localRadarAlertDetailsFailed(only.id)
+              //     ? 'Full alert details are not available right now.'
+              //     : '';
+              final notice = _localRadarAlertDetailsNotice(controller, only);
               return AlertDetailDialog(
-                alert: current.first,
+                alert: only,
                 hour12: controller.profile.hour12,
+                notice: notice,
               );
+            }
+            // FB Changed (20261229): the badge list now shows the severity and
+            // the loading or failure note of each alert, so a box-only alert
+            // matches the single alert and map tap details. The old return
+            // lines are kept, commented, for history.
+            // return AlertListDialog(
+            //   alerts: current,
+            //   hour12: controller.profile.hour12,
+            // );
+            // FB Changed (20261229): each row note now comes from the shared
+            // helper, so the badge list uses the same words as the map tap and
+            // the single badge alert. The old lines are kept, commented, for
+            // history.
+            // final notices = <String, String>{};
+            // for (final alert in current) {
+            //   if (controller.localRadarAlertHasFullDetails(alert)) {
+            //     continue;
+            //   }
+            //   if (controller.localRadarAlertDetailsLoading(alert.id)) {
+            //     notices[alert.id] = 'Loading full alert details...';
+            //   } else if (controller.localRadarAlertDetailsFailed(alert.id)) {
+            //     notices[alert.id] =
+            //         'Full alert details are not available right now.';
+            //   }
+            // }
+            final notices = <String, String>{};
+            for (final alert in current) {
+              final notice = _localRadarAlertDetailsNotice(controller, alert);
+              if (notice.isNotEmpty) {
+                notices[alert.id] = notice;
+              }
             }
             return AlertListDialog(
               alerts: current,
               hour12: controller.profile.hour12,
+              showSeverity: true,
+              notices: notices,
             );
           },
         ),
@@ -10182,6 +10584,229 @@ class _AirTile extends StatelessWidget {
             style: _labelStyle(context, size: 12),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// FB Changed (20261228): the separate Open-Meteo forecast tile. Each day shows
+// the low and high temperature, the maximum wind with its direction, and the
+// precipitation chance with its type. The Open-Meteo credit line sits at the
+// bottom of the tile and opens https://open-meteo.com/. This class is new.
+class _OpenMeteoTile extends StatelessWidget {
+  const _OpenMeteoTile({
+    required this.location,
+    required this.point,
+    required this.units,
+    required this.count,
+  });
+
+  final LocationRuntime location;
+  final LatLng? point;
+  final Units units;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final days = location.openMeteo?.days ?? const <OpenMeteoDay>[];
+    final Widget body;
+    if (point == null) {
+      body = const _Empty(
+        message: 'Set a location on this tile',
+        icon: Icons.cloud_outlined,
+      );
+    } else if (days.isEmpty) {
+      body = _Empty(
+        message: location.openMeteoMessage ?? 'Forecast not loaded',
+        icon: Icons.cloud_outlined,
+      );
+    } else {
+      final shown = days.take(count).toList(growable: false);
+      body = ListView.builder(
+        padding: EdgeInsets.zero,
+        itemCount: shown.length,
+        itemBuilder: (context, index) {
+          final day = shown[index];
+          return _OpenMeteoDayRow(
+            key: ValueKey<String>(
+              'open-meteo-day-${day.date.millisecondsSinceEpoch}',
+            ),
+            day: day,
+            units: units,
+          );
+        },
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: body),
+        const _OpenMeteoCredit(),
+      ],
+    );
+  }
+}
+
+// FB Changed (20261228): one day row of the Open-Meteo forecast tile. This
+// class is new.
+class _OpenMeteoDayRow extends StatelessWidget {
+  const _OpenMeteoDayRow({super.key, required this.day, required this.units});
+
+  final OpenMeteoDay day;
+  final Units units;
+
+  @override
+  Widget build(BuildContext context) {
+    final high = day.tempMaxC == null
+        ? '—'
+        : units.temperatureLabel(day.tempMaxC!, digits: 0);
+    final low = day.tempMinC == null
+        ? '—'
+        : units.temperatureLabel(day.tempMinC!, digits: 0);
+    final speed = day.windMaxMps;
+    final direction = day.windDirectionDeg;
+    final wind = speed == null
+        ? 'Wind —'
+        : 'Wind ${direction == null ? '' : '${Units.compass(direction)} '}'
+              '${units.windLabel(speed)}';
+    final chance = day.precipProbabilityMax;
+    final chanceText = chance == null
+        ? '—'
+        : '${chance.round().clamp(0, 100)}%';
+    final precipitation = '$chanceText ${day.precipitationType}';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      // FB Changed (20261228): the row tooltip shows the official WMO weather
+      // description, so the conditions text has a visible use. The old return
+      // line is kept, commented, for history.
+      // child: Column(
+      child: Tooltip(
+        message: day.conditions,
+        child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              SizedBox(
+                width: 64,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    dayShort(day.date),
+                    maxLines: 1,
+                    style: _labelStyle(context, size: 12),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                flex: 3,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    '$high / $low',
+                    maxLines: 1,
+                    style: _labelStyle(context, size: 13.5).copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 1),
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: Text(
+                  wind,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _labelStyle(context, size: 11.5),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                flex: 3,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    precipitation,
+                    maxLines: 1,
+                    style: _labelStyle(context, size: 11.5),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+      ),
+    );
+  }
+}
+
+// FB Changed (20261228): the credit line on the Open-Meteo forecast tile. The
+// Open-Meteo licence asks for a link next to displayed data. This class is
+// new.
+class _OpenMeteoCredit extends StatelessWidget {
+  const _OpenMeteoCredit();
+
+  Future<void> _openOpenMeteo() async {
+    try {
+      final opened = await launchUrl(
+        Uri.parse(openMeteoHomeUrl),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!opened) {
+        AppLog.instance.warn('Open-Meteo link did not open: $openMeteoHomeUrl');
+      }
+    } catch (error) {
+      AppLog.instance.warn('Open-Meteo link failed: $error');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    return Semantics(
+      button: true,
+      label: openMeteoAttribution,
+      child: Tooltip(
+        message: 'Open open-meteo.com',
+        child: InkWell(
+          key: const ValueKey<String>('open-meteo-attribution'),
+          onTap: _openOpenMeteo,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            child: Align(
+              alignment: Alignment.center,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  openMeteoAttribution,
+                  maxLines: 1,
+                  style: _labelStyle(context, size: 10).copyWith(
+                    color: accent.withValues(alpha: 0.9),
+                    decoration: TextDecoration.underline,
+                    decorationColor: accent.withValues(alpha: 0.9),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

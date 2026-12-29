@@ -683,12 +683,24 @@ class AlertListDialog extends StatelessWidget {
     // FB Changed (20261226): optional alerts with location labels so the list
     // can name the location beside each alert. Null keeps the old behavior.
     this.locatedAlerts,
+    // FB Changed (20261229): optional severity line and loading or failure
+    // notes per alert id, so the local radar badge list matches the single
+    // alert details dialog. The defaults keep every other list unchanged.
+    // These lines are new.
+    this.showSeverity = false,
+    this.notices = const <String, String>{},
   });
 
   final List<WeatherAlert> alerts;
   final bool hour12;
   // FB Changed (20261226): located alerts for the dialog labels.
   final List<LocatedAlert>? locatedAlerts;
+  // FB Changed (20261229): true when each row shows its severity line. This
+  // field is new.
+  final bool showSeverity;
+  // FB Changed (20261229): loading or failure note per alert id, empty when
+  // none. This field is new.
+  final Map<String, String> notices;
 
   @override
   Widget build(BuildContext context) {
@@ -801,6 +813,10 @@ class AlertListDialog extends StatelessWidget {
                 // FB Changed (20261226): pass the location label beside the
                 // alert when it has one.
                 locationLabel: labelByAlert[sorted[index]] ?? '',
+                // FB Changed (20261229): pass the severity flag and the note
+                // of the alert to its row. These lines are new.
+                showSeverity: showSeverity,
+                notice: notices[sorted[index].id] ?? '',
               ),
             ),
     );
@@ -822,12 +838,18 @@ class AlertDetailDialog extends StatelessWidget {
     required this.hour12,
     // FB Changed (20261226): optional location label for the alert row.
     this.locationLabel = '',
+    // FB Changed (20261228): optional loading or failure note of a full alert
+    // request, shown above the alert row. This line is new.
+    this.notice = '',
   });
 
   final WeatherAlert alert;
   final bool hour12;
   // FB Changed (20261226): the label of the alert's location, when it has one.
   final String locationLabel;
+  // FB Changed (20261228): the loading or failure note, empty when none. This
+  // field is new.
+  final String notice;
 
   @override
   Widget build(BuildContext context) {
@@ -894,6 +916,13 @@ class AlertDetailDialog extends StatelessWidget {
           alert: alert,
           hour12: hour12,
           locationLabel: locationLabel,
+          // FB Changed (20261228): the details dialog shows the severity line;
+          // the compact alert list rows keep the default false. This line is
+          // new.
+          showSeverity: true,
+          // FB Changed (20261228): pass the loading or failure note of a full
+          // alert request to the row. This line is new.
+          notice: notice,
         ),
       ),
     );
@@ -914,12 +943,24 @@ class _AlertListRow extends StatelessWidget {
     required this.hour12,
     // FB Changed (20261226): optional location label shown beside the alert.
     this.locationLabel = '',
+    // FB Changed (20261228): the details dialog asks for the severity line, so
+    // the alert list keeps its shorter rows. This line is new.
+    this.showSeverity = false,
+    // FB Changed (20261228): optional loading or failure note, empty for the
+    // alert list rows. This line is new.
+    this.notice = '',
   });
 
   final WeatherAlert alert;
   final bool hour12;
   // FB Changed (20261226): the label of the alert's location, when it has one.
   final String locationLabel;
+  // FB Changed (20261228): true when the severity line is shown. This field is
+  // new.
+  final bool showSeverity;
+  // FB Changed (20261228): the loading or failure note, empty when none. This
+  // field is new.
+  final String notice;
 
   @override
   Widget build(BuildContext context) {
@@ -936,6 +977,16 @@ class _AlertListRow extends StatelessWidget {
     //   if (area.isNotEmpty) area,
     // ].join(' · ');
     final area = alert.area?.trim() ?? '';
+    // FB Changed (20261228): the severity line is only for the details dialog.
+    // Unknown is a valid NWS severity value, so any non-empty severity shows
+    // there. The old local lines are kept, commented, for history.
+    // final severity = alert.severity.trim();
+    // final showSeverity =
+    //     severity.isNotEmpty && severity.toLowerCase() != 'unknown';
+    // final hasSeverityText =
+    //     severity.isNotEmpty && severity.toLowerCase() != 'unknown';
+    final severity = alert.severity.trim();
+    final hasSeverityText = severity.isNotEmpty;
     // FB Changed (20261222): reflow the live NWS text into clean paragraphs,
     // so the hard line wraps from the feed do not show as short lines. The
     // old lines are kept, commented, for history.
@@ -985,6 +1036,21 @@ class _AlertListRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
+                  // FB Changed (20261228): show the loading or failure note of
+                  // a full alert request above the alert details. These lines
+                  // are new.
+                  if (notice.isNotEmpty) ...<Widget>[
+                    Text(
+                      notice,
+                      key: const Key('alert-detail-notice'),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white.withValues(alpha: 0.78),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 6,
@@ -1034,6 +1100,20 @@ class _AlertListRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white.withValues(alpha: 0.78),
+                      ),
+                    ),
+                  ],
+                  // FB Changed (20261228): show the alert severity above the
+                  // area when the feed gives a known value. These lines are
+                  // new.
+                  if (showSeverity && hasSeverityText) ...<Widget>[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Severity: $severity',
+                      style: TextStyle(
+                        fontSize: 11.5,
                         fontWeight: FontWeight.w600,
                         color: Colors.white.withValues(alpha: 0.78),
                       ),

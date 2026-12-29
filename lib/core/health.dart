@@ -6,6 +6,10 @@ import 'package:flutter/foundation.dart';
 
 enum HealthState { unknown, ok, stale, error, disabled }
 
+// FB Changed (20261228): the live WebSocket phase shown in the Data status row.
+// This enum is new.
+enum LiveSocketPhase { stopped, connecting, live, reconnecting, rejected }
+
 class SourceHealth {
   SourceHealth({
     required this.id,
@@ -22,6 +26,17 @@ class SourceHealth {
     // not show as waiting while saved accounts supply the data. This parameter
     // is new.
     this.hidden = false,
+    // FB Changed (20261228): the Data status row shows the live WebSocket
+    // phase, retry attempt count, next retry time and last live time for a
+    // station source. These parameters are new.
+    this.liveSocketPhase,
+    this.liveSocketAttempt = 0,
+    this.liveSocketNextRetry,
+    this.liveSocketLastLive,
+    // FB Changed (20261228): true when the current error came from the live
+    // WebSocket, so a REST success cannot clear it before the socket is live
+    // again. This parameter is new.
+    this.liveSocketError = false,
   });
 
   final String id;
@@ -42,6 +57,17 @@ class SourceHealth {
   // FB Changed (20261228): true hides the entry from the visible health lists
   // without a state change. This field is new.
   bool hidden;
+
+  // FB Changed (20261228): the live WebSocket phase, retry attempt count, next
+  // retry time and last live time for the Data status row. These fields are
+  // new. A null phase means this source has no live WebSocket row.
+  LiveSocketPhase? liveSocketPhase;
+  int liveSocketAttempt;
+  DateTime? liveSocketNextRetry;
+  DateTime? liveSocketLastLive;
+  // FB Changed (20261228): true while the current error belongs to the live
+  // WebSocket. This field is new.
+  bool liveSocketError;
 
   Duration get age => lastSuccess == null
       ? const Duration(days: 3650)
@@ -151,6 +177,15 @@ class HealthRegistry extends ChangeNotifier {
       monitorStale: item.monitorStale,
       // FB Changed (20261228): keep the hidden flag across a relabel.
       hidden: item.hidden,
+      // FB Changed (20261228): keep the live WebSocket row details across a
+      // relabel too. These lines are new.
+      liveSocketPhase: item.liveSocketPhase,
+      liveSocketAttempt: item.liveSocketAttempt,
+      liveSocketNextRetry: item.liveSocketNextRetry,
+      liveSocketLastLive: item.liveSocketLastLive,
+      // FB Changed (20261228): keep the live socket error owner across a
+      // relabel too. This line is new.
+      liveSocketError: item.liveSocketError,
     );
     notifyListeners();
   }
@@ -167,6 +202,87 @@ class HealthRegistry extends ChangeNotifier {
     notifyListeners();
   }
 
+  // FB Changed (20261228): stores the live WebSocket details for one health
+  // entry for the Data status row. A new last live time is kept; a null one
+  // leaves the old time in place, so a retry does not erase it. This method is
+  // new.
+  void updateLiveSocket(
+    String id, {
+    required LiveSocketPhase phase,
+    int attempt = 0,
+    DateTime? nextRetry,
+    DateTime? lastLive,
+  }) {
+    final item = _items[id];
+    if (item == null) {
+      return;
+    }
+    final cleanAttempt = attempt < 0 ? 0 : attempt;
+    final keepLastLive = lastLive ?? item.liveSocketLastLive;
+    final changed =
+        item.liveSocketPhase != phase ||
+        item.liveSocketAttempt != cleanAttempt ||
+        item.liveSocketNextRetry != nextRetry ||
+        item.liveSocketLastLive != keepLastLive;
+    if (!changed) {
+      return;
+    }
+    item
+      ..liveSocketPhase = phase
+      ..liveSocketAttempt = cleanAttempt
+      ..liveSocketNextRetry = nextRetry
+      ..liveSocketLastLive = keepLastLive;
+    notifyListeners();
+  }
+
+  // FB Changed (20261228): keeps the last live time current while the socket is
+  // still live, without a rebuild on every live frame. It never moves the time
+  // backwards. This method is new.
+  void noteLiveSocketTime(String id, DateTime time) {
+    final item = _items[id];
+    if (item == null || item.liveSocketPhase != LiveSocketPhase.live) {
+      return;
+    }
+    final old = item.liveSocketLastLive;
+    if (old != null && !time.isAfter(old)) {
+      return;
+    }
+    item.liveSocketLastLive = time;
+  }
+
+  // FB Changed (20261228): marks an error that belongs to the live WebSocket.
+  // It stays until the socket is live again, even if a REST read succeeds.
+  // This method is new.
+  void markLiveSocketError(String id, String message) {
+    final item = _items[id];
+    if (item == null) {
+      return;
+    }
+    item
+      ..liveSocketError = true
+      ..state = HealthState.error
+      ..message = message;
+    notifyListeners();
+  }
+
+  // FB Changed (20261228): clears a live WebSocket error when the socket is
+  // live again. An error from another source is kept. This method is new.
+  void markLiveSocketLive(String id, {String message = 'Live'}) {
+    final item = _items[id];
+    if (item == null) {
+      return;
+    }
+    if (item.state == HealthState.error && !item.liveSocketError) {
+      return;
+    }
+    item
+      ..liveSocketError = false
+      ..state = HealthState.ok
+      ..message = message
+      ..lastSuccess = DateTime.now().toUtc();
+    notifyListeners();
+  }
+
   /// FB Changed (20261214): the last good read of one source. The tile frame
   /// writes it as the tile update time.
   DateTime? lastSuccessOf(String id) => _items[id]?.lastSuccess;
@@ -179,7 +295,24 @@ class HealthRegistry extends ChangeNotifier {
     if (item == null) {
       return;
     }
+    // FB Changed (20261228): while a live WebSocket error is open, a good REST
+    // read keeps the error and still records the last good data time and the
+    // stale limit. The old first lines are kept, commented, for history.
+    // item
+    //   ..state = HealthState.ok
+    //   ..message = message
+    //   ..lastSuccess = DateTime.now().toUtc();
+    if (item.liveSocketError &&
+        item.liveSocketPhase != LiveSocketPhase.live) {
+      item.lastSuccess = DateTime.now().toUtc();
+      if (staleAfter != null) {
+        item.staleAfter = staleAfter;
+      }
+      notifyListeners();
+      return;
+    }
     item
+      ..liveSocketError = false
       ..state = HealthState.ok
       ..message = message
       ..lastSuccess = DateTime.now().toUtc();
@@ -195,7 +328,13 @@ class HealthRegistry extends ChangeNotifier {
     if (item == null) {
       return;
     }
+    // FB Changed (20261228): a normal source error is not owned by the live
+    // socket. The old lines are kept, commented, for history.
+    // item
+    //   ..state = HealthState.error
+    //   ..message = message;
     item
+      ..liveSocketError = false
       ..state = HealthState.error
       ..message = message;
     notifyListeners();
@@ -206,7 +345,13 @@ class HealthRegistry extends ChangeNotifier {
     if (item == null) {
       return;
     }
+    // FB Changed (20261228): a stale source is not owned by the live socket.
+    // The old lines are kept, commented, for history.
+    // item
+    //   ..state = HealthState.stale
+    //   ..message = message;
     item
+      ..liveSocketError = false
       ..state = HealthState.stale
       ..message = message;
     notifyListeners();
@@ -217,7 +362,13 @@ class HealthRegistry extends ChangeNotifier {
     if (item == null) {
       return;
     }
+    // FB Changed (20261228): an off source is not owned by the live socket.
+    // The old lines are kept, commented, for history.
+    // item
+    //   ..state = HealthState.disabled
+    //   ..message = reason;
     item
+      ..liveSocketError = false
       ..state = HealthState.disabled
       ..message = reason;
     notifyListeners();

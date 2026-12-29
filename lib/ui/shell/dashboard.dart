@@ -2230,6 +2230,47 @@ class _DataStatusRow extends StatelessWidget {
   final SourceHealth item;
   final bool focused;
 
+  // FB Changed (20261228): the plain name of the live WebSocket phase shown in
+  // the Data status row. This method is new.
+  static String _socketPhaseLabel(LiveSocketPhase phase) {
+    switch (phase) {
+      case LiveSocketPhase.stopped:
+        return 'Off';
+      case LiveSocketPhase.connecting:
+        return 'Connecting';
+      case LiveSocketPhase.live:
+        return 'Live';
+      case LiveSocketPhase.reconnecting:
+        return 'Reconnecting';
+      case LiveSocketPhase.rejected:
+        return 'Rejected';
+    }
+  }
+
+  // FB Changed (20261228): the live WebSocket line for the Data status row. It
+  // shows the phase, the retry attempt count and the next retry clock time.
+  // This method is new.
+  static String _socketSummary(SourceHealth item) {
+    final phase = item.liveSocketPhase;
+    final label = phase == null ? 'Unknown' : _socketPhaseLabel(phase);
+    final nextRetry = item.liveSocketNextRetry;
+    final nextText = nextRetry == null
+        ? 'none'
+        : clock(nextRetry, seconds: true);
+    return 'Live WebSocket: $label · Attempt ${item.liveSocketAttempt} · '
+        'Next retry: $nextText';
+  }
+
+  // FB Changed (20261228): the last live time line for the Data status row.
+  // This method is new.
+  static String _lastLiveText(SourceHealth item) {
+    final lastLive = item.liveSocketLastLive;
+    if (lastLive == null) {
+      return 'Last live: none yet';
+    }
+    return 'Last live: ${clock(lastLive, seconds: true)} (${age(lastLive)})';
+  }
+
   @override
   Widget build(BuildContext context) {
     final colour = _StatusStrip._colour(item.state);
@@ -2237,6 +2278,9 @@ class _DataStatusRow extends StatelessWidget {
     final lastSuccess = item.lastSuccess;
     final showLastGood =
         item.state == HealthState.error || item.state == HealthState.stale;
+    // FB Changed (20261228): the live WebSocket details show when this source
+    // has a socket row. This line is new.
+    final socketPhase = item.liveSocketPhase;
     return Container(
       key: Key('data-status-item-${item.id}'),
       margin: const EdgeInsets.only(bottom: 6),
@@ -2315,6 +2359,45 @@ class _DataStatusRow extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 11,
                       color: Colors.white.withValues(alpha: 0.55),
+                    ),
+                  ),
+                ],
+                // FB Changed (20261228): the live WebSocket details show in the
+                // Data status row: phase, attempt count, next retry time and
+                // last live time. This block is new.
+                if (socketPhase != null) ...<Widget>[
+                  const SizedBox(height: 5),
+                  Container(
+                    key: Key('data-status-socket-${item.id}'),
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.04),
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          _socketSummary(item),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white.withValues(alpha: 0.82),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _lastLiveText(item),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.white.withValues(alpha: 0.6),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],

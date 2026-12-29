@@ -23,6 +23,9 @@ import 'package:tempest_dashboard/core/paths.dart';
 // and states directly.
 import 'package:tempest_dashboard/core/health.dart';
 import 'package:tempest_dashboard/core/profile.dart';
+// FB Changed (20261228): the live WebSocket row test formats retry and live
+// times with the shared clock helper. This import line is new.
+import 'package:tempest_dashboard/core/time_format.dart';
 import 'package:tempest_dashboard/data/sources/alerts.dart';
 // FB Changed (20261222): the memory update cache type lives in update_cache.
 import 'package:tempest_dashboard/data/update/update_cache.dart';
@@ -1657,6 +1660,101 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byKey(const Key('data-status-dialog')), findsNothing);
 
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261228): the Data status row shows the live WebSocket phase,
+  // attempt count, next retry time and last live time, and a live socket clears
+  // the error. This test is new.
+  testWidgets('the Data status row shows live WebSocket details', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(760, 500);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support = Directory.systemTemp.createTempSync('tempest_socket_row');
+    _cleanUpTemp(support);
+    final controller = _controller(support);
+    controller.health.ensure('weatherflow', 'WeatherFlow');
+    controller.health.markError(
+      'weatherflow',
+      'Live socket connect failed: Failed host lookup',
+    );
+    final nextRetry = DateTime.now().toUtc().add(const Duration(seconds: 12));
+    final lastLive = DateTime.now().toUtc().subtract(const Duration(minutes: 2));
+    controller.health.updateLiveSocket(
+      'weatherflow',
+      phase: LiveSocketPhase.reconnecting,
+      attempt: 3,
+      nextRetry: nextRetry,
+      lastLive: lastLive,
+    );
+    await _pumpDashboard(tester, controller);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const Key('footer-data-status')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('data-status-dialog')), findsOneWidget);
+    final socket = find.byKey(const Key('data-status-socket-weatherflow'));
+    expect(socket, findsOneWidget);
+    expect(
+      find.descendant(
+        of: socket,
+        matching: find.text(
+          'Live WebSocket: Reconnecting · Attempt 3 · '
+          'Next retry: ${clock(nextRetry, seconds: true)}',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: socket,
+        matching: find.textContaining(
+          'Last live: ${clock(lastLive, seconds: true)}',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Live socket connect failed: Failed host lookup'),
+      findsOneWidget,
+    );
+
+    controller.health.updateLiveSocket(
+      'weatherflow',
+      phase: LiveSocketPhase.live,
+      attempt: 0,
+      nextRetry: null,
+      lastLive: lastLive,
+    );
+    controller.health.markOk('weatherflow', message: 'Live');
+    await tester.pump();
+    expect(
+      find.text('Live socket connect failed: Failed host lookup'),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: socket,
+        matching: find.text(
+          'Live WebSocket: Live · Attempt 0 · Next retry: none',
+        ),
+      ),
+      findsOneWidget,
+    );
+    final row = find.byKey(const Key('data-status-item-weatherflow'));
+    expect(
+      find.descendant(of: row, matching: find.text('OK')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('data-status-close')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });

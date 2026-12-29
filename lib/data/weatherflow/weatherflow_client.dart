@@ -434,8 +434,14 @@ class WeatherFlowClient {
       // FB Changed (20261228): the warning now names the tiles the client
       // serves. The old line is kept, commented, for history.
       // AppLog.instance.warn('WeatherFlow client close failed: $error');
+      // FB Changed (20261228): the warning uses the shared tile label now, so
+      // every station log line uses one label. The old lines are kept,
+      // commented, for history.
+      // AppLog.instance.warn(
+      //   'Tempest station tiles: WeatherFlow client close failed: $error',
+      // );
       AppLog.instance.warn(
-        'Tempest station tiles: WeatherFlow client close failed: $error',
+        '$tempestStationTilesLogLabel: WeatherFlow client close failed: $error',
       );
     }
   }

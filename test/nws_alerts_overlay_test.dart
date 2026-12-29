@@ -108,6 +108,31 @@ WeatherAlert _areaAlert(String id, String event, LatLngBounds area) {
   );
 }
 
+// FB Changed (20261228): a box area alert as mergeNwsAlertAreas builds it: it
+// has the event, office and polygons, but no full warning text, safety steps,
+// severity or covered area text yet. This helper is new.
+WeatherAlert _boxAreaAlert(String id, String event, LatLngBounds box) {
+  return WeatherAlert(
+    id: id,
+    title: event,
+    severity: 'Unknown',
+    source: 'NWS',
+    event: event,
+    sent: DateTime.utc(2026, 12, 28, 12),
+    senderName: 'NWS KTLX',
+    areas: <WeatherAlertArea>[
+      WeatherAlertArea(<List<LatLng>>[
+        <LatLng>[
+          LatLng(box.south, box.west),
+          LatLng(box.south, box.east),
+          LatLng(box.north, box.east),
+          LatLng(box.north, box.west),
+        ],
+      ]),
+    ],
+  );
+}
+
 AppController _controller(Directory support) {
   return AppController(
     paths: AppPaths(supportDir: support, cacheDir: support),
@@ -377,6 +402,32 @@ class _FakeAlerts extends AlertsClient {
   }
 }
 
+// FB Changed (20261228): fake full alert records for the local radar map detail
+// tests. It records each id request, can hold or fail a call, and returns the
+// saved full alert with no network call. This class is new.
+class _FakeAlertDetails extends AlertsClient {
+  final List<String> calls = <String>[];
+  final Map<String, WeatherAlert> alerts = <String, WeatherAlert>{};
+  final Set<String> failIds = <String>{};
+  Completer<void>? gate;
+
+  @override
+  Future<WeatherAlert> fetchNwsAlertById(String id) async {
+    calls.add(id);
+    if (gate != null) {
+      await gate!.future;
+    }
+    if (failIds.contains(id)) {
+      throw AlertsException('failed $id');
+    }
+    final alert = alerts[id];
+    if (alert == null) {
+      throw AlertsException('missing $id');
+    }
+    return alert;
+  }
+}
+
 // FB Changed (20261228): one alert with several rectangle areas, like the
 // merged zone polygons of a watch across the radar box.
 WeatherAlert _areaAlertMulti(
@@ -496,6 +547,9 @@ WeatherAlert _zoneAlert(String id, String event, List<String> zones) {
     source: 'NWS',
     event: event,
     sent: DateTime.utc(2026, 12, 28, 12),
+    // FB Changed (20261228): a real NWS point alert carries its covered area,
+    // so the zone test alert now does too. This line is new.
+    area: 'Test zone area',
     description: 'Alert text for $event.',
     instruction: 'Take care.',
     zones: zones,
@@ -1425,6 +1479,716 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+  });
+
+  // FB Changed (20261228): the local radar badge counts and lists every alert
+  // drawn in the radar box: the location alerts plus the box area alerts of the
+  // shown layers, with one alert per id. A hidden or missing layer adds no
+  // alerts, and one box alert opens its full details by id. This test is new.
+  // FB Changed (20261229): the list now also loads the full record of each
+  // box-only alert, so the old empty request checks are updated below.
+  testWidgets('the local radar badge counts box alerts once beside location alerts', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_alerts_badge_box',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    final runtime = controller.locationRuntimeForTile(_localTile);
+    const bounds = LatLngBounds(
+      south: 33.1,
+      west: -100.7,
+      north: 37.9,
+      east: -94.3,
+    );
+    const boxA = LatLngBounds(
+      south: 33.4,
+      west: -100.4,
+      north: 33.8,
+      east: -100.0,
+    );
+    const boxB = LatLngBounds(
+      south: 34.2,
+      west: -99.4,
+      north: 34.6,
+      east: -99.0,
+    );
+    const boxC = LatLngBounds(
+      south: 35.0,
+      west: -98.4,
+      north: 35.4,
+      east: -98.0,
+    );
+    const boxD = LatLngBounds(
+      south: 36.0,
+      west: -97.4,
+      north: 36.4,
+      east: -97.0,
+    );
+    runtime.localRadarFeed.frames = <ImageFrame>[_frame()];
+    runtime.localRadarFeed.bounds = bounds;
+    runtime.localRadarSourceId = 'noaa_l2_ktlx';
+    runtime.localRadarWarnings = _frame();
+    runtime.localRadarHazards = _frame();
+    runtime.alerts = <WeatherAlert>[
+      _boxAreaAlert('a1', 'Tornado Warning', boxA),
+      _boxAreaAlert('loc', 'Flood Watch', boxB),
+    ];
+    runtime.localRadarHazardAreas = <WeatherAlert>[
+      _boxAreaAlert('a1', 'Wind Advisory', boxC),
+      _boxAreaAlert('b1', 'Heat Advisory', boxC),
+      _boxAreaAlert('b1', 'Wind Advisory', boxC),
+    ];
+    runtime.localRadarWarningAreas = <WeatherAlert>[
+      _boxAreaAlert('c1', 'Severe Thunderstorm Warning', boxD),
+      _boxAreaAlert('loc', 'Wind Advisory', boxD),
+    ];
+    final details = _FakeAlertDetails();
+    details.alerts['c1'] = WeatherAlert(
+      id: 'c1',
+      title: 'Severe Thunderstorm Warning',
+      severity: 'Severe',
+      source: 'NWS',
+      event: 'Severe Thunderstorm Warning',
+      sent: DateTime.utc(2026, 12, 28, 12, 10),
+      area: 'Test county',
+      description: 'Storms are moving east.',
+      instruction: 'Move indoors.',
+      url: 'https://api.weather.gov/alerts/urn:oid:c1',
+    );
+    controller.setLocationClientsForTest(alerts: details);
+    final badge = find.byKey(
+      const ValueKey<String>('local-radar-alerts-badge'),
+    );
+
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(
+      find.descendant(of: badge, matching: find.text('4 alerts')),
+      findsOneWidget,
+    );
+    expect(details.calls, isEmpty);
+    await tester.tap(badge);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertListDialog), findsOneWidget);
+    expect(find.text('Active alerts (4)'), findsOneWidget);
+    expect(find.text('Tornado Warning'), findsOneWidget);
+    expect(find.text('Flood Watch'), findsOneWidget);
+    expect(find.text('Heat Advisory'), findsOneWidget);
+    expect(find.text('Severe Thunderstorm Warning'), findsOneWidget);
+    expect(find.text('Wind Advisory'), findsNothing);
+    // FB Changed (20261229): the list now loads the full record of each
+    // box-only alert. The old empty calls line is kept, commented, for
+    // history.
+    // expect(details.calls, isEmpty);
+    expect(details.calls, <String>['b1', 'c1']);
+    expect(find.text('Severity: Severe'), findsOneWidget);
+    expect(find.text('Severity: Unknown'), findsNWidgets(3));
+    expect(find.text('Area: Test county'), findsOneWidget);
+    expect(find.text('Storms are moving east.'), findsOneWidget);
+    expect(find.text('What to do'), findsOneWidget);
+    expect(find.text('Move indoors.'), findsOneWidget);
+    expect(find.text('Open official page'), findsOneWidget);
+    expect(
+      find.text('Full alert details are not available right now.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('alerts-dialog-close')));
+    await tester.pumpAndSettle();
+
+    // The hazards layer is off, so its box alerts are not drawn or listed.
+    runtime.localRadarHazards = null;
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(
+      find.descendant(of: badge, matching: find.text('3 alerts')),
+      findsOneWidget,
+    );
+    await tester.tap(badge);
+    await tester.pumpAndSettle();
+    expect(find.text('Active alerts (3)'), findsOneWidget);
+    expect(find.text('Heat Advisory'), findsNothing);
+    expect(find.text('Severe Thunderstorm Warning'), findsOneWidget);
+    // FB Changed (20261229): the loaded record is saved, so the still drawn
+    // box alert starts no new request. This line is new.
+    expect(details.calls, <String>['b1', 'c1']);
+    await tester.tap(find.byKey(const Key('alerts-dialog-close')));
+    await tester.pumpAndSettle();
+
+    // One box alert opens its details and loads the full record by id.
+    runtime.alerts = <WeatherAlert>[];
+    runtime.localRadarHazardAreas = <WeatherAlert>[];
+    runtime.localRadarWarningAreas = <WeatherAlert>[
+      _boxAreaAlert('c2', 'Flash Flood Warning', boxD),
+    ];
+    // FB Changed (20261229): a new box alert with its own full record shows
+    // the single alert load still runs after the list loaded other alerts.
+    // These lines are new.
+    details.alerts['c2'] = WeatherAlert(
+      id: 'c2',
+      title: 'Flash Flood Warning',
+      severity: 'Severe',
+      source: 'NWS',
+      event: 'Flash Flood Warning',
+      sent: DateTime.utc(2026, 12, 28, 12, 15),
+      area: 'Test valley',
+      description: 'Water is rising.',
+      instruction: 'Move to high ground.',
+    );
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(
+      find.descendant(of: badge, matching: find.text('1 alert')),
+      findsOneWidget,
+    );
+    await tester.tap(badge);
+    await tester.pumpAndSettle();
+    expect(details.calls, <String>['b1', 'c1', 'c2']);
+    expect(find.byType(AlertDetailDialog), findsOneWidget);
+    expect(find.text('Flash Flood Warning'), findsWidgets);
+    expect(find.text('Severity: Severe'), findsOneWidget);
+    expect(find.text('Area: Test valley'), findsOneWidget);
+    expect(find.text('Water is rising.'), findsOneWidget);
+    expect(find.text('What to do'), findsOneWidget);
+    expect(find.text('Move to high ground.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('alert-detail-close')));
+    await tester.pumpAndSettle();
+    // FB Changed (20261229): a single box alert shows the shared loading note
+    // while its request waits, then the shared failure note when it fails.
+    // These lines are new.
+    runtime.localRadarWarningAreas = <WeatherAlert>[
+      _boxAreaAlert('c3', 'Flood Warning', boxD),
+    ];
+    final singleGate = Completer<void>();
+    details.gate = singleGate;
+    details.failIds.add('c3');
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    await tester.tap(badge);
+    await tester.pumpAndSettle();
+    expect(details.calls, <String>['b1', 'c1', 'c2', 'c3']);
+    expect(find.byType(AlertDetailDialog), findsOneWidget);
+    expect(find.text('Loading full alert details...'), findsOneWidget);
+    singleGate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Loading full alert details...'), findsNothing);
+    expect(
+      find.text('Full alert details are not available right now.'),
+      findsOneWidget,
+    );
+    expect(find.text('Flood Warning'), findsWidgets);
+    await tester.tap(find.byKey(const Key('alert-detail-close')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261229): the local radar badge list loads the full record of
+  // each box-only alert when several alerts are shown. Each row shows a
+  // loading note, then the full details or the failure note, and a location
+  // alert starts no request. This test is new.
+  testWidgets('the local radar badge list loads full details for box alerts', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_alerts_badge_box_details',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    final runtime = controller.locationRuntimeForTile(_localTile);
+    const bounds = LatLngBounds(
+      south: 33.1,
+      west: -100.7,
+      north: 37.9,
+      east: -94.3,
+    );
+    const boxA = LatLngBounds(
+      south: 33.4,
+      west: -100.4,
+      north: 33.8,
+      east: -100.0,
+    );
+    const boxB = LatLngBounds(
+      south: 34.2,
+      west: -99.4,
+      north: 34.6,
+      east: -99.0,
+    );
+    runtime.localRadarFeed.frames = <ImageFrame>[_frame()];
+    runtime.localRadarFeed.bounds = bounds;
+    runtime.localRadarSourceId = 'noaa_l2_ktlx';
+    runtime.localRadarWarnings = _frame();
+    runtime.localRadarHazards = _frame();
+    runtime.alerts = <WeatherAlert>[
+      _zoneAlert('urn:oid:loc', 'Flood Watch', <String>['forecast/PAZ057']),
+    ];
+    runtime.localRadarWarningAreas = <WeatherAlert>[
+      _boxAreaAlert('urn:oid:tor', 'Tornado Warning', boxA),
+    ];
+    runtime.localRadarHazardAreas = <WeatherAlert>[
+      _boxAreaAlert('urn:oid:wind', 'Wind Advisory', boxB),
+    ];
+    final details = _FakeAlertDetails();
+    details.alerts['urn:oid:tor'] = WeatherAlert(
+      id: 'urn:oid:tor',
+      title: 'Tornado Warning',
+      severity: 'Severe',
+      source: 'NWS',
+      event: 'Tornado Warning',
+      sent: DateTime.utc(2026, 12, 28, 12, 5),
+      area: 'Cleveland, OK; McClain, OK',
+      description: 'A large tornado is on the ground.',
+      instruction: 'Take shelter now.',
+      url: 'https://api.weather.gov/alerts/urn:oid:tor',
+    );
+    details.failIds.add('urn:oid:wind');
+    final gate = Completer<void>();
+    details.gate = gate;
+    controller.setLocationClientsForTest(alerts: details);
+    final badge = find.byKey(
+      const ValueKey<String>('local-radar-alerts-badge'),
+    );
+
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(
+      find.descendant(of: badge, matching: find.text('3 alerts')),
+      findsOneWidget,
+    );
+    await tester.tap(badge);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertListDialog), findsOneWidget);
+    expect(find.text('Active alerts (3)'), findsOneWidget);
+    expect(details.calls, <String>['urn:oid:tor', 'urn:oid:wind']);
+    expect(find.text('Loading full alert details...'), findsNWidgets(2));
+    expect(find.text('Severity: Unknown'), findsNWidgets(2));
+    expect(find.text('Severity: Moderate'), findsOneWidget);
+    expect(find.text('Flood Watch'), findsOneWidget);
+
+    // The held answers arrive: the loaded alert shows its full details and
+    // the failed alert keeps its area alert with a failure note.
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(details.calls, <String>['urn:oid:tor', 'urn:oid:wind']);
+    expect(find.text('Loading full alert details...'), findsNothing);
+    expect(find.text('Severity: Severe'), findsOneWidget);
+    expect(find.text('Severity: Unknown'), findsOneWidget);
+    expect(find.text('Area: Cleveland, OK; McClain, OK'), findsOneWidget);
+    expect(find.text('A large tornado is on the ground.'), findsOneWidget);
+    // FB Changed (20261229): the location Flood Watch row also has safety
+    // steps, so the list shows two What to do headings. The old line is kept,
+    // commented, for history.
+    // expect(find.text('What to do'), findsOneWidget);
+    expect(find.text('What to do'), findsNWidgets(2));
+    expect(find.text('Take care.'), findsOneWidget);
+    expect(find.text('Take shelter now.'), findsOneWidget);
+    expect(find.text('Open official page'), findsOneWidget);
+    expect(
+      find.text('Full alert details are not available right now.'),
+      findsOneWidget,
+    );
+    expect(find.text('Severity: Moderate'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('alerts-dialog-close')));
+    await tester.pumpAndSettle();
+
+    // The loaded record is saved, so the next open asks for it no more.
+    await tester.tap(badge);
+    await tester.pumpAndSettle();
+    expect(
+      details.calls.where((id) => id == 'urn:oid:tor').length,
+      1,
+    );
+    expect(find.text('A large tornado is on the ground.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('alerts-dialog-close')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261229): a badge list with more box only alerts than the
+  // request cap starts only four requests, every row shows the loading note
+  // while the others wait, each waiting alert then loads or shows its failure
+  // note in order, and reopening the list asks for the saved records no more.
+  // This test is new.
+  testWidgets('the local radar badge list caps box alert detail requests', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_alerts_badge_box_cap',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    final runtime = controller.locationRuntimeForTile(_localTile);
+    const bounds = LatLngBounds(
+      south: 33.1,
+      west: -100.7,
+      north: 37.9,
+      east: -94.3,
+    );
+    const boxes = <LatLngBounds>[
+      LatLngBounds(south: 33.4, west: -100.4, north: 33.8, east: -100.0),
+      LatLngBounds(south: 34.2, west: -99.4, north: 34.6, east: -99.0),
+      LatLngBounds(south: 35.0, west: -98.4, north: 35.4, east: -98.0),
+      LatLngBounds(south: 35.8, west: -97.4, north: 36.2, east: -97.0),
+      LatLngBounds(south: 36.6, west: -96.4, north: 37.0, east: -96.0),
+      LatLngBounds(south: 33.4, west: -95.4, north: 33.8, east: -95.0),
+    ];
+    final ids = <String>[
+      'urn:oid:a1',
+      'urn:oid:a2',
+      'urn:oid:a3',
+      'urn:oid:a4',
+      'urn:oid:a5',
+      'urn:oid:a6',
+    ];
+    runtime.localRadarFeed.frames = <ImageFrame>[_frame()];
+    runtime.localRadarFeed.bounds = bounds;
+    runtime.localRadarSourceId = 'noaa_l2_ktlx';
+    runtime.localRadarWarnings = _frame();
+    runtime.localRadarHazards = _frame();
+    runtime.localRadarWarningAreas = <WeatherAlert>[
+      _boxAreaAlert(ids[0], 'Tornado Warning', boxes[0]),
+      _boxAreaAlert(ids[1], 'Tornado Warning', boxes[1]),
+      _boxAreaAlert(ids[2], 'Tornado Warning', boxes[2]),
+    ];
+    runtime.localRadarHazardAreas = <WeatherAlert>[
+      _boxAreaAlert(ids[3], 'Tornado Warning', boxes[3]),
+      _boxAreaAlert(ids[4], 'Wind Advisory', boxes[4]),
+      _boxAreaAlert(ids[5], 'Heat Advisory', boxes[5]),
+    ];
+    final details = _FakeAlertDetails();
+    for (final id in ids) {
+      details.alerts[id] = WeatherAlert(
+        id: id,
+        title: 'Tornado Warning',
+        severity: 'Severe',
+        source: 'NWS',
+        event: 'Tornado Warning',
+        sent: DateTime.utc(2026, 12, 28, 12, 5),
+        area: 'Cleveland, OK',
+        description: 'Full text for $id.',
+        instruction: 'Take shelter now.',
+      );
+    }
+    details.failIds.add(ids[4]);
+    final gate = Completer<void>();
+    details.gate = gate;
+    controller.setLocationClientsForTest(alerts: details);
+    final badge = find.byKey(
+      const ValueKey<String>('local-radar-alerts-badge'),
+    );
+
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    await tester.tap(badge);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertListDialog), findsOneWidget);
+    expect(find.text('Active alerts (6)'), findsOneWidget);
+    expect(details.calls, ids.sublist(0, 4));
+    expect(controller.localRadarAlertDetailsLoading(ids[4]), isTrue);
+    expect(controller.localRadarAlertDetailsLoading(ids[5]), isTrue);
+    expect(find.text('Severity: Severe'), findsNothing);
+    final list = find.descendant(
+      of: find.byType(AlertListDialog),
+      matching: find.byType(Scrollable),
+    );
+    // The list builds only its visible rows, so scroll to the queued end of
+    // the list. The waiting rows show the loading note there.
+    await tester.scrollUntilVisible(
+      find.text('Heat Advisory'),
+      80,
+      scrollable: list,
+    );
+    expect(find.text('Heat Advisory'), findsOneWidget);
+    expect(find.text('Loading full alert details...'), findsWidgets);
+
+    // The held answers arrive: the queue loads a5 and a6 in order, a5 shows
+    // its failure note, and a6 still loads its full details.
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(details.calls, ids);
+    expect(controller.localRadarAlertDetailsLoading(ids[4]), isFalse);
+    expect(controller.localRadarAlertDetailsFailed(ids[4]), isTrue);
+    expect(controller.localRadarAlertDetailsLoading(ids[5]), isFalse);
+    expect(controller.localRadarAlertDetailsFailed(ids[5]), isFalse);
+    await tester.drag(list, const Offset(0, 1500));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Full alert details are not available right now.'),
+      100,
+      scrollable: list,
+    );
+    expect(
+      find.text('Full alert details are not available right now.'),
+      findsOneWidget,
+    );
+    expect(find.text('Loading full alert details...'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('Full text for urn:oid:a6.'),
+      100,
+      scrollable: list,
+    );
+    expect(find.text('Full text for urn:oid:a6.'), findsOneWidget);
+    expect(find.text('Full text for urn:oid:a5.'), findsNothing);
+    await tester.tap(find.byKey(const Key('alerts-dialog-close')));
+    await tester.pumpAndSettle();
+
+    // Reopening keeps the five saved records with no new request for them.
+    // Only the failed alert is asked again.
+    await tester.tap(badge);
+    await tester.pumpAndSettle();
+    expect(details.calls.length, 7);
+    expect(details.calls.where((id) => id == ids[4]).length, 2);
+    expect(details.calls.where((id) => id != ids[4]).length, 5);
+    await tester.scrollUntilVisible(
+      find.text('Full text for urn:oid:a6.'),
+      100,
+      scrollable: find.descendant(
+        of: find.byType(AlertListDialog),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(find.text('Full text for urn:oid:a6.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('alerts-dialog-close')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261229): a box only alert that appears while the local radar
+  // badge list is open loads its full details without closing and reopening
+  // the list. This test is new.
+  testWidgets('a new box alert in the open badge list loads its details', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_alerts_badge_new_box',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    final runtime = controller.locationRuntimeForTile(_localTile);
+    const bounds = LatLngBounds(
+      south: 33.1,
+      west: -100.7,
+      north: 37.9,
+      east: -94.3,
+    );
+    const boxA = LatLngBounds(
+      south: 33.4,
+      west: -100.4,
+      north: 33.8,
+      east: -100.0,
+    );
+    const boxB = LatLngBounds(
+      south: 34.2,
+      west: -99.4,
+      north: 34.6,
+      east: -99.0,
+    );
+    const boxC = LatLngBounds(
+      south: 35.0,
+      west: -98.4,
+      north: 35.4,
+      east: -98.0,
+    );
+    runtime.localRadarFeed.frames = <ImageFrame>[_frame()];
+    runtime.localRadarFeed.bounds = bounds;
+    runtime.localRadarSourceId = 'noaa_l2_ktlx';
+    runtime.localRadarWarnings = _frame();
+    runtime.localRadarWarningAreas = <WeatherAlert>[
+      _boxAreaAlert('urn:oid:tor', 'Tornado Warning', boxA),
+      _boxAreaAlert('urn:oid:wind', 'Wind Advisory', boxB),
+    ];
+    final areas = _FakeAlertAreas();
+    final details = _FakeAlertDetails();
+    // The two loaded alerts are older than the new box alert, so the new row
+    // shows at the top of the open list where the test can see it.
+    details.alerts['urn:oid:tor'] = WeatherAlert(
+      id: 'urn:oid:tor',
+      title: 'Tornado Warning',
+      severity: 'Severe',
+      source: 'NWS',
+      event: 'Tornado Warning',
+      sent: DateTime.utc(2026, 12, 27, 12, 5),
+      area: 'Cleveland, OK',
+      description: 'A large tornado is on the ground.',
+      instruction: 'Take shelter now.',
+    );
+    details.alerts['urn:oid:wind'] = WeatherAlert(
+      id: 'urn:oid:wind',
+      title: 'Wind Advisory',
+      severity: 'Moderate',
+      source: 'NWS',
+      event: 'Wind Advisory',
+      sent: DateTime.utc(2026, 12, 27, 12, 4),
+      area: 'Creek, OK',
+      description: 'Winds are strong.',
+      instruction: 'Hold on.',
+    );
+    details.alerts['urn:oid:hail'] = WeatherAlert(
+      id: 'urn:oid:hail',
+      title: 'Severe Thunderstorm Warning',
+      severity: 'Severe',
+      source: 'NWS',
+      event: 'Severe Thunderstorm Warning',
+      sent: DateTime.utc(2026, 12, 28, 12, 6),
+      area: 'Tulsa, OK',
+      description: 'Hail is falling.',
+      instruction: 'Move indoors.',
+    );
+    controller.setLocationClientsForTest(
+      alerts: details,
+      images: _FakeAlertLoader(),
+      alertAreas: areas,
+    );
+    final badge = find.byKey(
+      const ValueKey<String>('local-radar-alerts-badge'),
+    );
+
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    await tester.tap(badge);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertListDialog), findsOneWidget);
+    expect(find.text('Active alerts (2)'), findsOneWidget);
+    expect(details.calls, <String>['urn:oid:tor', 'urn:oid:wind']);
+    expect(find.text('A large tornado is on the ground.'), findsOneWidget);
+    expect(find.text('Winds are strong.'), findsOneWidget);
+
+    // A new box alert arrives in the alert layer refresh while the list is
+    // open. The list stays open, shows its loading note, then its details.
+    final gate = Completer<void>();
+    details.gate = gate;
+    areas.warningAreas = <WeatherAlert>[
+      _boxAreaAlert('urn:oid:tor', 'Tornado Warning', boxA),
+      _boxAreaAlert('urn:oid:wind', 'Wind Advisory', boxB),
+      _boxAreaAlert('urn:oid:hail', 'Severe Thunderstorm Warning', boxC),
+    ];
+    areas.hazardAreas = <WeatherAlert>[];
+    await controller.refreshLocalRadarAlertOverlaysFor(runtime);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertListDialog), findsOneWidget);
+    expect(find.text('Active alerts (3)'), findsOneWidget);
+    expect(
+      details.calls,
+      <String>['urn:oid:tor', 'urn:oid:wind', 'urn:oid:hail'],
+    );
+    expect(find.text('Loading full alert details...'), findsOneWidget);
+    expect(find.text('Hail is falling.'), findsNothing);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertListDialog), findsOneWidget);
+    expect(find.text('Loading full alert details...'), findsNothing);
+    expect(find.text('Hail is falling.'), findsOneWidget);
+    expect(find.text('Move indoors.'), findsOneWidget);
+    expect(
+      details.calls,
+      <String>['urn:oid:tor', 'urn:oid:wind', 'urn:oid:hail'],
+    );
+
+    // A new box alert that fails while the list is open shows the failure
+    // note, and a later refresh does not ask for it again.
+    details.gate = null;
+    details.failIds.add('urn:oid:flood');
+    areas.warningAreas = <WeatherAlert>[
+      _boxAreaAlert('urn:oid:tor', 'Tornado Warning', boxA),
+      _boxAreaAlert('urn:oid:wind', 'Wind Advisory', boxB),
+      _boxAreaAlert('urn:oid:hail', 'Severe Thunderstorm Warning', boxC),
+      _boxAreaAlert('urn:oid:flood', 'Flood Warning', boxA),
+    ];
+    await controller.refreshLocalRadarAlertOverlaysFor(runtime);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertListDialog), findsOneWidget);
+    expect(find.text('Active alerts (4)'), findsOneWidget);
+    expect(
+      details.calls,
+      <String>[
+        'urn:oid:tor',
+        'urn:oid:wind',
+        'urn:oid:hail',
+        'urn:oid:flood',
+      ],
+    );
+    expect(controller.localRadarAlertDetailsFailed('urn:oid:flood'), isTrue);
+    final list = find.descendant(
+      of: find.byType(AlertListDialog),
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(
+      find.text('Full alert details are not available right now.'),
+      100,
+      scrollable: list,
+    );
+    expect(
+      find.text('Full alert details are not available right now.'),
+      findsOneWidget,
+    );
+    await controller.refreshLocalRadarAlertOverlaysFor(runtime);
+    await tester.pumpAndSettle();
+    expect(
+      details.calls,
+      <String>[
+        'urn:oid:tor',
+        'urn:oid:wind',
+        'urn:oid:hail',
+        'urn:oid:flood',
+      ],
+    );
+    expect(controller.localRadarAlertDetailsFailed('urn:oid:flood'), isTrue);
+    await tester.tap(find.byKey(const Key('alerts-dialog-close')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261228): a box alert whose id is the official NWS alert URL
+  // matches the location alert with the urn id, so the badge list keeps one
+  // alert. This test is new.
+  test('the local radar box list removes the same NWS alert in URL form',
+      () async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_alerts_badge_url_id',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    final runtime = controller.locationRuntimeForTile(_localTile);
+    const box = LatLngBounds(
+      south: 33.4,
+      west: -100.4,
+      north: 33.8,
+      east: -100.0,
+    );
+    runtime.localRadarWarnings = _frame();
+    runtime.alerts = <WeatherAlert>[
+      _boxAreaAlert('urn:oid:dup.001.1', 'Tornado Warning', box),
+    ];
+    runtime.localRadarWarningAreas = <WeatherAlert>[
+      _boxAreaAlert(
+        'https://api.weather.gov/alerts/urn:oid:dup.001.1',
+        'Wind Advisory',
+        box,
+      ),
+    ];
+    final list = controller.localRadarAlertsInBox(runtime);
+    expect(list, hasLength(1));
+    expect(list.first.id, 'urn:oid:dup.001.1');
+    expect(list.first.title, 'Tornado Warning');
   });
 
   // FB Changed (20261228): pressing the local radar alert badge opens the
@@ -3397,6 +4161,348 @@ void main() {
     await tester.tap(find.byKey(const Key('alert-detail-close')));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261228): a tap on a box alert area away from the tile point
+  // loads the full alert by id. The dialog shows the full warning text, safety
+  // steps, severity and covered area when the answer arrives, and a second tap
+  // reuses the saved record. This test is new.
+  testWidgets('a local radar box alert tap loads full details by alert id', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_box_full_details',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    final runtime = controller.locationRuntimeForTile(_localTile);
+    const bounds = LatLngBounds(
+      south: 33.1,
+      west: -100.7,
+      north: 37.9,
+      east: -94.3,
+    );
+    runtime.localRadarFeed.frames = <ImageFrame>[_frame()];
+    runtime.localRadarFeed.bounds = bounds;
+    runtime.localRadarSourceId = 'noaa_l2_ktlx';
+    runtime.localRadarWarnings = _frame();
+    runtime.localRadarHazards = _frame();
+    runtime.localRadarWarningAreas = <WeatherAlert>[
+      _boxAreaAlert(
+        'urn:oid:tor',
+        'Tornado Warning',
+        const LatLngBounds(
+          south: 33.4,
+          west: -100.4,
+          north: 33.8,
+          east: -100.0,
+        ),
+      ),
+    ];
+    final full = WeatherAlert(
+      id: 'urn:oid:tor',
+      title: 'Tornado Warning',
+      severity: 'Severe',
+      source: 'NWS',
+      event: 'Tornado Warning',
+      sent: DateTime.utc(2026, 12, 28, 12, 5),
+      ends: DateTime.utc(2026, 12, 28, 12, 45),
+      area: 'Cleveland, OK; McClain, OK',
+      description: 'A large tornado is on the ground.',
+      instruction: 'Take shelter now.',
+      senderName: 'NWS Norman OK',
+      url: 'https://api.weather.gov/alerts/urn:oid:tor',
+    );
+    final details = _FakeAlertDetails();
+    details.alerts['urn:oid:tor'] = full;
+    final gate = Completer<void>();
+    details.gate = gate;
+    controller.setLocationClientsForTest(alerts: details);
+    const tornadoSpot = LatLng(33.6, -100.2);
+    final mapTap = find.byKey(const ValueKey<String>('local-radar-map-tap'));
+
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(runtime.alerts, isEmpty);
+    await tester.tapAt(_mapScreenPoint(tester, mapTap, bounds, tornadoSpot));
+    await tester.pumpAndSettle();
+    expect(details.calls, <String>['urn:oid:tor']);
+    expect(find.byType(AlertDetailDialog), findsOneWidget);
+    expect(find.text('Tornado Warning'), findsWidgets);
+    expect(find.text('A large tornado is on the ground.'), findsNothing);
+    expect(find.text('Severity: Severe'), findsNothing);
+    expect(find.text('Severity: Unknown'), findsOneWidget);
+    expect(find.text('Loading full alert details...'), findsOneWidget);
+
+    // The held answer arrives and the open dialog switches to the full record.
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Loading full alert details...'), findsNothing);
+    expect(find.text('Full alert details are not available right now.'), findsNothing);
+    expect(find.text('Severity: Severe'), findsOneWidget);
+    expect(find.text('Area: Cleveland, OK; McClain, OK'), findsOneWidget);
+    expect(find.text('A large tornado is on the ground.'), findsOneWidget);
+    expect(find.text('What to do'), findsOneWidget);
+    expect(find.text('Take shelter now.'), findsOneWidget);
+    expect(find.text('Open official page'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('alert-detail-close')));
+    await tester.pumpAndSettle();
+
+    // The saved record serves the next tap with no new request.
+    await tester.tapAt(_mapScreenPoint(tester, mapTap, bounds, tornadoSpot));
+    await tester.pumpAndSettle();
+    expect(details.calls, <String>['urn:oid:tor']);
+    expect(find.text('A large tornado is on the ground.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('alert-detail-close')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261228): a failed alert detail request keeps the box area
+  // alert as the details fallback and shows no error. This test is new.
+  testWidgets('a failed box alert detail request keeps the area alert', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_box_details_fail',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    final runtime = controller.locationRuntimeForTile(_localTile);
+    const bounds = LatLngBounds(
+      south: 33.1,
+      west: -100.7,
+      north: 37.9,
+      east: -94.3,
+    );
+    runtime.localRadarFeed.frames = <ImageFrame>[_frame()];
+    runtime.localRadarFeed.bounds = bounds;
+    runtime.localRadarSourceId = 'noaa_l2_ktlx';
+    runtime.localRadarWarnings = _frame();
+    runtime.localRadarHazards = _frame();
+    runtime.localRadarWarningAreas = <WeatherAlert>[
+      _boxAreaAlert(
+        'urn:oid:tor',
+        'Tornado Warning',
+        const LatLngBounds(
+          south: 33.4,
+          west: -100.4,
+          north: 33.8,
+          east: -100.0,
+        ),
+      ),
+    ];
+    final details = _FakeAlertDetails();
+    details.failIds.add('urn:oid:tor');
+    controller.setLocationClientsForTest(alerts: details);
+    const tornadoSpot = LatLng(33.6, -100.2);
+    final mapTap = find.byKey(const ValueKey<String>('local-radar-map-tap'));
+
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    await tester.tapAt(_mapScreenPoint(tester, mapTap, bounds, tornadoSpot));
+    await tester.pumpAndSettle();
+    expect(details.calls, <String>['urn:oid:tor']);
+    expect(find.byType(AlertDetailDialog), findsOneWidget);
+    expect(find.text('Tornado Warning'), findsWidgets);
+    expect(find.text('What to do'), findsNothing);
+    expect(find.text('Severity: Severe'), findsNothing);
+    expect(find.text('Severity: Unknown'), findsOneWidget);
+    expect(
+      find.text('Full alert details are not available right now.'),
+      findsOneWidget,
+    );
+    expect(find.text('Loading full alert details...'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byKey(const Key('alert-detail-close')));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261228): two calls for the same alert id share one running
+  // request, and the saved record then serves the next call with no request.
+  // This test is new.
+  test('the same box alert detail id shares one request and its cache',
+      () async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_box_details_shared',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    final details = _FakeAlertDetails();
+    details.alerts['urn:oid:tor'] = WeatherAlert(
+      id: 'urn:oid:tor',
+      title: 'Tornado Warning',
+      severity: 'Severe',
+      source: 'NWS',
+      event: 'Tornado Warning',
+      area: 'Cleveland, OK',
+      description: 'A large tornado is on the ground.',
+      instruction: 'Take shelter now.',
+    );
+    final gate = Completer<void>();
+    details.gate = gate;
+    controller.setLocationClientsForTest(alerts: details);
+    final first = controller.loadLocalRadarAlertDetails('urn:oid:tor');
+    final second = controller.loadLocalRadarAlertDetails('urn:oid:tor');
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(details.calls, <String>['urn:oid:tor']);
+    expect(controller.localRadarAlertDetailsLoading('urn:oid:tor'), isTrue);
+    expect(controller.localRadarAlertDetailsFailed('urn:oid:tor'), isFalse);
+    gate.complete();
+    final results = await Future.wait(<Future<WeatherAlert?>>[first, second]);
+    expect(results[0]?.description, 'A large tornado is on the ground.');
+    expect(results[1]?.description, 'A large tornado is on the ground.');
+    expect(controller.localRadarAlertDetailsLoading('urn:oid:tor'), isFalse);
+    expect(controller.localRadarAlertDetailsFailed('urn:oid:tor'), isFalse);
+    final third = await controller.loadLocalRadarAlertDetails('urn:oid:tor');
+    expect(third?.instruction, 'Take shelter now.');
+    expect(details.calls, <String>['urn:oid:tor']);
+  });
+
+  // FB Changed (20261229): a batch of full alert requests runs at most four
+  // at the same time, the other ids wait with their loading note showing and
+  // then load in order, and each loaded record is saved for later. This test
+  // is new.
+  test('box alert detail requests are capped and wait in order', () async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_box_details_cap',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    final details = _FakeAlertDetails();
+    final ids = <String>[
+      'urn:oid:a1',
+      'urn:oid:a2',
+      'urn:oid:a3',
+      'urn:oid:a4',
+      'urn:oid:a5',
+      'urn:oid:a6',
+    ];
+    for (final id in ids) {
+      details.alerts[id] = WeatherAlert(
+        id: id,
+        title: 'Tornado Warning',
+        severity: 'Severe',
+        source: 'NWS',
+        event: 'Tornado Warning',
+        area: 'Cleveland, OK',
+        description: 'Full text for $id.',
+        instruction: 'Take shelter now.',
+      );
+    }
+    final gate = Completer<void>();
+    details.gate = gate;
+    controller.setLocationClientsForTest(alerts: details);
+    final requests = <Future<WeatherAlert?>>[
+      for (final id in ids) controller.loadLocalRadarAlertDetails(id),
+    ];
+    // A second ask for a waiting id shares its waiting request.
+    final again = controller.loadLocalRadarAlertDetails(ids.last);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(
+      details.calls,
+      <String>['urn:oid:a1', 'urn:oid:a2', 'urn:oid:a3', 'urn:oid:a4'],
+    );
+    for (final id in ids) {
+      expect(controller.localRadarAlertDetailsLoading(id), isTrue);
+      expect(controller.localRadarAlertDetailsFailed(id), isFalse);
+    }
+    gate.complete();
+    final results = await Future.wait(<Future<WeatherAlert?>>[
+      ...requests,
+      again,
+    ]);
+    expect(details.calls.length, ids.length);
+    expect(details.calls.toSet(), ids.toSet());
+    expect(details.calls.sublist(0, 4), ids.sublist(0, 4));
+    expect(details.calls.sublist(4), <String>['urn:oid:a5', 'urn:oid:a6']);
+    expect(details.calls.where((id) => id == ids.last).length, 1);
+    for (var i = 0; i < ids.length; i++) {
+      expect(results[i]?.description, 'Full text for ${ids[i]}.');
+      expect(controller.localRadarAlertDetailsLoading(ids[i]), isFalse);
+      expect(controller.localRadarAlertDetailsFailed(ids[i]), isFalse);
+    }
+    expect(results.last?.description, 'Full text for ${ids.last}.');
+    // Every loaded record is saved, so a later ask starts no request.
+    for (final id in ids) {
+      final saved = await controller.loadLocalRadarAlertDetails(id);
+      expect(saved?.description, 'Full text for $id.');
+    }
+    expect(details.calls.length, ids.length);
+  });
+
+  // FB Changed (20261228): a zone alert that already has the full record from
+  // the location list starts no alert id request, even away from the tile
+  // point. The dialog also shows its severity and area. This test is new.
+  testWidgets('a full zone alert away from the point starts no alert id request', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_zone_full_details',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    final runtime = controller.locationRuntimeForTile(_localTile);
+    const bounds = LatLngBounds(
+      south: 33.1,
+      west: -100.7,
+      north: 37.9,
+      east: -94.3,
+    );
+    const watchBox = LatLngBounds(
+      south: 37.0,
+      west: -95.4,
+      north: 37.4,
+      east: -95.0,
+    );
+    final advisory = _zoneAlert(
+      'urn:oid:adv',
+      'Winter Weather Advisory',
+      <String>['forecast/PAZ057'],
+    );
+    runtime.localRadarFeed.frames = <ImageFrame>[_frame()];
+    runtime.localRadarFeed.bounds = bounds;
+    runtime.localRadarSourceId = 'noaa_l2_ktlx';
+    runtime.localRadarWarnings = _frame();
+    runtime.localRadarHazards = _frame();
+    runtime.alerts = <WeatherAlert>[advisory];
+    runtime.localRadarHazardAreas = <WeatherAlert>[
+      advisory.withAreas(_zoneShape(watchBox)),
+    ];
+    final details = _FakeAlertDetails();
+    controller.setLocationClientsForTest(alerts: details);
+    const watchSpot = LatLng(37.2, -95.2);
+    final mapTap = find.byKey(const ValueKey<String>('local-radar-map-tap'));
+
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    await tester.tapAt(_mapScreenPoint(tester, mapTap, bounds, watchSpot));
+    await tester.pumpAndSettle();
+    expect(details.calls, isEmpty);
+    expect(find.byType(AlertDetailDialog), findsOneWidget);
+    expect(find.text('Winter Weather Advisory'), findsWidgets);
+    expect(find.byKey(const Key('alert-detail-notice')), findsNothing);
+    expect(find.text('Severity: Moderate'), findsOneWidget);
+    expect(find.text('Area: Test zone area'), findsOneWidget);
+    expect(find.text('Alert text for Winter Weather Advisory.'), findsOneWidget);
+    expect(find.text('Take care.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('alert-detail-close')));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

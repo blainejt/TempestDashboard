@@ -1463,4 +1463,141 @@ void main() {
     );
     slow.close();
   });
+
+  // FB Changed (20261228): the alert detail request accepts an NWS alert id or
+  // its official api.weather.gov alert link, and rejects a synthetic radar id
+  // or another address. This test is new.
+  test('NWS alert id helper accepts an id or official alert link only', () {
+    const id = 'urn:oid:2.49.0.1.840.0.abc.001.1';
+    final uri = nwsAlertByIdUri(id);
+    expect(uri?.scheme, 'https');
+    expect(uri?.host, 'api.weather.gov');
+    expect(uri?.pathSegments, <String>['alerts', id]);
+    expect(nwsAlertId('https://api.weather.gov/alerts/$id'), id);
+    final fromUrl = nwsAlertByIdUri('https://api.weather.gov/alerts/$id');
+    expect(fromUrl?.pathSegments, <String>['alerts', id]);
+    expect(nwsAlertId('nws_area_Tornado_Warning_KTLX'), isNull);
+    expect(nwsAlertId('https://example.com/alerts/$id'), isNull);
+    expect(nwsAlertId('https://api.weather.gov/alerts/$id?x=1'), isNull);
+    expect(nwsAlertId('https://api.weather.gov/alerts/$id/extra'), isNull);
+    expect(nwsAlertByIdUri('urn:oid:'), isNull);
+  });
+
+  // FB Changed (20261228): GET /alerts/{id} returns one GeoJSON feature, and
+  // the full record keeps the event, severity, covered area, warning text,
+  // safety steps and official link. This test is new.
+  test('NWS alert by id loads the full record and its area shape', () async {
+    const id = 'urn:oid:2.49.0.1.840.0.abc.001.1';
+    Uri? requested;
+    final client = AlertsClient(
+      client: MockClient((request) async {
+        requested = request.url;
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'type': 'Feature',
+            'id': 'https://api.weather.gov/alerts/$id',
+            'geometry': <String, dynamic>{
+              'type': 'Polygon',
+              'coordinates': <dynamic>[
+                <dynamic>[
+                  <dynamic>[-98.0, 35.0],
+                  <dynamic>[-97.5, 35.0],
+                  <dynamic>[-97.5, 35.5],
+                  <dynamic>[-98.0, 35.5],
+                  <dynamic>[-98.0, 35.0],
+                ],
+              ],
+            },
+            'properties': <String, dynamic>{
+              '@id': 'https://api.weather.gov/alerts/$id',
+              'id': id,
+              'event': 'Flood Warning',
+              'headline': 'Flood Warning issued December 28 at 7:00 AM CST',
+              'severity': 'Severe',
+              'sent': '2026-12-28T12:00:00Z',
+              'ends': '2026-12-28T20:00:00Z',
+              'areaDesc': 'Cleveland, OK; McClain, OK',
+              'description': 'Flooding caused by heavy rain.',
+              'instruction': 'Move to higher ground.',
+              'senderName': 'NWS Norman OK',
+            },
+          }),
+          200,
+        );
+      }),
+    );
+    final alert = await client.fetchNwsAlertById(id);
+    expect(requested?.host, 'api.weather.gov');
+    expect(requested?.pathSegments, <String>['alerts', id]);
+    expect(alert.id, id);
+    expect(alert.title, 'Flood Warning');
+    expect(alert.severity, 'Severe');
+    expect(alert.area, 'Cleveland, OK; McClain, OK');
+    expect(alert.description, 'Flooding caused by heavy rain.');
+    expect(alert.instruction, 'Move to higher ground.');
+    expect(alert.senderName, 'NWS Norman OK');
+    expect(alert.url, 'https://api.weather.gov/alerts/$id');
+    expect(alert.areas, hasLength(1));
+    client.close();
+  });
+
+  // FB Changed (20261228): a bad id starts no request, and an HTTP error, a
+  // rate limit or a record without an alert becomes an alert error that the
+  // local radar details keep as a fallback. This test is new.
+  test('NWS alert by id reports a bad id, HTTP error and rate limit', () async {
+    var calls = 0;
+    final bad = AlertsClient(
+      client: MockClient((request) async {
+        calls++;
+        return http.Response('{}', 200);
+      }),
+    );
+    await expectLater(
+      bad.fetchNwsAlertById('nws_area_Tornado_Warning_KTLX'),
+      throwsA(isA<AlertsException>()),
+    );
+    expect(calls, 0);
+    bad.close();
+
+    final notFound = AlertsClient(
+      client: MockClient((request) async => http.Response('nope', 404)),
+    );
+    await expectLater(
+      notFound.fetchNwsAlertById('urn:oid:1'),
+      throwsA(isA<AlertsException>()),
+    );
+    notFound.close();
+
+    final limited = AlertsClient(
+      client: MockClient(
+        (request) async => http.Response(
+          'slow down',
+          429,
+          headers: <String, String>{'retry-after': '120'},
+        ),
+      ),
+    );
+    await expectLater(
+      limited.fetchNwsAlertById('urn:oid:1'),
+      throwsA(isA<RateLimited>()),
+    );
+    limited.close();
+
+    final empty = AlertsClient(
+      client: MockClient(
+        (request) async => http.Response(
+          jsonEncode(<String, dynamic>{
+            'type': 'Feature',
+            'properties': <String, dynamic>{},
+          }),
+          200,
+        ),
+      ),
+    );
+    await expectLater(
+      empty.fetchNwsAlertById('urn:oid:1'),
+      throwsA(isA<AlertsException>()),
+    );
+    empty.close();
+  });
 }

@@ -684,6 +684,9 @@ class _LayoutEditorScreenState extends ConsumerState<LayoutEditorScreen> {
       // case 'current':
       //   return (4, 2);
       case 'forecast':
+      // FB Changed (20261228): a new Open-Meteo forecast tile has room for four
+      // day rows and the credit line. This case is new.
+      case 'openMeteo':
       case 'alerts':
       case 'cyclone':
         return (4, 3);
@@ -2108,6 +2111,10 @@ class _TileRow extends StatelessWidget {
           ),
         ];
       case 'forecast':
+      // FB Changed (20261228): the Open-Meteo forecast tile uses the same Days
+      // option, from 1 to 7. These lines are new and leave the Tempest
+      // forecast tile options unchanged.
+      case 'openMeteo':
         return <Widget>[
           _number(
             'Days',

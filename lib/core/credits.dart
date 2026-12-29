@@ -47,6 +47,17 @@ const List<DataCredit> dataCredits = <DataCredit>[
     licence: 'Depends on the station; shown on the tile',
     url: 'https://docs.openaq.org/about/terms',
   ),
+  // FB Changed (20261228): Open-Meteo supplies the separate forecast tile.
+  // The tile shows the credit line next to its data. This credit is new.
+  DataCredit(
+    name: 'Open-Meteo',
+    provides:
+        'Daily weather forecast for the Open-Meteo forecast tile: low and '
+        'high temperature, wind, precipitation chance and precipitation '
+        'type. No API key is needed.',
+    licence: 'CC BY 4.0',
+    url: 'https://open-meteo.com/en/licence',
+  ),
   DataCredit(
     name: 'NOAA National Weather Service (NWS)',
     provides:
