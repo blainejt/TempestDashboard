@@ -26,6 +26,35 @@ class AppRelease {
 /// decreasing version order, so the newest changes are at the top of the
 /// What's new dialog. Add the new version at the top on each release.
 const List<AppRelease> appReleases = <AppRelease>[
+  // FB Changed (20261229): added the 0.8.5 release notes for the installer
+  // Cancel button, the automatic old dashboard reopen after a failed or
+  // cancelled update, the recovery panel with Try again and Exit, and the
+  // cancelled update cleanup.
+  AppRelease(
+    version: '0.8.5',
+    date: '2026-12-29',
+    changes: <String>[
+      'The installer window now has a Cancel button while it downloads, checks '
+          'or unpacks the new version. A slow or stalled download stops at once '
+          'when you press Cancel. Try again starts the download again without '
+          'closing the installer.',
+      'Closing the installer window with the X button cancels a running '
+          'download too. Once the app files start to change, the installer '
+          'stays open until the update ends.',
+      'After a failed update, the installer opens the old Tempest Dashboard '
+          'again and then closes itself. After a cancelled update, the window '
+          'shows a cancelled message with Close and Try again. Close opens the '
+          'old dashboard again before the installer closes.',
+      'The installer checks that the old dashboard stays running for a short '
+          'time after it starts. If the old dashboard cannot start, the '
+          'installer keeps its window open with a clear recovery message and '
+          'offers Try again or Exit.',
+      'A cancelled update cleans up its pending job, error note, start marker '
+          'and waiting files. The next startup removes the remaining installer '
+          'and download leftovers, so the next start and the next update are '
+          'clean.',
+    ],
+  ),
   // FB Changed (20261229): added the 0.8.4 release notes for the Open-Meteo
   // forecast tile, the local radar alert full details and request queue, the
   // live WebSocket lines in the Data status row, the resumable update
