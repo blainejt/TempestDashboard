@@ -5,6 +5,9 @@
 // Close button, and closes itself when the new app starts.
 
 import 'dart:async';
+// FB Changed (20261229): Try again writes the job file again with jsonEncode.
+// This import is new.
+import 'dart:convert';
 import 'dart:io';
 
 // The SDK marks the material import path; the widgets still build.
@@ -156,8 +159,15 @@ Future<void> _defaultRunJob(
 */
 Future<void> _defaultRunJob(
   String jobPath,
-  void Function(UpdateApplyStage stage, {double? fraction}) onStage,
-) async {
+  void Function(UpdateApplyStage stage, {double? fraction}) onStage, {
+  // FB Changed (20261229): the default runner gets the cancel token, so the
+  // installer Cancel button stops the download. This line is new.
+  UpdateInstallCancelToken? cancel,
+  // FB Changed (20261229): the installer remembers the job, so Try again can
+  // write the job file again after a cancel. This line is new.
+  void Function(UpdateJob job)? onJob,
+}) async {
+  final cancelToken = cancel ?? UpdateInstallCancelToken();
   UpdateJob? job;
   try {
     job = await UpdateJob.read(jobPath);
@@ -166,17 +176,44 @@ Future<void> _defaultRunJob(
         'The update details could not be read. The old version is still in use.',
       );
     }
+    // FB Changed (20261229): hand the job to the installer before any cleanup,
+    // so Try again can write the job file again. These lines are new.
+    onJob?.call(job);
     var readyJob = job;
     // FB Changed (20261225): use the job flag for a job that carries the
     // download details. The old check is kept, commented, for history.
     // if (job.downloadUrl.isNotEmpty) {
     if (job.hasDownload) {
-      readyJob = await _downloadAndUnpackForJob(job, onStage);
+      // FB Changed (20261229): pass the cancel token to the downloader. The old
+      // call is kept, commented, for history.
+      // readyJob = await _downloadAndUnpackForJob(job, onStage);
+      readyJob = await _downloadAndUnpackForJob(job, onStage, cancelToken);
     }
+    // FB Changed (20261229): a cancel after the unpack stops before the app
+    // files change. These lines are new.
+    if (cancelToken.isCancelled) {
+      throw const UpdateInstallCancelled();
+    }
+    // FB Changed (20261229): report the waiting step before the files can
+    // change, so the Cancel button is hidden before the applier starts. These
+    // lines are new.
+    onStage(UpdateApplyStage.waiting);
     await UpdateApplier(
       job: readyJob,
       onStage: (stage) => onStage(stage),
     ).run();
+  // FB Changed (20261229): a cancel keeps the old version and removes the
+  // waiting job, so the next start is clean and the user can try again. These
+  // lines are new.
+  } on UpdateInstallCancelled {
+    if (job != null) {
+      // FB Changed (20261229): the cleanup now lives in update_installer.dart
+      // with the other update cleanup code. The old line is kept, commented,
+      // for history.
+      // await _cleanupCancelledUpdate(job);
+      await cleanupCancelledUpdate(job);
+    }
+    rethrow;
   } on UpdateApplyException catch (error) {
     if (job != null) {
       await writeUpdateErrorNote(job.errorFile, error.message);
@@ -198,6 +235,9 @@ Future<void> _defaultRunJob(
 Future<UpdateJob> _downloadAndUnpackForJob(
   UpdateJob job,
   void Function(UpdateApplyStage stage, {double? fraction}) onStage,
+  // FB Changed (20261229): the downloader uses the installer cancel token.
+  // This line is new.
+  UpdateInstallCancelToken cancel,
 ) async {
   final updatesDir = File(job.errorFile).parent.path;
   final downloadDir = Directory(_joinPath(updatesDir, 'download'));
@@ -214,7 +254,10 @@ Future<UpdateJob> _downloadAndUnpackForJob(
       assetName: job.assetName,
       currentVersion: appVersion,
       downloadDir: downloadDir,
-      cancel: UpdateInstallCancelToken(),
+      // FB Changed (20261229): use the token from the Cancel button. The old
+      // line is kept, commented, for history.
+      // cancel: UpdateInstallCancelToken(),
+      cancel: cancel,
       onProgress: (progress) {
         switch (progress.stage) {
           case UpdateInstallStage.downloading:
@@ -236,6 +279,11 @@ Future<UpdateJob> _downloadAndUnpackForJob(
         }
       },
     );
+    // FB Changed (20261229): a cancel during the security check stops before
+    // unpacking. These lines are new.
+    if (cancel.isCancelled) {
+      throw const UpdateInstallCancelled();
+    }
     onStage(UpdateApplyStage.unpacking);
     try {
       if (await waitingDir.exists()) {
@@ -282,7 +330,16 @@ Future<UpdateJob> _downloadAndUnpackForJob(
         );
       }
     }
+    // FB Changed (20261229): a cancel during unpack stops before the app is
+    // handed to the applier. These lines are new.
+    if (cancel.isCancelled) {
+      throw const UpdateInstallCancelled();
+    }
     return job.withWaitingDir(root.path);
+  // FB Changed (20261229): a user cancel is not an install error. It goes up
+  // so the installer window can show the cancelled state. This catch is new.
+  } on UpdateInstallCancelled {
+    rethrow;
   } on UpdateInstallException catch (error) {
     throw UpdateApplyException(error.message);
   } on UpdateApplyException {
@@ -326,6 +383,39 @@ Future<UpdateJob> _downloadAndUnpackForJob(
   }
 }
 
+// FB Changed (20261229): cancelled update cleanup moved to
+// cleanupCancelledUpdate in update_installer.dart, next to the other cleanup
+// code. The old function is kept, commented, for history.
+/*
+Future<void> _cleanupCancelledUpdate(UpdateJob job) async {
+  try {
+    final updatesDir = File(job.errorFile).parent;
+    final pending = File(_joinPath(updatesDir.path, 'pending_update.json'));
+    if (await pending.exists()) {
+      await pending.delete();
+    }
+    final errorFile = File(job.errorFile);
+    if (await errorFile.exists()) {
+      await errorFile.delete();
+    }
+    final started = File(updateStartedMarkerPath(updatesDir.path));
+    if (await started.exists()) {
+      await started.delete();
+    }
+  } catch (_) {
+    // The next dashboard start removes the remaining update files.
+  }
+  try {
+    final waitingDir = Directory(job.waitingDir);
+    if (await waitingDir.exists()) {
+      await waitingDir.delete(recursive: true);
+    }
+  } catch (_) {
+    // The next dashboard start removes the waiting folder too.
+  }
+}
+*/
+
 String _joinPath(String a, String b) {
   if (a.endsWith(Platform.pathSeparator)) {
     return '$a$b';
@@ -351,12 +441,36 @@ class UpdateHelperApp extends StatelessWidget {
     // owner sees it.
     // this.minimumVisibleDuration = const Duration(seconds: 3),
     this.minimumVisibleDuration = updateHelperMinimumVisible,
+    // FB Changed (20261229): tests can pass their own cancel token to check the
+    // Cancel button. This line is new.
+    this.cancelToken,
+    // FB Changed (20261229): tests can pass their own reopen step to check the
+    // restart after a failure or cancel. This line is new.
+    this.reopenApp,
+    // FB Changed (20261229): tests can pass a fake process launcher for the old
+    // dashboard restart. This line is new.
+    this.launchApp,
+    // FB Changed (20261229): tests can pass a fake process check for the old
+    // dashboard restart. This line is new.
+    this.processAlive,
   });
 
   final String jobPath;
   final UpdateJobRunner? runJob;
   final void Function()? closeApp;
   final Duration finishDelay;
+  // FB Changed (20261229): the token that the installer Cancel button sets.
+  // This field is new.
+  final UpdateInstallCancelToken? cancelToken;
+  // FB Changed (20261229): tests can pass their own reopen step. This field is
+  // new.
+  final Future<bool> Function()? reopenApp;
+  // FB Changed (20261229): tests can pass a fake process launcher. This field
+  // is new.
+  final Future<int?> Function(String executablePath, String appDir)? launchApp;
+  // FB Changed (20261229): tests can pass a fake process check. This field is
+  // new.
+  final ProcessAliveCheck? processAlive;
   // FB Changed (20261224): the shortest time the updater window stays on
   // screen before it closes after a successful update.
   final Duration minimumVisibleDuration;
@@ -377,6 +491,14 @@ class UpdateHelperApp extends StatelessWidget {
         finishDelay: finishDelay,
         // FB Changed (20261224): pass the shortest visible time to the screen.
         minimumVisibleDuration: minimumVisibleDuration,
+        // FB Changed (20261229): pass the cancel token to the screen.
+        cancelToken: cancelToken,
+        // FB Changed (20261229): pass the reopen step to the screen.
+        reopenApp: reopenApp,
+        // FB Changed (20261229): pass the fake launcher to the screen.
+        launchApp: launchApp,
+        // FB Changed (20261229): pass the fake process check to the screen.
+        processAlive: processAlive,
       ),
     );
   }
@@ -397,12 +519,36 @@ class UpdateHelperScreen extends StatefulWidget {
     // FB Changed (20261224): the screen gets the shortest visible time too.
     // this.minimumVisibleDuration = const Duration(seconds: 3),
     this.minimumVisibleDuration = updateHelperMinimumVisible,
+    // FB Changed (20261229): tests can pass their own cancel token to check the
+    // Cancel button. This line is new.
+    this.cancelToken,
+    // FB Changed (20261229): tests can pass their own reopen step to check the
+    // restart after a failure or cancel. This line is new.
+    this.reopenApp,
+    // FB Changed (20261229): tests can pass a fake process launcher for the old
+    // dashboard restart. This line is new.
+    this.launchApp,
+    // FB Changed (20261229): tests can pass a fake process check for the old
+    // dashboard restart. This line is new.
+    this.processAlive,
   });
 
   final String jobPath;
   final UpdateJobRunner? runJob;
   final void Function()? closeApp;
   final Duration finishDelay;
+  // FB Changed (20261229): the token that the installer Cancel button sets.
+  // This field is new.
+  final UpdateInstallCancelToken? cancelToken;
+  // FB Changed (20261229): tests can pass their own reopen step. This field is
+  // new.
+  final Future<bool> Function()? reopenApp;
+  // FB Changed (20261229): tests can pass a fake process launcher. This field
+  // is new.
+  final Future<int?> Function(String executablePath, String appDir)? launchApp;
+  // FB Changed (20261229): tests can pass a fake process check. This field is
+  // new.
+  final ProcessAliveCheck? processAlive;
   // FB Changed (20261224): the shortest time the updater window stays on
   // screen before it closes after a successful update.
   final Duration minimumVisibleDuration;
@@ -411,13 +557,32 @@ class UpdateHelperScreen extends StatefulWidget {
   State<UpdateHelperScreen> createState() => _UpdateHelperScreenState();
 }
 
-class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
+// FB Changed (20261229): listen for the window close button, so it cancels a
+// running download too. The old line is kept, commented, for history.
+// class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
+class _UpdateHelperScreenState extends State<UpdateHelperScreen>
+    with WindowListener {
   UpdateApplyStage? _stage;
   // FB Changed (20261225): the last step written to the app log, so the first
   // download step is logged even though the window shows it at once.
   UpdateApplyStage? _lastLoggedStage;
   String? _error;
   bool _running = false;
+  // FB Changed (20261229): the cancel token for this run, the Cancel button
+  // state and the cancelled panel state. These lines are new.
+  late UpdateInstallCancelToken _cancelToken;
+  bool _cancelRequested = false;
+  bool _cancelled = false;
+  // FB Changed (20261229): the last read job, so Try again can write its file
+  // again after a cancel cleanup. This line is new.
+  UpdateJob? _retryJob;
+  // FB Changed (20261229): true while the old app is starting again, so two
+  // close actions cannot start it twice. This line is new.
+  bool _recovering = false;
+  // FB Changed (20261229): true after Close could not start the old dashboard,
+  // so the window shows a clear message with Try again and Exit. This line is
+  // new.
+  bool _recoveryFailed = false;
   // FB Changed (20261225): the download progress from 0 to 1, or null when the
   // step has no measurable progress.
   double? _fraction;
@@ -430,6 +595,12 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
   @override
   void initState() {
     super.initState();
+    // FB Changed (20261229): use the test token when one is given. This line
+    // is new.
+    _cancelToken = widget.cancelToken ?? UpdateInstallCancelToken();
+    // FB Changed (20261229): listen for the window close button, so it cancels
+    // a running download. This line is new.
+    _listenForWindowClose();
     // FB Changed (20261224): start the minimum visible timer as soon as the
     // screen is created, so this time covers the whole update.
     _minimumTimer = Timer(widget.minimumVisibleDuration, _stopMinimumWait);
@@ -465,7 +636,86 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
   void dispose() {
     // FB Changed (20261224): a closed window does not leave a timer behind.
     _stopMinimumWait();
+    // FB Changed (20261229): a closed window stops a running download. These
+    // lines are new.
+    if (_running) {
+      _cancelToken.cancel();
+    }
+    // FB Changed (20261229): stop listening for the window close button. These
+    // lines are new.
+    try {
+      windowManager.removeListener(this);
+    } catch (_) {
+      // The window is already gone when the listener is not registered.
+    }
     super.dispose();
+  }
+
+  // FB Changed (20261229): asks the window manager to report the window close
+  // button, so it can cancel a download. Errors keep the Cancel button working.
+  // This method is new.
+  void _listenForWindowClose() {
+    if (!Platform.isWindows && !Platform.isLinux) {
+      return;
+    }
+    try {
+      windowManager.addListener(this);
+      unawaited(
+        windowManager.setPreventClose(true).catchError((Object _) {}),
+      );
+    } catch (_) {
+      // The Cancel button still stops the download.
+    }
+  }
+
+  // FB Changed (20261229): closing the installer window with X cancels a
+  // running download, like the Cancel button. Once the update cannot be
+  // canceled, the window stays open until the update ends. This method is new.
+  @override
+  Future<void> onWindowClose() async {
+    if (_running) {
+      if (_canCancel) {
+        if (!_cancelRequested) {
+          _requestCancel();
+        }
+      }
+      return;
+    }
+    // FB Changed (20261229): ignore X while the old app is starting again, so
+    // the window cannot close in the middle of a start try. These lines are
+    // new.
+    if (_recovering) {
+      return;
+    }
+    // FB Changed (20261229): after a cancel or error, start the old dashboard
+    // again before the installer exits. The old lines are kept, commented, for
+    // history.
+    // try {
+    //   await windowManager.setPreventClose(false);
+    //   await windowManager.close();
+    // } catch (_) {
+    //   _close();
+    // }
+    // FB Changed (20261229): on the recovery panel, X exits like the Exit
+    // button instead of trying to start the app again. The old condition is
+    // kept, commented, for history.
+    // if (_cancelled || _error != null) {
+    // FB Changed (20261229): the shared recovery method now handles this close
+    // path. The old lines are kept, commented, for history.
+    // if (!_recoveryFailed && (_cancelled || _error != null)) {
+    //   await _closeAfterRecovery();
+    //   return;
+    // }
+    if (!_recoveryFailed && (_cancelled || _error != null)) {
+      await _tryReopenOldApp();
+      return;
+    }
+    try {
+      await windowManager.setPreventClose(false);
+      await windowManager.close();
+    } catch (_) {
+      _close();
+    }
   }
 
   // FB Changed (20261224): ends the minimum visible wait and cancels its
@@ -485,6 +735,13 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
     setState(() {
       _running = true;
       _error = null;
+      // FB Changed (20261229): a new run starts with a fresh Cancel button and
+      // no cancelled flag. These lines are new.
+      _cancelRequested = false;
+      _cancelled = false;
+      // FB Changed (20261229): a new update try clears an old recovery message.
+      // This line is new.
+      _recoveryFailed = false;
       // FB Changed (20261225): the installer starts with the download step.
       // The old waiting stage line is kept, commented, for history.
       // _stage = UpdateApplyStage.waiting;
@@ -494,8 +751,30 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
       _fraction = null;
     });
     try {
-      final runner = widget.runJob ?? _defaultRunJob;
-      await runner(widget.jobPath, (stage, {double? fraction}) {
+      // FB Changed (20261229): the default runner gets the cancel token, so the
+      // Cancel button stops the download. The old direct call is kept,
+      // commented, for history.
+      // final runner = widget.runJob ?? _defaultRunJob;
+      // await runner(widget.jobPath, (stage, {double? fraction}) {
+      //   if (!mounted) {
+      //     return;
+      //   }
+      //   // FB Changed (20261225): record each new installer step in the app log.
+      //   // The progress updates of one step do not add more log lines. The old
+      //   // check against the shown stage is kept, commented, for history.
+      //   // if (stage != _stage) {
+      //   //   AppLog.instance.info('Installer step: ${stage.name}');
+      //   // }
+      //   if (stage != _lastLoggedStage) {
+      //     _lastLoggedStage = stage;
+      //     AppLog.instance.info('Installer step: ${stage.name}');
+      //   }
+      //   setState(() {
+      //     _stage = stage;
+      //     _fraction = fraction;
+      //   });
+      // });
+      void handleStage(UpdateApplyStage stage, {double? fraction}) {
         if (!mounted) {
           return;
         }
@@ -513,7 +792,24 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
           _stage = stage;
           _fraction = fraction;
         });
-      });
+      }
+
+      final runner = widget.runJob;
+      if (runner != null) {
+        await runner(widget.jobPath, handleStage);
+      } else {
+        // FB Changed (20261229): on Try again, write the remembered job file
+        // again before the default runner reads it. The old call is kept,
+        // commented, for history.
+        // await _defaultRunJob(widget.jobPath, handleStage, cancel: _cancelToken);
+        await _restoreRetryJob();
+        await _defaultRunJob(
+          widget.jobPath,
+          handleStage,
+          cancel: _cancelToken,
+          onJob: (job) => _retryJob = job,
+        );
+      }
       if (!mounted) {
         return;
       }
@@ -545,6 +841,19 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
         return;
       }
       _close();
+    // FB Changed (20261229): a user cancel shows the cancelled panel with a
+    // Close button and no error text. These lines are new.
+    } on UpdateInstallCancelled {
+      if (!mounted) {
+        return;
+      }
+      _stopMinimumWait();
+      setState(() {
+        _running = false;
+        _error = null;
+        _cancelled = true;
+        _cancelRequested = false;
+      });
     } on UpdateApplyException catch (error) {
       if (!mounted) {
         return;
@@ -556,6 +865,14 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
         _running = false;
         _error = error.message;
       });
+      // FB Changed (20261229): start the old dashboard again and close the
+      // installer, so a failed update does not leave the user with no app.
+      // This call is new.
+      // FB Changed (20261229): use the shared recovery method and keep the
+      // error panel when the old app cannot start. The old line is kept,
+      // commented, for history.
+      // unawaited(_reopenAfterFailure());
+      unawaited(_tryReopenOldApp(showRecoveryOnFailure: false));
     } catch (_) {
       if (!mounted) {
         return;
@@ -568,7 +885,224 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
         _error =
             'The update could not be finished. The old version is still in use.';
       });
+      // FB Changed (20261229): start the old dashboard again and close the
+      // installer, so a failed update does not leave the user with no app.
+      // This call is new.
+      // FB Changed (20261229): use the shared recovery method and keep the
+      // error panel when the old app cannot start. The old line is kept,
+      // commented, for history.
+      // unawaited(_reopenAfterFailure());
+      unawaited(_tryReopenOldApp(showRecoveryOnFailure: false));
     }
+  }
+
+  // FB Changed (20261229): the old reopen helper is folded into
+  // _tryReopenOldApp, so the recovery state and the old app launch live in one
+  // method. The old method is kept, commented, for history.
+  /*
+  Future<bool> _reopenOldApp() async {
+    final custom = widget.reopenApp;
+    if (custom != null) {
+      try {
+        return await custom();
+      } catch (_) {
+        return false;
+      }
+    }
+    return relaunchOldAppFromJobPath(
+      widget.jobPath,
+      launch: widget.launchApp,
+      processAlive: widget.processAlive,
+    );
+  }
+  */
+
+  // FB Changed (20261229): the two old recovery methods are replaced by
+  // _tryReopenOldApp, so the reopen state and close logic live in one place.
+  // The old methods are kept, commented, for history.
+  /*
+  Future<void> _reopenAfterFailure() async {
+    if (_recovering) {
+      return;
+    }
+    setState(() {
+      _recovering = true;
+      _recoveryFailed = false;
+    });
+    final opened = await _reopenOldApp();
+    if (mounted) {
+      setState(() {
+        _recovering = false;
+      });
+    }
+    if (!mounted) {
+      return;
+    }
+    if (!opened) {
+      AppLog.instance.warn('Installer could not reopen $appName.');
+      return;
+    }
+    AppLog.instance.info('Installer reopened $appName.');
+    _close();
+  }
+
+  Future<void> _closeAfterRecovery() async {
+    if (_recovering) {
+      return;
+    }
+    setState(() {
+      _recovering = true;
+    });
+    final opened = await _reopenOldApp();
+    if (!mounted) {
+      return;
+    }
+    if (opened) {
+      setState(() {
+        _recovering = false;
+        _recoveryFailed = false;
+      });
+      AppLog.instance.info('Installer reopened $appName.');
+      _close();
+      return;
+    }
+    setState(() {
+      _recovering = false;
+      _recoveryFailed = true;
+    });
+    AppLog.instance.warn('Installer could not reopen $appName.');
+  }
+  */
+
+  // FB Changed (20261229): tries to start the old dashboard again. One method
+  // handles the automatic try after a failure, Close, window X, and Try again
+  // on the recovery panel. When [showRecoveryOnFailure] is true and the old app
+  // cannot start, the recovery panel stays with Try again and Exit. This method
+  // is new.
+  Future<void> _tryReopenOldApp({bool showRecoveryOnFailure = true}) async {
+    if (_recovering) {
+      return;
+    }
+    setState(() {
+      _recovering = true;
+    });
+    // FB Changed (20261229): launch the old app directly in this method, with
+    // the test hook first and the shared job path restart second. The old call
+    // is kept, commented, for history.
+    // final opened = await _reopenOldApp();
+    var opened = false;
+    final custom = widget.reopenApp;
+    if (custom != null) {
+      try {
+        opened = await custom();
+      } catch (_) {
+        opened = false;
+      }
+    } else {
+      opened = await relaunchOldAppFromJobPath(
+        widget.jobPath,
+        launch: widget.launchApp,
+        processAlive: widget.processAlive,
+      );
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _recovering = false;
+      if (opened) {
+        _recoveryFailed = false;
+      } else if (showRecoveryOnFailure) {
+        _recoveryFailed = true;
+      }
+    });
+    if (opened) {
+      AppLog.instance.info('Installer reopened $appName.');
+      _close();
+      return;
+    }
+    AppLog.instance.warn('Installer could not reopen $appName.');
+  }
+
+  // FB Changed (20261229): closes the installer after the user chooses Exit on
+  // the recovery panel, even though the old app did not start. This method is
+  // new.
+  void _exitAfterRecoveryFailure() {
+    AppLog.instance.info(
+      'Installer exit chosen after $appName did not start.',
+    );
+    _close();
+  }
+
+  // FB Changed (20261229): stops a running download as soon as the user taps
+  // Cancel. The token stops the network read at once. This method is new.
+  void _requestCancel() {
+    // FB Changed (20261229): ignore a stale tap after the install stages start.
+    // The old line is kept, commented, for history.
+    // if (_cancelRequested || _cancelToken.isCancelled) {
+    if (_cancelRequested || _cancelToken.isCancelled || !_canCancel) {
+      return;
+    }
+    _cancelToken.cancel();
+    AppLog.instance.info('Installer cancel requested.');
+    if (mounted) {
+      setState(() {
+        _cancelRequested = true;
+      });
+    }
+  }
+
+  // FB Changed (20261229): true while a cancel is safe: before the new files
+  // are copied over the old app. This getter is new.
+  bool get _canCancel {
+    switch (_stage) {
+      case null:
+      case UpdateApplyStage.downloading:
+      case UpdateApplyStage.checking:
+      case UpdateApplyStage.unpacking:
+        return true;
+      case UpdateApplyStage.waiting:
+      case UpdateApplyStage.backingUp:
+      case UpdateApplyStage.copying:
+      case UpdateApplyStage.starting:
+      case UpdateApplyStage.done:
+        return false;
+    }
+  }
+
+  // FB Changed (20261229): writes the remembered job file again for Try again
+  // after the cancel cleanup removed it. This method is new.
+  Future<void> _restoreRetryJob() async {
+    final job = _retryJob;
+    if (job == null) {
+      return;
+    }
+    final file = File(widget.jobPath);
+    if (!await file.parent.exists()) {
+      await file.parent.create(recursive: true);
+    }
+    await file.writeAsString(
+      const JsonEncoder.withIndent('  ').convert(<String, dynamic>{
+        'schema': 'tempest.update_pending/2',
+        ...job.toJson(),
+        'startedUtc': DateTime.now().toUtc().toIso8601String(),
+      }),
+      flush: true,
+    );
+  }
+
+  // FB Changed (20261229): starts the download again after a cancel without
+  // closing the installer window. A fresh token lets the new try cancel again.
+  // This method is new.
+  void _retryDownload() {
+    // FB Changed (20261229): ignore a new download while the old app is starting
+    // again. The old line is kept, commented, for history.
+    // if (_running) {
+    if (_running || _recovering) {
+      return;
+    }
+    _cancelToken = UpdateInstallCancelToken();
+    unawaited(_run());
   }
 
   void _close() {
@@ -624,6 +1158,12 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
   @override
   Widget build(BuildContext context) {
     final error = _error;
+    // FB Changed (20261229): the cancelled panel uses the warning icon too.
+    // This line is new.
+    final cancelled = _cancelled;
+    // FB Changed (20261229): true when Close could not start the old app, so
+    // the recovery panel is shown. This line is new.
+    final recoveryFailed = _recoveryFailed;
     return Scaffold(
       backgroundColor: const Color(0xFF050B12),
       body: SafeArea(
@@ -634,7 +1174,12 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 Icon(
-                  error == null
+                  // FB Changed (20261229): show the warning icon for a cancelled
+                  // update too. The old check is kept, commented, for history.
+                  // error == null
+                  //     ? Icons.system_update_alt_rounded
+                  //     : Icons.warning_amber_rounded,
+                  error == null && !cancelled
                       ? Icons.system_update_alt_rounded
                       : Icons.warning_amber_rounded,
                   color: const Color(0xFFFFB347),
@@ -646,7 +1191,13 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
                 // title is kept, commented, for history.
                 // 'Updating $appName',
                 Text(
-                  'Installing $appName',
+                  // FB Changed (20261229): the recovery panel names the start
+                  // problem in the title too. The old line is kept, commented,
+                  // for history.
+                  // 'Installing $appName',
+                  recoveryFailed
+                      ? '$appName did not start'
+                      : 'Installing $appName',
                   key: const Key('update-helper-title'),
                   textAlign: TextAlign.center,
                   style: const TextStyle(
@@ -656,16 +1207,68 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
                   ),
                 ),
                 const SizedBox(height: 4),
-                const Text(
-                  'The installer downloads, checks and copies the new version.',
+                // FB Changed (20261229): the recovery panel does not say it is
+                // installing. The old widget is kept, commented, for history.
+                // const Text(
+                //   'The installer downloads, checks and copies the new version.',
+                //   textAlign: TextAlign.center,
+                //   style: TextStyle(
+                //     color: Color(0xFF8AA4BD),
+                //     fontSize: 11.5,
+                //   ),
+                // ),
+                Text(
+                  recoveryFailed
+                      ? 'The old version could not open.'
+                      : 'The installer downloads, checks and copies the new '
+                          'version.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
+                  style: const TextStyle(
                     color: Color(0xFF8AA4BD),
                     fontSize: 11.5,
                   ),
                 ),
                 const SizedBox(height: 12),
-                if (error != null) ...<Widget>[
+                // FB Changed (20261229): show the recovery panel first when
+                // the old app did not start. The old line is kept, commented,
+                // for history.
+                // if (error != null) ...<Widget>[
+                if (recoveryFailed) ...<Widget>[
+                  const Text(
+                    'Tempest Dashboard could not start again. Try again to open '
+                    'the app, or choose Exit to close the installer.',
+                    key: Key('update-helper-recovery-error'),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Color(0xFFFFB347),
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      OutlinedButton(
+                        key: const Key('update-helper-exit'),
+                        onPressed:
+                            _recovering ? null : _exitAfterRecoveryFailure,
+                        child: const Text('Exit'),
+                      ),
+                      const SizedBox(width: 12),
+                      FilledButton(
+                        key: const Key('update-helper-retry-open'),
+                        // FB Changed (20261229): use the shared recovery method.
+                        // The old line is kept, commented, for history.
+                        // onPressed: _recovering ? null : _closeAfterRecovery,
+                        onPressed: _recovering ? null : _tryReopenOldApp,
+                        child: const Text('Try again'),
+                      ),
+                    ],
+                  ),
+                // FB Changed (20261229): the error panel now follows the
+                // recovery panel. The old line is kept, commented, for history.
+                // ] else if (error != null) ...<Widget>[
+                ] else if (error != null) ...<Widget>[
                   Text(
                     error,
                     key: const Key('update-helper-error'),
@@ -678,12 +1281,78 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
                   const SizedBox(height: 20),
                   OutlinedButton(
                     key: const Key('update-helper-close'),
-                    onPressed: _close,
+                    // FB Changed (20261229): open the old app again before the
+                    // installer exits. The old line is kept, commented, for
+                    // history.
+                    // onPressed: _close,
+                    // FB Changed (20261229): wait for an automatic reopen try
+                    // before another try starts. The old line is kept,
+                    // commented, for history.
+                    // onPressed: _closeAfterRecovery,
+                    // FB Changed (20261229): use the shared recovery method.
+                    // The old line is kept, commented, for history.
+                    // onPressed: _recovering ? null : _closeAfterRecovery,
+                    onPressed: _recovering ? null : _tryReopenOldApp,
                     child: const Text('Close'),
+                  ),
+                // FB Changed (20261229): show a cancelled panel with a Close
+                // button. The old else line is kept, commented, for history.
+                // ] else ...<Widget>[
+                ] else if (cancelled) ...<Widget>[
+                  const Text(
+                    'The update was cancelled. The old version is still in use.',
+                    key: Key('update-helper-cancelled'),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Color(0xFFFFB347),
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  // FB Changed (20261229): Close moves into a row with Try again.
+                  // The old lines are kept, commented, for history.
+                  // OutlinedButton(
+                  //   key: const Key('update-helper-close'),
+                  //   onPressed: _close,
+                  //   child: const Text('Close'),
+                  // ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      OutlinedButton(
+                        key: const Key('update-helper-close'),
+                        // FB Changed (20261229): open the old app again before
+                        // the installer exits. The old line is kept, commented,
+                        // for history.
+                        // onPressed: _close,
+                        // FB Changed (20261229): wait for a reopen try before
+                        // another try starts. The old line is kept, commented,
+                        // for history.
+                        // onPressed: _closeAfterRecovery,
+                        // FB Changed (20261229): use the shared recovery method.
+                        // The old line is kept, commented, for history.
+                        // onPressed: _recovering ? null : _closeAfterRecovery,
+                        onPressed: _recovering ? null : _tryReopenOldApp,
+                        child: const Text('Close'),
+                      ),
+                      const SizedBox(width: 12),
+                      FilledButton(
+                        key: const Key('update-helper-retry'),
+                        // FB Changed (20261229): wait for a reopen try before a
+                        // new download starts. The old line is kept, commented,
+                        // for history.
+                        // onPressed: _retryDownload,
+                        onPressed: _recovering ? null : _retryDownload,
+                        child: const Text('Try again'),
+                      ),
+                    ],
                   ),
                 ] else ...<Widget>[
                   Text(
-                    _stageLabel(_stage),
+                    // FB Changed (20261229): show that the cancel is in progress
+                    // at once. The old line is kept, commented, for history.
+                    // _stageLabel(_stage),
+                    _cancelRequested ? 'Cancelling…' : _stageLabel(_stage),
                     key: const Key('update-helper-status'),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
@@ -712,6 +1381,16 @@ class _UpdateHelperScreenState extends State<UpdateHelperScreen> {
                     'Please keep this window open.',
                     style: TextStyle(color: Color(0xFF8AA4BD), fontSize: 12),
                   ),
+                  // FB Changed (20261229): Cancel button while the download can
+                  // still be stopped safely. These lines are new.
+                  if (_running && _canCancel) ...<Widget>[
+                    const SizedBox(height: 16),
+                    OutlinedButton(
+                      key: const Key('update-helper-cancel'),
+                      onPressed: _cancelRequested ? null : _requestCancel,
+                      child: Text(_cancelRequested ? 'Cancelling…' : 'Cancel'),
+                    ),
+                  ],
                 ],
               ],
             ),

@@ -30,6 +30,9 @@ const Duration updateDownloadTimeout = Duration(seconds: 30);
 // are new.
 const int updateDownloadMaxAttempts = 5;
 const Duration updateDownloadRetryDelay = Duration(milliseconds: 250);
+// FB Changed (20261229): the longest wait to release an unused server answer
+// before a retry. It is new.
+const Duration updateDiscardResponseTimeout = Duration(seconds: 3);
 
 /// FB Changed (20261218): the largest update file the app will download. The
 /// release files are much smaller; this stops a bad answer from filling the
@@ -179,13 +182,52 @@ class UpdateInstallOutcome {
 
 /// FB Changed (20261218): a small flag the dialog sets when the user presses
 /// Cancel. The download loop checks it between pieces of the file.
+/// FB Changed (20261229): the flag also runs listeners at once, so a slow or
+/// stalled network read stops without waiting for the next piece of the file.
 class UpdateInstallCancelToken {
   bool _cancelled = false;
+  // FB Changed (20261229): listeners that run once when cancel is called.
+  final List<void Function()> _listeners = <void Function()>[];
 
   bool get isCancelled => _cancelled;
 
+  // FB Changed (20261229): adds a listener. A token that is already cancelled
+  // runs it at once. This method is new.
+  void addListener(void Function() listener) {
+    if (_cancelled) {
+      try {
+        listener();
+      } catch (_) {
+        // A listener error must not stop the cancel.
+      }
+      return;
+    }
+    _listeners.add(listener);
+  }
+
+  // FB Changed (20261229): removes a listener when its operation ends. This
+  // method is new.
+  void removeListener(void Function() listener) {
+    _listeners.remove(listener);
+  }
+
   void cancel() {
+    // FB Changed (20261229): tell the active network reads at once. The old
+    // line is kept, commented, for history.
+    // _cancelled = true;
+    if (_cancelled) {
+      return;
+    }
     _cancelled = true;
+    final listeners = List<void Function()>.of(_listeners);
+    _listeners.clear();
+    for (final listener in listeners) {
+      try {
+        listener();
+      } catch (_) {
+        // A listener error must not stop the cancel.
+      }
+    }
   }
 }
 
@@ -207,7 +249,17 @@ class UpdateInstallException implements Exception {
   String toString() => message;
 }
 
-class _UpdateCancelled implements Exception {
+// FB Changed (20261229): public cancel signal, so the installer window can
+// stop the download without an error and clean up. It is new.
+class UpdateInstallCancelled implements Exception {
+  const UpdateInstallCancelled();
+}
+
+// FB Changed (20261229): the old private cancel type now uses the public type,
+// so the installer window can catch a cancel too. The old line is kept,
+// commented, for history.
+// class _UpdateCancelled implements Exception {
+class _UpdateCancelled implements UpdateInstallCancelled {
   const _UpdateCancelled();
 }
 
@@ -344,11 +396,37 @@ class UpdateInstallService {
     try {
       if (!await pendingFile.exists()) {
         final note = await _readNote(errorFile);
-        await _deleteIfExists(errorFile);
-        // FB Changed (20261224): remove a stale start marker too.
-        await _deleteIfExists(startedFile);
-        // FB Changed (20261225): remove a stale installer ready marker too.
-        await _deleteIfExists(readyFile);
+        // FB Changed (20261229): the stale files and folders now use one shared
+        // cleanup helper with the normal finish path. The old lines are kept,
+        // commented, for history.
+        // await _deleteIfExists(errorFile);
+        // // FB Changed (20261224): remove a stale start marker too.
+        // await _deleteIfExists(startedFile);
+        // // FB Changed (20261225): remove a stale installer ready marker too.
+        // await _deleteIfExists(readyFile);
+        // // FB Changed (20261229): a cancelled installer removes its pending job
+        // // before it closes, so this early path also removes the stale installer
+        // // copy and working folders. These lines are new.
+        // await _deleteDirIfExistsWhenReady(
+        //   Directory(_join(updatesDir.path, 'installer')),
+        // );
+        // await _deleteDirIfExistsWhenReady(
+        //   Directory(_join(updatesDir.path, 'download')),
+        // );
+        // await _deleteDirIfExistsWhenReady(waitingDir);
+        // await _deleteDirIfExists(backupDir);
+        // await _deleteDirIfExists(downloadDir);
+        await _cleanupUpdateLeftovers(
+          updatesDir: updatesDir,
+          waitingDir: waitingDir,
+          backupDir: backupDir,
+          downloadDir: downloadDir,
+          pendingFile: pendingFile,
+          errorFile: errorFile,
+          startedFile: startedFile,
+          readyFile: readyFile,
+          deletePending: false,
+        );
         return note;
       }
       String? pendingVersion;
@@ -394,26 +472,39 @@ class UpdateInstallService {
           timeout: updateHelperExitTimeout(finished: finished),
         );
       }
-      await _deleteDirIfExistsWhenReady(waitingDir);
-      await _deleteDirIfExists(backupDir);
-      // FB Changed (20261225): the separate installer copy and the installer
-      // download folder are removed after the installer process exits too.
-      // Retry when the folder is still locked, like the waiting folder.
-      await _deleteDirIfExistsWhenReady(
-        Directory(_join(updatesDir.path, 'installer')),
+      // FB Changed (20261229): the folders and marker files now use the shared
+      // cleanup helper, so this path and the early no-pending path stay the
+      // same. The old lines are kept, commented, for history.
+      // await _deleteDirIfExistsWhenReady(waitingDir);
+      // await _deleteDirIfExists(backupDir);
+      // // FB Changed (20261225): the separate installer copy and the installer
+      // // download folder are removed after the installer process exits too.
+      // // Retry when the folder is still locked, like the waiting folder.
+      // await _deleteDirIfExistsWhenReady(
+      //   Directory(_join(updatesDir.path, 'installer')),
+      // );
+      // await _deleteDirIfExistsWhenReady(
+      //   Directory(_join(updatesDir.path, 'download')),
+      // );
+      // await _deleteIfExists(pendingFile);
+      // await _deleteIfExists(errorFile);
+      // // FB Changed (20261224): remove the new app start marker with the other
+      // // helper files.
+      // await _deleteIfExists(startedFile);
+      // // FB Changed (20261225): remove the installer ready marker with the other
+      // // helper files.
+      // await _deleteIfExists(readyFile);
+      // await _deleteDirIfExists(downloadDir);
+      await _cleanupUpdateLeftovers(
+        updatesDir: updatesDir,
+        waitingDir: waitingDir,
+        backupDir: backupDir,
+        downloadDir: downloadDir,
+        pendingFile: pendingFile,
+        errorFile: errorFile,
+        startedFile: startedFile,
+        readyFile: readyFile,
       );
-      await _deleteDirIfExistsWhenReady(
-        Directory(_join(updatesDir.path, 'download')),
-      );
-      await _deleteIfExists(pendingFile);
-      await _deleteIfExists(errorFile);
-      // FB Changed (20261224): remove the new app start marker with the other
-      // helper files.
-      await _deleteIfExists(startedFile);
-      // FB Changed (20261225): remove the installer ready marker with the other
-      // helper files.
-      await _deleteIfExists(readyFile);
-      await _deleteDirIfExists(downloadDir);
       return message;
     } catch (_) {
       return null;
@@ -1141,7 +1232,24 @@ Future<File> downloadUpdateFile({
       if (resumeFrom > 0) {
         request.headers['Range'] = 'bytes=$resumeFrom-';
       }
-      final response = await client.send(request).timeout(updateDownloadTimeout);
+      // FB Changed (20261229): wait for the answer with cancel support, so a
+      // slow connect or a stalled server stops at once. The old line is kept,
+      // commented, for history.
+      // final response = await client.send(request).timeout(updateDownloadTimeout);
+      final response = await _sendUpdateRequest(
+        client,
+        request,
+        cancel,
+        onCancelClose: () {
+          if (ownClient) {
+            try {
+              client.close();
+            } catch (_) {
+              // Closing an already closed client is safe to ignore.
+            }
+          }
+        },
+      );
       var append = false;
       var received = resumeFrom;
       int? total;
@@ -1208,6 +1316,10 @@ Future<File> downloadUpdateFile({
           total: total,
         ),
       );
+      // FB Changed (20261229): read the body with cancel support, so a stalled
+      // or slow connection stops at once. The old loop is kept, commented, for
+      // history.
+      /*
       await for (final chunk in response.stream.timeout(updateDownloadTimeout)) {
         if (cancel.isCancelled) {
           throw const _UpdateCancelled();
@@ -1226,6 +1338,24 @@ Future<File> downloadUpdateFile({
           ),
         );
       }
+      */
+      await _readUpdateResponse(
+        response: response,
+        sink: sink,
+        startReceived: received,
+        expectedSize: expectedSize,
+        cancel: cancel,
+        onProgress: (value) {
+          received = value;
+          onProgress(
+            UpdateInstallProgress(
+              UpdateInstallStage.downloading,
+              received: received,
+              total: total,
+            ),
+          );
+        },
+      );
       await sink.flush();
       await sink.close();
       sink = null;
@@ -1240,6 +1370,11 @@ Future<File> downloadUpdateFile({
       }
       onProgress(const UpdateInstallProgress(UpdateInstallStage.checking));
       final actual = await sha256.bind(file.openRead()).first;
+      // FB Changed (20261229): a cancel during the security check stops before
+      // the file is used. These lines are new.
+      if (cancel.isCancelled) {
+        throw const _UpdateCancelled();
+      }
       if (actual.toString().toLowerCase() != sha256Hex.toLowerCase()) {
         throw const UpdateInstallException(
           'The update file did not pass the security check.',
@@ -1265,6 +1400,12 @@ Future<File> downloadUpdateFile({
     } catch (error) {
       await _closeUpdateSink(sink);
       sink = null;
+      // FB Changed (20261229): a socket error caused by Cancel counts as a
+      // cancel, not a connection failure. These lines are new.
+      if (cancel.isCancelled) {
+        await _deleteIfExists(file);
+        throw const _UpdateCancelled();
+      }
       if (!_isRetryableUpdateError(error) ||
           attempt >= updateDownloadMaxAttempts) {
         await _deleteIfExists(file);
@@ -1338,9 +1479,125 @@ Future<void> _closeUpdateSink(IOSink? sink) async {
 // connection returns to the client. It is new.
 Future<void> _discardUpdateResponse(http.StreamedResponse response) async {
   try {
-    await response.stream.drain<void>();
+    // FB Changed (20261229): do not let an unused answer hold the download.
+    // The old lines are kept, commented, for history.
+    // await response.stream.drain<void>();
+    // await response.stream.drain<void>().timeout(const Duration(seconds: 3));
+    await response.stream.drain<void>().timeout(updateDiscardResponseTimeout);
   } catch (_) {
     // The response is already failed, so there is nothing more to release.
+  }
+}
+
+// FB Changed (20261229): waits for the server answer and stops at once when the
+// user cancels, even when the connect or the server is slow. It is new.
+Future<http.StreamedResponse> _sendUpdateRequest(
+  http.Client client,
+  http.BaseRequest request,
+  UpdateInstallCancelToken cancel, {
+  required void Function() onCancelClose,
+}) async {
+  if (cancel.isCancelled) {
+    throw const _UpdateCancelled();
+  }
+  final aborted = Completer<void>();
+  void onCancel() {
+    if (!aborted.isCompleted) {
+      aborted.complete();
+    }
+    onCancelClose();
+  }
+
+  cancel.addListener(onCancel);
+  try {
+    final send = client.send(request).timeout(updateDownloadTimeout);
+    return await Future.any<http.StreamedResponse>(
+      <Future<http.StreamedResponse>>[
+        send,
+        aborted.future.then<http.StreamedResponse>(
+          (_) => throw const _UpdateCancelled(),
+        ),
+      ],
+    );
+  } finally {
+    cancel.removeListener(onCancel);
+  }
+}
+
+// FB Changed (20261229): reads the response body and stops at once when the
+// user cancels, even when no more data arrives. It is new.
+Future<void> _readUpdateResponse({
+  required http.StreamedResponse response,
+  required IOSink sink,
+  required int startReceived,
+  required int expectedSize,
+  required UpdateInstallCancelToken cancel,
+  required void Function(int received) onProgress,
+}) async {
+  if (cancel.isCancelled) {
+    throw const _UpdateCancelled();
+  }
+  final done = Completer<void>();
+  StreamSubscription<List<int>>? subscription;
+  var received = startReceived;
+
+  void finishWithError(Object error, StackTrace stack) {
+    if (!done.isCompleted) {
+      done.completeError(error, stack);
+    }
+  }
+
+  void onCancel() {
+    finishWithError(const _UpdateCancelled(), StackTrace.current);
+    final active = subscription;
+    if (active != null) {
+      unawaited(active.cancel().then<void>((_) {}, onError: (Object _) {}));
+    }
+  }
+
+  cancel.addListener(onCancel);
+  subscription = response.stream.timeout(updateDownloadTimeout).listen(
+    (chunk) {
+      if (done.isCompleted) {
+        return;
+      }
+      if (cancel.isCancelled) {
+        onCancel();
+        return;
+      }
+      received += chunk.length;
+      if (received > updateMaxDownloadBytes ||
+          (expectedSize > 0 && received > expectedSize)) {
+        finishWithError(
+          const UpdateInstallException('The update file is too large.'),
+          StackTrace.current,
+        );
+        return;
+      }
+      sink.add(chunk);
+      onProgress(received);
+    },
+    onError: (Object error, StackTrace stack) {
+      finishWithError(error, stack);
+    },
+    onDone: () {
+      if (!done.isCompleted) {
+        done.complete();
+      }
+    },
+    cancelOnError: false,
+  );
+  try {
+    await done.future;
+  } finally {
+    cancel.removeListener(onCancel);
+    final active = subscription;
+    // FB Changed (20261229): the subscription is set before this block, so no
+    // null check is needed. The old lines are kept, commented, for history.
+    // if (active != null) {
+    //   unawaited(active.cancel().then<void>((_) {}, onError: (Object _) {}));
+    // }
+    unawaited(active.cancel().then<void>((_) {}, onError: (Object _) {}));
   }
 }
 
@@ -1702,6 +1959,51 @@ Future<void> _deleteDirIfExistsWhenReady(Directory dir) async {
     }
     await Future<void>.delayed(const Duration(milliseconds: 250));
   }
+}
+
+// FB Changed (20261229): removes the pending job, error note, start marker and
+// waiting folder after the user cancels an update. It keeps the old app files
+// and writes no error note, so the next start is clean and the user can try
+// again. It uses the shared delete helpers, which handle their errors. This
+// function moved here from update_helper_app.dart so all update cleanup lives
+// together. This function is new here.
+Future<void> cleanupCancelledUpdate(UpdateJob job) async {
+  final updatesDir = File(job.errorFile).parent;
+  await _deleteIfExists(File(_join(updatesDir.path, 'pending_update.json')));
+  await _deleteIfExists(File(job.errorFile));
+  await _deleteIfExists(File(updateStartedMarkerPath(updatesDir.path)));
+  await _deleteDirIfExists(Directory(job.waitingDir));
+}
+
+// FB Changed (20261229): removes the helper folders and marker files left by
+// an update. The early no-pending path and the normal finish path both use
+// this one cleanup, so the two paths cannot drift apart. This function is new.
+Future<void> _cleanupUpdateLeftovers({
+  required Directory updatesDir,
+  required Directory waitingDir,
+  required Directory backupDir,
+  required Directory downloadDir,
+  required File pendingFile,
+  required File errorFile,
+  required File startedFile,
+  required File readyFile,
+  bool deletePending = true,
+}) async {
+  await _deleteDirIfExistsWhenReady(waitingDir);
+  await _deleteDirIfExists(backupDir);
+  await _deleteDirIfExistsWhenReady(
+    Directory(_join(updatesDir.path, 'installer')),
+  );
+  await _deleteDirIfExistsWhenReady(
+    Directory(_join(updatesDir.path, 'download')),
+  );
+  if (deletePending) {
+    await _deleteIfExists(pendingFile);
+  }
+  await _deleteIfExists(errorFile);
+  await _deleteIfExists(startedFile);
+  await _deleteIfExists(readyFile);
+  await _deleteDirIfExists(downloadDir);
 }
 
 String _join(String a, String b) {

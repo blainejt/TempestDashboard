@@ -250,7 +250,147 @@ class _BurstInstallService extends UpdateInstallService {
   }
 }
 
+// FB Changed (20261229): a test client that sends one piece and then keeps the
+// answer open, like a stalled connection. This class is new.
+class _StalledBodyClient extends http.BaseClient {
+  _StalledBodyClient({required this.bytes});
+
+  final List<int> bytes;
+  final StreamController<List<int>> controller = StreamController<List<int>>();
+  int requests = 0;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    requests++;
+    scheduleMicrotask(() {
+      controller.add(bytes);
+    });
+    return http.StreamedResponse(controller.stream, 200);
+  }
+
+  @override
+  void close() {
+    if (!controller.isClosed) {
+      unawaited(controller.close());
+    }
+  }
+}
+
+// FB Changed (20261229): a test client that waits before it answers, like a
+// slow server. This class is new.
+class _SlowAnswerClient extends http.BaseClient {
+  final Completer<void> release = Completer<void>();
+  int requests = 0;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    requests++;
+    await release.future;
+    return http.StreamedResponse(
+      Stream<List<int>>.value(<int>[1, 2, 3]),
+      200,
+      contentLength: 3,
+    );
+  }
+}
+
 void main() {
+  // FB Changed (20261229): the cancel token runs listeners at once, once only,
+  // and a listener error does not stop the cancel. This test is new.
+  test('the cancel token runs listeners once', () {
+    final token = UpdateInstallCancelToken();
+    var calls = 0;
+    token.addListener(() {
+      calls++;
+      throw StateError('listener failed');
+    });
+    token.addListener(() {
+      calls++;
+    });
+    token.cancel();
+    token.cancel();
+    expect(token.isCancelled, isTrue);
+    expect(calls, 2);
+    var lateCalls = 0;
+    token.addListener(() => lateCalls++);
+    expect(lateCalls, 1);
+  });
+
+  // FB Changed (20261229): Cancel stops a stalled download at once and removes
+  // the partial file. This test is new.
+  test('cancel stops a stalled download at once', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_install_stall');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final downloadDir = Directory('${temp.path}/download');
+    final bytes = List<int>.generate(32, (index) => index);
+    final client = _StalledBodyClient(bytes: bytes);
+    addTearDown(client.close);
+    final cancel = UpdateInstallCancelToken();
+    final stopwatch = Stopwatch()..start();
+    Object? error;
+    try {
+      await downloadUpdateFile(
+        downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/'
+            'download/v0.0.4/tempest-dashboard-0.0.4-android.apk',
+        sha256Hex: 'a' * 64,
+        expectedSize: 0,
+        assetName: 'tempest-dashboard-0.0.4-android.apk',
+        currentVersion: '0.0.3',
+        downloadDir: downloadDir,
+        cancel: cancel,
+        onProgress: (progress) {
+          if (progress.stage == UpdateInstallStage.downloading &&
+              (progress.received ?? 0) > 0 &&
+              !cancel.isCancelled) {
+            cancel.cancel();
+          }
+        },
+        httpClient: client,
+      ).timeout(const Duration(seconds: 2));
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error, isA<UpdateInstallCancelled>());
+    expect(stopwatch.elapsedMilliseconds, lessThan(1000));
+    expect(downloadDir.listSync(), isEmpty);
+  });
+
+  // FB Changed (20261229): Cancel stops a download that still waits for the
+  // server answer. This test is new.
+  test('cancel stops a download while it waits for the server answer',
+      () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_install_slow');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final downloadDir = Directory('${temp.path}/download');
+    final client = _SlowAnswerClient();
+    final cancel = UpdateInstallCancelToken();
+    final stopwatch = Stopwatch()..start();
+    final running = downloadUpdateFile(
+      downloadUrl: 'https://github.com/blainejt/TempestDashboard/releases/'
+          'download/v0.0.4/tempest-dashboard-0.0.4-android.apk',
+      sha256Hex: 'a' * 64,
+      expectedSize: 3,
+      assetName: 'tempest-dashboard-0.0.4-android.apk',
+      currentVersion: '0.0.3',
+      downloadDir: downloadDir,
+      cancel: cancel,
+      onProgress: (_) {},
+      httpClient: client,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    cancel.cancel();
+    Object? error;
+    try {
+      await running.timeout(const Duration(seconds: 2));
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error, isA<UpdateInstallCancelled>());
+    expect(stopwatch.elapsedMilliseconds, lessThan(1000));
+    client.release.complete();
+    await Future<void>.delayed(Duration.zero);
+  });
+
   // FB Changed (20261228): a dropped connection resumes from the byte already
   // saved. This test is new.
   test('a dropped download resumes with a Range request', () async {
@@ -916,6 +1056,42 @@ void main() {
     expect(readyMarker.existsSync(), isFalse);
   });
 
+  // FB Changed (20261229): after a cancel removes the pending job, the next
+  // dashboard start removes the stale installer copy and folders too. This
+  // test is new.
+  test('no pending job still removes the stale installer copy', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_install_stale');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final support = Directory('${temp.path}/support')..createSync();
+    final cache = Directory('${temp.path}/cache')..createSync();
+    final updates = Directory('${support.path}/updates')
+      ..createSync(recursive: true);
+    final installer = Directory('${updates.path}/installer')..createSync();
+    File('${installer.path}/tempest_dashboard.exe').writeAsStringSync('old');
+    final waiting = Directory('${updates.path}/waiting')..createSync();
+    final backup = Directory('${updates.path}/backup')..createSync();
+    final download = Directory('${updates.path}/download')..createSync();
+    final cacheDownload = Directory('${cache.path}/updates/download')
+      ..createSync(recursive: true);
+    final readyMarker = File(installerReadyMarkerPath(updates.path))
+      ..writeAsStringSync('ready');
+    final service = UpdateInstallService(
+      currentVersion: '0.0.4',
+      platformKey: 'windows-x64',
+    );
+    final note = await service.finishPendingUpdate(
+      supportDir: support,
+      cacheDir: cache,
+    );
+    expect(note, isNull);
+    expect(Directory('${updates.path}/installer').existsSync(), isFalse);
+    expect(waiting.existsSync(), isFalse);
+    expect(backup.existsSync(), isFalse);
+    expect(download.existsSync(), isFalse);
+    expect(cacheDownload.existsSync(), isFalse);
+    expect(readyMarker.existsSync(), isFalse);
+  });
+
   test('an app newer than the pending update counts as finished', () async {
     final temp = Directory.systemTemp.createTempSync('tempest_install_newer');
     addTearDown(() => temp.deleteSync(recursive: true));
@@ -1463,5 +1639,57 @@ void main() {
     expect(find.text('No internet connection.'), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
     expect(find.text('Open release page'), findsOneWidget);
+  });
+
+  // FB Changed (20261229): Android install uses the same prompt cancel and
+  // opens no installer. This test is new.
+  test('Android cancel stops a stalled download and opens no installer',
+      () async {
+    final temp =
+        Directory.systemTemp.createTempSync('tempest_install_android_stop');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final support = Directory('${temp.path}/support')..createSync();
+    final cache = Directory('${temp.path}/cache')..createSync();
+    final paths = _paths(support, cache);
+    final bytes = List<int>.generate(32, (index) => index);
+    final client = _StalledBodyClient(bytes: bytes);
+    addTearDown(client.close);
+    var opened = false;
+    final service = UpdateInstallService(
+      httpClient: client,
+      currentVersion: '0.0.3',
+      platformKey: 'android',
+      androidInstall: (path) async {
+        opened = true;
+        return 'opened';
+      },
+      exitApp: (code) {},
+      launchHelper: (helperPath, jobPath) async {},
+    );
+    final update = _update(
+      name: 'tempest-dashboard-0.0.4-android.apk',
+      sha256: 'a' * 64,
+      size: 0,
+    );
+    final cancel = UpdateInstallCancelToken();
+    final stopwatch = Stopwatch()..start();
+    final outcome = await service
+        .install(
+          update,
+          paths: paths,
+          cancel: cancel,
+          onProgress: (progress) {
+            if (progress.stage == UpdateInstallStage.downloading &&
+                (progress.received ?? 0) > 0 &&
+                !cancel.isCancelled) {
+              cancel.cancel();
+            }
+          },
+        )
+        .timeout(const Duration(seconds: 2));
+    expect(outcome.cancelled, isTrue);
+    expect(outcome.ok, isFalse);
+    expect(opened, isFalse);
+    expect(stopwatch.elapsedMilliseconds, lessThan(1000));
   });
 }

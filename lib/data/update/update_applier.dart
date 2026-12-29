@@ -429,6 +429,229 @@ Map<String, String> newAppEnvironment({
   return environment;
 }
 
+/// FB Changed (20261229): makes the environment for the old dashboard when the
+/// installer opens it again after a failed or cancelled update. It removes
+/// TEMPEST_UPDATE_JOB and TEMPEST_UPDATE_HELPER_PID, so the app starts as the
+/// normal dashboard and not as an installer again. This function is new.
+Map<String, String> reopenedAppEnvironment(Map<String, String> parent) {
+  final environment = <String, String>{};
+  parent.forEach((key, value) {
+    final upper = key.toUpperCase();
+    if (upper == updateHelperJobEnv.toUpperCase() ||
+        upper == updateHelperPidEnv.toUpperCase()) {
+      return;
+    }
+    environment[key] = value;
+  });
+  return environment;
+}
+
+// FB Changed (20261229): the longest wait for the old dashboard to close before
+// the installer starts it again. It is new.
+const Duration relaunchWaitForOldApp = Duration(seconds: 10);
+
+// FB Changed (20261229): after the installer starts the old dashboard, it
+// checks that the process stays up for a short time, so an executable that
+// stops at once counts as a failed start. These lines are new.
+const Duration relaunchAliveSettle = Duration(milliseconds: 500);
+const Duration relaunchAlivePoll = Duration(milliseconds: 100);
+
+// FB Changed (20261229): starts the old dashboard again with a clean
+// environment. This function is new.
+Future<int?> _defaultRelaunchApp(String executablePath, String appDir) async {
+  final process = await Process.start(
+    executablePath,
+    const <String>[],
+    workingDirectory: appDir,
+    environment: reopenedAppEnvironment(Platform.environment),
+    includeParentEnvironment: false,
+    mode: ProcessStartMode.detached,
+  );
+  return process.pid;
+}
+
+// FB Changed (20261229): checks that the old app file exists, starts it and
+// checks that the new process stays up for a short time. Both relaunch helpers
+// use this one path. This function is new.
+Future<bool> _startOldApp(
+  String executablePath,
+  String appDir,
+  Future<int?> Function(String executablePath, String appDir)? launch, {
+  // FB Changed (20261229): the process check and the short live check after
+  // the start are passed through for tests. These lines are new.
+  ProcessAliveCheck? processAlive,
+  Duration settleTime = relaunchAliveSettle,
+  Duration pollInterval = relaunchAlivePoll,
+}) async {
+  if (!await File(executablePath).exists()) {
+    return false;
+  }
+  final starter = launch ?? _defaultRelaunchApp;
+  final started = await starter(executablePath, appDir);
+  // FB Changed (20261229): a start that gives no process id or stops at once is
+  // a failed start. The old line is kept, commented, for history.
+  // return started != null;
+  if (started == null || started <= 0) {
+    return false;
+  }
+  return _waitForOldAppToStayAlive(
+    started,
+    processAlive: processAlive,
+    settleTime: settleTime,
+    pollInterval: pollInterval,
+  );
+}
+
+// FB Changed (20261229): checks that the old dashboard process is still up
+// after a short settle time. A process that exits at once makes the start fail,
+// so the installer does not close and leave no app running. This function is
+// new.
+Future<bool> _waitForOldAppToStayAlive(
+  int appPid, {
+  ProcessAliveCheck? processAlive,
+  Duration settleTime = relaunchAliveSettle,
+  Duration pollInterval = relaunchAlivePoll,
+}) async {
+  if (appPid <= 0) {
+    return false;
+  }
+  final check = processAlive ?? defaultProcessAlive;
+  try {
+    if (!await check(appPid)) {
+      return false;
+    }
+    var remaining = settleTime;
+    while (remaining > Duration.zero) {
+      final step = pollInterval > Duration.zero && pollInterval < remaining
+          ? pollInterval
+          : remaining;
+      await Future<void>.delayed(step);
+      remaining -= step;
+      if (!await check(appPid)) {
+        return false;
+      }
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// FB Changed (20261229): starts the old dashboard from [job] after a failed or
+/// cancelled update. It waits for the old dashboard process to close first, so
+/// a fast failure cannot start two dashboards. Returns true when the old app is
+/// running (started or still open). It never throws. This function is new.
+Future<bool> relaunchOldApp(
+  UpdateJob job, {
+  Future<int?> Function(String executablePath, String appDir)? launch,
+  // FB Changed (20261229): tests can pass their own process check and wait time.
+  // These lines are new.
+  ProcessAliveCheck? processAlive,
+  Duration waitForExitTimeout = relaunchWaitForOldApp,
+  // FB Changed (20261229): tests can set the short live check after the old
+  // dashboard starts. These lines are new.
+  Duration settleTime = relaunchAliveSettle,
+  Duration pollInterval = relaunchAlivePoll,
+}) async {
+  try {
+    final executablePath = _join(job.appDir, job.executable);
+    // FB Changed (20261229): wait for the old dashboard to exit before the new
+    // copy starts. If it still runs after the wait, it is already open. These
+    // lines are new.
+    final exited = await waitForProcessExit(
+      job.pid,
+      timeout: waitForExitTimeout,
+      processAlive: processAlive,
+    );
+    if (!exited) {
+      return true;
+    }
+    // FB Changed (20261229): use the shared start helper. The old lines are
+    // kept, commented, for history.
+    // if (!await File(executablePath).exists()) {
+    //   return false;
+    // }
+    // final starter = launch ?? _defaultRelaunchApp;
+    // final started = await starter(executablePath, job.appDir);
+    // return started != null;
+    // FB Changed (20261229): pass the process check and the settle times to the
+    // shared start helper. The old line is kept, commented, for history.
+    // return await _startOldApp(executablePath, job.appDir, launch);
+    return await _startOldApp(
+      executablePath,
+      job.appDir,
+      launch,
+      processAlive: processAlive,
+      settleTime: settleTime,
+      pollInterval: pollInterval,
+    );
+  } catch (_) {
+    return false;
+  }
+}
+
+/// FB Changed (20261229): reads [jobPath] to start the old dashboard again.
+/// When the job cannot be read, it uses the fixed folder layout
+/// appDir/userdata/updates/pending_update.json to find the old app. Returns
+/// true when the old app is running. It never throws. This function is new.
+Future<bool> relaunchOldAppFromJobPath(
+  String jobPath, {
+  Future<int?> Function(String executablePath, String appDir)? launch,
+  // FB Changed (20261229): tests can pass their own process check. This line
+  // is new.
+  ProcessAliveCheck? processAlive,
+  // FB Changed (20261229): tests can set the short live check after the old
+  // dashboard starts. These lines are new.
+  Duration settleTime = relaunchAliveSettle,
+  Duration pollInterval = relaunchAlivePoll,
+}) async {
+  try {
+    final job = await UpdateJob.read(jobPath);
+    if (job != null) {
+      // FB Changed (20261229): await the old app launch inside this try block,
+      // so its errors stay handled here. The old lines are kept, commented, for
+      // history.
+      // return relaunchOldApp(job, launch: launch);
+      return await relaunchOldApp(
+        job,
+        launch: launch,
+        processAlive: processAlive,
+        settleTime: settleTime,
+        pollInterval: pollInterval,
+      );
+    }
+    final file = File(jobPath);
+    if (!file.isAbsolute) {
+      return false;
+    }
+    final appDir = file.parent.parent.parent.path;
+    final executable =
+        Platform.isWindows ? 'tempest_dashboard.exe' : 'tempest_dashboard';
+    final executablePath = _join(appDir, executable);
+    // FB Changed (20261229): use the shared start helper. The old lines are
+    // kept, commented, for history.
+    // if (!await File(executablePath).exists()) {
+    //   return false;
+    // }
+    // final starter = launch ?? _defaultRelaunchApp;
+    // final started = await starter(executablePath, appDir);
+    // return started != null;
+    // FB Changed (20261229): pass the process check and the settle times to the
+    // shared start helper. The old line is kept, commented, for history.
+    // return await _startOldApp(executablePath, appDir, launch);
+    return await _startOldApp(
+      executablePath,
+      appDir,
+      launch,
+      processAlive: processAlive,
+      settleTime: settleTime,
+      pollInterval: pollInterval,
+    );
+  } catch (_) {
+    return false;
+  }
+}
+
 // FB Changed (20261224): the launcher returns the new app process id for the
 // start check. The old signature is kept, commented, for history.
 // Future<void> _defaultLaunchApp(String executablePath, String appDir) async {

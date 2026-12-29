@@ -7,6 +7,9 @@ import 'dart:async';
 // FB Changed (20261221): the JSON import is not needed in this test file. The
 // old line is kept, commented, for history.
 // import 'dart:convert';
+// FB Changed (20261229): the cancel cleanup test writes a job file with
+// jsonEncode. This import is new.
+import 'dart:convert';
 import 'dart:io';
 
 // The SDK marks the material import path; the widgets still build.
@@ -86,6 +89,198 @@ void main() {
     expect(env.containsKey('TEMPEST_UPDATE_JOB'), isFalse);
     expect(env.containsKey('tempest_update_job'), isFalse);
     expect(env[updateHelperPidEnv], '4321');
+  });
+
+  // FB Changed (20261229): the environment for the old dashboard removes the
+  // installer job and helper id variables, so the old app starts normally.
+  // This test is new.
+  test('the reopened app environment drops the installer variables', () {
+    final env = reopenedAppEnvironment(<String, String>{
+      'PATH': '/bin',
+      'TEMPEST_UPDATE_JOB': '/tmp/job.json',
+      'tempest_update_helper_pid': '123',
+    });
+    expect(env['PATH'], '/bin');
+    expect(env.containsKey('TEMPEST_UPDATE_JOB'), isFalse);
+    expect(env.containsKey('tempest_update_helper_pid'), isFalse);
+  });
+
+  // FB Changed (20261229): the installer can start the old dashboard again from
+  // the job, and from the fixed job path after a cancel removed the job file.
+  // This test is new.
+  test('relaunch helpers start the old dashboard executable', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_relaunch');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final sep = Platform.pathSeparator;
+    final appDir = Directory('${temp.path}${sep}app')..createSync();
+    final updates = Directory('${appDir.path}${sep}userdata${sep}updates')
+      ..createSync(recursive: true);
+    final exeName =
+        Platform.isWindows ? 'tempest_dashboard.exe' : 'tempest_dashboard';
+    // FB Changed (20261229): remove needless braces in the interpolation. The
+    // old line is kept, commented, for history.
+    // final exe = File('${appDir.path}${sep}$exeName')
+    final exe = File('${appDir.path}$sep$exeName')
+      ..writeAsStringSync('old');
+    final job = UpdateJob(
+      version: '9.9.9',
+      waitingDir: '${updates.path}${sep}waiting',
+      backupDir: '${updates.path}${sep}backup',
+      appDir: appDir.path,
+      errorFile: '${updates.path}${sep}update_error.txt',
+      executable: exeName,
+      pid: 1234,
+    );
+    String? launchedPath;
+    String? launchedDir;
+    Future<int?> launch(String path, String dir) async {
+      launchedPath = path;
+      launchedDir = dir;
+      return 42;
+    }
+
+    // FB Changed (20261229): the old process is gone and the started process is
+    // alive. The old helper line is kept, commented, for history.
+    // Future<bool> notAlive(int pid) async => false;
+    Future<bool> oldGoneNewAlive(int pid) async => pid == 42;
+    expect(
+      await relaunchOldApp(
+        job,
+        launch: launch,
+        processAlive: oldGoneNewAlive,
+        settleTime: Duration.zero,
+      ),
+      isTrue,
+    );
+    expect(launchedPath, exe.path);
+    expect(launchedDir, appDir.path);
+
+    launchedPath = null;
+    final jobPath =
+        File('${updates.path}${sep}pending_update.json').path;
+    expect(
+      await relaunchOldAppFromJobPath(
+        jobPath,
+        launch: launch,
+        processAlive: oldGoneNewAlive,
+        settleTime: Duration.zero,
+      ),
+      isTrue,
+    );
+    expect(launchedPath, exe.path);
+
+    expect(
+      await relaunchOldAppFromJobPath('relative/pending_update.json',
+          launch: launch),
+      isFalse,
+    );
+    exe.deleteSync();
+    expect(
+      await relaunchOldApp(
+        job,
+        launch: launch,
+        processAlive: oldGoneNewAlive,
+        settleTime: Duration.zero,
+      ),
+      isFalse,
+    );
+  });
+
+  // FB Changed (20261229): the installer waits for the old dashboard to close
+  // and does not start a second copy while it still runs. This test is new.
+  test('relaunch waits for the old dashboard and skips a second copy',
+      () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_relaunch_wait');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final sep = Platform.pathSeparator;
+    final appDir = '${temp.path}${sep}app';
+    final updates = '$appDir${sep}userdata${sep}updates';
+    Directory(updates).createSync(recursive: true);
+    final exeName =
+        Platform.isWindows ? 'tempest_dashboard.exe' : 'tempest_dashboard';
+    final exe = File('$appDir$sep$exeName')..writeAsStringSync('old');
+    final job = UpdateJob(
+      version: '9.9.9',
+      waitingDir: '$updates${sep}waiting',
+      backupDir: '$updates${sep}backup',
+      appDir: appDir,
+      errorFile: '$updates${sep}update_error.txt',
+      executable: exeName,
+      pid: 999999,
+    );
+    var checks = 0;
+    var launches = 0;
+    final opened = await relaunchOldApp(
+      job,
+      waitForExitTimeout: const Duration(milliseconds: 60),
+      processAlive: (pid) async {
+        checks++;
+        return true;
+      },
+      launch: (path, dir) async {
+        launches++;
+        return 42;
+      },
+    );
+    expect(opened, isTrue);
+    expect(checks, greaterThan(0));
+    expect(launches, 0);
+    var launched = false;
+    final openedAfterExit = await relaunchOldApp(
+      job,
+      // FB Changed (20261229): the old process is gone and the started process
+      // is alive. The old line is kept, commented, for history.
+      // processAlive: (pid) async => false,
+      processAlive: (pid) async => pid == 42,
+      settleTime: Duration.zero,
+      launch: (path, dir) async {
+        launched = true;
+        return 42;
+      },
+    );
+    expect(openedAfterExit, isTrue);
+    expect(launched, isTrue);
+    expect(exe.existsSync(), isTrue);
+  });
+
+  // FB Changed (20261229): a relaunched old dashboard that stops at once does
+  // not count as a start, so the installer can show the recovery choices. This
+  // test is new.
+  test('relaunch fails when the old dashboard stops at once', () async {
+    final temp = Directory.systemTemp.createTempSync('tempest_relaunch_dies');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final sep = Platform.pathSeparator;
+    final appDir = '${temp.path}${sep}app';
+    final updates = '$appDir${sep}userdata${sep}updates';
+    Directory(updates).createSync(recursive: true);
+    final exeName =
+        Platform.isWindows ? 'tempest_dashboard.exe' : 'tempest_dashboard';
+    File('$appDir$sep$exeName').writeAsStringSync('old');
+    final job = UpdateJob(
+      version: '9.9.9',
+      waitingDir: '$updates${sep}waiting',
+      backupDir: '$updates${sep}backup',
+      appDir: appDir,
+      errorFile: '$updates${sep}update_error.txt',
+      executable: exeName,
+      pid: 999999,
+    );
+    var checks = 0;
+    final opened = await relaunchOldApp(
+      job,
+      settleTime: const Duration(milliseconds: 20),
+      pollInterval: const Duration(milliseconds: 5),
+      processAlive: (pid) async {
+        if (pid != 42) {
+          return false;
+        }
+        checks++;
+        return checks < 2;
+      },
+      launch: (path, dir) async => 42,
+    );
+    expect(opened, isFalse);
+    expect(checks, 2);
   });
 
   test('waitForProcessExit waits until the helper is gone', () async {
@@ -695,6 +890,9 @@ void main() {
     await tester.pump();
     expect(find.text('Installing Tempest Dashboard'), findsOneWidget);
     expect(find.text('Downloading the new version… 42%'), findsOneWidget);
+    // FB Changed (20261229): the Cancel button shows while the download runs
+    // and goes away once the files start to change. These lines are new.
+    expect(find.byKey(const Key('update-helper-cancel')), findsOneWidget);
     final bar = tester.widget<LinearProgressIndicator>(
       find.byType(LinearProgressIndicator),
     );
@@ -703,9 +901,498 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 10));
     expect(find.text('Installing the new version…'), findsOneWidget);
+    expect(find.byKey(const Key('update-helper-cancel')), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
     copyWait.complete();
+  });
+
+  // FB Changed (20261229): a failed update opens the old dashboard again and
+  // closes the installer, so the user is not left with no running app. This
+  // test is new.
+  testWidgets('a failed update reopens the old app and closes the installer',
+      (WidgetTester tester) async {
+    var reopened = false;
+    var closed = false;
+    await tester.pumpWidget(
+      UpdateHelperApp(
+        jobPath: 'job.json',
+        finishDelay: Duration.zero,
+        minimumVisibleDuration: const Duration(minutes: 5),
+        closeApp: () => closed = true,
+        reopenApp: () async {
+          reopened = true;
+          return true;
+        },
+        runJob: (path, onStage) async {
+          throw const UpdateApplyException(
+            'The download took too long. The old version is still in use.',
+          );
+        },
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(reopened, isTrue);
+    expect(closed, isTrue);
+  });
+
+  // FB Changed (20261229): a failed update relaunches the old app from the job
+  // file with the default restart path, then closes the installer. This test
+  // is new.
+  testWidgets('a failed update relaunches the app from the job file',
+      (WidgetTester tester) async {
+    final temp = Directory.systemTemp.createTempSync('tempest_helper_relaunch');
+    addTearDown(() async {
+      for (var i = 0; i < 20; i++) {
+        try {
+          if (temp.existsSync()) {
+            temp.deleteSync(recursive: true);
+          }
+          return;
+        } on FileSystemException {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+      }
+    });
+    final sep = Platform.pathSeparator;
+    final appDir = '${temp.path}${sep}app';
+    final updates = '$appDir${sep}userdata${sep}updates';
+    Directory(updates).createSync(recursive: true);
+    final exeName =
+        Platform.isWindows ? 'tempest_dashboard.exe' : 'tempest_dashboard';
+    final exe = File('$appDir$sep$exeName')..writeAsStringSync('old');
+    final jobFile = File('$updates${sep}pending_update.json')
+      ..writeAsStringSync(jsonEncode(<String, dynamic>{
+        'version': '9.9.9',
+        'waiting': '$updates${sep}waiting',
+        'backup': '$updates${sep}backup',
+        'appDir': appDir,
+        'errorFile': '$updates${sep}update_error.txt',
+        'executable': exeName,
+        'pid': 999999,
+      }));
+    var closed = false;
+    String? launchedPath;
+    String? launchedDir;
+    await tester.pumpWidget(
+      UpdateHelperApp(
+        jobPath: jobFile.path,
+        finishDelay: Duration.zero,
+        minimumVisibleDuration: const Duration(minutes: 5),
+        closeApp: () => closed = true,
+        launchApp: (path, dir) async {
+          launchedPath = path;
+          launchedDir = dir;
+          return 42;
+        },
+        // FB Changed (20261229): the fake started process stays alive for the
+        // short live check. This line is new.
+        processAlive: (pid) async => pid == 42,
+        runJob: (path, onStage) async {
+          throw const UpdateApplyException(
+            'The download took too long. The old version is still in use.',
+          );
+        },
+      ),
+    );
+    var done = false;
+    // FB Changed (20261229): advance the test clock through the short live
+    // check after the old app starts. The old loop is kept, commented, for
+    // history.
+    // for (var i = 0; i < 40; i++) {
+    //   await tester.runAsync(() async {
+    //     await Future<void>.delayed(const Duration(milliseconds: 25));
+    //   });
+    //   await tester.pump();
+    for (var i = 0; i < 60; i++) {
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      });
+      await tester.pump(const Duration(milliseconds: 50));
+      if (closed) {
+        done = true;
+        break;
+      }
+    }
+    expect(done, isTrue);
+    expect(launchedPath, exe.path);
+    expect(launchedDir, appDir);
+  });
+
+  // FB Changed (20261229): when the old app cannot start after a failed update,
+  // Close keeps the installer open with a clear message and Try again and Exit
+  // choices instead of leaving no app running. This test is new.
+  testWidgets('Close after a failed start shows Try again and Exit',
+      (WidgetTester tester) async {
+    var reopenCalls = 0;
+    var canOpen = false;
+    var closed = false;
+    await tester.pumpWidget(
+      UpdateHelperApp(
+        jobPath: 'job.json',
+        finishDelay: Duration.zero,
+        minimumVisibleDuration: const Duration(minutes: 5),
+        closeApp: () => closed = true,
+        reopenApp: () async {
+          reopenCalls++;
+          return canOpen;
+        },
+        runJob: (path, onStage) async {
+          throw const UpdateApplyException(
+            'The download took too long. The old version is still in use.',
+          );
+        },
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(reopenCalls, 1);
+    expect(closed, isFalse);
+    expect(find.byKey(const Key('update-helper-close')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('update-helper-close')));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(reopenCalls, 2);
+    expect(closed, isFalse);
+    expect(
+      find.text(
+        'Tempest Dashboard could not start again. Try again to open the app, '
+        'or choose Exit to close the installer.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('update-helper-retry-open')), findsOneWidget);
+    expect(find.byKey(const Key('update-helper-exit')), findsOneWidget);
+    // FB Changed (20261229): the recovery panel names the start problem in the
+    // title and subtitle too. These lines are new.
+    expect(find.text('Tempest Dashboard did not start'), findsOneWidget);
+    expect(find.text('The old version could not open.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('update-helper-retry-open')));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(reopenCalls, 3);
+    expect(closed, isFalse);
+    expect(find.byKey(const Key('update-helper-exit')), findsOneWidget);
+    canOpen = true;
+    await tester.tap(find.byKey(const Key('update-helper-retry-open')));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(reopenCalls, 4);
+    expect(closed, isTrue);
+  });
+
+  // FB Changed (20261229): the installer Cancel button stops a slow download
+  // and shows the cancelled panel. This test is new.
+  testWidgets('the installer Cancel stops a slow download',
+      (WidgetTester tester) async {
+    final token = UpdateInstallCancelToken();
+    final cancelled = Completer<void>();
+    token.addListener(() {
+      if (!cancelled.isCompleted) {
+        cancelled.complete();
+      }
+    });
+    await tester.pumpWidget(
+      UpdateHelperApp(
+        jobPath: 'job.json',
+        cancelToken: token,
+        finishDelay: Duration.zero,
+        minimumVisibleDuration: const Duration(minutes: 5),
+        closeApp: () {},
+        runJob: (path, onStage) async {
+          onStage(UpdateApplyStage.downloading, fraction: 0.2);
+          await cancelled.future;
+          throw const UpdateInstallCancelled();
+        },
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Downloading the new version… 20%'), findsOneWidget);
+    expect(find.byKey(const Key('update-helper-cancel')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('update-helper-cancel')));
+    await tester.pump();
+    expect(token.isCancelled, isTrue);
+    expect(
+      find.text('The update was cancelled. The old version is still in use.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('update-helper-close')), findsOneWidget);
+    expect(find.byKey(const Key('update-helper-retry')), findsOneWidget);
+    expect(find.byKey(const Key('update-helper-cancel')), findsNothing);
+  });
+
+  // FB Changed (20261229): choosing Close after a cancel opens the old
+  // dashboard again and closes the installer, so the app runs again. This test
+  // is new.
+  testWidgets('closing a cancelled installer reopens the old app',
+      (WidgetTester tester) async {
+    final token = UpdateInstallCancelToken();
+    final cancelled = Completer<void>();
+    token.addListener(() {
+      if (!cancelled.isCompleted) {
+        cancelled.complete();
+      }
+    });
+    var reopened = false;
+    var closed = false;
+    await tester.pumpWidget(
+      UpdateHelperApp(
+        jobPath: 'job.json',
+        cancelToken: token,
+        finishDelay: Duration.zero,
+        minimumVisibleDuration: const Duration(minutes: 5),
+        closeApp: () => closed = true,
+        reopenApp: () async {
+          reopened = true;
+          return true;
+        },
+        runJob: (path, onStage) async {
+          onStage(UpdateApplyStage.downloading, fraction: 0.2);
+          await cancelled.future;
+          throw const UpdateInstallCancelled();
+        },
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('update-helper-cancel')));
+    await tester.pump();
+    expect(find.byKey(const Key('update-helper-close')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('update-helper-close')));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(reopened, isTrue);
+    expect(closed, isTrue);
+  });
+
+  // FB Changed (20261229): closing a cancelled installer when the old app
+  // cannot start shows Try again and Exit. Exit closes the installer only when
+  // the user chooses it instead of leaving no app running. This test is new.
+  testWidgets('closing a cancelled installer shows Exit when the old app fails',
+      (WidgetTester tester) async {
+    final token = UpdateInstallCancelToken();
+    final cancelled = Completer<void>();
+    token.addListener(() {
+      if (!cancelled.isCompleted) {
+        cancelled.complete();
+      }
+    });
+    var reopenCalls = 0;
+    var closed = false;
+    await tester.pumpWidget(
+      UpdateHelperApp(
+        jobPath: 'job.json',
+        cancelToken: token,
+        finishDelay: Duration.zero,
+        minimumVisibleDuration: const Duration(minutes: 5),
+        closeApp: () => closed = true,
+        reopenApp: () async {
+          reopenCalls++;
+          return false;
+        },
+        runJob: (path, onStage) async {
+          onStage(UpdateApplyStage.downloading, fraction: 0.2);
+          await cancelled.future;
+          throw const UpdateInstallCancelled();
+        },
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('update-helper-cancel')));
+    await tester.pump();
+    expect(find.byKey(const Key('update-helper-close')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('update-helper-close')));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(reopenCalls, 1);
+    expect(closed, isFalse);
+    expect(
+      find.text(
+        'Tempest Dashboard could not start again. Try again to open the app, '
+        'or choose Exit to close the installer.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('update-helper-retry-open')), findsOneWidget);
+    expect(find.byKey(const Key('update-helper-exit')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('update-helper-exit')));
+    await tester.pump();
+    expect(closed, isTrue);
+  });
+
+  // FB Changed (20261229): Try again after a cancel waits while Close is still
+  // starting the old app, so a second flow cannot start at the same time. This
+  // test is new.
+  testWidgets('Try again waits while Close starts the old app',
+      (WidgetTester tester) async {
+    final token = UpdateInstallCancelToken();
+    final cancelled = Completer<void>();
+    token.addListener(() {
+      if (!cancelled.isCompleted) {
+        cancelled.complete();
+      }
+    });
+    final reopenWait = Completer<bool>();
+    var runs = 0;
+    var closed = false;
+    await tester.pumpWidget(
+      UpdateHelperApp(
+        jobPath: 'job.json',
+        cancelToken: token,
+        finishDelay: Duration.zero,
+        minimumVisibleDuration: const Duration(minutes: 5),
+        closeApp: () => closed = true,
+        reopenApp: () => reopenWait.future,
+        runJob: (path, onStage) async {
+          runs++;
+          onStage(UpdateApplyStage.downloading, fraction: 0.2);
+          await cancelled.future;
+          throw const UpdateInstallCancelled();
+        },
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('update-helper-cancel')));
+    await tester.pump();
+    expect(find.byKey(const Key('update-helper-close')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('update-helper-close')));
+    await tester.pump();
+    final retry = tester.widget<FilledButton>(
+      find.byKey(const Key('update-helper-retry')),
+    );
+    expect(retry.onPressed, isNull);
+    await tester.tap(find.byKey(const Key('update-helper-retry')));
+    await tester.pump();
+    expect(runs, 1);
+    expect(closed, isFalse);
+    reopenWait.complete(false);
+    await tester.pump();
+    await tester.pump();
+    expect(closed, isFalse);
+    expect(find.byKey(const Key('update-helper-exit')), findsOneWidget);
+  });
+
+  // FB Changed (20261229): the installer Try again starts the download again
+  // without closing the window. This test is new.
+  testWidgets('the installer Try again starts the download again',
+      (WidgetTester tester) async {
+    final token = UpdateInstallCancelToken();
+    final firstCancel = Completer<void>();
+    token.addListener(() {
+      if (!firstCancel.isCompleted) {
+        firstCancel.complete();
+      }
+    });
+    final secondWait = Completer<void>();
+    var runs = 0;
+    await tester.pumpWidget(
+      UpdateHelperApp(
+        jobPath: 'job.json',
+        cancelToken: token,
+        finishDelay: Duration.zero,
+        minimumVisibleDuration: const Duration(minutes: 5),
+        closeApp: () {},
+        runJob: (path, onStage) async {
+          runs++;
+          onStage(
+            UpdateApplyStage.downloading,
+            fraction: runs == 1 ? 0.2 : 0.5,
+          );
+          if (runs == 1) {
+            await firstCancel.future;
+            throw const UpdateInstallCancelled();
+          }
+          await secondWait.future;
+        },
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('update-helper-cancel')));
+    await tester.pump();
+    expect(find.byKey(const Key('update-helper-retry')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('update-helper-retry')));
+    await tester.pump();
+    expect(runs, 2);
+    expect(find.text('Downloading the new version… 50%'), findsOneWidget);
+    expect(find.byKey(const Key('update-helper-cancel')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    secondWait.complete();
+  });
+
+  // FB Changed (20261229): a cancel before the download removes the waiting
+  // job and writes no error note, so the next start is clean. This test is
+  // new.
+  testWidgets('a cancelled installer job cleans up and shows cancelled',
+      (WidgetTester tester) async {
+    final temp = Directory.systemTemp.createTempSync('tempest_helper_cancel');
+    addTearDown(() async {
+      for (var i = 0; i < 20; i++) {
+        try {
+          if (temp.existsSync()) {
+            temp.deleteSync(recursive: true);
+          }
+          return;
+        } on FileSystemException {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+      }
+    });
+    final sep = Platform.pathSeparator;
+    final appDir = '${temp.path}${sep}app';
+    final updates = '$appDir${sep}userdata${sep}updates';
+    final waiting = '$updates${sep}waiting';
+    Directory(waiting).createSync(recursive: true);
+    final jobFile = File('$updates${sep}pending_update.json')
+      ..writeAsStringSync(jsonEncode(<String, dynamic>{
+        'version': '9.9.9',
+        'waiting': waiting,
+        'backup': '$updates${sep}backup',
+        'appDir': appDir,
+        'errorFile': '$updates${sep}update_error.txt',
+        'executable': 'tempest_dashboard.exe',
+        'pid': 1234,
+        'downloadUrl': 'https://github.com/blainejt/TempestDashboard/'
+            'releases/download/v9.9.9/tempest-dashboard-9.9.9-windows-x64.zip',
+        'sha256': 'a' * 64,
+        'assetSize': 1024,
+        'assetName': 'tempest-dashboard-9.9.9-windows-x64.zip',
+        'platformKey': 'windows-x64',
+      }));
+    await tester.pumpWidget(
+      UpdateHelperApp(
+        jobPath: jobFile.path,
+        cancelToken: UpdateInstallCancelToken()..cancel(),
+        finishDelay: Duration.zero,
+        minimumVisibleDuration: Duration.zero,
+        closeApp: () {},
+      ),
+    );
+    var shown = false;
+    for (var i = 0; i < 40; i++) {
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      });
+      await tester.pump();
+      if (find
+          .text('The update was cancelled. The old version is still in use.')
+          .evaluate()
+          .isNotEmpty) {
+        shown = true;
+        break;
+      }
+    }
+    expect(shown, isTrue);
+    expect(jobFile.existsSync(), isFalse);
+    expect(Directory(waiting).existsSync(), isFalse);
+    expect(File('$updates${sep}update_error.txt').existsSync(), isFalse);
   });
 
   // FB Changed (20261225): the installer writes the ready marker next to the
