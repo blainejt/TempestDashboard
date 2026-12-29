@@ -1295,32 +1295,42 @@ flutter test
 python3 -m unittest discover -s tool/tests -v
 ```
 
+<!-- FB Changed (20261229): the active Checks bullets are moved to one clean list after the history notes, so Markdown renders one list. The old bullets are kept, commented, for history.
 - `flutter analyze` checks the Dart code for errors and style problems.
 - `flutter test` runs the unit and widget tests in `test/`.
 - The `test/version_consistency_test.dart` test runs with `flutter test`. It
   checks the version in all release files and in the tests.
+-->
 <!-- FB Changed (20261226): added the golden image test note. -->
+<!-- FB Changed (20261229): the active Checks bullet is moved to the clean list after the history notes. The old bullet is kept, commented, for history.
 - The golden image tests in `test/moon_golden_test.dart` and
   `test/globe_golden_test.dart` compare the drawn Moon phases, the southern
   hemisphere Moon view, the North Pole globe view and the normal globe with the
   approved PNG images in `test/goldens/`. After a deliberate visual change,
   check the new pictures and update them with `flutter test --update-goldens`.
+-->
 <!-- FB Changed (20261226): added the Python test command for the release tools. -->
+<!-- FB Changed (20261229): the active Checks bullet is moved to the clean list after the history notes. The old bullet is kept, commented, for history.
 - `python3 -m unittest discover -s tool/tests -v` runs the Python tests for
   `tool/update_pi_release.py` and `tool/update_github_pages.py`. On Windows, use
   `py -3` in place of `python3`.
+-->
 <!-- FB Changed (20261226): the Python tests now include the release smoke checks too. -->
+<!-- FB Changed (20261229): the active Checks bullet is moved to the clean list after the history notes. The old bullet is kept, commented, for history.
 - The same command also runs the smoke check tests for `tool/smoke_release.py`.
   The release, SD image and finish-release workflows run that tool after each
   release, so a bad archive, published file, Pi file or GitHub Pages value
   fails the workflow run.
+-->
 <!-- FB Changed (20261226): the Python tests now include the README and workflow checks, and the workflows now run automatically. -->
+<!-- FB Changed (20261229): the active Checks bullets are moved to the clean list after the history notes. The old bullets are kept, commented, for history.
 - The same command also runs the README code block checks and the release
   workflow checks. The workflow checks need PyYAML (`python3 -m pip install
   pyyaml` or `sudo apt-get install python3-yaml` on Linux).
 - The `.github/workflows/test.yml` workflow runs the Python tests,
   `flutter analyze` and `flutter test` on every push to `main` and every pull
   request to `main`.
+-->
 <!-- FB Changed (20261226): the old tolerance bullet is kept, commented, for history.
 - The golden image tests allow a small pixel difference of up to 1% so the
   same approved images work on Windows and Linux. A real visual change still
@@ -1328,10 +1338,12 @@ python3 -m unittest discover -s tool/tests -v
   Moon that shows if the bundled picture fails to load.
 -->
 <!-- FB Changed (20261226): describe the 1% tolerance without claiming the golden images were tested on Linux. -->
+<!-- FB Changed (20261229): the active Checks bullet is moved to the clean list after the history notes. The old bullet is kept, commented, for history.
 - The golden image tests allow a small pixel difference of up to 1% to reduce
   small drawing differences between Windows and Linux. A real visual change
   still fails. They also compare the Moon loading placeholder and the drawn
   fallback Moon that shows if the bundled picture fails to load.
+-->
 <!-- FB Changed (20261226): the old release check bullet is kept, commented, for history.
 - To check a published release again without changing files, start the
   **Check release** workflow (`.github/workflows/check-release.yml`) with the
@@ -1364,6 +1376,50 @@ python3 -m unittest discover -s tool/tests -v
   the **Check release** workflow (`.github/workflows/check-release.yml`) with
   the published tag, for example `v0.8.4` or `pi-image-release-<date>-0.8.4`.
 -->
+<!-- FB Changed (20261229): the active Checks bullets are moved to the clean list after the history notes. The old bullets are kept, commented, for history.
+- To check the current published release again without changing files, start
+  the **Check release** workflow (`.github/workflows/check-release.yml`) with
+  the published tag, for example `v0.8.5` or `pi-image-release-<date>-0.8.5`.
+  The workflow runs the matching `app-release` or `pi-release` smoke check. It
+  checks the Pi files on `main` and the live GitHub Pages values, so use the
+  current release tag. An older tag can fail after `main` moves to a newer
+  version.
+- With the archives from a release build, run
+  `python3 tool/smoke_release.py archives --dist dist --version <version>`.
+  The `app-release` and `pi-release` subcommands check a published release and
+  the live GitHub Pages values; see `python3 tool/smoke_release.py --help`.
+- Optional network check: `dart run tool/smoke.dart`. It calls real data
+  endpoints (GDACS, NHC, NASA GIBS, DWD, EUMETSAT) and prints the result for
+  each one. It needs internet access and is not part of the app.
+-->
+
+<!-- FB Changed (20261229): added the active Checks bullets in one clean list after the history notes, so Markdown renders one list. These lines are new. -->
+- `flutter analyze` checks the Dart code for errors and style problems.
+- `flutter test` runs the unit and widget tests in `test/`.
+- The `test/version_consistency_test.dart` test runs with `flutter test`. It
+  checks the version in all release files and in the tests.
+- The golden image tests in `test/moon_golden_test.dart` and
+  `test/globe_golden_test.dart` compare the drawn Moon phases, the southern
+  hemisphere Moon view, the North Pole globe view and the normal globe with the
+  approved PNG images in `test/goldens/`. After a deliberate visual change,
+  check the new pictures and update them with `flutter test --update-goldens`.
+- `python3 -m unittest discover -s tool/tests -v` runs the Python tests for
+  `tool/update_pi_release.py` and `tool/update_github_pages.py`. On Windows, use
+  `py -3` in place of `python3`.
+- The same command also runs the smoke check tests for `tool/smoke_release.py`.
+  The release, SD image and finish-release workflows run that tool after each
+  release, so a bad archive, published file, Pi file or GitHub Pages value
+  fails the workflow run.
+- The same command also runs the README code block checks and the release
+  workflow checks. The workflow checks need PyYAML (`python3 -m pip install
+  pyyaml` or `sudo apt-get install python3-yaml` on Linux).
+- The `.github/workflows/test.yml` workflow runs the Python tests,
+  `flutter analyze` and `flutter test` on every push to `main` and every pull
+  request to `main`.
+- The golden image tests allow a small pixel difference of up to 1% to reduce
+  small drawing differences between Windows and Linux. A real visual change
+  still fails. They also compare the Moon loading placeholder and the drawn
+  fallback Moon that shows if the bundled picture fails to load.
 - To check the current published release again without changing files, start
   the **Check release** workflow (`.github/workflows/check-release.yml`) with
   the published tag, for example `v0.8.5` or `pi-image-release-<date>-0.8.5`.
@@ -1560,17 +1616,93 @@ GitHub Actions builds the apps and creates the release. The workflow file is
 
 To make a release:
 
-<!-- FB Changed (20261226): the release version check now covers more files. The old step text is kept, commented, for history.
-1. Set the same version in `pubspec.yaml`, `lib/core/app_info.dart` and
-   `windows/runner/Runner.rc`. Set `appReleaseDate` in
-   `lib/core/app_info.dart` to the release date.
--->
+<!-- FB Changed (20261229): added the active release steps here in one clean ordered list before the history notes, so Markdown renders one list. The old active step copies below are commented, for history. These lines are new. -->
 1. Set the same version in `pubspec.yaml`, `lib/core/app_info.dart`,
    `windows/runner/Runner.rc`, `lib/core/changelog.dart`,
    `docs/_data/release.yml`, this README and the test expectations. Set
    `appReleaseDate` in `lib/core/app_info.dart` and the first date in
    `lib/core/changelog.dart` to the release date. Run the checks before you tag
    the release.
+2. Update the version and file names in this README.
+3. Update the help pages in `docs/` when a user-facing behavior or help text
+   changes. The help site source lives in `docs/` on `main`; edit the page
+   there, not on the `github_pages` branch. The release workflow copies
+   `docs/` to `github_pages` on every push to `main` (and by hand with
+   `workflow_dispatch`), so the help site stays current with every change.
+   The release workflow also writes the version, stage and current Pi image
+   release into `_data/release.yml` on the `github_pages` branch; the help
+   pages build the download names from that version. The seed in
+   `docs/_data/release.yml` is for local previews and to seed a missing branch
+   file. Do not edit `_data/release.yml` on `github_pages` by hand.
+4. Commit and push the changes to `main`.
+5. Make a tag that starts with `v` and push it:
+
+   ```sh
+   git tag -a v0.8.5 -m "Tempest Dashboard 0.8.5 Beta"
+   git push origin v0.8.5
+   ```
+
+6. GitHub builds four files and creates the release with a title that shows
+   the version and stage, for example **Tempest Dashboard 0.8.5 Beta**.
+7. After the release job succeeds, the `update-github-pages` job copies `docs/`
+   to the `github_pages` branch and updates its release values. It sets the
+   current version and stage, the download file names on the site (from the
+   same version), and the latest `pi-image-release-` tag on the Install page.
+   The sync workflow also runs on each push to `main`, so later help page
+   edits reach the site without a release. The release, sync and SD image jobs
+   share the `github-pages-sync` group and rebase before they push, so only
+   one job writes to `github_pages` at a time. GitHub Pages then builds the
+   site from that branch. No manual edit of the `github_pages` branch is
+   needed.
+8. The `update-pi-images` job runs after each release on its own. It gets the
+   new `v<version>` arm64 file and its SHA-256 value from the release, runs
+   `tool/update_pi_release.py` to update `image/install-pi-apps.sh`,
+   `image/pi-gen/stage-console/00-setup/00-run.sh`,
+   `image/pi-gen/stage-console/00-setup/01-run-chroot.sh`,
+   `image/pi-gen/stage-console/00-setup/files/START-HERE.txt`,
+   `image/verify-rootfs.sh` and `image/README.md`, then commits and pushes
+   those changes to `main`, tags `pi-image-release-<date>-<version>` and
+   starts the SD image build. The job does not edit
+   `.github/workflows/sd-image.yml`. The SD image workflow reads the Tempest
+   Dashboard version from `pubspec.yaml` for the release notes, so the job
+   token needs only `contents: write` and `actions: write`, not workflow file
+   access.
+   Both Pi OS images are rebuilt and published for every app release, with no
+   manual Pi commit or tag. When the Pi image pre-release is published, its
+   workflow also updates the Pi image link in `_data/release.yml` on
+   `github_pages`. It also updates the seed Pi image values in
+   `docs/_data/release.yml` on `main`, so local help previews show the same
+   image release.
+9. If a build fails, no release is made. Fix the problem and push the fix to
+   `main`. Then move the tag to the new commit and push the tag again. Move a
+   tag only when no release was made for it:
+
+   ```sh
+   git tag -f -a v0.8.5 -m "Tempest Dashboard 0.8.5 Beta"
+   git push --force origin v0.8.5
+   ```
+
+10. After each app release and each Pi image release, the workflows run
+    `tool/smoke_release.py`. The release job checks all four app archives
+    before upload, including the Moon picture, the map data and the other
+    bundled app files. The final `smoke-release` jobs in `release.yml`,
+    `sd-image.yml` and `finish-release.yml` check the published app and Pi
+    image files, the Pi installer and image files on `main`, and the live
+    GitHub Pages release values. A failed check fails the workflow run.
+
+<!-- FB Changed (20261226): the release version check now covers more files. The old step text is kept, commented, for history.
+1. Set the same version in `pubspec.yaml`, `lib/core/app_info.dart` and
+   `windows/runner/Runner.rc`. Set `appReleaseDate` in
+   `lib/core/app_info.dart` to the release date.
+-->
+<!-- FB Changed (20261229): moved the active release steps into the clean list above. The old step copies are kept, commented, for history.
+1. Set the same version in `pubspec.yaml`, `lib/core/app_info.dart`,
+   `windows/runner/Runner.rc`, `lib/core/changelog.dart`,
+   `docs/_data/release.yml`, this README and the test expectations. Set
+   `appReleaseDate` in `lib/core/app_info.dart` and the first date in
+   `lib/core/changelog.dart` to the release date. Run the checks before you tag
+   the release.
+-->
 <!-- FB Changed (20261223): the help site source now lives in docs/ on main, and the release workflow updates the GitHub Pages branch after each release. The old steps are kept, commented, for history.
 2. Update the version and file names in this README.
 3. Commit and push the changes to `main`.
@@ -1600,6 +1732,7 @@ To make a release:
    git push --force origin v0.6.1
    ```
 -->
+<!-- FB Changed (20261229): moved the active release steps into the clean list above. The old step copies are kept, commented, for history.
 2. Update the version and file names in this README.
 3. Update the help pages in `docs/` when a user-facing behavior or help text
    changes. The help site source lives in `docs/` on `main`; edit the page
@@ -1613,6 +1746,7 @@ To make a release:
    file. Do not edit `_data/release.yml` on `github_pages` by hand.
 4. Commit and push the changes to `main`.
 5. Make a tag that starts with `v` and push it:
+-->
 
    <!-- FB Changed (20261226): the old release tag code block had history
    comments inside it, so Markdown showed them as directions. The old block is
@@ -1701,13 +1835,17 @@ To make a release:
    git push origin v0.8.4
    ```
    -->
+<!-- FB Changed (20261229): moved the active step 5 commands into the clean list above. The old copy is kept, commented, for history.
    ```sh
    git tag -a v0.8.5 -m "Tempest Dashboard 0.8.5 Beta"
    git push origin v0.8.5
    ```
+-->
 
+<!-- FB Changed (20261229): moved the active release title text into the clean list above. The old copy is kept, commented, for history.
 6. GitHub builds four files and creates the release with a title that shows
    the version and stage, for example
+-->
    <!-- FB Changed (20261223): the old line is kept, commented, for history.
    **Tempest Dashboard 0.6.1 Beta**.
    -->
@@ -1752,6 +1890,7 @@ To make a release:
    <!-- FB Changed (20261229): the release title example is 0.8.5 now. The old line is kept, commented, for history.
    **Tempest Dashboard 0.8.4 Beta**.
    -->
+<!-- FB Changed (20261229): moved the active release step 6 and step 7 text into the clean list above. The old copies are kept, commented, for history.
    **Tempest Dashboard 0.8.5 Beta**.
 7. After the release job succeeds, the `update-github-pages` job copies `docs/`
    to the `github_pages` branch and updates its release values. It sets the
@@ -1763,6 +1902,7 @@ To make a release:
    one job writes to `github_pages` at a time. GitHub Pages then builds the
    site from that branch. No manual edit of the `github_pages` branch is
    needed.
+-->
 <!-- FB Changed (20261225): the Pi OS images are rebuilt with each release now, so the manual Pi file update step is retired. The old step is kept, commented, for history.
 8. After the release is published, point the Raspberry Pi installer and image
    files at the new `v<version>` arm64 file and its SHA-256 value from the
@@ -1792,6 +1932,7 @@ from pubspec.yaml. The old step is kept, commented, for history.
    published, its workflow also updates the Pi image link in
    `_data/release.yml` on `github_pages`.
 -->
+<!-- FB Changed (20261229): moved the active release step 8 and step 9 text into the clean list above. The old copies are kept, commented, for history.
 8. The `update-pi-images` job runs after each release on its own. It gets the
    new `v<version>` arm64 file and its SHA-256 value from the release, runs
    `tool/update_pi_release.py` to update `image/install-pi-apps.sh`,
@@ -1814,6 +1955,7 @@ from pubspec.yaml. The old step is kept, commented, for history.
 9. If a build fails, no release is made. Fix the problem and push the fix to
    `main`. Then move the tag to the new commit and push the tag again. Move a
    tag only when no release was made for it:
+-->
 
    <!-- FB Changed (20261226): the old tag recovery code block had history
    comments inside it, so Markdown showed them as directions. The old block is
@@ -1902,12 +2044,15 @@ from pubspec.yaml. The old step is kept, commented, for history.
    git push --force origin v0.8.4
    ```
    -->
+<!-- FB Changed (20261229): moved the active step 9 commands into the clean list above. The old copy is kept, commented, for history.
    ```sh
    git tag -f -a v0.8.5 -m "Tempest Dashboard 0.8.5 Beta"
    git push --force origin v0.8.5
    ```
+-->
 
 <!-- FB Changed (20261226): added the smoke check step after each release. -->
+<!-- FB Changed (20261229): moved the active release step 10 text into the clean list above. The old copy is kept, commented, for history.
 10. After each app release and each Pi image release, the workflows run
     `tool/smoke_release.py`. The release job checks all four app archives
     before upload, including the Moon picture, the map data and the other
@@ -1915,6 +2060,7 @@ from pubspec.yaml. The old step is kept, commented, for history.
     `sd-image.yml` and `finish-release.yml` check the published app and Pi
     image files, the Pi installer and image files on `main`, and the live
     GitHub Pages release values. A failed check fails the workflow run.
+-->
 
 <!-- FB Changed (20261223): the example tag and title are for 0.6.2 now. The old paragraph is kept, commented, for history.
 This repository uses immutable releases. After GitHub publishes a release,
@@ -1986,9 +2132,11 @@ used again, even after the release is deleted. To fix a released version,
 make a new release with a new tag name, for example `v0.7.3-beta`. The title
 still shows the version and stage: **Tempest Dashboard 0.7.3 Beta**.
 -->
+<!-- FB Changed (20261229): moved the active immutable release paragraph below the history notes, so Markdown keeps it as one paragraph. The old lines are kept, commented, for history.
 This repository uses immutable releases. After GitHub publishes a release,
 its tag and files cannot be changed. A tag name that had a release cannot be
 used again, even after the release is deleted. To fix a released version,
+-->
 <!-- FB Changed (20261227): the tag and title examples are 0.8.1 now. The old lines are kept, commented, for history.
 make a new release with a new tag name, for example `v0.8.0-beta`. The title &lt;!-- FB Changed (20261226): the version is 0.8.0 now. The old line is kept, commented, for history: make a new release with a new tag name, for example `v0.7.4-beta`. The title -->
 <!-- FB Changed (20261227): the old title line is kept, commented, for history.
@@ -2009,6 +2157,14 @@ still shows the version and stage: **Tempest Dashboard 0.8.3 Beta**.
 make a new release with a new tag name, for example `v0.8.4-beta`. The title
 still shows the version and stage: **Tempest Dashboard 0.8.4 Beta**.
 -->
+<!-- FB Changed (20261229): moved the active immutable release paragraph below the history notes, so Markdown keeps it as one paragraph. The old lines are kept, commented, for history.
+make a new release with a new tag name, for example `v0.8.5-beta`. The title
+still shows the version and stage: **Tempest Dashboard 0.8.5 Beta**.
+-->
+<!-- FB Changed (20261229): added the full active immutable release paragraph in one block after the history notes. These lines are new. -->
+This repository uses immutable releases. After GitHub publishes a release,
+its tag and files cannot be changed. A tag name that had a release cannot be
+used again, even after the release is deleted. To fix a released version,
 make a new release with a new tag name, for example `v0.8.5-beta`. The title
 still shows the version and stage: **Tempest Dashboard 0.8.5 Beta**.
 
