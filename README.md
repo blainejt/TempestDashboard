@@ -302,12 +302,16 @@ it also runs on a PC without the Visual C++ Redistributable.
 <!-- FB Changed (20261229): the Linux PC file name is 0.8.5 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.8.4-linux-x64.tar.gz`.
 -->
+<!-- FB Changed (20261229): the old Linux PC steps 1 and 2 and their code block are kept, commented, for history. The active steps are in the clean list after the history notes.
 1. Download `tempest-dashboard-0.8.5-linux-x64.tar.gz`.
 2. Install the system libraries (Ubuntu and Debian):
    ```sh
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
    ```
+-->
+<!-- FB Changed (20261229): the old Linux PC step 3 line is kept, commented, for history. The active steps are in the clean list after the history notes.
 3. Unpack the file and start the app:
+-->
    <!-- FB Changed (20261226): the old Linux install code block had history
    comments inside it, so Markdown showed them as directions. The old block is
    kept, commented, for history. The new block below holds only the commands to
@@ -401,11 +405,31 @@ it also runs on a PC without the Visual C++ Redistributable.
    ./tempest_dashboard
    ```
    -->
+<!-- FB Changed (20261229): the old Linux PC code block and step 4 lines are kept, commented, for history. The active steps are in the clean list below.
    ```sh
    tar -xzf tempest-dashboard-0.8.5-linux-x64.tar.gz
    cd tempest-dashboard-0.8.5-linux-x64
    ./tempest_dashboard
    ```
+4. Keep the whole folder together. The `lib` and `data` folders must stay next
+   to `tempest_dashboard`.
+-->
+<!-- FB Changed (20261229): added the clean active Linux PC steps in one list after the history notes, so Markdown renders steps 1 to 4 as one list. These lines are new. -->
+1. Download `tempest-dashboard-0.8.5-linux-x64.tar.gz`.
+2. Install the system libraries (Ubuntu and Debian):
+
+   ```sh
+   sudo apt-get install libgtk-3-0 libblkid1 liblzma5
+   ```
+
+3. Unpack the file and start the app:
+
+   ```sh
+   tar -xzf tempest-dashboard-0.8.5-linux-x64.tar.gz
+   cd tempest-dashboard-0.8.5-linux-x64
+   ./tempest_dashboard
+   ```
+
 4. Keep the whole folder together. The `lib` and `data` folders must stay next
    to `tempest_dashboard`.
 
@@ -477,8 +501,10 @@ ways. See [image/README.md](image/README.md) for the full steps.
 <!-- FB Changed (20261229): the Raspberry Pi file name is 0.8.5 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.8.4-linux-arm64.tar.gz`.
 -->
+<!-- FB Changed (20261229): the old Raspberry Pi steps 1 and 2 are kept, commented, for history. The active steps are in the clean list after the history notes.
 1. Download `tempest-dashboard-0.8.5-linux-arm64.tar.gz`.
 2. Install the system libraries and start the app the same way as on Linux:
+-->
    <!-- FB Changed (20261226): the old Raspberry Pi install code block had
    history comments inside it, so Markdown showed them as directions. The old
    block is kept, commented, for history. The new block below holds only the
@@ -578,6 +604,18 @@ ways. See [image/README.md](image/README.md) for the full steps.
    ./tempest_dashboard
    ```
    -->
+<!-- FB Changed (20261229): the old Raspberry Pi code block is kept, commented, for history. The active steps are in the clean list below.
+   ```sh
+   sudo apt-get install libgtk-3-0 libblkid1 liblzma5
+   tar -xzf tempest-dashboard-0.8.5-linux-arm64.tar.gz
+   cd tempest-dashboard-0.8.5-linux-arm64
+   ./tempest_dashboard
+   ```
+-->
+<!-- FB Changed (20261229): added the clean active Raspberry Pi steps in one list after the history notes, so Markdown renders the steps and commands as one list item. These lines are new. -->
+1. Download `tempest-dashboard-0.8.5-linux-arm64.tar.gz`.
+2. Install the system libraries and start the app the same way as on Linux:
+
    ```sh
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
    tar -xzf tempest-dashboard-0.8.5-linux-arm64.tar.gz

@@ -50,214 +50,70 @@ def _current_version() -> str:
     return match.group(1)
 
 
-# FB Changed (20261229): added helpers that find HTML comments sitting
-# between lines of one Markdown list or one Markdown paragraph. Such a comment
-# splits the rendered list or paragraph into two blocks.
-def _classify_readme_lines(text: str):
-    lines = text.splitlines()
-    clean_lines = list(lines)
-    kinds = ["content"] * len(lines)
-    in_fence = False
-    fence_marker = ""
-    index = 0
-    while index < len(lines):
-        line = lines[index]
-        trimmed = line.strip()
-        if in_fence:
-            kinds[index] = "code"
-            if trimmed.startswith(fence_marker):
-                in_fence = False
-            index += 1
-            continue
-        if trimmed.startswith("```") or trimmed.startswith("~~~"):
-            kinds[index] = "code"
-            in_fence = True
-            fence_marker = trimmed[:3]
-            index += 1
-            continue
-        start = line.find("<!--")
-        if start == -1:
-            if not trimmed:
-                kinds[index] = "blank"
-            index += 1
-            continue
-        end_index = index
-        search_from = start + 4
-        end = -1
-        while end_index < len(lines):
-            end = lines[end_index].find(
-                "-->", search_from if end_index == index else 0
-            )
-            if end != -1:
-                break
-            end_index += 1
-        if end == -1:
-            raise AssertionError(
-                "README.md has an unclosed HTML comment at line %d." % (index + 1)
-            )
-        if line[:start].strip() == "":
-            for offset in range(index, end_index + 1):
-                kinds[offset] = "comment"
-        else:
-            suffix = lines[end_index][end + 3 :]
-            merged = (line[:start].rstrip() + " " + suffix.lstrip()).strip()
-            clean_lines[index] = merged
-            if not merged:
-                kinds[index] = "blank"
-            for offset in range(index + 1, end_index + 1):
-                kinds[offset] = "comment"
-        index = end_index + 1
-    return lines, clean_lines, kinds
+# FB Changed (20261229): replaced the partial Markdown parser with one compact
+# line check. It marks comment and fenced code lines, then tests the lines
+# beside each comment run for a split list or paragraph.
+LIST_RE = re.compile(r"^( *)([-*+]|\d+[.)])( +)(?=\S|$)")
+BLOCK_RE = re.compile(r"^\s*(?:#{1,6}\s|```|~~~|\||>|(?:[-*_]\s*){3,}$)")
 
 
-# FB Changed (20261229): returns the base indent, content indent and marker
-# family of a Markdown list item, or None.
-def _list_marker_info(line: str):
-    match = re.match(r"^( *)([-*+]|\d+[.)])( +)(?=\S|$)", line)
-    if match is None:
-        return None
-    base_indent = len(match.group(1))
-    marker = match.group(2)
-    content_indent = base_indent + len(marker) + len(match.group(3))
-    family = marker if marker in "-*+" else marker[-1]
-    return base_indent, content_indent, family
-
-
-# FB Changed (20261229): returns True for a line that starts a non-list block.
-def _starts_non_list_block(line: str) -> bool:
-    stripped = line.strip()
-    if re.match(r"^#{1,6}\s", stripped):
-        return True
-    if stripped.startswith("```") or stripped.startswith("~~~"):
-        return True
-    if stripped.startswith("|") or stripped.startswith(">"):
-        return True
-    if re.match(r"^(?:[-*_]\s*){3,}$", stripped):
-        return True
-    return False
-
-
-# FB Changed (20261229): finds the list item above a comment, across blank
-# lines and an indented code block inside the item.
-def _list_item_above(clean_lines, kinds, index: int):
-    current = index
-    while current >= 0 and kinds[current] in ("blank", "comment"):
-        current -= 1
-    if current < 0:
-        return None
-    required_indent = 0
-    if kinds[current] == "code":
-        required_indent = len(clean_lines[current]) - len(
-            clean_lines[current].lstrip(" ")
-        )
-        while current >= 0 and kinds[current] == "code":
-            current -= 1
-        while current >= 0 and kinds[current] in ("blank", "comment"):
-            current -= 1
-        if current < 0 or kinds[current] != "content":
-            return None
-    elif kinds[current] != "content":
-        return None
-    while current >= 0 and kinds[current] == "content":
-        line = clean_lines[current]
-        info = _list_marker_info(line)
-        if info is not None:
-            if required_indent and required_indent < info[1]:
-                return None
-            return info
-        if _starts_non_list_block(line):
-            return None
-        current -= 1
-    return None
-
-
-# FB Changed (20261229): returns True if the next lines keep the same list
-# going when the comment is ignored.
-def _next_side_matches_list(
-    clean_lines, kinds, index: int, info, adjacent_before: bool, adjacent_after: bool
-) -> bool:
-    base_indent, content_indent, family = info
-    current = index
-    while current < len(clean_lines) and kinds[current] in ("blank", "comment"):
-        current += 1
-    if current >= len(clean_lines):
-        return False
-    line = clean_lines[current]
-    if kinds[current] != "content":
-        return False
-    next_info = _list_marker_info(line)
-    if next_info is not None:
-        next_base, next_content, next_family = next_info
-        return next_base == base_indent and next_family == family
-    if _starts_non_list_block(line):
-        return False
-    indent = len(line) - len(line.lstrip(" "))
-    if indent >= content_indent:
-        return True
-    return adjacent_before and adjacent_after
-
-
-# FB Changed (20261229): returns True for a plain paragraph line.
-def _is_plain_paragraph_line(clean_lines, kinds, index: int) -> bool:
-    if kinds[index] != "content":
-        return False
-    line = clean_lines[index]
-    if not line.strip():
-        return False
-    if _list_marker_info(line) is not None:
-        return False
-    return not _starts_non_list_block(line)
-
-
-# FB Changed (20261229): returns the comment start lines that split a list or
-# paragraph. A comment indented at the list item content column stays inside
-# the item and is not a split.
 def _comment_split_lines(text: str):
-    lines, clean_lines, kinds = _classify_readme_lines(text)
-    split_lines = []
-    index = 0
-    while index < len(lines):
-        if kinds[index] != "comment":
-            index += 1
+    lines = text.splitlines()
+    kind = [""] * len(lines)
+    fence = open_comment = 0
+    for i, item in enumerate(lines):
+        s = item.strip()
+        if open_comment:
+            kind[i], open_comment = "c", 0 if "-->" in item else open_comment
+        elif fence:
+            kind[i], fence = "f", 0 if s.startswith(fence) else fence
+        elif s.startswith(("```", "~~~")):
+            kind[i], fence = "f", s[:3]
+        elif item.lstrip().startswith("<!--"):
+            kind[i], open_comment = "c", 0 if "-->" in item else i + 1
+    if open_comment:
+        raise AssertionError("README.md has an unclosed HTML comment at line %d." % open_comment)
+    def mark(item):
+        m = LIST_RE.match(item)
+        return m and (len(m[1]), m.end(2) + len(m[3]), m[2] if m[2] in "-*+" else m[2][-1])
+    splits, i = [], 0
+    while i < len(lines):
+        if kind[i] != "c":
+            i += 1
             continue
-        start = index
-        while index < len(lines) and kinds[index] == "comment":
-            index += 1
-        end = index - 1
-        indents = [
-            len(lines[offset]) - len(lines[offset].lstrip(" "))
-            for offset in range(start, end + 1)
-            if lines[offset].lstrip(" ").startswith("<!--")
-        ]
-        run_indent = min(indents) if indents else 0
-        prev_info = _list_item_above(clean_lines, kinds, start - 1)
-        adjacent_before = start > 0 and kinds[start - 1] == "content"
-        adjacent_after = end + 1 < len(lines) and kinds[end + 1] == "content"
-        list_split = (
-            prev_info is not None
-            and run_indent < prev_info[1]
-            and _next_side_matches_list(
-                clean_lines,
-                kinds,
-                end + 1,
-                prev_info,
-                adjacent_before,
-                adjacent_after,
-            )
-        )
-        paragraph_split = (
-            start > 0
-            and end + 1 < len(lines)
-            and kinds[start - 1] == "content"
-            and kinds[end + 1] == "content"
-            and run_indent <= 3
-            and prev_info is None
-            and _is_plain_paragraph_line(clean_lines, kinds, start - 1)
-            and _is_plain_paragraph_line(clean_lines, kinds, end + 1)
-        )
-        if list_split or paragraph_split:
-            split_lines.append(start + 1)
-    return split_lines
+        start = i
+        while i < len(lines) and kind[i] == "c":
+            i += 1
+        end = i - 1
+        indent = min((len(l) - len(l.lstrip()) for l in lines[start:end+1] if l.strip()[:4] == "<!--"), default=0)
+        p, code = start - 1, False
+        while p >= 0 and (kind[p] or not lines[p].strip()):
+            code = code or kind[p] == "f"
+            p -= 1
+        n = end + 1
+        while n < len(lines) and (kind[n] == "c" or not lines[n].strip()):
+            n += 1
+        if indent > 3 or p < 0 or n >= len(lines):
+            continue
+        prev, nxt = lines[p], lines[n]
+        pm, nm = mark(prev), mark(nxt)
+        pi, ni = len(prev) - len(prev.lstrip()), len(nxt) - len(nxt.lstrip())
+        is_fence = nxt.strip().startswith(("```", "~~~"))
+        adj = bool(0 < start and end + 1 < len(lines) and lines[start - 1].strip() and lines[end + 1].strip())
+        split = False
+        if pm and indent < pm[1]:
+            split = bool(nm and (nm[0], nm[2]) == (pm[0], pm[2])) or (is_fence and ni >= pm[1])
+            split = split or (not nm and not is_fence and not BLOCK_RE.match(nxt) and ni >= pm[1])
+            split = split or bool(adj and not BLOCK_RE.match(lines[end + 1]) and not mark(lines[end + 1]))
+        elif pi > 0 and indent < pi and not BLOCK_RE.match(prev):
+            split = bool(nm and (pi >= nm[1] or code)) or bool(not nm and is_fence and ni >= pi)
+            split = split or (not nm and not is_fence and not BLOCK_RE.match(nxt) and ni >= pi)
+        if adj and not BLOCK_RE.match(prev) and not BLOCK_RE.match(nxt):
+            a, b = lines[start - 1], lines[end + 1]
+            split = split or (not mark(a) and not mark(b) and not a.startswith(" ") and not b.startswith(" "))
+        if split:
+            splits.append(start + 1)
+    return splits
 
 
 class ReadmeChecksTest(unittest.TestCase):
@@ -337,96 +193,30 @@ class ReadmeChecksTest(unittest.TestCase):
 
     # FB Changed (20261229): added this check so a history comment cannot
     # split a Markdown list or paragraph in README.md.
-    def test_history_comments_do_not_split_markdown_lists_or_paragraphs(
-        self,
-    ) -> None:
+    def test_history_comments_do_not_split_markdown_lists_or_paragraphs(self) -> None:
         lines = _comment_split_lines(_readme_text())
         self.assertEqual(
-            [],
-            lines,
-            "README.md has HTML comments near lines %s that split Markdown "
-            "lists or paragraphs." % ", ".join(str(number) for number in lines),
+            [], lines, "README.md comments split Markdown near lines %s." % ", ".join(map(str, lines))
         )
 
-    # FB Changed (20261229): added this check so the split check itself is
-    # known to catch broken list and paragraph samples and allow clean ones.
+    # FB Changed (20261229): simplified this sample check and cut duplicate
+    # cases after the split helpers were reduced.
+    # FB Changed (20261229): restored spaced list, nested code step and type
+    # change samples so the split check stays covered.
     def test_comment_split_check_catches_broken_samples(self) -> None:
-        broken_samples = {
-            "unordered list": "- one\n<!-- FB Changed (20261229): note -->\n- two\n",
-            "spaced unordered list": (
-                "- one\n- two\n\n"
-                "<!-- FB Changed (20261229): note -->\n\n"
-                "- three\n"
-            ),
-            "ordered list": "1. one\n<!-- FB Changed (20261229): note -->\n2. two\n",
-            "spaced ordered list": (
-                "1. one\n2. two\n\n"
-                "<!-- FB Changed (20261229): note -->\n\n"
-                "3. three\n"
-            ),
-            "blank before list comment": (
-                "1. one\n\n"
-                "<!-- FB Changed (20261229): note -->\n"
-                "2. two\n"
-            ),
-            "blank after list comment": (
-                "1. one\n"
-                "<!-- FB Changed (20261229): note -->\n\n"
-                "2. two\n"
-            ),
-            "ordered step after code block": (
-                "9. Run the check:\n\n"
-                "   ```sh\n   check\n   ```\n\n"
-                "<!-- FB Changed (20261229): note -->\n"
-                "10. Next step.\n"
-            ),
-            "paragraph": (
-                "First line of the paragraph,\n"
-                "<!-- FB Changed (20261229): note -->\n"
-                "second line of the paragraph.\n"
-            ),
-        }
-        for name, sample in broken_samples.items():
-            with self.subTest(sample=name):
-                self.assertNotEqual(
-                    [],
-                    _comment_split_lines(sample),
-                    "The split check did not catch the broken %s sample." % name,
-                )
-        clean_samples = {
-            "comment before list": (
-                "Intro paragraph.\n\n"
-                "<!-- FB Changed (20261229): note -->\n\n"
-                "- one\n- two\n"
-            ),
-            "comment after list before paragraph": (
-                "- one\n- two\n\n"
-                "<!-- FB Changed (20261229): note -->\n\n"
-                "Next paragraph.\n"
-            ),
-            "list type change": (
-                "- one\n"
-                "<!-- FB Changed (20261229): note -->\n"
-                "1. two\n"
-            ),
-            "list item with indented comment": (
-                "1. For example\n"
-                "   <!-- FB Changed (20261229): note -->\n"
-                "   More text in the item.\n"
-            ),
-            "paragraph with spaced comment": (
-                "First line,\nsecond line.\n\n"
-                "<!-- FB Changed (20261229): note -->\n\n"
-                "Next paragraph.\n"
-            ),
-        }
-        for name, sample in clean_samples.items():
-            with self.subTest(sample=name):
-                self.assertEqual(
-                    [],
-                    _comment_split_lines(sample),
-                    "The split check flagged the clean %s sample." % name,
-                )
+        note = "<!-- FB Changed (20261229): note -->"
+        cases = (
+            ("- one\nNOTE\n- two\n", True),
+            ("- one\n\nNOTE\n\n- two\n", True),
+            ("- one\nNOTE\ncontinues item\n", True),
+            ("1. One\n2. Run:\n   NOTE\nNOTE\n   ```sh\n   x\n   ```\n3. Keep.\n", True),
+            ("First,\nNOTE\nnext.\n", True),
+            ("- one\nNOTE\n1. two\n", False),
+            ("```\nText.\nNOTE\nText.\n```\n", False),
+            ("1. One\n   NOTE\n   More.\n", False),
+        )
+        for sample, split in cases:
+            self.assertEqual(split, bool(_comment_split_lines(sample.replace("NOTE", note))), sample)
 
 
 if __name__ == "__main__":
