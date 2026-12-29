@@ -16,6 +16,10 @@ import 'dart:io';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+// FB Changed (20261229): the window X test gets the screen WindowListener and
+// calls its close callback, the same callback the window manager uses for the
+// window X button. This import is new.
+import 'package:window_manager/window_manager.dart';
 // FB Changed (20261224): the started marker test checks that the marker holds
 // the running appVersion.
 import 'package:tempest_dashboard/core/app_info.dart';
@@ -1125,6 +1129,54 @@ void main() {
     expect(find.byKey(const Key('update-helper-close')), findsOneWidget);
     expect(find.byKey(const Key('update-helper-retry')), findsOneWidget);
     expect(find.byKey(const Key('update-helper-cancel')), findsNothing);
+  });
+
+  // FB Changed (20261229): closing the installer window with the X button
+  // while a slow download runs cancels it like the Cancel button and shows the
+  // cancelled panel without closing the installer. This test is new.
+  testWidgets('the installer window X cancels a slow download',
+      (WidgetTester tester) async {
+    final token = UpdateInstallCancelToken();
+    final cancelled = Completer<void>();
+    token.addListener(() {
+      if (!cancelled.isCompleted) {
+        cancelled.complete();
+      }
+    });
+    var closed = false;
+    await tester.pumpWidget(
+      UpdateHelperApp(
+        jobPath: 'job.json',
+        cancelToken: token,
+        finishDelay: Duration.zero,
+        minimumVisibleDuration: const Duration(minutes: 5),
+        closeApp: () => closed = true,
+        runJob: (path, onStage) async {
+          onStage(UpdateApplyStage.downloading, fraction: 0.2);
+          await cancelled.future;
+          throw const UpdateInstallCancelled();
+        },
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Downloading the new version… 20%'), findsOneWidget);
+    expect(find.byKey(const Key('update-helper-cancel')), findsOneWidget);
+    // FB Changed (20261229): call the same close callback that the window
+    // manager sends when the user presses the window X button. These lines are
+    // new.
+    final listener =
+        tester.state(find.byType(UpdateHelperScreen)) as WindowListener;
+    listener.onWindowClose();
+    await tester.pump();
+    expect(token.isCancelled, isTrue);
+    expect(
+      find.text('The update was cancelled. The old version is still in use.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('update-helper-close')), findsOneWidget);
+    expect(find.byKey(const Key('update-helper-retry')), findsOneWidget);
+    expect(find.byKey(const Key('update-helper-cancel')), findsNothing);
+    expect(closed, isFalse);
   });
 
   // FB Changed (20261229): choosing Close after a cancel opens the old
