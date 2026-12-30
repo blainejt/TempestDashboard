@@ -21,6 +21,9 @@ It never includes the WeatherFlow token, the OpenAQ key, the station number, you
 
 When the app hits an error, it saves a local error report on this device in `userdata/reports`. The report holds the error text, the stack trace, the app facts and recent log lines.
 
+<!-- FB Changed (20261230): the saved error report now includes the masked Data status summary. -->
+A saved error report also includes the masked **Data status** summary.
+
 Settings shows the saved error at the top with **Open report** and **Delete**. **Open report** fills the report window as a **Bug** with the error text and the recent log lines; you can edit all of it before you post. The app keeps at most 20 saved reports and removes the oldest. Nothing is sent until you press **Open GitHub issue** and then submit the issue on GitHub.
 
 If the browser does not open, the window shows a message and you can press **Copy report**. If the web link is too long, the app opens the new issue page, copies the report and asks you to paste it.
