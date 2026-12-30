@@ -232,7 +232,10 @@ The local radar tile and its large view show an alert badge with the number of a
 -->
 The local radar tile and its large view show an alert badge with the number of alerts in the radar view and at the set point. Press the badge to open the alert details when one alert is shown, or the alert list when more than one alert is shown. The list groups alerts by kind, says if each alert is at the set point or in the radar view, and shows the distance from the set point for an alert that is away from it. **Show on map** closes the list and highlights the alert on the radar; **Clear highlight** removes the highlight. An alert with no map area is marked at the set point. If alert areas overlap where you press, a short list lets you pick the alert.
 
+<!-- FB Changed (20261230): alert areas are outlines only now, and the legend moved off the radar into the space with the frame time and last update. The old paragraph is kept, commented, for history.
 Warning outlines are solid, watch outlines are dashed, and advisory, statement and other outlines are short dashes, so the lines do not depend on color alone. A short legend on the radar names the line patterns. The alert ticker and the alert lists drop an alert at its end time.
+-->
+Alert areas are outlines only, with no fill, so the radar data stays clear. Warning outlines are solid, watch outlines are dashed, and advisory, statement and other outlines are short dashes, so the lines do not depend on color alone. A short legend beside the frame time and last update names the colors and line patterns, so it never covers the radar. The alert ticker and the alert lists drop an alert at its end time.
 
 ## Data status
 
