@@ -41,6 +41,9 @@ FB Changed (20261224): added the footer config error row.
 | A saved error report shows at the top of Settings. | Press **Open report** to read or edit it and post it as a bug, or **Delete** to remove it. Nothing is sent until you press **Open GitHub issue** and submit the issue on GitHub. See [Report a problem or idea](Report-a-problem.html). |
 | Another problem. | Open `logs/tempest_dashboard.log` in the config folder. Tokens are not written there. |
 -->
+
+<!-- FB Changed (20261230): added a blank line and this note after the old troubleshooting table comment and before the active table. Without a blank line after the HTML comment, kramdown does not parse the table, so Jekyll showed the table as plain text. This block is new. -->
+
 | What you see | What to do |
 | --- | --- |
 | Banner: "Add a weather station in Settings, or set a location on each tile." | Add a weather station account in **Weather stations**, or set the location on the tiles that need one, then press **Save and close**. |

@@ -46,6 +46,9 @@ bash install-pi-apps.sh
 | Raspberry Pi | `tempest-dashboard-0.6.1-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
 | Android | `tempest-dashboard-0.6.1-android.apk` | Android 7.0 (API level 24) or newer |
 -->
+
+<!-- FB Changed (20261230): added a blank line and this note after the old download table comment and before the active table. Without a blank line after the HTML comment, kramdown does not parse the table, so Jekyll showed the table as plain text. This block is new. -->
+
 | Platform | File | Runs on |
 | --- | --- | --- |
 | Windows | `tempest-dashboard-{{ site.data.release.version }}-windows-x64.zip` | Windows 10 or 11, 64-bit |
