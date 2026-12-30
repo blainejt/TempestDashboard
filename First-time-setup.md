@@ -191,6 +191,9 @@ On Windows and Linux, older versions saved their files in a shared per-user fold
 | `secrets/` | `weatherflow.token` and `openaq.key`. |
 | `logs/` | `tempest_dashboard.log`. |
 -->
+
+<!-- FB Changed (20261230): added a blank line and this note after the old file table comment and before the active table. Without a blank line after the HTML comment, kramdown does not parse the table, so Jekyll showed the table as plain text. This block is new. -->
+
 | Item | Contents |
 | --- | --- |
 | `profile.json` | Saved settings: station number, units, time format, theme, layout and more. |
