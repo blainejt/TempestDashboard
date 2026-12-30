@@ -854,12 +854,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 //   'for USA locations. Off shows the radar without alert '
                 //   'areas.',
                 // ),
+                // FB Changed (20261230): alert areas are outlines only now,
+                // so the subtitle says the slider sets how strong the outline
+                // colors look. The old lines are kept, commented, for history.
+                // subtitle: const Text(
+                //   'On draws NWS alert areas over the local radar for USA '
+                //   'locations and shows an alert count badge. The switches '
+                //   'below pick the warning layer or the watches and advisories '
+                //   'layer, and the slider sets how solid the areas look. Off '
+                //   'shows the radar without alert areas or the badge.',
+                // ),
                 subtitle: const Text(
-                  'On draws NWS alert areas over the local radar for USA '
-                  'locations and shows an alert count badge. The switches '
-                  'below pick the warning layer or the watches and advisories '
-                  'layer, and the slider sets how solid the areas look. Off '
-                  'shows the radar without alert areas or the badge.',
+                  'On draws NWS alert areas as outlines over the local radar '
+                  'for USA locations and shows an alert count badge. The '
+                  'switches below pick the warning layer or the watches and '
+                  'advisories layer, and the slider sets how strong the '
+                  'outline colors look. Off shows the radar without alert '
+                  'areas or the badge.',
                 ),
                 value: _showLocalRadarAlerts,
                 onChanged: (value) =>

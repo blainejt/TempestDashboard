@@ -9534,17 +9534,22 @@ class _ImageTileState extends State<_ImageTile> {
     // FB Changed (20261228): the NWS alert overlay images use the layer's own
     // colors and sit over the local radar map when the setting is on.
     final showRadarAlerts = widget.controller.profile.showLocalRadarAlerts;
-    // FB Changed (20261228): each alert layer follows its own switch, and the
-    // opacity slider sets how solid both layers look. The old line checked
-    // only the master switch and drew both layers at full opacity. It is kept,
-    // commented, for history.
-    // final warningImage = !showRadarAlerts || widget.warnings == null
-    final showRadarWarnings =
-        showRadarAlerts &&
-        widget.controller.profile.showLocalRadarAlertWarnings;
-    final showRadarHazards =
-        showRadarAlerts &&
-        widget.controller.profile.showLocalRadarAlertHazards;
+    // FB Changed (20261230): the NWS raster alert layer images fill their
+    // areas with a 60% colour, which hides the radar data. They are no longer
+    // built or painted. The alert areas paint as vector outlines only, with
+    // point markers for alerts without a polygon. The old switch and image
+    // lines are kept, commented, for history.
+    // // FB Changed (20261228): each alert layer follows its own switch, and the
+    // // opacity slider sets how solid both layers look. The old line checked
+    // // only the master switch and drew both layers at full opacity. It is kept,
+    // // commented, for history.
+    // // final warningImage = !showRadarAlerts || widget.warnings == null
+    // final showRadarWarnings =
+    //     showRadarAlerts &&
+    //     widget.controller.profile.showLocalRadarAlertWarnings;
+    // final showRadarHazards =
+    //     showRadarAlerts &&
+    //     widget.controller.profile.showLocalRadarAlertHazards;
     // FB Changed (20261228): the clamp now uses the shared profile limits, so
     // the tile, the slider and the saved value cannot drift apart. The old
     // lines are kept, commented, for history.
@@ -9554,27 +9559,27 @@ class _ImageTileState extends State<_ImageTile> {
     final radarAlertOpacity = widget.controller.profile.localRadarAlertOpacity
         .clamp(localRadarAlertMinOpacity, localRadarAlertMaxOpacity)
         .toDouble();
-    final warningImage = !showRadarWarnings || widget.warnings == null
-        ? null
-        : Image.memory(
-            widget.warnings!.bytes,
-            key: const ValueKey<String>('local-radar-alerts-warnings'),
-            fit: BoxFit.fill,
-            gaplessPlayback: true,
-            errorBuilder: (context, error, stack) => const SizedBox.shrink(),
-          );
-    // FB Changed (20261228): the hazards layer follows its own switch. The old
-    // line is kept, commented, for history.
-    // final hazardImage = !showRadarAlerts || widget.hazards == null
-    final hazardImage = !showRadarHazards || widget.hazards == null
-        ? null
-        : Image.memory(
-            widget.hazards!.bytes,
-            key: const ValueKey<String>('local-radar-alerts-hazards'),
-            fit: BoxFit.fill,
-            gaplessPlayback: true,
-            errorBuilder: (context, error, stack) => const SizedBox.shrink(),
-          );
+    // final warningImage = !showRadarWarnings || widget.warnings == null
+    //     ? null
+    //     : Image.memory(
+    //         widget.warnings!.bytes,
+    //         key: const ValueKey<String>('local-radar-alerts-warnings'),
+    //         fit: BoxFit.fill,
+    //         gaplessPlayback: true,
+    //         errorBuilder: (context, error, stack) => const SizedBox.shrink(),
+    //       );
+    // // FB Changed (20261228): the hazards layer follows its own switch. The old
+    // // line is kept, commented, for history.
+    // // final hazardImage = !showRadarAlerts || widget.hazards == null
+    // final hazardImage = !showRadarHazards || widget.hazards == null
+    //     ? null
+    //     : Image.memory(
+    //         widget.hazards!.bytes,
+    //         key: const ValueKey<String>('local-radar-alerts-hazards'),
+    //         fit: BoxFit.fill,
+    //         gaplessPlayback: true,
+    //         errorBuilder: (context, error, stack) => const SizedBox.shrink(),
+    //       );
     // FB Changed (20261228): both alert layers now draw at the saved opacity.
     // The old block drew them at full opacity. It is kept, commented, for
     // history.
@@ -9671,14 +9676,45 @@ class _ImageTileState extends State<_ImageTile> {
               ),
             ),
           );
-    // FB Changed (20261230): the overlay also shows point alert markers, so
-    // an alert without a polygon stays visible. The old condition lines above
-    // are kept, commented, for history.
+    // FB Changed (20261230): the overlay paints only the vector alert outlines
+    // and point markers now. The raster alert layers are gone, so no alert
+    // area has a fill. The old condition and child lines are kept, commented,
+    // for history.
+    // final alertOverlay =
+    //     warningImage == null &&
+    //         hazardImage == null &&
+    //         alertAreas == null &&
+    //         alertPointMarkers == null
+    //     ? null
+    //     : Opacity(
+    //         // FB Changed (20261228): the key lets tests read the overlay
+    //         // opacity on the tile and in the large view.
+    //         key: const ValueKey<String>('local-radar-alerts-opacity'),
+    //         opacity: radarAlertOpacity,
+    //         child: IgnorePointer(
+    //           child: Stack(
+    //             fit: StackFit.expand,
+    //             children: <Widget>[
+    //               // FB Changed (20261230): one alert look at a time. When the
+    //               // vector alert areas paint, the NWS raster alert layers are
+    //               // not drawn too, so outlines and fills are not doubled. The
+    //               // point alert markers paint with the vector areas or the
+    //               // raster fallback, so an alert the badge counts never drops
+    //               // off the map. The old child lines above are kept, commented,
+    //               // for history.
+    //               if (alertAreas != null)
+    //                 alertAreas
+    //               else ...<Widget>[
+    //                 if (hazardImage != null) hazardImage,
+    //                 if (warningImage != null) warningImage,
+    //               ],
+    //               if (alertPointMarkers != null) alertPointMarkers,
+    //             ],
+    //           ),
+    //         ),
+    //       );
     final alertOverlay =
-        warningImage == null &&
-            hazardImage == null &&
-            alertAreas == null &&
-            alertPointMarkers == null
+        alertAreas == null && alertPointMarkers == null
         ? null
         : Opacity(
             // FB Changed (20261228): the key lets tests read the overlay
@@ -9689,19 +9725,7 @@ class _ImageTileState extends State<_ImageTile> {
               child: Stack(
                 fit: StackFit.expand,
                 children: <Widget>[
-                  // FB Changed (20261230): one alert look at a time. When the
-                  // vector alert areas paint, the NWS raster alert layers are
-                  // not drawn too, so outlines and fills are not doubled. The
-                  // point alert markers paint with the vector areas or the
-                  // raster fallback, so an alert the badge counts never drops
-                  // off the map. The old child lines above are kept, commented,
-                  // for history.
-                  if (alertAreas != null)
-                    alertAreas
-                  else ...<Widget>[
-                    if (hazardImage != null) hazardImage,
-                    if (warningImage != null) warningImage,
-                  ],
+                  if (alertAreas != null) alertAreas,
                   if (alertPointMarkers != null) alertPointMarkers,
                 ],
               ),
@@ -9727,15 +9751,32 @@ class _ImageTileState extends State<_ImageTile> {
             ),
           )
         : null;
-    // FB Changed (20261230): the legend shows when any alert layer, vector
-    // alert area or point alert marker paints on the local radar map.
+    // FB Changed (20261230): the legend shows when a vector alert outline or
+    // a point alert marker paints on the local radar map. The raster layers
+    // are no longer painted, so they no longer show the legend. The old lines
+    // are kept, commented, for history.
+    // final showAlertLegend =
+    //     widget.overlayKind == _ImageOverlayKind.localRadar &&
+    //     showRadarAlerts &&
+    //     (warningImage != null ||
+    //         hazardImage != null ||
+    //         alertAreas != null ||
+    //         alertPointMarkers != null);
+    // FB Changed (20261230): the legend now also shows when the alert overlay
+    // is on and an enabled NWS alert layer has loaded a frame, even when no
+    // alert is active now, so a clear day still shows the moved legend beside
+    // the frame and update times. The old condition lines are kept, commented,
+    // for history.
+    // final showAlertLegend =
+    //     widget.overlayKind == _ImageOverlayKind.localRadar &&
+    //     showRadarAlerts &&
+    //     (alertAreas != null || alertPointMarkers != null);
     final showAlertLegend =
         widget.overlayKind == _ImageOverlayKind.localRadar &&
         showRadarAlerts &&
-        (warningImage != null ||
-            hazardImage != null ||
-            alertAreas != null ||
-            alertPointMarkers != null);
+        (alertAreas != null ||
+            alertPointMarkers != null ||
+            widget.controller.localRadarAlertLegendShown(widget.location));
     // FB Changed (20261213): roads first, then the state lines on top.
     // FB Changed (20261221): the county lines sit between the roads and the
     // state lines. The old block is kept, commented, for history.
@@ -9994,18 +10035,21 @@ class _ImageTileState extends State<_ImageTile> {
         // radar view.
         if (alertBadge != null)
           Positioned(top: 6, left: 6, child: alertBadge),
-        // FB Changed (20261230): the compact legend sits outside the alert
-        // overlay opacity, so its text keeps full contrast at any opacity.
-        // It is the last child and ignores pointers, so map taps pass through.
-        // These lines are new.
-        if (showAlertLegend)
-          Positioned(
-            top: 44,
-            left: 6,
-            child: IgnorePointer(
-              child: _LocalRadarAlertLegend(opacity: radarAlertOpacity),
-            ),
-          ),
+        // FB Changed (20261230): the legend moved off the radar into the time
+        // rail beside the frame and update times, so it no longer covers the
+        // radar data. The old position lines are kept, commented, for history.
+        // // FB Changed (20261230): the compact legend sits outside the alert
+        // // overlay opacity, so its text keeps full contrast at any opacity.
+        // // It is the last child and ignores pointers, so map taps pass through.
+        // // These lines are new.
+        // if (showAlertLegend)
+        //   Positioned(
+        //     top: 44,
+        //     left: 6,
+        //     child: IgnorePointer(
+        //       child: _LocalRadarAlertLegend(opacity: radarAlertOpacity),
+        //     ),
+        //   ),
         // FB Changed (20261230): a highlighted area picked from the alert list
         // stays highlighted until this button clears it. These lines are new.
         if (_highlightedAlert != null &&
@@ -10047,6 +10091,12 @@ class _ImageTileState extends State<_ImageTile> {
     // image. They stay visible when the image is dark or busy. A very narrow
     // tile has no room for a 94 px rail, so the same lines sit over the bottom
     // left corner instead of making the image zero width.
+    // FB Changed (20261230): the alert colour legend now sits with the frame
+    // and update times in that same space, never on the radar image. The wide
+    // tile puts it in the left rail below the times. The narrow tile puts the
+    // times and a short horizontal legend in a footer below the radar. The old
+    // stack and rail lines are kept, commented, for history.
+    /*
     final content = LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < 260) {
@@ -10096,6 +10146,165 @@ class _ImageTileState extends State<_ImageTile> {
                       height: 1.4,
                       color: Colors.white70,
                     ),
+                  ),
+                ),
+              ),
+            ),
+            Expanded(child: imageContent),
+          ],
+        );
+      },
+    );
+    */
+    // FB Changed (20261230): the new time rail and footer layout applies to
+    // the local radar tile only, so radar and satellite tiles keep their old
+    // time placement. This line is new.
+    final isLocalRadar = widget.overlayKind == _ImageOverlayKind.localRadar;
+    final content = LayoutBuilder(
+      builder: (context, constraints) {
+        // FB Changed (20261230): non local radar image tiles keep the old time
+        // layout from before this change. These lines are new.
+        if (!isLocalRadar) {
+          if (constraints.maxWidth < 260) {
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                imageContent,
+                Positioned(
+                  left: 0,
+                  bottom: 0,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 2,
+                    ),
+                    color: Colors.black.withValues(alpha: 0.55),
+                    child: Text(
+                      _fetchLine(frame.time),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 8,
+                        height: 1.3,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: 94,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 6, right: 6),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      _fetchLine(frame.time),
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 9,
+                        height: 1.4,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(child: imageContent),
+            ],
+          );
+        }
+        if (constraints.maxWidth < 260) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: imageContent),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: constraints.maxHeight * 0.55,
+                ),
+                child: Container(
+                  key: const ValueKey<String>('local-radar-time-rail'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 3,
+                  ),
+                  color: Colors.black.withValues(alpha: 0.55),
+                  child: SingleChildScrollView(
+                    primary: false,
+                    // FB Changed (20261230): SingleChildScrollView has no
+                    // scrollbars parameter, so the old line is kept, commented,
+                    // for history.
+                    // scrollbars: false,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _fetchLine(frame.time),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 9,
+                            height: 1.3,
+                            color: Colors.white70,
+                          ),
+                        ),
+                        if (showAlertLegend) ...[
+                          const SizedBox(height: 4),
+                          _LocalRadarAlertLegend(
+                            opacity: radarAlertOpacity,
+                            horizontal: true,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              key: const ValueKey<String>('local-radar-time-rail'),
+              width: 94,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 6, right: 6),
+                child: SingleChildScrollView(
+                  primary: false,
+                  // FB Changed (20261230): SingleChildScrollView has no
+                  // scrollbars parameter, so the old line is kept, commented,
+                  // for history.
+                  // scrollbars: false,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(height: 2),
+                      Text(
+                        _fetchLine(frame.time),
+                        maxLines: 4,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 9,
+                          height: 1.4,
+                          color: Colors.white70,
+                        ),
+                      ),
+                      if (showAlertLegend) ...[
+                        const SizedBox(height: 6),
+                        _LocalRadarAlertLegend(opacity: radarAlertOpacity),
+                      ],
+                    ],
                   ),
                 ),
               ),
@@ -11074,12 +11283,20 @@ class _LocalRadarAlertPointsPainter extends CustomPainter {
       oldDelegate.bounds.north != bounds.north;
 }
 
-// FB Changed (20261230): paints every loaded local radar alert area as a fill
-// and a bright outline in the legend colour for its kind. This keeps the alert
-// FB Changed (20261230): paints every loaded local radar alert area as a fill
-// and a bright outline in the legend colour for its kind. This keeps the alert
-// areas visible on the radar map even when the NWS raster layer image is
-// missing, empty or does not include an alert. This class is new.
+// FB Changed (20261230): the old comment said the areas paint as a fill and an
+// outline. The areas are now outline only, so the radar data stays clear. The
+// old lines are kept, commented, for history.
+// // FB Changed (20261230): paints every loaded local radar alert area as a fill
+// // and a bright outline in the legend colour for its kind. This keeps the alert
+// // FB Changed (20261230): paints every loaded local radar alert area as a fill
+// // and a bright outline in the legend colour for its kind. This keeps the alert
+// // areas visible on the radar map even when the NWS raster layer image is
+// // missing, empty or does not include an alert. This class is new.
+// FB Changed (20261230): paints every loaded local radar alert area as an
+// outline in the legend colour and kind pattern, with no fill, so the radar
+// data stays clear under the area. This keeps the alert areas visible on the
+// radar map even when the NWS raster layer image is missing, empty or does not
+// include an alert. This class is new.
 class _LocalRadarAlertAreasPainter extends CustomPainter {
   _LocalRadarAlertAreasPainter({required this.alerts, required this.bounds});
 
@@ -11150,16 +11367,22 @@ class _LocalRadarAlertAreasPainter extends CustomPainter {
       return;
     }
     canvas.save();
+    // FB Changed (20261230): the draw body now runs in a try/catch/finally, so
+    // a bad area is logged and the canvas is always restored. This line is new.
+    try {
     canvas.clipRect(Offset.zero & size);
     for (final alert in alerts) {
       final colour = alertKindColor(alert.kind);
-      final fill = Paint()
-        ..style = PaintingStyle.fill
-        // FB Changed (20261230): a lighter fill keeps the radar image under the
-        // alert colour readable. The old alpha line is kept, commented, for
-        // history.
-        // ..color = colour.withValues(alpha: 0.26);
-        ..color = colour.withValues(alpha: 0.16);
+      // FB Changed (20261230): the alert area is now outline only, with no
+      // fill, so the alert colour never hides the radar data. The old fill
+      // lines are kept, commented, for history.
+      // final fill = Paint()
+      //   ..style = PaintingStyle.fill
+      //   // FB Changed (20261230): a lighter fill keeps the radar image under the
+      //   // alert colour readable. The old alpha line is kept, commented, for
+      //   // history.
+      //   // ..color = colour.withValues(alpha: 0.26);
+      //   ..color = colour.withValues(alpha: 0.16);
       final edge = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 3.2
@@ -11175,7 +11398,9 @@ class _LocalRadarAlertAreasPainter extends CustomPainter {
         if (path == null) {
           continue;
         }
-        canvas.drawPath(path, fill);
+        // FB Changed (20261230): the alert area is outline only, so the fill
+        // draw line is gone. The old line is kept, commented, for history.
+        // canvas.drawPath(path, fill);
         // FB Changed (20261230): the outline now uses a kind pattern as a
         // second cue beyond colour. The old solid draw lines are kept,
         // commented, for history.
@@ -11184,7 +11409,14 @@ class _LocalRadarAlertAreasPainter extends CustomPainter {
         _drawLocalRadarAlertOutline(canvas, path, alert.kind, edge, stroke);
       }
     }
-    canvas.restore();
+    // FB Changed (20261230): the old restore line is kept, commented, for
+    // history, and the restore now runs in the finally block below.
+    // canvas.restore();
+    } catch (error) {
+      AppLog.instance.warn('Local radar alert area paint failed: $error');
+    } finally {
+      canvas.restore();
+    }
   }
 
   @override
@@ -11196,8 +11428,13 @@ class _LocalRadarAlertAreasPainter extends CustomPainter {
       oldDelegate.bounds.north != bounds.north;
 }
 
-// FB Changed (20261230): draws the tapped alert area as a bright outline and
-// a light fill on the local radar map. This class is new.
+// FB Changed (20261230): the old comment said the highlight has a light fill.
+// The highlight is now outline only, so the radar data stays clear. The old
+// lines are kept, commented, for history.
+// // FB Changed (20261230): draws the tapped alert area as a bright outline and
+// // a light fill on the local radar map. This class is new.
+// FB Changed (20261230): draws the tapped alert area as a bright outline with
+// no fill on the local radar map. This class is new.
 class _AlertAreaPainter extends CustomPainter {
   _AlertAreaPainter({
     required this.alert,
@@ -11264,9 +11501,15 @@ class _AlertAreaPainter extends CustomPainter {
     */
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    final fill = Paint()
-      ..style = PaintingStyle.fill
-      ..color = colour.withValues(alpha: 0.20);
+    // FB Changed (20261230): the draw body now runs in a try/catch/finally, so
+    // a bad area is logged and the canvas is always restored. This line is new.
+    try {
+    // FB Changed (20261230): the tapped alert highlight is now outline only,
+    // with no fill, so it never hides the radar data. The old fill lines are
+    // kept, commented, for history.
+    // final fill = Paint()
+    //   ..style = PaintingStyle.fill
+    //   ..color = colour.withValues(alpha: 0.20);
     final edge = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 4.2
@@ -11282,11 +11525,21 @@ class _AlertAreaPainter extends CustomPainter {
       if (path == null) {
         continue;
       }
-      canvas.drawPath(path, fill);
+      // FB Changed (20261230): the tapped alert highlight is outline only, so
+      // the fill draw line is gone. The old line is kept, commented, for
+      // history.
+      // canvas.drawPath(path, fill);
       canvas.drawPath(path, edge);
       canvas.drawPath(path, stroke);
     }
-    canvas.restore();
+    // FB Changed (20261230): the old restore line is kept, commented, for
+    // history, and the restore now runs in the finally block below.
+    // canvas.restore();
+    } catch (error) {
+      AppLog.instance.warn('Local radar alert highlight paint failed: $error');
+    } finally {
+      canvas.restore();
+    }
   }
 
   @override
@@ -11299,6 +11552,11 @@ class _AlertAreaPainter extends CustomPainter {
       oldDelegate.bounds.north != bounds.north;
 }
 
+// FB Changed (20261230): the old legend class is kept, commented, for history.
+// The new legend sits in the time rail beside the frame and update times and
+// uses a compact vertical list that fits the rail, with a horizontal form for
+// the narrow tile footer below the map. This class is new.
+/*
 // FB Changed (20261230): a compact legend for the local radar alert layers.
 // It names both layers, explains each colour with visible text and one screen
 // reader label, and sits on an opaque dark card outside the alert overlay
@@ -11442,6 +11700,183 @@ class _LocalRadarAlertLegend extends StatelessWidget {
     );
   }
 }
+*/
+class _LocalRadarAlertLegend extends StatelessWidget {
+  const _LocalRadarAlertLegend({
+    required this.opacity,
+    this.horizontal = false,
+  });
+
+  final double opacity;
+  // FB Changed (20261230): true lays the legend out as a short horizontal
+  // block for the narrow tile footer below the map. This field is new.
+  final bool horizontal;
+
+  static const Color _background = Color(0xD9000000);
+  static const Color _primaryText = Color(0xFFFFFFFF);
+  static const Color _detailText = Color(0xFFE6EDF5);
+
+  Widget _swatch(Color colour) => Container(
+    width: 9,
+    height: 9,
+    margin: const EdgeInsets.only(right: 3),
+    decoration: BoxDecoration(
+      color: colour,
+      borderRadius: BorderRadius.circular(2),
+      border: Border.all(color: Colors.white.withValues(alpha: 0.65)),
+    ),
+  );
+
+  // FB Changed (20261230): one colour swatch with its kind name. This helper
+  // is new.
+  Widget _item(WeatherAlertKind kind, String label) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: <Widget>[
+      _swatch(alertKindColor(kind)),
+      // FB Changed (20261230): the label is now flexible with an ellipsis, so
+      // the narrow rail or a large text size never overflows. The old Text
+      // lines are kept, commented, for history.
+      // Text(
+      //   label,
+      //   maxLines: 1,
+      //   softWrap: false,
+      //   style: const TextStyle(
+      //     fontSize: 10,
+      //     fontWeight: FontWeight.w600,
+      //     color: _primaryText,
+      //   ),
+      // ),
+      Flexible(
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          softWrap: false,
+          style: const TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w600,
+            color: _primaryText,
+          ),
+        ),
+      ),
+    ],
+  );
+
+  // FB Changed (20261230): the old comment said the rail is 82 px wide. The
+  // rail is 94 px wide with 68 px of content room. The old lines are kept,
+  // commented, for history.
+  // // FB Changed (20261230): the vertical legend for the 82 px wide time rail.
+  // // It lists the colour for each kind and the line pattern for each kind, and
+  // // fits beside the two time lines. This helper is new.
+  // FB Changed (20261230): the vertical legend for the narrow time rail. It
+  // lists the colour for each kind and the line pattern for each kind, and
+  // fits beside the two time lines. This helper is new.
+  Widget _vertical() => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: <Widget>[
+      const Text(
+        'Radar alerts',
+        style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
+          color: _primaryText,
+        ),
+      ),
+      const SizedBox(height: 3),
+      _item(WeatherAlertKind.warning, 'Warning'),
+      const Padding(
+        padding: EdgeInsets.only(left: 12, top: 1),
+        child: Text(
+          'Tornado, severe storm, flash flood, snow squall',
+          style: TextStyle(fontSize: 8.5, height: 1.2, color: _detailText),
+        ),
+      ),
+      const SizedBox(height: 2),
+      _item(WeatherAlertKind.watch, 'Watch'),
+      const SizedBox(height: 1),
+      _item(WeatherAlertKind.advisory, 'Advisory'),
+      const SizedBox(height: 1),
+      _item(WeatherAlertKind.statement, 'Statement'),
+      const SizedBox(height: 1),
+      _item(WeatherAlertKind.other, 'Other'),
+      const SizedBox(height: 3),
+      const Text(
+        'Outline: solid warning, dashed watch, short dash other',
+        style: TextStyle(fontSize: 8.5, height: 1.2, color: _detailText),
+      ),
+    ],
+  );
+
+  // FB Changed (20261230): the horizontal legend for the narrow tile footer
+  // below the map. This helper is new.
+  Widget _horizontal() => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: <Widget>[
+      Wrap(
+        spacing: 8,
+        runSpacing: 2,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: <Widget>[
+          _item(WeatherAlertKind.warning, 'Warning'),
+          _item(WeatherAlertKind.watch, 'Watch'),
+          _item(WeatherAlertKind.advisory, 'Advisory'),
+          _item(WeatherAlertKind.statement, 'Statement'),
+          _item(WeatherAlertKind.other, 'Other'),
+        ],
+      ),
+      const SizedBox(height: 2),
+      const Text(
+        'Outline: solid warning, dashed watch, short dash other',
+        style: TextStyle(fontSize: 8.5, height: 1.2, color: _detailText),
+      ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final percent = (opacity.clamp(0.1, 1.0) * 100).round();
+    // FB Changed (20261230): the screen reader label now gives the colour and
+    // kind list and the outline patterns without the old layer names. The old
+    // label lines are kept, commented, for history.
+    // final label =
+    //     'Radar alert legend. Short-fuse warnings layer uses red for tornado, '
+    //     'severe thunderstorm, flash flood and snow squall warnings. Watches '
+    //     'and advisories layer uses amber for watches, green for advisories, '
+    //     'blue for statements and grey for other alerts. Outlines are solid for '
+    //     'warnings, dashed for watches and short dashes for the other kinds. '
+    //     'Alert overlay opacity $percent percent.';
+    final label =
+        'Radar alert legend. Red is a warning for tornado, severe storm, '
+        'flash flood or snow squall. Amber is a watch, green is an advisory, '
+        'blue is a statement and grey is another alert. Outlines are solid for '
+        'warnings, dashed for watches and short dashes for the other kinds. '
+        'Alert overlay opacity $percent percent.';
+    return Semantics(
+      container: true,
+      label: label,
+      child: ExcludeSemantics(
+        child: Container(
+          key: const ValueKey<String>('local-radar-alerts-legend'),
+          // FB Changed (20261230): the legend now stretches across the time
+          // rail instead of a fixed 216 px card on the map. The old width line
+          // is kept, commented, for history.
+          // width: 216,
+          width: horizontal ? null : double.infinity,
+          padding: const EdgeInsets.fromLTRB(6, 5, 6, 6),
+          decoration: BoxDecoration(
+            color: _background,
+            borderRadius: BorderRadius.circular(5),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.45)),
+          ),
+          child: horizontal ? _horizontal() : _vertical(),
+        ),
+      ),
+    );
+  }
+}
+
 
 // FB Changed (20261230): the choice dialog shown when several local radar alert
 // areas overlap the tap point. Each row keeps a stable key, and a tap returns

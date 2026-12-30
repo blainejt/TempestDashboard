@@ -527,7 +527,12 @@ class HealthRegistry extends ChangeNotifier {
     final sameCause =
         item.liveSocketError &&
         item.state == HealthState.error &&
-        item.message == message;
+        // FB Changed (20261230): the old last condition line is kept,
+        // commented, for history. The new condition lines below also end the
+        // check while a retry runs, so the retry result is written.
+        // item.message == message;
+        item.message == message &&
+        !item.retrying;
     if (sameCause) {
       return;
     }
@@ -535,6 +540,9 @@ class HealthRegistry extends ChangeNotifier {
       ..liveSocketError = true
       ..state = HealthState.error
       ..message = message;
+    // FB Changed (20261230): a socket failure closes retry progress with a
+    // failed result, the same as a REST error. This line is new.
+    _finishRetry(item, ok: false);
     notifyListeners();
   }
 
@@ -546,6 +554,13 @@ class HealthRegistry extends ChangeNotifier {
       return;
     }
     if (item.state == HealthState.error && !item.liveSocketError) {
+      // FB Changed (20261230): a live socket still closes a running retry
+      // progress when a REST error stays open, so the row cannot stay on
+      // Retry in progress.... These lines are new.
+      if (item.retrying) {
+        _finishRetry(item, ok: true);
+        notifyListeners();
+      }
       return;
     }
     item
@@ -553,6 +568,9 @@ class HealthRegistry extends ChangeNotifier {
       ..state = HealthState.ok
       ..message = message
       ..lastSuccess = DateTime.now().toUtc();
+    // FB Changed (20261230): a live socket closes retry progress with a
+    // successful result, the same as a good REST read. This line is new.
+    _finishRetry(item, ok: true);
     notifyListeners();
   }
 

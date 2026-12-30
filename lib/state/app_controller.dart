@@ -290,6 +290,31 @@ LiveSocketPhase _liveSocketPhaseForHealth(SocketState state) {
   }
 }
 
+// FB Changed (20261230): one retry request for one Data status source row. It
+// holds the row details and the polls and socket state that the source owner
+// fills, so the dispatcher can close retry progress in one place. This class is
+// new.
+// FB Changed (20261230): the class now holds the source id, the pending polls
+// and the socket start state. The clean and kind fields were cut because no
+// owner read them.
+class _SourceRetry {
+  _SourceRetry({
+    // FB Changed (20261230): the clean and kind fields were unused. The old
+    // lines are kept, commented, for history. Only the source id is needed.
+    // required this.clean,
+    // required this.kind,
+    required this.sourceId,
+  });
+
+  // FB Changed (20261230): the clean and kind fields were unused. The old
+  // lines are kept, commented, for history.
+  // final String clean;
+  // final String kind;
+  final String sourceId;
+  final List<Future<void>> pending = <Future<void>>[];
+  bool socketStarted = false;
+}
+
 class AppController extends ChangeNotifier {
   // FB Changed (20261215): a test can pass a fake WeatherFlow client factory,
   // so the station change test needs no network. The default builds the real
@@ -8333,6 +8358,9 @@ class AppController extends ChangeNotifier {
   // FB Changed (20261230): true when an enabled local radar alert layer is
   // neither failed nor paused. The map, the tap and the area by id lookup share
   // this gate, so they cannot disagree about a layer. This helper is new.
+  // FB Changed (20261230): the alert legend check now uses this gate too, so
+  // the legend and the map agree about a failed or paused layer. This comment
+  // is new.
   bool _localRadarAlertLayerReady(
     bool enabled,
     DateTime? failedAt,
@@ -8341,6 +8369,48 @@ class AppController extends ChangeNotifier {
     return enabled &&
         failedAt == null &&
         _alertLayerRetryAt('localRadar:$sourceId') == null;
+  }
+
+  // FB Changed (20261230): true when the local radar alert overlay applies to
+  // this location and at least one enabled alert layer has loaded its current
+  // frame, so the tile shows the alert legend beside the frame and update
+  // times even when no alert is active now. A failed, paused, off or not yet
+  // loaded layer does not show the legend. This method is new.
+  bool localRadarAlertLegendShown(LocationRuntime? location) {
+    try {
+      final currentProfile = profile;
+      if (location == null || !currentProfile.showLocalRadarAlerts) {
+        return false;
+      }
+      final point = location.point;
+      final sourceId = location.localRadarSourceId;
+      if (point == null ||
+          sourceId == null ||
+          !_isNexradOverlaySource(sourceId) ||
+          !_inNwsCoverage(point)) {
+        return false;
+      }
+      final warningsLoaded =
+          _localRadarAlertLayerReady(
+            currentProfile.showLocalRadarAlertWarnings,
+            location.localRadarWarningsFailedAt,
+            'nws_alert_warnings',
+          ) &&
+          location.localRadarWarnings != null;
+      final hazardsLoaded =
+          _localRadarAlertLayerReady(
+            currentProfile.showLocalRadarAlertHazards,
+            location.localRadarHazardsFailedAt,
+            'nws_alert_hazards',
+          ) &&
+          location.localRadarHazards != null;
+      return warningsLoaded || hazardsLoaded;
+    } catch (error) {
+      AppLog.instance.warn(
+        'Local radar tile: alert legend check failed ($error)',
+      );
+      return false;
+    }
   }
 
   // FB Changed (20261230): one shared lookup for the local radar alert tap and
@@ -12539,6 +12609,10 @@ class AppController extends ChangeNotifier {
   // method is new.
   Future<void> retryHealthSource(String id) async {
     try {
+      // FB Changed (20261230): the retry path now runs through the dispatcher
+      // below, so each source kind has one clear retry owner. The old body
+      // lines are kept, commented, for history.
+      /*
       final clean = id.trim();
       if (clean.isEmpty) {
         return;
@@ -12623,6 +12697,11 @@ class AppController extends ChangeNotifier {
         health.beginRetry(clean);
       }
       if (kind == 'weatherflow' || kind == 'lightning') {
+        // FB Changed (20261230): a live station or lightning retry now tracks
+        // whether any socket or poll really starts, so it can close retry
+        // progress when neither starts. These lines are new.
+        var socketStarted = false;
+        final stationPending = <Future<void>>[];
         // FB Changed (20261230): the pause keys for this source were already
         // cleared by retryPauseKeys above, so these duplicate removals are no
         // longer needed. The old lines are kept, commented, for history.
@@ -12634,9 +12713,31 @@ class AppController extends ChangeNotifier {
         if (sourceId.isNotEmpty) {
           final socket = _sourceSockets[sourceId];
           if (socket != null) {
-            socket.start();
+            // FB Changed (20261230): the retry helper starts the socket and
+            // reports whether it started. The old line is kept, commented, for
+            // history.
+            // socket.start();
+            if (_retryStartSocket(socket)) {
+              socketStarted = true;
+            }
           } else {
-            _syncSourceSockets();
+            // FB Changed (20261230): socket sync may or may not build and start
+            // an account socket, so the row checks the map after the sync. The
+            // old line is kept, commented, for history.
+            // _syncSourceSockets();
+            // FB Changed (20261230): a sync error is logged and keeps the retry
+            // closable instead of leaving Retry in progress open. These lines
+            // are new.
+            try {
+              _syncSourceSockets();
+            } catch (error) {
+              AppLog.instance.warn(
+                'Data status retry socket sync failed: $error',
+              );
+            }
+            if (_sourceSockets.containsKey(sourceId)) {
+              socketStarted = true;
+            }
           }
           var matched = false;
           for (final runtime in _activeSourceRuntimes()) {
@@ -12644,8 +12745,21 @@ class AppController extends ChangeNotifier {
               continue;
             }
             matched = true;
-            unawaited(pollWeatherFor(runtime));
-            unawaited(pollForecastFor(runtime));
+            // FB Changed (20261230): each poll starts through the retry helper,
+            // so a started poll is tracked and a skipped poll starts no work.
+            // The old lines are kept, commented, for history.
+            // unawaited(pollWeatherFor(runtime));
+            // unawaited(pollForecastFor(runtime));
+            _retryStartPoll(
+              stationPending,
+              () => runtime.busyWeather,
+              () => pollWeatherFor(runtime),
+            );
+            _retryStartPoll(
+              stationPending,
+              () => runtime.busyForecast,
+              () => pollForecastFor(runtime),
+            );
             // FB Changed (20261230): the Lightning Stats loop below already
             // loads the stats for this source, so this inner duplicate load is
             // no longer needed. The old lines are kept, commented, for
@@ -12655,27 +12769,105 @@ class AppController extends ChangeNotifier {
             // }
           }
           if (!matched) {
-            unawaited(pollWeather());
-            unawaited(pollForecast());
+            // FB Changed (20261230): the legacy polls start through the retry
+            // helper, so a skipped poll counts as no poll. The old lines are
+            // kept, commented, for history.
+            // unawaited(pollWeather());
+            // unawaited(pollForecast());
+            _retryStartPoll(
+              stationPending,
+              () => _busyWeather,
+              () => pollWeather(),
+            );
+            _retryStartPoll(
+              stationPending,
+              () => _busyForecast,
+              () => pollForecast(),
+            );
           }
         } else {
           if (profile.stationSources.isEmpty) {
             final legacy = _socket;
             if (legacy != null) {
-              legacy.start();
+              // FB Changed (20261230): record a started legacy socket. The old
+              // line is kept, commented, for history.
+              // legacy.start();
+              if (_retryStartSocket(legacy)) {
+                socketStarted = true;
+              }
             } else if (station != null) {
-              _startSocket(station!);
+              // FB Changed (20261230): start the legacy socket in a guard, so a
+              // failed start still lets the retry close. The old line is kept,
+              // commented, for history.
+              // _startSocket(station!);
+              var startOk = false;
+              try {
+                _startSocket(station!);
+                startOk = true;
+              } catch (error) {
+                AppLog.instance.warn(
+                  'Data status retry socket failed to start: $error',
+                );
+              }
+              if (startOk && _socket != null) {
+                socketStarted = true;
+              }
             }
-            unawaited(pollWeather());
-            unawaited(pollForecast());
+            // FB Changed (20261230): the legacy polls start through the retry
+            // helper. The old lines are kept, commented, for history.
+            // unawaited(pollWeather());
+            // unawaited(pollForecast());
+            _retryStartPoll(
+              stationPending,
+              () => _busyWeather,
+              () => pollWeather(),
+            );
+            _retryStartPoll(
+              stationPending,
+              () => _busyForecast,
+              () => pollForecast(),
+            );
           } else {
             for (final socket in _sourceSockets.values) {
-              socket.start();
+              // FB Changed (20261230): record each started account socket. The
+              // old line is kept, commented, for history.
+              // socket.start();
+              if (_retryStartSocket(socket)) {
+                socketStarted = true;
+              }
             }
-            _syncSourceSockets();
+            // FB Changed (20261230): socket sync may build and start account
+            // sockets, so the map is checked after it. The old line is kept,
+            // commented, for history.
+            // _syncSourceSockets();
+            // FB Changed (20261230): a sync error is logged and keeps the retry
+            // closable instead of leaving Retry in progress open. These lines
+            // are new.
+            try {
+              _syncSourceSockets();
+            } catch (error) {
+              AppLog.instance.warn(
+                'Data status retry socket sync failed: $error',
+              );
+            }
+            if (_sourceSockets.isNotEmpty) {
+              socketStarted = true;
+            }
             for (final runtime in _activeSourceRuntimes()) {
-              unawaited(pollWeatherFor(runtime));
-              unawaited(pollForecastFor(runtime));
+              // FB Changed (20261230): each runtime poll starts through the
+              // retry helper. The old lines are kept, commented, for history.
+              // unawaited(pollWeatherFor(runtime));
+              // unawaited(pollForecastFor(runtime));
+              _retryStartPoll(
+                stationPending,
+                () => runtime.busyWeather,
+                () => pollWeatherFor(runtime),
+              );
+              _retryStartPoll(
+                stationPending,
+                () => runtime.busyForecast,
+                () => pollForecastFor(runtime),
+              );
             }
           }
         }
@@ -12683,12 +12875,41 @@ class AppController extends ChangeNotifier {
           for (final runtime in _activeSourceRuntimes()) {
             if (sourceId.isEmpty || runtime.key.sourceId == sourceId) {
               if (_statsWantedForRuntime(runtime)) {
-                unawaited(loadLightningStatsFor(runtime));
+                // FB Changed (20261230): the stats poll starts through the
+                // retry helper. The old line is kept, commented, for history.
+                // unawaited(loadLightningStatsFor(runtime));
+                _retryStartPoll(
+                  stationPending,
+                  () => runtime.busyLightning,
+                  () => loadLightningStatsFor(runtime),
+                );
               }
             }
           }
-          unawaited(_loadLightningStats());
+          // FB Changed (20261230): the legacy stats poll starts through the
+          // retry helper. The old line is kept, commented, for history.
+          // unawaited(_loadLightningStats());
+          _retryStartPoll(
+            stationPending,
+            () => _busyLightning,
+            () => _loadLightningStats(),
+          );
         }
+        // FB Changed (20261230): close retry progress when this retry starts no
+        // socket or poll, or when started polls finish without a health result,
+        // so the row cannot stay on Retry in progress.... Only a live station
+        // row receives socket results, so a started socket keeps only that row
+        // open. These lines are new.
+        final retryPollStarted = stationPending.isNotEmpty;
+        _finishRetryWhenIdle(
+          clean,
+          kind,
+          stationPending,
+          socketStarted: kind == 'weatherflow' && socketStarted,
+          idleResult: retryPollStarted || socketStarted
+              ? 'Retry finished without a result'
+              : 'No socket or poll to retry',
+        );
         if (!_disposed) {
           notifyListeners();
         }
@@ -12777,19 +12998,476 @@ class AppController extends ChangeNotifier {
       if (!_disposed) {
         notifyListeners();
       }
+      */
+      // FB Changed (20261230): run the retry through the dispatcher. This line
+      // is new.
+      await _runHealthSourceRetry(id);
     } catch (error) {
       AppLog.instance.warn('Data source retry failed for $id: $error');
+    }
+  }
+
+  // FB Changed (20261230): the small retry dispatcher. It clears the pause keys
+  // once, runs the single owner for the source kind, then closes retry
+  // progress and notifies in one place. Local radar alerts keep their own await
+  // path. This method is new.
+  Future<void> _runHealthSourceRetry(String id) async {
+    final clean = id.trim();
+    if (clean.isEmpty) {
+      return;
+    }
+    final parts = clean.split(':');
+    final kind = parts.first;
+    final sourceId = parts.length >= 2 ? parts[1] : '';
+    // FB Changed (20261230): pause clearing now runs directly here. The
+    // single-use _clearRetryPauses call is kept, commented, for history.
+    // _clearRetryPauses(kind, clean, sourceId);
+    final pauseKeys = _pauseUntil.keys
+        .where((key) => _retryPauseMatches(kind, clean, sourceId, key))
+        .toList(growable: false);
+    for (final key in pauseKeys) {
+      _pauseUntil.remove(key);
+    }
+    if (kind == 'localRadarAlerts') {
+      await _retryLocalRadarAlerts(clean);
+      return;
+    }
+    health.beginRetry(kind);
+    if (clean != kind) {
+      health.beginRetry(clean);
+    }
+    final owner = _retryOwners[kind];
+    if (owner == null) {
+      AppLog.instance.warn('Data source retry skipped for $clean');
+      return;
+    }
+    // FB Changed (20261230): only the source id is passed now, because the
+    // clean and kind fields were unused. The old line is kept, commented, for
+    // history.
+    // final retry = _SourceRetry(clean: clean, kind: kind, sourceId: sourceId);
+    final retry = _SourceRetry(sourceId: sourceId);
+    owner(retry);
+    final stationKind = _isStationRetryKind(kind);
+    _finishRetryWhenIdle(
+      clean,
+      kind,
+      retry.pending,
+      socketStarted: kind == 'weatherflow' && retry.socketStarted,
+      idleResult: stationKind
+          ? (retry.pending.isNotEmpty || retry.socketStarted
+                ? 'Retry finished without a result'
+                : 'No socket or poll to retry')
+          : 'No active view to retry',
+    );
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  // FB Changed (20261230): one retry owner entry for every source kind other
+  // than Local radar alerts. Standard owners start their polls into the retry
+  // list. The live station and lightning entries use the shared station helper,
+  // so both keep one entry here with no repeated socket or poll code. This
+  // field is new.
+  late final Map<String, void Function(_SourceRetry retry)> _retryOwners =
+      <String, void Function(_SourceRetry retry)>{
+        'weatherflow': (retry) =>
+            _retryStationSource(retry, withStats: false),
+        'lightning': (retry) =>
+            _retryStationSource(retry, withStats: true),
+        'alerts': (retry) =>
+            _addLocationRetryPolls(retry.pending, pollAlertsFor),
+        'radar': (retry) => _pollActiveRadarFeeds(pending: retry.pending),
+        'localRadar': (retry) =>
+            _pollActiveLocalRadarFeeds(pending: retry.pending),
+        'satellite': (retry) =>
+            _pollActiveSatelliteFeeds(pending: retry.pending),
+        'cyclone': (retry) => retry.pending.add(pollStorms()),
+        'air': (retry) =>
+            _addLocationRetryPolls(retry.pending, pollAirFor),
+        'openMeteo': (retry) => _addLocationRetryPolls(
+          retry.pending,
+          pollOpenMeteoFor,
+          wanted: _openMeteoWantedFor,
+        ),
+        'iss': (retry) =>
+            _addLocationRetryPolls(retry.pending, pollIssFor),
+        'santa': (retry) => retry.pending.add(pollSanta()),
+      };
+
+  // FB Changed (20261230): owns the Local radar alerts retry. It marks the row,
+  // polls the alert overlays, then closes retry progress when no local radar
+  // view ran the poll. This method is new.
+  Future<void> _retryLocalRadarAlerts(String clean) async {
+    health.beginRetry(clean);
+    await pollLocalRadarAlertOverlays();
+    if (_disposed) {
+      return;
+    }
+    SourceHealth? row;
+    for (final item in health.items) {
+      if (item.id == clean) {
+        row = item;
+        break;
+      }
+    }
+    if (row != null && row.retrying) {
+      if (!profile.showLocalRadarAlerts) {
+        health.markDisabled(clean, 'Local radar alerts are off');
+      } else {
+        health.endRetry(
+          clean,
+          'Retry requested; no local radar view is active',
+        );
+      }
+    }
+    notifyListeners();
+  }
+
+  // FB Changed (20261230): clears every pause key for one retry row. All source
+  // owners use this one helper, so pause handling is written once. This method
+  // is new.
+  // FB Changed (20261230): this single-use helper was cut. Pause clearing now
+  // runs in the dispatcher next to the pause match check. The old lines are
+  // kept, commented, for history.
+  // void _clearRetryPauses(String kind, String clean, String sourceId) {
+  //   final keys = _pauseUntil.keys
+  //       .where((key) => _retryPauseMatches(kind, clean, sourceId, key))
+  //       .toList(growable: false);
+  //   for (final key in keys) {
+  //     _pauseUntil.remove(key);
+  //   }
+  // }
+
+  // FB Changed (20261230): true when a pause key belongs to this retry row.
+  // Local radar alerts own their two layer keys. A live station or lightning
+  // retry owns the station, forecast and lightning keys and its account
+  // weatherflow key. Other kinds own their kind, full row id and matching feed
+  // keys. This method is new.
+  bool _retryPauseMatches(
+    String kind,
+    String clean,
+    String sourceId,
+    String key,
+  ) {
+    if (kind == 'localRadarAlerts') {
+      return key == 'localRadar:nws_alert_warnings' ||
+          key == 'localRadar:nws_alert_hazards';
+    }
+    if (key == kind || key == clean) {
+      return true;
+    }
+    final stationKind = _isStationRetryKind(kind);
+    if (stationKind &&
+        (key == 'weatherflow' || key == 'forecast' || key == 'lightning')) {
+      return true;
+    }
+    final prefix = stationKind ? 'weatherflow' : kind;
+    if (key.startsWith('$prefix:')) {
+      return sourceId.isEmpty || key == '$prefix:$sourceId';
+    }
+    return false;
+  }
+
+  // FB Changed (20261230): true for the live station data and station
+  // statistics rows that share the station socket and poll helper. This helper
+  // is new.
+  bool _isStationRetryKind(String kind) =>
+      kind == 'weatherflow' || kind == 'lightning';
+
+  // FB Changed (20261230): owner for the live station and lightning retry. It
+  // starts the socket, the station polls and, when withStats is true, the
+  // lightning statistics polls. The dispatcher closes retry progress in one
+  // place. This method is new.
+  void _retryStationSource(_SourceRetry retry, {required bool withStats}) {
+    // FB Changed (20261230): the account mode is read once, as in the old
+    // body, and passed to the socket helper. The old call line is kept,
+    // commented, for history.
+    // retry.socketStarted = _retryStationSocket(retry);
+    final useAccounts = profile.stationSources.isNotEmpty;
+    retry.socketStarted = _retryStationSocket(retry, accounts: useAccounts);
+    if (retry.sourceId.isNotEmpty) {
+      var matched = false;
+      for (final runtime in _activeSourceRuntimes()) {
+        if (runtime.key.sourceId != retry.sourceId) {
+          continue;
+        }
+        matched = true;
+        _startRuntimeRetryPolls(runtime, retry.pending);
+      }
+      if (!matched) {
+        _startLegacyRetryPolls(retry.pending);
+      }
+    // FB Changed (20261230): reuse the account mode read above. The old line is
+    // kept, commented, for history.
+    // } else if (profile.stationSources.isEmpty) {
+    } else if (!useAccounts) {
+      _startLegacyRetryPolls(retry.pending);
+    } else {
+      for (final runtime in _activeSourceRuntimes()) {
+        _startRuntimeRetryPolls(runtime, retry.pending);
+      }
+    }
+    if (withStats) {
+      // FB Changed (20261230): the single-use _startLightningRetryPolls helper
+      // was cut. Its stats loop now runs here. The old call line is kept,
+      // commented, for history.
+      // _startLightningRetryPolls(retry.sourceId, retry.pending);
+      for (final runtime in _activeSourceRuntimes()) {
+        if (retry.sourceId.isNotEmpty &&
+            runtime.key.sourceId != retry.sourceId) {
+          continue;
+        }
+        if (!_statsWantedForRuntime(runtime)) {
+          continue;
+        }
+        _retryStartPoll(
+          retry.pending,
+          () => runtime.busyLightning,
+          () => loadLightningStatsFor(runtime),
+        );
+      }
+      _retryStartPoll(
+        retry.pending,
+        () => _busyLightning,
+        () => _loadLightningStats(),
+      );
+    }
+  }
+
+  // FB Changed (20261230): starts the socket for one station or lightning
+  // retry and reports whether a connection attempt or retry timer runs. It
+  // keeps the account, legacy single station and all account cases in one
+  // place. Socket sync errors are logged and count as no started socket. This
+  // method is new.
+  // FB Changed (20261230): the old signature lines are kept, commented, for
+  // history. The new signature takes the account mode already read by the
+  // owner.
+  // bool _retryStationSocket(_SourceRetry retry) {
+  bool _retryStationSocket(_SourceRetry retry, {required bool accounts}) {
+    // FB Changed (20261230): the single-use _syncSourceSocketsForRetry helper
+    // was cut and folded into this local function. It logs a sync error, so the
+    // retry can still close its progress.
+    void syncSourceSockets() {
+      try {
+        _syncSourceSockets();
+      } catch (error) {
+        AppLog.instance.warn('Data status retry socket sync failed: $error');
+      }
+    }
+    if (retry.sourceId.isNotEmpty) {
+      final socket = _sourceSockets[retry.sourceId];
+      if (socket != null) {
+        return _retryStartSocket(socket);
+      }
+      // FB Changed (20261230): use the local sync guard. The old call line is
+      // kept, commented, for history.
+      // _syncSourceSocketsForRetry();
+      syncSourceSockets();
+      return _sourceSockets.containsKey(retry.sourceId);
+    }
+    // FB Changed (20261230): use the account mode passed by the owner. The old
+    // line is kept, commented, for history.
+    // if (profile.stationSources.isEmpty) {
+    if (!accounts) {
+      final legacy = _socket;
+      if (legacy != null) {
+        return _retryStartSocket(legacy);
+      }
+      if (station == null) {
+        return false;
+      }
+      var startOk = false;
+      try {
+        _startSocket(station!);
+        startOk = true;
+      } catch (error) {
+        AppLog.instance.warn('Data status retry socket failed to start: $error');
+      }
+      return startOk && _socket != null;
+    }
+    var started = false;
+    for (final socket in _sourceSockets.values) {
+      if (_retryStartSocket(socket)) {
+        started = true;
+      }
+    }
+    // FB Changed (20261230): use the local sync guard. The old call line is
+    // kept, commented, for history.
+    // _syncSourceSocketsForRetry();
+    syncSourceSockets();
+    return started || _sourceSockets.isNotEmpty;
+  }
+
+  // FB Changed (20261230): runs the account socket sync for a retry and logs a
+  // failure, so the retry can still close its progress. This method is new.
+  // FB Changed (20261230): this single-use helper was cut and folded into
+  // _retryStationSocket as a local function. The old lines are kept, commented,
+  // for history.
+  // void _syncSourceSocketsForRetry() {
+  //   try {
+  //     _syncSourceSockets();
+  //   } catch (error) {
+  //     AppLog.instance.warn('Data status retry socket sync failed: $error');
+  //   }
+  // }
+
+  // FB Changed (20261230): starts the weather and forecast polls for one
+  // station runtime retry. This method is new.
+  void _startRuntimeRetryPolls(
+    StationRuntime runtime,
+    List<Future<void>> pending,
+  ) {
+    _retryStartPoll(
+      pending,
+      () => runtime.busyWeather,
+      () => pollWeatherFor(runtime),
+    );
+    _retryStartPoll(
+      pending,
+      () => runtime.busyForecast,
+      () => pollForecastFor(runtime),
+    );
+  }
+
+  // FB Changed (20261230): starts the legacy weather and forecast polls for a
+  // retry. This method is new.
+  void _startLegacyRetryPolls(List<Future<void>> pending) {
+    _retryStartPoll(
+      pending,
+      () => _busyWeather,
+      () => pollWeather(),
+    );
+    _retryStartPoll(
+      pending,
+      () => _busyForecast,
+      () => pollForecast(),
+    );
+  }
+
+  // FB Changed (20261230): starts the station statistics polls for a lightning
+  // retry, one per runtime that needs the statistics and the legacy poll. This
+  // method is new.
+  // FB Changed (20261230): this single-use helper was cut. The stats loop now
+  // runs in _retryStationSource. The old lines are kept, commented, for
+  // history.
+  // void _startLightningRetryPolls(
+  //   String sourceId,
+  //   List<Future<void>> pending,
+  // ) {
+  //   for (final runtime in _activeSourceRuntimes()) {
+  //     if (sourceId.isNotEmpty && runtime.key.sourceId != sourceId) {
+  //       continue;
+  //     }
+  //     if (!_statsWantedForRuntime(runtime)) {
+  //       continue;
+  //     }
+  //     _retryStartPoll(
+  //       pending,
+  //       () => runtime.busyLightning,
+  //       () => loadLightningStatsFor(runtime),
+  //     );
+  //   }
+  //   _retryStartPoll(
+  //     pending,
+  //     () => _busyLightning,
+  //     () => _loadLightningStats(),
+  //   );
+  // }
+
+  // FB Changed (20261230): adds one poll for every active location, with an
+  // optional guard for sources that only poll wanted locations. This helper is
+  // new.
+  void _addLocationRetryPolls(
+    List<Future<void>> pending,
+    Future<void> Function(LocationRuntime location) poll, {
+    bool Function(LocationRuntime location)? wanted,
+  }) {
+    for (final location in _activeLocationRuntimes()) {
+      if (wanted != null && !wanted(location)) {
+        continue;
+      }
+      pending.add(poll(location));
+    }
+  }
+
+  // FB Changed (20261230): starts one retry poll and adds its future to the
+  // pending list only when the poll really runs. A poll that skips because it
+  // is busy, paused or has no client starts no work, so this returns false and
+  // retry progress can close. Errors are logged and never escape. This method
+  // is new.
+  bool _retryStartPoll(
+    List<Future<void>> pending,
+    bool Function() isBusy,
+    Future<void> Function() start,
+  ) {
+    try {
+      if (isBusy()) {
+        return false;
+      }
+      final future = start();
+      if (isBusy()) {
+        pending.add(future);
+        return true;
+      }
+      // FB Changed (20261230): a poll that returned before it set its busy
+      // flag started no work. Keep a late error in the log instead of the app
+      // zone. These lines are new.
+      unawaited(
+        future.then<void>(
+          (_) {},
+          onError: (Object error, StackTrace stackTrace) {
+            AppLog.instance.warn('Data status retry poll failed: $error');
+          },
+        ),
+      );
+      return false;
+    } catch (error) {
+      AppLog.instance.warn('Data status retry poll could not start: $error');
+      return false;
+    }
+  }
+
+  // FB Changed (20261230): starts one retry socket and reports whether it
+  // started. A start error is logged and counts as no socket start, so retry
+  // progress can close. This method is new.
+  bool _retryStartSocket(WeatherFlowSocket socket) {
+    try {
+      socket.start();
+      // FB Changed (20261230): count a socket as started only when a
+      // connection attempt or retry timer runs. A stopped socket (for example
+      // a test run or no device id) or an already live socket starts no new
+      // work, so retry progress can close. These lines are new.
+      final state = socket.state;
+      return state == SocketState.connecting ||
+          state == SocketState.waiting;
+    } catch (error) {
+      AppLog.instance.warn('Data status retry socket failed to start: $error');
+      return false;
     }
   }
 
   // FB Changed (20261230): closes retry progress when a retry starts no poll or
   // every poll returns without a health result, so the row does not stay on
   // Retry in progress.... This method is new.
+  // FB Changed (20261230): a live station or lightning retry can now pass
+  // whether a socket started and the short result text for a retry with no
+  // work. A started socket keeps a live station retry open until a socket
+  // result arrives.
+  // FB Changed (20261230): the old signature lines are kept, commented, for
+  // history. The new signature adds socketStarted and idleResult.
+  // void _finishRetryWhenIdle(
+  //   String clean,
+  //   String kind,
+  //   List<Future<void>> pending,
+  // ) {
   void _finishRetryWhenIdle(
     String clean,
     String kind,
-    List<Future<void>> pending,
-  ) {
+    List<Future<void>> pending, {
+    bool socketStarted = false,
+    String idleResult = 'No active view to retry',
+  }) {
     void close() {
       if (_disposed) {
         return;
@@ -12804,7 +13482,10 @@ class AppController extends ChangeNotifier {
             }
           }
           if (row != null && row.retrying) {
-            health.endRetry(id, 'No active view to retry');
+            // FB Changed (20261230): the short result text is now a parameter.
+            // The old line is kept, commented, for history.
+            // health.endRetry(id, 'No active view to retry');
+            health.endRetry(id, idleResult);
           }
         }
         notifyListeners();
@@ -12814,6 +13495,26 @@ class AppController extends ChangeNotifier {
     }
 
     try {
+      // FB Changed (20261230): a started socket keeps a live station retry
+      // open when no poll runs. The old empty-poll block is kept, commented,
+      // for history.
+      // if (pending.isEmpty) {
+      //   close();
+      //   return;
+      // }
+      // FB Changed (20261230): the earlier empty-poll lines are kept,
+      // commented, for history. A started socket now keeps retry progress open
+      // until the socket callbacks write the result, even when polls finish.
+      // if (pending.isEmpty && !socketStarted) {
+      //   close();
+      //   return;
+      // }
+      // if (pending.isEmpty) {
+      //   return;
+      // }
+      if (socketStarted) {
+        return;
+      }
       if (pending.isEmpty) {
         close();
         return;

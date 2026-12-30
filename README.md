@@ -58,7 +58,10 @@ The current version is **0.8.4**. The top bar shows it as `v0.8.4 Beta`.
 <!-- FB Changed (20261230): the current version is 0.8.6 now. The old line is kept, commented, for history.
 The current version is **0.8.5**. The top bar shows it as `v0.8.5 Beta`.
 -->
+<!-- FB Changed (20261230): the current version is 0.8.7 now. The old line is kept, commented, for history.
 The current version is **0.8.6**. The top bar shows it as `v0.8.6 Beta`.
+-->
+The current version is **0.8.7**. The top bar shows it as `v0.8.7 Beta`.
 
 The user guide with screenshots is at [tempestdashboard.thenerdgroup.net](https://tempestdashboard.thenerdgroup.net/).
 
@@ -201,12 +204,20 @@ the file for your platform:
 | Raspberry Pi | `tempest-dashboard-0.8.5-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
 | Android | `tempest-dashboard-0.8.5-android.apk` | Android 7.0 (API level 24) or newer |
 -->
+<!-- FB Changed (20261230): the release file names are 0.8.7 now. The old table is kept, commented, for history.
 | Platform | File | Runs on |
 | --- | --- | --- |
 | Windows | `tempest-dashboard-0.8.6-windows-x64.zip` | Windows 10 or 11, 64-bit |
 | Linux PC | `tempest-dashboard-0.8.6-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
 | Raspberry Pi | `tempest-dashboard-0.8.6-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
 | Android | `tempest-dashboard-0.8.6-android.apk` | Android 7.0 (API level 24) or newer |
+-->
+| Platform | File | Runs on |
+| --- | --- | --- |
+| Windows | `tempest-dashboard-0.8.7-windows-x64.zip` | Windows 10 or 11, 64-bit |
+| Linux PC | `tempest-dashboard-0.8.7-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
+| Raspberry Pi | `tempest-dashboard-0.8.7-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
+| Android | `tempest-dashboard-0.8.7-android.apk` | Android 7.0 (API level 24) or newer |
 
 The release file names hold the version number. A newer release has its own
 version in the file names.
@@ -260,7 +271,10 @@ version in the file names.
 <!-- FB Changed (20261230): the Windows file name is 0.8.6 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.8.5-windows-x64.zip`.
 -->
+<!-- FB Changed (20261230): the Windows file name is 0.8.7 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.8.6-windows-x64.zip`.
+-->
+1. Download `tempest-dashboard-0.8.7-windows-x64.zip`.
 2. Unpack the zip. Keep the whole folder together. It holds
    `tempest_dashboard.exe`, the `.dll` files and the `data` folder.
 3. Run `tempest_dashboard.exe`.
@@ -445,6 +459,7 @@ it also runs on a PC without the Visual C++ Redistributable.
    ./tempest_dashboard
    ```
 -->
+<!-- FB Changed (20261230): the Linux PC file names are 0.8.7 now. The old lines and code lines are kept, commented, for history.
 1. Download `tempest-dashboard-0.8.6-linux-x64.tar.gz`.
 2. Install the system libraries (Ubuntu and Debian):
 
@@ -457,6 +472,21 @@ it also runs on a PC without the Visual C++ Redistributable.
    ```sh
    tar -xzf tempest-dashboard-0.8.6-linux-x64.tar.gz
    cd tempest-dashboard-0.8.6-linux-x64
+   ./tempest_dashboard
+   ```
+-->
+1. Download `tempest-dashboard-0.8.7-linux-x64.tar.gz`.
+2. Install the system libraries (Ubuntu and Debian):
+
+   ```sh
+   sudo apt-get install libgtk-3-0 libblkid1 liblzma5
+   ```
+
+3. Unpack the file and start the app:
+
+   ```sh
+   tar -xzf tempest-dashboard-0.8.7-linux-x64.tar.gz
+   cd tempest-dashboard-0.8.7-linux-x64
    ./tempest_dashboard
    ```
 
@@ -654,6 +684,7 @@ ways. See [image/README.md](image/README.md) for the full steps.
    ./tempest_dashboard
    ```
 -->
+<!-- FB Changed (20261230): the Raspberry Pi file names are 0.8.7 now. The old lines and code lines are kept, commented, for history.
 1. Download `tempest-dashboard-0.8.6-linux-arm64.tar.gz`.
 2. Install the system libraries and start the app the same way as on Linux:
 
@@ -661,6 +692,16 @@ ways. See [image/README.md](image/README.md) for the full steps.
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
    tar -xzf tempest-dashboard-0.8.6-linux-arm64.tar.gz
    cd tempest-dashboard-0.8.6-linux-arm64
+   ./tempest_dashboard
+   ```
+-->
+1. Download `tempest-dashboard-0.8.7-linux-arm64.tar.gz`.
+2. Install the system libraries and start the app the same way as on Linux:
+
+   ```sh
+   sudo apt-get install libgtk-3-0 libblkid1 liblzma5
+   tar -xzf tempest-dashboard-0.8.7-linux-arm64.tar.gz
+   cd tempest-dashboard-0.8.7-linux-arm64
    ./tempest_dashboard
    ```
 
@@ -722,7 +763,11 @@ ways. See [image/README.md](image/README.md) for the full steps.
 1. Download `tempest-dashboard-0.8.5-android.apk` on the phone, or copy the
    file to the phone.
 -->
+<!-- FB Changed (20261230): the Android file name is 0.8.7 now. The old lines are kept, commented, for history.
 1. Download `tempest-dashboard-0.8.6-android.apk` on the phone, or copy the
+   file to the phone.
+-->
+1. Download `tempest-dashboard-0.8.7-android.apk` on the phone, or copy the
    file to the phone.
 2. Open the file. If Android asks, allow this app or browser to install apps.
 3. Open **Tempest Dashboard**.
@@ -1480,6 +1525,16 @@ FB Changed (20261230): the check release tag example is 0.8.6 now. The old bulle
   the published tag, for example `v0.8.5` or `pi-image-release-<date>-0.8.5`.
 -->
 
+<!-- FB Changed (20261230): the check release tag example is 0.8.7 now. The old bullet is kept, commented, for history.
+- To check the current published release again without changing files, start
+  the **Check release** workflow (`.github/workflows/check-release.yml`) with
+  the published tag, for example `v0.8.6` or `pi-image-release-<date>-0.8.6`.
+  The workflow runs the matching `app-release` or `pi-release` smoke check. It
+  checks the Pi files on `main` and the live GitHub Pages values, so use the
+  current release tag. An older tag can fail after `main` moves to a newer
+  version.
+-->
+
 <!-- FB Changed (20261229): added the active Checks bullets in one clean list after the history notes, so Markdown renders one list. These lines are new. -->
 - `flutter analyze` checks the Dart code for errors and style problems.
 - `flutter test` runs the unit and widget tests in `test/`.
@@ -1509,7 +1564,7 @@ FB Changed (20261230): the check release tag example is 0.8.6 now. The old bulle
   fallback Moon that shows if the bundled picture fails to load.
 - To check the current published release again without changing files, start
   the **Check release** workflow (`.github/workflows/check-release.yml`) with
-  the published tag, for example `v0.8.6` or `pi-image-release-<date>-0.8.6`.
+  the published tag, for example `v0.8.7` or `pi-image-release-<date>-0.8.7`.
   The workflow runs the matching `app-release` or `pi-release` smoke check. It
   checks the Pi files on `main` and the live GitHub Pages values, so use the
   current release tag. An older tag can fail after `main` moves to a newer
@@ -1697,8 +1752,12 @@ The GitHub release title uses the same stage, for example
 The GitHub release title uses the same stage, for example
 **Tempest Dashboard 0.8.5 Beta**.
 -->
+<!-- FB Changed (20261230): the release title example is 0.8.7 now. The old paragraph is kept, commented, for history.
 The GitHub release title uses the same stage, for example
 **Tempest Dashboard 0.8.6 Beta**.
+-->
+The GitHub release title uses the same stage, for example
+**Tempest Dashboard 0.8.7 Beta**.
 
 ## How releases are made
 
@@ -1734,16 +1793,25 @@ To make a release:
    git push origin v0.8.5
    ```
    -->
+   <!-- FB Changed (20261230): the tag example is 0.8.7 now. The old code lines are kept, commented, for history.
    ```sh
    git tag -a v0.8.6 -m "Tempest Dashboard 0.8.6 Beta"
    git push origin v0.8.6
+   ```
+   -->
+   ```sh
+   git tag -a v0.8.7 -m "Tempest Dashboard 0.8.7 Beta"
+   git push origin v0.8.7
    ```
 
 6. GitHub builds four files and creates the release with a title that shows
    <!-- FB Changed (20261230): the release title example is 0.8.6 now. The old line is kept, commented, for history.
    the version and stage, for example **Tempest Dashboard 0.8.5 Beta**.
    -->
+   <!-- FB Changed (20261230): the release title example is 0.8.7 now. The old line is kept, commented, for history.
    the version and stage, for example **Tempest Dashboard 0.8.6 Beta**.
+   -->
+   the version and stage, for example **Tempest Dashboard 0.8.7 Beta**.
 7. After the release job succeeds, the `update-github-pages` job copies `docs/`
    to the `github_pages` branch and updates its release values. It sets the
    current version and stage, the download file names on the site (from the
@@ -1783,9 +1851,15 @@ To make a release:
    git push --force origin v0.8.5
    ```
    -->
+   <!-- FB Changed (20261230): the forced tag example is 0.8.7 now. The old code lines are kept, commented, for history.
    ```sh
    git tag -f -a v0.8.6 -m "Tempest Dashboard 0.8.6 Beta"
    git push --force origin v0.8.6
+   ```
+   -->
+   ```sh
+   git tag -f -a v0.8.7 -m "Tempest Dashboard 0.8.7 Beta"
+   git push --force origin v0.8.7
    ```
 
 10. After each app release and each Pi image release, the workflows run
@@ -2275,11 +2349,18 @@ used again, even after the release is deleted. To fix a released version,
 make a new release with a new tag name, for example `v0.8.5-beta`. The title
 still shows the version and stage: **Tempest Dashboard 0.8.5 Beta**.
 -->
+<!-- FB Changed (20261230): the immutable release tag and title examples are 0.8.7 now. The old paragraph is kept, commented, for history.
 This repository uses immutable releases. After GitHub publishes a release,
 its tag and files cannot be changed. A tag name that had a release cannot be
 used again, even after the release is deleted. To fix a released version,
 make a new release with a new tag name, for example `v0.8.6-beta`. The title
 still shows the version and stage: **Tempest Dashboard 0.8.6 Beta**.
+-->
+This repository uses immutable releases. After GitHub publishes a release,
+its tag and files cannot be changed. A tag name that had a release cannot be
+used again, even after the release is deleted. To fix a released version,
+make a new release with a new tag name, for example `v0.8.7-beta`. The title
+still shows the version and stage: **Tempest Dashboard 0.8.7 Beta**.
 
 The app's update check reads the latest published full release. Mark a
 release as a pre-release on GitHub if the app should not offer it. Keep the
@@ -2387,9 +2468,15 @@ If a post-release job fails after the release is published, start the manual
 release tag, for example `v0.8.5`. You can start it on GitHub under
 **Actions**, **Finish release**, **Run workflow**, or with:
 -->
+<!-- FB Changed (20261230): the finish release tag example is 0.8.7 now. The old paragraph is kept, commented, for history.
 If a post-release job fails after the release is published, start the manual
 **Finish release** workflow (`.github/workflows/finish-release.yml`) with the
 release tag, for example `v0.8.6`. You can start it on GitHub under
+**Actions**, **Finish release**, **Run workflow**, or with:
+-->
+If a post-release job fails after the release is published, start the manual
+**Finish release** workflow (`.github/workflows/finish-release.yml`) with the
+release tag, for example `v0.8.7`. You can start it on GitHub under
 **Actions**, **Finish release**, **Run workflow**, or with:
 
 <!-- FB Changed (20261226): the old code lines are kept, commented, for history:
@@ -2426,8 +2513,13 @@ gh workflow run finish-release.yml --ref main -f tag=v0.8.4
 gh workflow run finish-release.yml --ref main -f tag=v0.8.5
 ```
 -->
+<!-- FB Changed (20261230): the finish release workflow example is 0.8.7 now. The old code lines are kept, commented, for history.
 ```sh
 gh workflow run finish-release.yml --ref main -f tag=v0.8.6
+```
+-->
+```sh
+gh workflow run finish-release.yml --ref main -f tag=v0.8.7
 ```
 
 It checks that `main` still has that release version in `pubspec.yaml` and

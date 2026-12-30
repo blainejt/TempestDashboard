@@ -29,6 +29,9 @@ import 'package:tempest_dashboard/core/profile.dart';
 // FB Changed (20261228): the live WebSocket row test formats retry and live
 // times with the shared clock helper. This import line is new.
 import 'package:tempest_dashboard/core/time_format.dart';
+// FB Changed (20261230): the per-source retry test adds a saved weather station
+// source to the profile. This import line is new.
+import 'package:tempest_dashboard/core/weather_station_source.dart';
 import 'package:tempest_dashboard/data/sources/alerts.dart';
 // FB Changed (20261222): the memory update cache type lives in update_cache.
 import 'package:tempest_dashboard/data/update/update_cache.dart';
@@ -1942,6 +1945,67 @@ void main() {
       HealthRegistry.dataStatusLastRetryText(row),
       'Last retry: No active view to retry',
     );
+  });
+
+  // FB Changed (20261230): a live station or lightning retry with no socket
+  // and no poll closes its Data status retry progress instead of staying on
+  // Retry in progress.... This test is new.
+  test('Retry closes when the live station or lightning has no socket or poll',
+      () async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_retry_station_idle',
+    );
+    _cleanUpTemp(support);
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.health.ensure('weatherflow', 'WeatherFlow');
+    controller.health.ensure('lightning', 'Station statistics');
+    for (final id in <String>['weatherflow', 'lightning']) {
+      controller.health.markError(id, 'Source failed');
+      await controller.retryHealthSource(id);
+      final row = controller.health.items.firstWhere((item) => item.id == id);
+      expect(row.retrying, isFalse, reason: id);
+      expect(HealthRegistry.dataStatusRetryText(row), isNull, reason: id);
+      expect(
+        HealthRegistry.dataStatusLastRetryText(row),
+        'Last retry: No socket or poll to retry',
+        reason: id,
+      );
+    }
+  });
+
+  // FB Changed (20261230): a retry for a saved account station row with no
+  // active runtime, socket or poll closes its retry progress too. This test is
+  // new.
+  test('Retry closes for a station source row with no socket or poll',
+      () async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_retry_source_idle',
+    );
+    _cleanUpTemp(support);
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    const source = WeatherStationSource(
+      id: 'wf-1',
+      brand: 'weatherflow',
+      model: 'tempest_home',
+      label: 'Home',
+    );
+    controller.profile.stationSources.add(source);
+    controller.health.ensure('weatherflow:wf-1', 'Home');
+    controller.health.ensure('lightning:wf-1', 'Home statistics');
+    for (final id in <String>['weatherflow:wf-1', 'lightning:wf-1']) {
+      controller.health.markError(id, 'Source failed');
+      await controller.retryHealthSource(id);
+      final row = controller.health.items.firstWhere((item) => item.id == id);
+      expect(row.retrying, isFalse, reason: id);
+      expect(HealthRegistry.dataStatusRetryText(row), isNull, reason: id);
+      expect(
+        HealthRegistry.dataStatusLastRetryText(row),
+        'Last retry: No socket or poll to retry',
+        reason: id,
+      );
+    }
   });
 
   // FB Changed (20261230): the Data status Local radar alerts row shows the

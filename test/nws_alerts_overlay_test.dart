@@ -1281,6 +1281,38 @@ void main() {
     );
   });
 
+  // FB Changed (20261230): a live socket failure or live state closes a
+  // running Data status retry progress with the right result, including a
+  // repeated socket cause and a REST error that stays open. This test is new.
+  test('live socket state closes retry progress', () {
+    final health = HealthRegistry();
+    health.ensure('weatherflow', 'WeatherFlow');
+    health.markOk('weatherflow', message: 'Live');
+    health.beginRetry('weatherflow');
+    health.markLiveSocketLive('weatherflow');
+    var row = health.items.first;
+    expect(row.retrying, isFalse);
+    expect(row.lastRetryResult, 'Retry succeeded');
+    health.beginRetry('weatherflow');
+    health.markLiveSocketError('weatherflow', 'Live socket failed');
+    row = health.items.first;
+    expect(row.retrying, isFalse);
+    expect(row.lastRetryResult, 'Retry failed');
+    health.beginRetry('weatherflow');
+    health.markLiveSocketError('weatherflow', 'Live socket failed');
+    row = health.items.first;
+    expect(row.retrying, isFalse);
+    expect(row.lastRetryResult, 'Retry failed');
+    expect(HealthRegistry.dataStatusRetryText(row), isNull);
+    health.markError('weatherflow', 'REST failed');
+    health.beginRetry('weatherflow');
+    health.markLiveSocketLive('weatherflow');
+    row = health.items.first;
+    expect(row.retrying, isFalse);
+    expect(row.lastRetryResult, 'Retry succeeded');
+    expect(row.state, HealthState.error);
+  });
+
   // FB Changed (20261230): the alert list distance measures to the nearest
   // polygon edge, not only the nearest vertex, so an alert near the set point
   // shows the shorter edge distance. This test is new.
@@ -1382,7 +1414,15 @@ void main() {
 
   // FB Changed (20261228): the local radar tile draws the NWS warning and
   // hazard overlays when the setting is on, and hides them when it is off.
-  testWidgets('the local radar tile draws and hides NWS alert overlays', (
+  // FB Changed (20261230): the raster alert layer images are no longer painted,
+  // because their style fills the alert areas and hides the radar data. The
+  // test now checks that no raster layer is drawn when the setting is on or
+  // off. The old test note is kept, commented, for history.
+  // FB Changed (20261230): the test name now says the raster alert layer
+  // images are not painted, which is the new behavior. The old name is kept,
+  // commented, for history.
+  // testWidgets('the local radar tile draws and hides NWS alert overlays', (
+  testWidgets('the local radar tile does not paint NWS raster alert layers', (
     WidgetTester tester,
   ) async {
     final support = Directory.systemTemp.createTempSync('tempest_alerts_tile');
@@ -1412,13 +1452,23 @@ void main() {
     const tile = _defaultLocalTile;
     await tester.pumpWidget(_tileApp(tile, controller));
     await tester.pump();
+    // FB Changed (20261230): the raster alert layer images are not painted.
+    // The old expectation lines are kept, commented, for history.
+    // expect(
+    //   find.byKey(const ValueKey<String>('local-radar-alerts-warnings')),
+    //   findsOneWidget,
+    // );
+    // expect(
+    //   find.byKey(const ValueKey<String>('local-radar-alerts-hazards')),
+    //   findsOneWidget,
+    // );
     expect(
       find.byKey(const ValueKey<String>('local-radar-alerts-warnings')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.byKey(const ValueKey<String>('local-radar-alerts-hazards')),
-      findsOneWidget,
+      findsNothing,
     );
 
     // FB Changed (20261228): the profile save writes a real file, so let the
@@ -1445,6 +1495,12 @@ void main() {
 
   // FB Changed (20261228): the open large local radar view reads live alert
   // overlays, so a cleared overlay disappears without reopening the dialog.
+  // FB Changed (20261230): the large view now follows live vector alert
+  // outlines, so this test seeds one loaded box area and checks that the large
+  // view drops the outline when the area list clears. The old raster note and
+  // setup lines are kept, commented, for history.
+  // // FB Changed (20261228): the open large local radar view reads live alert
+  // // overlays, so a cleared overlay disappears without reopening the dialog.
   testWidgets('the open large local radar view follows live alert overlays', (
     WidgetTester tester,
   ) async {
@@ -1452,15 +1508,42 @@ void main() {
     addTearDown(() => support.deleteSync(recursive: true));
     final controller = _controller(support);
     addTearDown(controller.dispose);
-    controller.localRadarFrames = <ImageFrame>[_frame()];
-    controller.localRadarBounds = const LatLngBounds(
-      south: 32.5,
-      west: -100.5,
-      north: 38.0,
-      east: -94.1,
+    // controller.localRadarFrames = <ImageFrame>[_frame()];
+    // controller.localRadarBounds = const LatLngBounds(
+    //   south: 32.5,
+    //   west: -100.5,
+    //   north: 38.0,
+    //   east: -94.1,
+    // );
+    // controller.localRadarWarnings = _frame();
+    // controller.localRadarHazards = _frame();
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    final runtime = controller.locationRuntimeForTile(_localTile);
+    const bounds = LatLngBounds(
+      south: 33.1,
+      west: -100.7,
+      north: 37.9,
+      east: -94.3,
     );
-    controller.localRadarWarnings = _frame();
-    controller.localRadarHazards = _frame();
+    runtime.localRadarFeed.frames = <ImageFrame>[_frame()];
+    runtime.localRadarFeed.bounds = bounds;
+    runtime.localRadarSourceId = 'noaa_l2_ktlx';
+    runtime.localRadarHazardAreas = <WeatherAlert>[
+      _areaAlert(
+        'urn:oid:liveview',
+        'Flood Watch',
+        const LatLngBounds(
+          south: 36.3,
+          west: -96.8,
+          north: 36.7,
+          east: -96.2,
+        ),
+      ),
+    ];
+    controller.profile
+      ..showLocalRadarAlerts = true
+      ..showLocalRadarAlertWarnings = true
+      ..showLocalRadarAlertHazards = true;
     // FB Changed (20261228): the tile now comes from the shared test
     // constant. The old tile lines are kept, commented, for history.
     // const tile = TileSpec(
@@ -1472,7 +1555,11 @@ void main() {
     //   w: 4,
     //   h: 3,
     // );
-    const tile = _defaultLocalTile;
+    // FB Changed (20261230): the tile now uses the local radar test tile with
+    // a set point, so the runtime lookup reads it. The old tile line is kept,
+    // commented, for history.
+    // const tile = _defaultLocalTile;
+    const tile = _localTile;
     await tester.pumpWidget(_tileApp(tile, controller));
     await tester.pump();
     await tester.tap(find.byTooltip('Open large Local radar view'));
@@ -1483,20 +1570,45 @@ void main() {
     final hazardFinder = find.byKey(
       const ValueKey<String>('local-radar-alerts-hazards'),
     );
+    final areaFinder = find.byKey(
+      const ValueKey<String>('local-radar-alert-areas'),
+    );
+    // FB Changed (20261230): the large view paints the vector outline and no
+    // raster alert layer image. The old raster expectation lines are kept,
+    // commented, for history.
+    // expect(
+    //   find.descendant(of: find.byType(Dialog), matching: warningFinder),
+    //   findsOneWidget,
+    // );
+    // expect(
+    //   find.descendant(of: find.byType(Dialog), matching: hazardFinder),
+    //   findsOneWidget,
+    // );
+    expect(
+      find.descendant(of: find.byType(Dialog), matching: areaFinder),
+      findsOneWidget,
+    );
     expect(
       find.descendant(of: find.byType(Dialog), matching: warningFinder),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.descendant(of: find.byType(Dialog), matching: hazardFinder),
-      findsOneWidget,
+      findsNothing,
     );
-    controller.localRadarWarnings = null;
-    controller.localRadarHazards = null;
+    // controller.localRadarWarnings = null;
+    // controller.localRadarHazards = null;
+    // FB Changed (20261230): clearing the loaded box areas drops the outline
+    // from the open large view. These lines are new.
+    runtime.localRadarHazardAreas = <WeatherAlert>[];
     await tester.runAsync(
       () => controller.updateProfile(showAlertTicker: false),
     );
     await tester.pump();
+    expect(
+      find.descendant(of: find.byType(Dialog), matching: areaFinder),
+      findsNothing,
+    );
     expect(
       find.descendant(of: find.byType(Dialog), matching: warningFinder),
       findsNothing,
@@ -2635,6 +2747,12 @@ void main() {
   // FB Changed (20261228): the local radar tile draws each alert layer only
   // when its switch is on, applies the saved opacity, and the large view
   // shows the same layers and opacity.
+  // FB Changed (20261230): the opacity wrapper now covers the vector alert
+  // outlines only, and the raster alert layer images are never painted. The
+  // test seeds one warning area and one watch area, checks the layer switches
+  // on the outlines and the opacity on the tile and the large view. The old
+  // raster test body is kept, commented, for history.
+  /*
   testWidgets('the local radar tile draws each alert layer at the set opacity', (
     WidgetTester tester,
   ) async {
@@ -2689,6 +2807,134 @@ void main() {
     expect(
       find.descendant(of: find.byType(Dialog), matching: warnings),
       findsOneWidget,
+    );
+    expect(
+      find.descendant(of: find.byType(Dialog), matching: hazards),
+      findsNothing,
+    );
+    final dialogOpacity = tester.widget<Opacity>(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byKey(opacityKey),
+      ),
+    );
+    expect(dialogOpacity.opacity, 0.4);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+  */
+  testWidgets('the local radar tile draws each alert layer at the set opacity', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_alert_opacity',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    final runtime = controller.locationRuntimeForTile(_localTile);
+    const bounds = LatLngBounds(
+      south: 33.1,
+      west: -100.7,
+      north: 37.9,
+      east: -94.3,
+    );
+    runtime.localRadarFeed.frames = <ImageFrame>[_frame()];
+    runtime.localRadarFeed.bounds = bounds;
+    runtime.localRadarSourceId = 'noaa_l2_ktlx';
+    runtime.localRadarWarnings = _frame();
+    runtime.localRadarHazards = _frame();
+    runtime.alerts = <WeatherAlert>[
+      _areaAlert(
+        'urn:oid:tor-opacity',
+        'Tornado Warning',
+        const LatLngBounds(
+          south: 35.0,
+          west: -98.5,
+          north: 35.5,
+          east: -98.0,
+        ),
+      ),
+      _areaAlert(
+        'urn:oid:watch-opacity',
+        'Flood Watch',
+        const LatLngBounds(
+          south: 36.0,
+          west: -97.5,
+          north: 36.5,
+          east: -97.0,
+        ),
+      ),
+    ];
+    controller.profile
+      ..showLocalRadarAlerts = true
+      ..showLocalRadarAlertWarnings = true
+      ..showLocalRadarAlertHazards = true;
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    final alertAreas = find.byKey(
+      const ValueKey<String>('local-radar-alert-areas'),
+    );
+    final warnings = find.byKey(
+      const ValueKey<String>('local-radar-alerts-warnings'),
+    );
+    final hazards = find.byKey(
+      const ValueKey<String>('local-radar-alerts-hazards'),
+    );
+    final opacityKey = const ValueKey<String>('local-radar-alerts-opacity');
+    expect(alertAreas, findsOneWidget);
+    // FB Changed (20261230): the raster alert layer images are not painted at
+    // any switch state. These new lines replace the old raster checks.
+    expect(warnings, findsNothing);
+    expect(hazards, findsNothing);
+    expect(tester.widget<Opacity>(find.byKey(opacityKey)).opacity, 1.0);
+
+    // FB Changed (20261230): warnings off removes only the warning outline, and
+    // the opacity slider sets the opacity of the remaining outline.
+    controller.profile.showLocalRadarAlertWarnings = false;
+    controller.profile.localRadarAlertOpacity = 0.4;
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(alertAreas, findsOneWidget);
+    expect(
+      controller.localRadarDrawnAlerts(runtime).map((alert) => alert.id),
+      <String>['urn:oid:watch-opacity'],
+    );
+    expect(tester.widget<Opacity>(find.byKey(opacityKey)).opacity, 0.4);
+
+    // FB Changed (20261230): watches off and warnings on removes only the
+    // watch outline. The open large view shows the same outline and opacity.
+    controller.profile.showLocalRadarAlertWarnings = true;
+    controller.profile.showLocalRadarAlertHazards = false;
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(alertAreas, findsOneWidget);
+    expect(
+      controller.localRadarDrawnAlerts(runtime).map((alert) => alert.id),
+      <String>['urn:oid:tor-opacity'],
+    );
+    expect(warnings, findsNothing);
+    expect(hazards, findsNothing);
+    // FB Changed (20261230): a map tap away from the alert boxes opens the
+    // large view, so the tap does not land on the moved alert area. The old
+    // tooltip tap line is kept, commented, for history.
+    // await tester.tap(find.byTooltip('Open large Local radar view'));
+    final mapTap = find.byKey(
+      const ValueKey<String>('local-radar-map-tap'),
+    );
+    await tester.tapAt(
+      _mapScreenPoint(tester, mapTap, bounds, const LatLng(33.3, -100.3)),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: find.byType(Dialog), matching: alertAreas),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: find.byType(Dialog), matching: warnings),
+      findsNothing,
     );
     expect(
       find.descendant(of: find.byType(Dialog), matching: hazards),
@@ -5418,28 +5664,74 @@ void main() {
       const ValueKey<String>('local-radar-alerts-legend'),
     );
     expect(legend, findsOneWidget);
+    // FB Changed (20261230): the compact legend names each colour with its
+    // kind and the outline patterns. It sits in the time rail beside the frame
+    // and update times, off the radar image. The old text checks are kept,
+    // commented, for history.
+    // expect(
+    //   find.descendant(
+    //     of: legend,
+    //     matching: find.text('Short-fuse warnings layer'),
+    //   ),
+    //   findsOneWidget,
+    // );
+    // expect(
+    //   find.descendant(
+    //     of: legend,
+    //     matching: find.text('Watches and advisories layer'),
+    //   ),
+    //   findsOneWidget,
+    // );
+    // expect(
+    //   find.descendant(of: legend, matching: find.textContaining('Red:')),
+    //   findsOneWidget,
+    // );
+    // expect(
+    //   find.descendant(of: legend, matching: find.textContaining('Amber:')),
+    //   findsOneWidget,
+    // );
     expect(
-      find.descendant(
-        of: legend,
-        matching: find.text('Short-fuse warnings layer'),
-      ),
+      find.descendant(of: legend, matching: find.text('Warning')),
       findsOneWidget,
     );
     expect(
-      find.descendant(
-        of: legend,
-        matching: find.text('Watches and advisories layer'),
-      ),
+      find.descendant(of: legend, matching: find.text('Watch')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: legend, matching: find.textContaining('Red:')),
+      find.descendant(of: legend, matching: find.text('Advisory')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: legend, matching: find.textContaining('Amber:')),
+      find.descendant(of: legend, matching: find.text('Statement')),
       findsOneWidget,
     );
+    expect(
+      find.descendant(of: legend, matching: find.text('Other')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: legend, matching: find.textContaining('Outline:')),
+      findsOneWidget,
+    );
+    // FB Changed (20261230): the legend and the two time lines share the left
+    // rail, and the rail stays off the radar image. These lines are new.
+    final rail = find.byKey(const ValueKey<String>('local-radar-time-rail'));
+    expect(rail, findsOneWidget);
+    expect(find.descendant(of: rail, matching: legend), findsOneWidget);
+    expect(
+      find.descendant(of: rail, matching: find.textContaining('Frame ')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: rail, matching: find.textContaining('Updated ')),
+      findsOneWidget,
+    );
+    final railRect = tester.getRect(rail);
+    final mapRect = tester.getRect(mapTap);
+    final legendRect = tester.getRect(legend);
+    expect(railRect.right, lessThanOrEqualTo(mapRect.left + 0.5));
+    expect(legendRect.right, lessThanOrEqualTo(mapRect.left + 0.5));
     final opacity = find.byKey(
       const ValueKey<String>('local-radar-alerts-opacity'),
     );
@@ -5999,6 +6291,14 @@ void main() {
     const height = 400;
     int alphaAt(Uint8List pixels, int x, int y) =>
         pixels[(y * width + x) * 4 + 3];
+    // FB Changed (20261230): the alert areas and the tapped highlight are now
+    // outline only, with no fill. The test checks scan boxes on the outer ring
+    // edges and the hole edges, clear interior points that a fill would paint,
+    // clear hole and outside boxes, and the painted outer box. A wrong
+    // projection (offset, scale, axis mix-up or flip) moves an edge, the hole
+    // or the painted box. The old fill test body is kept, commented, for
+    // history.
+    /*
     void expectMappedAlert(Uint8List pixels, String painterName) {
       // Points in the outer ring on both sides of the hole are painted.
       expect(
@@ -6100,6 +6400,139 @@ void main() {
       expect(holeMaxX, closeTo(200, 5), reason: '$painterName hole right edge');
       expect(holeMinY, closeTo(150, 5), reason: '$painterName hole top edge');
       expect(holeMaxY, closeTo(200, 5), reason: '$painterName hole bottom edge');
+    }
+    */
+    void expectMappedAlert(Uint8List pixels, String painterName) {
+      // FB Changed (20261230): true when any pixel in the box is painted, so a
+      // dash gap on a watch outline does not fail an edge check. This helper
+      // is new.
+      bool hasPaint(int left, int top, int right, int bottom) {
+        for (var y = top; y <= bottom; y++) {
+          for (var x = left; x <= right; x++) {
+            if (alphaAt(pixels, x, y) != 0) {
+              return true;
+            }
+          }
+        }
+        return false;
+      }
+
+      // The outer ring outline paints on all four sides.
+      expect(
+        hasPaint(110, 96, 290, 104),
+        isTrue,
+        reason: '$painterName must paint the outer top edge',
+      );
+      expect(
+        hasPaint(110, 296, 290, 304),
+        isTrue,
+        reason: '$painterName must paint the outer bottom edge',
+      );
+      expect(
+        hasPaint(96, 110, 104, 290),
+        isTrue,
+        reason: '$painterName must paint the outer left edge',
+      );
+      expect(
+        hasPaint(396, 110, 404, 290),
+        isTrue,
+        reason: '$painterName must paint the outer right edge',
+      );
+      // The hole ring outline paints on all four sides.
+      expect(
+        hasPaint(155, 146, 195, 154),
+        isTrue,
+        reason: '$painterName must paint the hole top edge',
+      );
+      expect(
+        hasPaint(155, 196, 195, 204),
+        isTrue,
+        reason: '$painterName must paint the hole bottom edge',
+      );
+      expect(
+        hasPaint(146, 155, 154, 195),
+        isTrue,
+        reason: '$painterName must paint the hole left edge',
+      );
+      expect(
+        hasPaint(196, 155, 204, 195),
+        isTrue,
+        reason: '$painterName must paint the hole right edge',
+      );
+      // The area is outline only, so open interior points keep no paint. A
+      // fill would paint these points.
+      expect(
+        alphaAt(pixels, 120, 120),
+        0,
+        reason: '$painterName must not fill the top left interior',
+      );
+      expect(
+        alphaAt(pixels, 250, 250),
+        0,
+        reason: '$painterName must not fill the middle interior',
+      );
+      expect(
+        alphaAt(pixels, 350, 250),
+        0,
+        reason: '$painterName must not fill the right interior',
+      );
+      // The hole keeps its center clear, and a flip would move its outline.
+      expect(
+        alphaAt(pixels, 175, 175),
+        0,
+        reason: '$painterName must keep the hole center clear',
+      );
+      expect(
+        hasPaint(296, 160, 304, 190),
+        isFalse,
+        reason: '$painterName must not flip the hole left to right',
+      );
+      expect(
+        hasPaint(160, 246, 190, 254),
+        isFalse,
+        reason: '$painterName must not flip the hole top to bottom',
+      );
+      // Points outside the outer ring keep no paint.
+      expect(
+        alphaAt(pixels, 50, 50),
+        0,
+        reason: '$painterName must keep the top left outside clear',
+      );
+      expect(
+        alphaAt(pixels, 550, 350),
+        0,
+        reason: '$painterName must keep the bottom right outside clear',
+      );
+
+      // The painted outline spans the outer ring box, with a small stroke and
+      // edge margin. A shift, scale or axis mix-up moves these edges.
+      var minX = width;
+      var maxX = -1;
+      var minY = height;
+      var maxY = -1;
+      for (var y = 0; y < height; y++) {
+        for (var x = 0; x < width; x++) {
+          if (alphaAt(pixels, x, y) == 0) {
+            continue;
+          }
+          if (x < minX) {
+            minX = x;
+          }
+          if (x > maxX) {
+            maxX = x;
+          }
+          if (y < minY) {
+            minY = y;
+          }
+          if (y > maxY) {
+            maxY = y;
+          }
+        }
+      }
+      expect(minX, closeTo(100, 4), reason: '$painterName outer left edge');
+      expect(maxX, closeTo(400, 4), reason: '$painterName outer right edge');
+      expect(minY, closeTo(100, 4), reason: '$painterName outer top edge');
+      expect(maxY, closeTo(300, 4), reason: '$painterName outer bottom edge');
     }
 
     Future<Uint8List> renderPainter(String key) async {
@@ -6315,6 +6748,175 @@ void main() {
     expect(find.textContaining('left'), findsOneWidget);
     await tester.tap(find.byKey(const Key('alert-detail-close')));
     await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261230): the alert legend stays beside the frame and update
+  // times when the alert overlay is on and an alert layer has loaded, even
+  // when no alert is active now, so a clear-day radar still shows the legend.
+  // This test is new.
+  testWidgets('the radar legend shows with no active alerts', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_clear_legend',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    final runtime = controller.locationRuntimeForTile(_localTile);
+    const bounds = LatLngBounds(
+      south: 33.1,
+      west: -100.7,
+      north: 37.9,
+      east: -94.3,
+    );
+    runtime.localRadarFeed.frames = <ImageFrame>[_frame()];
+    runtime.localRadarFeed.bounds = bounds;
+    runtime.localRadarSourceId = 'noaa_l2_ktlx';
+    runtime.localRadarWarnings = _frame();
+    runtime.localRadarHazards = _frame();
+    runtime.alerts = const <WeatherAlert>[];
+    runtime.localRadarWarningAreas = const <WeatherAlert>[];
+    runtime.localRadarHazardAreas = const <WeatherAlert>[];
+    controller.profile
+      ..showLocalRadarAlerts = true
+      ..showLocalRadarAlertWarnings = true
+      ..showLocalRadarAlertHazards = true;
+    final legend = find.byKey(
+      const ValueKey<String>('local-radar-alerts-legend'),
+    );
+    final rail = find.byKey(const ValueKey<String>('local-radar-time-rail'));
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(legend, findsOneWidget);
+    expect(find.descendant(of: rail, matching: legend), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('local-radar-alerts-badge')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('local-radar-alert-areas')),
+      findsNothing,
+    );
+
+    // The overlay switch off hides the legend.
+    controller.profile.showLocalRadarAlerts = false;
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(legend, findsNothing);
+
+    // The overlay on with both alert layer switches off hides the legend.
+    controller.profile
+      ..showLocalRadarAlerts = true
+      ..showLocalRadarAlertWarnings = false
+      ..showLocalRadarAlertHazards = false;
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(legend, findsNothing);
+
+    // One enabled layer with its loaded frame brings the legend back.
+    controller.profile.showLocalRadarAlertWarnings = true;
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(legend, findsOneWidget);
+
+    // A failed enabled layer hides the legend.
+    runtime.localRadarWarningsFailedAt = DateTime.now().toUtc();
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(legend, findsNothing);
+    runtime.localRadarWarningsFailedAt = null;
+
+    // A radar source that is not NEXRAD hides the legend.
+    runtime.localRadarSourceId = 'noaa_conus_loop';
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(legend, findsNothing);
+    runtime.localRadarSourceId = 'noaa_l2_ktlx';
+    await tester.pumpWidget(_tileApp(_localTile, controller));
+    await tester.pump();
+    expect(legend, findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261230): a narrow local radar tile puts the time lines and
+  // the horizontal legend in a footer below the map, so the legend never
+  // covers the radar. This test is new.
+  testWidgets('a narrow local radar tile keeps the legend off the radar', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_narrow_legend',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.layout = _layout(<TileSpec>[_localTile]);
+    final runtime = controller.locationRuntimeForTile(_localTile);
+    const bounds = LatLngBounds(
+      south: 33.1,
+      west: -100.7,
+      north: 37.9,
+      east: -94.3,
+    );
+    runtime.localRadarFeed.frames = <ImageFrame>[_frame()];
+    runtime.localRadarFeed.bounds = bounds;
+    runtime.localRadarSourceId = 'noaa_l2_ktlx';
+    runtime.alerts = <WeatherAlert>[
+      _areaAlert(
+        'urn:oid:narrow',
+        'Tornado Warning',
+        const LatLngBounds(
+          south: 35.3,
+          west: -97.8,
+          north: 35.7,
+          east: -97.2,
+        ),
+      ),
+    ];
+    controller.profile
+      ..showLocalRadarAlerts = true
+      ..showLocalRadarAlertWarnings = true
+      ..showLocalRadarAlertHazards = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 220,
+              height: 320,
+              child: TileBuilder(tile: _localTile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final legend = find.byKey(
+      const ValueKey<String>('local-radar-alerts-legend'),
+    );
+    final rail = find.byKey(const ValueKey<String>('local-radar-time-rail'));
+    final mapTap = find.byKey(const ValueKey<String>('local-radar-map-tap'));
+    expect(legend, findsOneWidget);
+    expect(find.descendant(of: rail, matching: legend), findsOneWidget);
+    expect(
+      find.descendant(of: rail, matching: find.textContaining('Frame ')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: rail, matching: find.textContaining('Updated ')),
+      findsOneWidget,
+    );
+    final railRect = tester.getRect(rail);
+    final mapRect = tester.getRect(mapTap);
+    // FB Changed (20261230): the footer sits below the map, never on it.
+    expect(railRect.top, greaterThanOrEqualTo(mapRect.bottom - 0.5));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

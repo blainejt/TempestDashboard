@@ -477,8 +477,14 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'flood and special marine warning areas. Off hides them.\n\n'
         'Watches and advisories: on draws the NWS watch, advisory and '
         'long-duration hazard areas. Off hides them.\n\n'
-        'Alert overlay opacity: sets how solid the alert areas look, from '
-        '10% (faint) to 100% (solid).',
+        // FB Changed (20261230): alert areas are outlines only now, so the
+        // opacity slider sets how strong the outline colors look. The old
+        // lines are kept, commented, for history.
+        // 'Alert overlay opacity: sets how solid the alert areas look, from '
+        // '10% (faint) to 100% (solid).',
+        'Alert overlay opacity: sets how strong the alert outline colors '
+        'look, from 10% (faint) to 100% (full strength). Alert areas are '
+        'outlines only, with no fill, so the radar data stays clear.',
   ),
   'layout': HelpTopic(
     title: 'Layout editor',
@@ -1448,12 +1454,22 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // 'note when the alert areas are old, failed to load or paused. Press '
         // 'any alert area drawn on the map to open that alert\'s details in '
         // 'the tile or the large view.',
+        // FB Changed (20261230): alert areas are outlines only now, and the
+        // legend sits beside the frame and update times, off the radar. The
+        // old wording lines are kept, commented, for history.
+        // 'The Watches and advisories switch sets the watch, advisory and '
+        // 'long-duration hazard areas. The Alert overlay opacity slider sets '
+        // 'how solid the areas look. The tile and the large view show a short '
+        // 'note when the alert areas are old, failed to load or paused. Press '
+        // 'any alert area drawn on the map to open that alert\'s details in '
+        // 'the tile or the large view.\n\n'
         'The Watches and advisories switch sets the watch, advisory and '
         'long-duration hazard areas. The Alert overlay opacity slider sets '
-        'how solid the areas look. The tile and the large view show a short '
-        'note when the alert areas are old, failed to load or paused. Press '
-        'any alert area drawn on the map to open that alert\'s details in '
-        'the tile or the large view.\n\n'
+        'how strong the outline colors look. Alert areas are outlines only, '
+        'with no fill, so the radar data stays clear. The tile and the large '
+        'view show a short note when the alert areas are old, failed to load '
+        'or paused. Press any alert area drawn on the map to open that '
+        'alert\'s details in the tile or the large view.\n\n'
         // FB Changed (20261230): the badge opens the alert details for one
         // alert or the alert list for more than one. The old lines are kept,
         // commented, for history.
@@ -1469,10 +1485,18 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'the alert on the radar; Clear highlight removes the mark. An alert '
         'with no map area is marked at the set point. If alert areas overlap '
         'where you press, a short list lets you pick the alert.\n\n'
+        // FB Changed (20261230): the legend moved off the radar into the space
+        // with the frame time and last update, and names the colors as well as
+        // the line patterns. The old lines are kept, commented, for history.
+        // 'Warning outlines are solid, watch outlines are dashed, and advisory, '
+        // 'statement and other outlines are short dashes, so the lines do not '
+        // 'depend on color alone. A short legend on the radar names the line '
+        // 'patterns.',
         'Warning outlines are solid, watch outlines are dashed, and advisory, '
         'statement and other outlines are short dashes, so the lines do not '
-        'depend on color alone. A short legend on the radar names the line '
-        'patterns.',
+        'depend on color alone. A short legend beside the frame time and last '
+        'update names the colors and line patterns, so it never covers the '
+        'radar.',
   ),
   'tile_satellite': HelpTopic(
     title: 'Satellite tile',

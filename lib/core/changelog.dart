@@ -26,6 +26,29 @@ class AppRelease {
 /// decreasing version order, so the newest changes are at the top of the
 /// What's new dialog. Add the new version at the top on each release.
 const List<AppRelease> appReleases = <AppRelease>[
+  // FB Changed (20261230): added the 0.8.7 release notes for the outline-only
+  // local radar alert areas, the alert legend beside the frame and update
+  // times that shows with no active alerts, and the Data status retry
+  // progress fixes.
+  AppRelease(
+    version: '0.8.7',
+    date: '2026-12-30',
+    changes: <String>[
+      'Local radar alert areas are outlines only now, with no fill, so the '
+          'radar data stays clear. The tapped alert highlight is an outline '
+          'too.',
+      'The radar alert legend moved to the left rail beside the frame time '
+          'and last update, so it never covers the radar. It shows while an '
+          'alert layer has loaded, even when no alerts are active.',
+      'A narrow radar tile puts the time lines and the legend in a footer '
+          'below the map, so the legend stays off the radar.',
+      'Data status retry progress now closes when a live station retry has '
+          'no socket or poll to start, or when a live socket starts, fails '
+          'or recovers.',
+      'The help pages now state that alert areas are outlines only, and the '
+          'download and troubleshooting tables show again.',
+    ],
+  ),
   // FB Changed (20261230): added the 0.8.6 release notes for the radar alert
   // scope counts and list actions, the outline patterns, the Data status
   // retry and copy actions, the menu update check, and the quieter socket
@@ -45,6 +68,11 @@ const List<AppRelease> appReleases = <AppRelease>[
           'marked at the set point.',
       'Alert outlines now use a pattern as well as a color: solid for '
           'warnings, dashed for watches and short dashes for advisories, '
+          // FB Changed (20261230): the 0.8.6 wording is kept as released, and
+          // the moved legend wording is now in the 0.8.7 notes above. The newer
+          // lines are kept, commented, for history.
+          // 'statements and other alerts. A short legend beside the frame time and '
+          //     'last update names the colors and line patterns.',
           'statements and other alerts. A short legend on the radar names the '
           'patterns.',
       'The Data status dialog now has Retry now for failed or paused '
