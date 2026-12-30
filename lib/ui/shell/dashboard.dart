@@ -8,6 +8,9 @@ import 'dart:async';
 // The SDK marks the material import path; the widgets still build.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+// FB Changed (20261230): the Copy status action uses the system clipboard.
+// This import line is new.
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 // FB Changed (20261220): the dashboard listens for full screen changes and has
 // a top bar button that switches the window mode.
@@ -323,6 +326,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
         child: Column(
           children: [
             _TopBar(
+              // FB Changed (20261230): the menu Check for updates item runs an
+              // update check from the dashboard. This line is new.
+              onCheckUpdates: _checkForUpdatesFromMenu,
               // FB Changed (20261215): with no station name the caption shows
               // the app name, Tempest Dashboard. The old text is kept,
               // commented, for history.
@@ -390,6 +396,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
             // ),
             _StatusStrip(
               health: controller.health,
+              // FB Changed (20261230): the Data status dialog can retry a
+              // failed or paused source. This line is new.
+              onRetrySource: controller.retryHealthSource,
               availableUpdate: controller.availableUpdate,
               onUpdate: _openUpdateDialog,
               scrollbarAlwaysVisible: controller.profile.alwaysShowScrollbar,
@@ -436,6 +445,39 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
 
   void _openSettings() {
     SettingsScope.maybeOf(context)?.openSettings();
+  }
+
+  // FB Changed (20261230): runs a manual update check from the top bar menu.
+  // A newer release opens the update dialog; no update shows a short message.
+  // This method is new.
+  Future<void> _checkForUpdatesFromMenu() async {
+    final controller = ref.read(appControllerProvider);
+    if (!mounted) {
+      return;
+    }
+    try {
+      await controller.checkForUpdatesNow();
+      if (!mounted) {
+        return;
+      }
+      if (controller.availableUpdate != null) {
+        await _openUpdateDialog();
+        return;
+      }
+      final error = controller.updateError?.trim() ?? '';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.isNotEmpty ? error : 'You are up to date.'),
+        ),
+      );
+    } catch (error) {
+      AppLog.instance.warn('Update check from menu failed: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('The update check failed.')),
+        );
+      }
+    }
   }
 
   // FB Changed (20261225): opens the About dialog from the gear menu. A dialog
@@ -534,6 +576,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     if (alerts.isEmpty || !mounted) {
       return;
     }
+    // FB Changed (20261230): remember the last alert shown in this dialog, so
+    // an alert that ends keeps its title and issue time with the ended banner.
+    // These lines are new.
+    WeatherAlert? lastKnownAlert;
+    String lastKnownLocation = '';
     try {
       await showDialog<void>(
         context: context,
@@ -555,7 +602,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
         //     hour12: controller.profile.hour12,
         //   ),
         // ),
-        builder: (_) => AnimatedBuilder(
+        // FB Changed (20261230): rebuild the dialog every 15 seconds, so an
+        // alert drops at its end time without waiting for the next poll. The
+        // old builder line is kept, commented, for history.
+        // builder: (_) => AnimatedBuilder(
+        builder: (_) => AlertLiveClock(
+          builder: (context) => AnimatedBuilder(
           animation: controller,
           builder: (context, _) {
             // FB Changed (20261226): use the located ticker alerts, so an
@@ -563,15 +615,36 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
             // and its location label. The old lines are kept, commented, for
             // history.
             // final current = controller.alerts;
+            // FB Changed (20261230): controller.tickerAlerts keeps only
+            // alerts that are active at the current time, so the 15 second
+            // clock drops an ended alert from this list. This comment is new.
             final currentLocated = controller.tickerAlerts;
             final current = currentLocated
                 .map((entry) => entry.alert)
                 .toList(growable: false);
+            // FB Changed (20261230): keep the latest alert and location label
+            // for the ended detail dialog. These lines are new.
+            if (current.isNotEmpty) {
+              lastKnownAlert = current.first;
+              lastKnownLocation = currentLocated.first.locationLabel;
+            }
             if (current.length == 1) {
               return AlertDetailDialog(
                 alert: current.first,
                 hour12: controller.profile.hour12,
                 locationLabel: currentLocated.first.locationLabel,
+              );
+            }
+            // FB Changed (20261230): when every ticker alert ended, show the
+            // last known alert details with the ended banner instead of an
+            // empty list. These lines are new.
+            final endedAlert = lastKnownAlert;
+            if (current.isEmpty && endedAlert != null) {
+              return AlertDetailDialog(
+                alert: endedAlert,
+                hour12: controller.profile.hour12,
+                locationLabel: lastKnownLocation,
+                ended: true,
               );
             }
             return AlertListDialog(
@@ -580,6 +653,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
               locatedAlerts: currentLocated,
             );
           },
+        ),
         ),
       );
     } catch (error) {
@@ -661,6 +735,9 @@ class _TopBar extends StatelessWidget {
     required this.onAbout,
     required this.onWhatsNew,
     required this.onLayout,
+    // FB Changed (20261230): the Menu has a Check for updates item. This
+    // parameter is new.
+    required this.onCheckUpdates,
     required this.fullScreen,
     required this.onFullScreen,
   });
@@ -676,6 +753,9 @@ class _TopBar extends StatelessWidget {
   final VoidCallback onAbout;
   final VoidCallback onWhatsNew;
   final VoidCallback onLayout;
+  // FB Changed (20261230): runs the manual update check from the menu. This
+  // field is new.
+  final VoidCallback onCheckUpdates;
   // FB Changed (20261217): the newer release shown by the orange dot, and the
   // callback that opens the update dialog. Null update keeps the plain
   // version text.
@@ -1019,6 +1099,11 @@ class _TopBar extends StatelessWidget {
                             case 'about':
                               onAbout();
                               break;
+                            // FB Changed (20261230): the Menu Check for updates
+                            // item runs an update check. This case is new.
+                            case 'check-updates':
+                              onCheckUpdates();
+                              break;
                             case 'whats-new':
                               onWhatsNew();
                               break;
@@ -1087,6 +1172,27 @@ class _TopBar extends StatelessWidget {
                                 ),
                                 SizedBox(width: 10),
                                 Text('Layout editor'),
+                              ],
+                            ),
+                          ),
+                          // FB Changed (20261230): the Menu now lists Check
+                          // for updates after Layout editor. This item is new.
+                          PopupMenuItem<String>(
+                            key: Key('top-menu-check-updates'),
+                            value: 'check-updates',
+                            child: Row(
+                              children: <Widget>[
+                                Icon(Icons.refresh, size: 18),
+                                SizedBox(width: 10),
+                                // FB Changed (20261230): keep the wide menu
+                                // label inside a narrow menu. This line is new.
+                                Flexible(
+                                  child: Text(
+                                    'Check for updates',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -1342,6 +1448,9 @@ class _StatusStrip extends StatelessWidget {
     // FB Changed (20261224): the config error bar can open Settings from its
     // gear button. This parameter is new.
     this.onOpenSettings,
+    // FB Changed (20261230): the Data status dialog retries a source. This
+    // parameter is new.
+    this.onRetrySource,
   });
 
   final HealthRegistry health;
@@ -1368,6 +1477,9 @@ class _StatusStrip extends StatelessWidget {
   // FB Changed (20261224): opens Settings from the config error bar. This field
   // is new.
   final VoidCallback? onOpenSettings;
+  // FB Changed (20261230): retries a failed or paused source from the Data
+  // status dialog. This field is new.
+  final Future<void> Function(String id)? onRetrySource;
 
   // FB Changed (20261228): opens the Data status dialog from a press on the
   // footer data status icon or a footer source. A dialog failure is logged and
@@ -1379,6 +1491,10 @@ class _StatusStrip extends StatelessWidget {
         builder: (dialogContext) => _DataStatusDialog(
           health: health,
           focusId: focusId,
+          // FB Changed (20261230): pass the recovery actions to the dialog.
+          // These lines are new.
+          onOpenSettings: onOpenSettings,
+          onRetrySource: onRetrySource,
         ),
       );
     } catch (error) {
@@ -1395,7 +1511,13 @@ class _StatusStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
+    // FB Changed (20261230): rebuild the footer every 15 seconds, so the
+    // alert ticker and the footer alert list drop an alert at its end time
+    // without waiting for the next poll. The old return line is kept,
+    // commented, for history.
+    // return AnimatedBuilder(
+    return AlertLiveClock(
+      builder: (context) => AnimatedBuilder(
       animation: health,
       builder: (context, _) {
         // FB Changed (20261224): a bad local config file takes over the whole
@@ -1440,9 +1562,32 @@ class _StatusStrip extends StatelessWidget {
         // they are given, so a layout without an Alerts tile shows no ticker.
         // The old line is kept, commented, for history.
         // final tickerActive = showAlertTicker && alerts.isNotEmpty;
+        // FB Changed (20261230): count only alerts that are active at the
+        // current time, so the ticker and the footer list drop an ended alert
+        // on the 15 second clock. The old block is kept, commented, for
+        // history.
+        /*
         final hasAlerts = locatedAlerts != null
             ? locatedAlerts!.isNotEmpty
             : alerts.isNotEmpty;
+        */
+        final now = DateTime.now().toUtc();
+        // FB Changed (20261230): use the shared active-only filter helpers, so
+        // the rule has one owner. The old filter lines are kept, commented,
+        // for history.
+        // final activeAlerts = alerts
+        //     .where((alert) => alertIsActiveAt(alert, now))
+        //     .toList(growable: false);
+        // final activeLocatedAlerts = locatedAlerts
+        //     ?.where((entry) => alertIsActiveAt(entry.alert, now))
+        //     .toList(growable: false);
+        final activeAlerts = activeAlertsAt(alerts, now);
+        final activeLocatedAlerts = locatedAlerts == null
+            ? null
+            : activeLocatedAlertsAt(locatedAlerts!, now);
+        final hasAlerts = activeLocatedAlerts != null
+            ? activeLocatedAlerts.isNotEmpty
+            : activeAlerts.isNotEmpty;
         final tickerActive = showAlertTicker && hasAlerts;
         return Container(
           // FB Changed (20261220): taller footer for finger friendly controls.
@@ -1556,10 +1701,15 @@ class _StatusStrip extends StatelessWidget {
                 ),
                 Expanded(
                   child: AlertTicker(
-                    alerts: alerts,
+                    // FB Changed (20261230): pass only the active alerts and
+                    // located alerts, so an ended alert drops on the 15 second
+                    // clock. The old lines are kept, commented, for history.
+                    // alerts: alerts,
+                    alerts: activeAlerts,
                     // FB Changed (20261226): pass the located alerts so the
                     // ticker shows the location labels when needed.
-                    locatedAlerts: locatedAlerts,
+                    // locatedAlerts: locatedAlerts,
+                    locatedAlerts: activeLocatedAlerts,
                     hour12: hour12,
                     // FB Changed (20261222): the ticker also opens the details
                     // dialog for one alert, so the callback is always passed.
@@ -1892,6 +2042,7 @@ class _StatusStrip extends StatelessWidget {
           ),
         );
       },
+    ),
     );
   }
 
@@ -1995,11 +2146,27 @@ class _StatusStrip extends StatelessWidget {
 // error, stale and no data state, with the last good data time, and updates
 // while it stays open.
 class _DataStatusDialog extends StatelessWidget {
-  const _DataStatusDialog({required this.health, this.focusId});
+  // FB Changed (20261230): the dialog also takes recovery actions. The old
+  // constructor line is kept, commented, for history.
+  // const _DataStatusDialog({required this.health, this.focusId});
+  const _DataStatusDialog({
+    required this.health,
+    this.focusId,
+    this.onOpenSettings,
+    this.onRetrySource,
+  });
 
   final HealthRegistry health;
   final String? focusId;
+  // FB Changed (20261230): actions that retry a source or open Settings. These
+  // fields are new.
+  final VoidCallback? onOpenSettings;
+  final Future<void> Function(String id)? onRetrySource;
 
+  // FB Changed (20261230): the state name now comes from the shared Data status
+  // text helper, so the dialog and the copied report use the same words. The old
+  // method is kept, commented, for history.
+  /*
   static String _stateName(HealthState state) {
     switch (state) {
       case HealthState.error:
@@ -2014,6 +2181,7 @@ class _DataStatusDialog extends StatelessWidget {
         return 'OK';
     }
   }
+  */
 
   static String _causeText(SourceHealth item) {
     final message = item.message?.trim() ?? '';
@@ -2061,7 +2229,15 @@ class _DataStatusDialog extends StatelessWidget {
   */
   */
 
-  List<Widget> _section(String title, List<SourceHealth> items) {
+  // FB Changed (20261230): each row gets its recovery actions, and the
+  // actions close the dialog before they run. The old section helper is kept,
+  // commented, for history.
+  // List<Widget> _section(String title, List<SourceHealth> items) {
+  List<Widget> _section(
+    BuildContext context,
+    String title,
+    List<SourceHealth> items,
+  ) {
     return <Widget>[
       Padding(
         padding: const EdgeInsets.fromLTRB(8, 10, 8, 4),
@@ -2076,13 +2252,105 @@ class _DataStatusDialog extends StatelessWidget {
         ),
       ),
       for (final item in items)
-        _DataStatusRow(item: item, focused: item.id == focusId),
+        // FB Changed (20261230): the old call line is kept, commented, for
+        // history.
+        // _DataStatusRow(item: item, focused: item.id == focusId),
+        _DataStatusRow(
+          item: item,
+          focused: item.id == focusId,
+          // FB Changed (20261230): the row buttons call these actions. These
+          // lines are new.
+          onRetry: onRetrySource == null
+              ? null
+              : () => _retrySource(context, item.id),
+          onOpenSettings: onOpenSettings == null
+              ? null
+              : () => _openSettingsFromDialog(context),
+        ),
     ];
+  }
+
+  // FB Changed (20261230): runs a source retry and shows a short result
+  // message. A failure never escapes the dialog. This method is new.
+  Future<void> _retrySource(BuildContext context, String id) async {
+    final retry = onRetrySource;
+    if (retry == null) {
+      return;
+    }
+    try {
+      await retry(id);
+      if (context.mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('Retry requested.')),
+        );
+      }
+    } catch (error) {
+      AppLog.instance.warn('Data source retry failed: $error');
+      if (context.mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('The retry did not start.')),
+        );
+      }
+    }
+  }
+
+  // FB Changed (20261230): closes the dialog and opens Settings for token and
+  // key errors. A failure shows a short message. This method is new.
+  void _openSettingsFromDialog(BuildContext context) {
+    try {
+      Navigator.of(context).pop();
+      onOpenSettings?.call();
+    } catch (error) {
+      AppLog.instance.warn('Open Settings from Data status failed: $error');
+      if (context.mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('Settings did not open.')),
+        );
+      }
+    }
+  }
+
+  // FB Changed (20261230): copies the masked Data status summary and the log
+  // tail to the clipboard. A failure shows a short message. This method is
+  // new.
+  Future<void> _copyStatus(BuildContext context) async {
+    try {
+      final buffer = StringBuffer(health.dataStatusReportText());
+      final lines = await AppLog.instance.recentLines(
+        maxLines: 50,
+        maxBytes: 8 * 1024,
+      );
+      if (lines.isNotEmpty) {
+        buffer
+          ..writeln()
+          ..writeln('Log tail:')
+          ..write(lines.join('\n'));
+      }
+      final text = AppLog.instance.mask(buffer.toString());
+      await Clipboard.setData(ClipboardData(text: text));
+      if (context.mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('Data status copied.')),
+        );
+      }
+    } catch (error) {
+      AppLog.instance.warn('Copy Data status failed: $error');
+      if (context.mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('Data status was not copied.')),
+        );
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
+    // FB Changed (20261230): a one second timer rebuilds the dialog while it
+    // stays open, so age text and exact times stay live. The old direct return
+    // is kept, commented, for history.
+    // return AnimatedBuilder(
+    return _DataStatusLive(
+      builder: (context) => AnimatedBuilder(
       animation: health,
       builder: (context, _) {
         final items = health.items
@@ -2130,12 +2398,15 @@ class _DataStatusDialog extends StatelessWidget {
         final worst = health.worstState;
         final hasProblem =
             worst == HealthState.error || worst == HealthState.stale;
-        final problemCount = items.where((item) => item.isBad).length;
-        final summary = problemCount == 0
-            ? 'No problems. Every data source is current.'
-            : '$problemCount '
-                  '${problemCount == 1 ? 'source needs' : 'sources need'} '
-                  'attention.';
+        // FB Changed (20261230): the summary line now comes from the shared Data
+        // status text helper. The old lines are kept, commented, for history.
+        // final problemCount = items.where((item) => item.isBad).length;
+        // final summary = problemCount == 0
+        //     ? 'No problems. Every data source is current.'
+        //     : '$problemCount '
+        //           '${problemCount == 1 ? 'source needs' : 'sources need'} '
+        //           'attention.';
+        final summary = HealthRegistry.dataStatusSummaryText(items);
         return Dialog(
           key: const Key('data-status-dialog'),
           insetPadding: const EdgeInsets.all(24),
@@ -2179,6 +2450,14 @@ class _DataStatusDialog extends StatelessWidget {
                           ],
                         ),
                       ),
+                      // FB Changed (20261230): the header has a masked Copy
+                      // status action. This button is new.
+                      IconButton(
+                        key: const Key('data-status-copy'),
+                        onPressed: () => _copyStatus(context),
+                        tooltip: 'Copy status',
+                        icon: const Icon(Icons.copy_rounded),
+                      ),
                       IconButton(
                         key: const Key('data-status-close'),
                         onPressed: () => Navigator.of(context).pop(),
@@ -2202,13 +2481,26 @@ class _DataStatusDialog extends StatelessWidget {
                             children: <Widget>[
                               // FB Changed (20261228): the tapped source comes
                               // first, so it is on screen without scrolling.
+                              // FB Changed (20261230): the old section calls
+                              // are kept, commented, for history.
+                              // if (selected.isNotEmpty)
+                              //   ..._section('Selected source', selected),
+                              // if (bad.isNotEmpty)
+                              //   ..._section('Problems', bad),
+                              // if (idle.isNotEmpty)
+                              //   ..._section('No data or off', idle),
+                              // if (ok.isNotEmpty) ..._section('Working', ok),
+                              // FB Changed (20261230): every section call now
+                              // passes the context and header. These lines are
+                              // new.
                               if (selected.isNotEmpty)
-                                ..._section('Selected source', selected),
+                                ..._section(context, 'Selected source', selected),
                               if (bad.isNotEmpty)
-                                ..._section('Problems', bad),
+                                ..._section(context, 'Problems', bad),
                               if (idle.isNotEmpty)
-                                ..._section('No data or off', idle),
-                              if (ok.isNotEmpty) ..._section('Working', ok),
+                                ..._section(context, 'No data or off', idle),
+                              if (ok.isNotEmpty)
+                                ..._section(context, 'Working', ok),
                             ],
                           ),
                         ),
@@ -2218,18 +2510,96 @@ class _DataStatusDialog extends StatelessWidget {
           ),
         );
       },
+      ),
     );
+  }
+}
+
+// FB Changed (20261230): rebuilds the Data status dialog every second while it
+// stays open, so the age text and exact local times stay live. The timer is
+// cancelled when the dialog closes. This widget is new.
+class _DataStatusLive extends StatefulWidget {
+  const _DataStatusLive({required this.builder});
+
+  final WidgetBuilder builder;
+
+  @override
+  State<_DataStatusLive> createState() => _DataStatusLiveState();
+}
+
+class _DataStatusLiveState extends State<_DataStatusLive> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) {
+        setState(() {});
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _timer = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    try {
+      return widget.builder(context);
+    } catch (error) {
+      AppLog.instance.warn('Data status rebuild failed: $error');
+      return const SizedBox.shrink();
+    }
   }
 }
 
 // FB Changed (20261228): one source row in the Data status dialog. It shows the
 // state, the cause text and, for a problem, the last good data time.
 class _DataStatusRow extends StatelessWidget {
-  const _DataStatusRow({required this.item, required this.focused});
+  // FB Changed (20261230): the row has recovery action callbacks. The old
+  // constructor line is kept, commented, for history.
+  // const _DataStatusRow({required this.item, required this.focused});
+  const _DataStatusRow({
+    required this.item,
+    required this.focused,
+    this.onRetry,
+    this.onOpenSettings,
+  });
 
   final SourceHealth item;
   final bool focused;
+  // FB Changed (20261230): row recovery actions. These fields are new.
+  final VoidCallback? onRetry;
+  final VoidCallback? onOpenSettings;
 
+  // FB Changed (20261230): true when the cause looks like a token, key or
+  // permission problem, so Open Settings is offered. This helper is new.
+  static bool _needsSettings(SourceHealth item) {
+    final text = '${item.id} ${item.message ?? ''}'.toLowerCase();
+    return RegExp(
+      r'(token|api[\s_-]?key|401|403|unauthorized|forbidden|credential)',
+    ).hasMatch(text);
+  }
+
+  // FB Changed (20261230): true for a source whose recovery action is a
+  // WebSocket reconnect. This helper is new.
+  static bool _isSocketSource(SourceHealth item) {
+    return item.liveSocketPhase != null ||
+        item.id == 'weatherflow' ||
+        item.id.startsWith('weatherflow:') ||
+        item.id.startsWith('lightning');
+  }
+
+  // FB Changed (20261230): the live WebSocket and last live text now come from
+  // the shared Data status text helpers in HealthRegistry, so the dialog and the
+  // copied report use the same words. The old methods are kept, commented, for
+  // history.
+  /*
   // FB Changed (20261228): the plain name of the live WebSocket phase shown in
   // the Data status row. This method is new.
   static String _socketPhaseLabel(LiveSocketPhase phase) {
@@ -2270,17 +2640,32 @@ class _DataStatusRow extends StatelessWidget {
     }
     return 'Last live: ${clock(lastLive, seconds: true)} (${age(lastLive)})';
   }
+  */
 
   @override
   Widget build(BuildContext context) {
     final colour = _StatusStrip._colour(item.state);
     final cause = _DataStatusDialog._causeText(item);
+    // FB Changed (20261230): retry progress, pause end and last retry text come
+    // from the shared Data status helpers. These lines are new.
+    final retryText = HealthRegistry.dataStatusRetryText(item);
+    final lastRetryText = HealthRegistry.dataStatusLastRetryText(item);
     final lastSuccess = item.lastSuccess;
+    // FB Changed (20261230): the last good text now comes from the shared Data
+    // status text helper. This line is new.
+    final lastGood = HealthRegistry.dataStatusLastGood(item);
     final showLastGood =
         item.state == HealthState.error || item.state == HealthState.stale;
     // FB Changed (20261228): the live WebSocket details show when this source
     // has a socket row. This line is new.
     final socketPhase = item.liveSocketPhase;
+    // FB Changed (20261230): the recovery button tests share one flag and the
+    // settings check runs once. These lines are new.
+    final needsSettings = _needsSettings(item);
+    final canRetry =
+        item.isBad ||
+        socketPhase == LiveSocketPhase.reconnecting ||
+        socketPhase == LiveSocketPhase.rejected;
     return Container(
       key: Key('data-status-item-${item.id}'),
       margin: const EdgeInsets.only(bottom: 6),
@@ -2325,7 +2710,11 @@ class _DataStatusRow extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      _DataStatusDialog._stateName(item.state),
+                      // FB Changed (20261230): the state name now comes from the
+                      // shared Data status text helper. The old line is kept,
+                      // commented, for history.
+                      // _DataStatusDialog._stateName(item.state),
+                      HealthRegistry.dataStatusStateLabel(item.state),
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
@@ -2350,15 +2739,156 @@ class _DataStatusRow extends StatelessWidget {
                     color: Colors.white.withValues(alpha: 0.82),
                   ),
                 ),
+                // FB Changed (20261230): the retry status moved below the row
+                // buttons, so the buttons stay in place and on screen. The old
+                // position is kept, commented, for history.
+                /*
+                if (retryText != null) ...<Widget>[
+                  const SizedBox(height: 3),
+                  Text(
+                    retryText,
+                    key: Key('data-status-retry-state-${item.id}'),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white.withValues(alpha: 0.78),
+                    ),
+                  ),
+                ],
+                if (lastRetryText != null) ...<Widget>[
+                  const SizedBox(height: 2),
+                  Text(
+                    lastRetryText,
+                    key: Key('data-status-last-retry-${item.id}'),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Colors.white.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ],
+                */
                 if (showLastGood) ...<Widget>[
                   const SizedBox(height: 3),
                   Text(
-                    lastSuccess == null
-                        ? 'Last good data: none yet'
-                        : 'Last good data: ${age(lastSuccess)}',
+                    // FB Changed (20261230): the last good age text now comes from
+                    // the shared Data status text helper. The old lines are kept,
+                    // commented, for history.
+                    // lastSuccess == null
+                    //     ? 'Last good data: none yet'
+                    //     : 'Last good data: ${age(lastSuccess)}',
+                    'Last good data: ${lastGood.ageText}',
                     style: TextStyle(
                       fontSize: 11,
                       color: Colors.white.withValues(alpha: 0.55),
+                    ),
+                  ),
+                  // FB Changed (20261230): show the exact local last good time
+                  // next to its age. This line is new.
+                  // FB Changed (20261230): the condition and clock text now come
+                  // from the shared Data status text helper. The old lines are
+                  // kept, commented, for history.
+                  // if (lastSuccess != null)
+                  //   Text(
+                  //     'Last good at: ${clock(lastSuccess, seconds: true)}',
+                  if (lastGood.clockText != null)
+                    Text(
+                      'Last good at: ${lastGood.clockText}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Colors.white.withValues(alpha: 0.55),
+                      ),
+                    ),
+                ],
+                // FB Changed (20261230): add recovery buttons for failed or
+                // paused sources and for token errors. This block is new.
+                // FB Changed (20261230): the condition now uses the shared
+                // canRetry and needsSettings flags. The old lines are kept,
+                // commented, for history.
+                // if ((item.isBad ||
+                //         socketPhase == LiveSocketPhase.reconnecting ||
+                //         socketPhase == LiveSocketPhase.rejected ||
+                //         _needsSettings(item)) &&
+                //     (onRetry != null ||
+                //         (onOpenSettings != null && _needsSettings(item))))
+                if ((canRetry || needsSettings) &&
+                    (onRetry != null ||
+                        (onOpenSettings != null && needsSettings)))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: <Widget>[
+                        // FB Changed (20261230): the retry button uses the
+                        // shared canRetry flag. The old lines are kept,
+                        // commented, for history.
+                        // if (onRetry != null &&
+                        //     (item.isBad ||
+                        //         socketPhase == LiveSocketPhase.reconnecting ||
+                        //         socketPhase == LiveSocketPhase.rejected))
+                        if (onRetry != null && canRetry)
+                          OutlinedButton(
+                            key: Key('data-status-retry-${item.id}'),
+                            onPressed: onRetry,
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              minimumSize: const Size(0, 32),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              textStyle: const TextStyle(fontSize: 11.5),
+                            ),
+                            child: Text(
+                              _isSocketSource(item)
+                                  ? 'Reconnect'
+                                  : 'Retry now',
+                            ),
+                          ),
+                        // FB Changed (20261230): the settings button uses the
+                        // shared needsSettings flag. The old line is kept,
+                        // commented, for history.
+                        // if (onOpenSettings != null && _needsSettings(item))
+                        if (onOpenSettings != null && needsSettings)
+                          OutlinedButton(
+                            key: Key('data-status-settings-${item.id}'),
+                            onPressed: onOpenSettings,
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              minimumSize: const Size(0, 32),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              textStyle: const TextStyle(fontSize: 11.5),
+                            ),
+                            child: const Text('Open Settings'),
+                          ),
+                      ],
+                    ),
+                  ),
+                // FB Changed (20261230): retry progress, the REST pause end and
+                // the last retry result show below the row buttons. One line
+                // shows at a time, so the row stays compact. These lines are new.
+                if (retryText != null) ...<Widget>[
+                  const SizedBox(height: 4),
+                  Text(
+                    retryText,
+                    key: Key('data-status-retry-state-${item.id}'),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white.withValues(alpha: 0.78),
+                    ),
+                  ),
+                ] else if (lastRetryText != null) ...<Widget>[
+                  const SizedBox(height: 4),
+                  Text(
+                    lastRetryText,
+                    key: Key('data-status-last-retry-${item.id}'),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Colors.white.withValues(alpha: 0.6),
                     ),
                   ),
                 ],
@@ -2382,7 +2912,11 @@ class _DataStatusRow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(
-                          _socketSummary(item),
+                          // FB Changed (20261230): the live WebSocket line now
+                          // comes from the shared Data status text helper. The old
+                          // line is kept, commented, for history.
+                          // _socketSummary(item),
+                          HealthRegistry.dataStatusSocketText(item),
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,
@@ -2391,7 +2925,11 @@ class _DataStatusRow extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          _lastLiveText(item),
+                          // FB Changed (20261230): the last live line now comes from
+                          // the shared Data status text helper. The old line is kept,
+                          // commented, for history.
+                          // _lastLiveText(item),
+                          HealthRegistry.dataStatusLastLiveText(item),
                           style: TextStyle(
                             fontSize: 11,
                             color: Colors.white.withValues(alpha: 0.6),

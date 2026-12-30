@@ -26,6 +26,43 @@ class AppRelease {
 /// decreasing version order, so the newest changes are at the top of the
 /// What's new dialog. Add the new version at the top on each release.
 const List<AppRelease> appReleases = <AppRelease>[
+  // FB Changed (20261230): added the 0.8.6 release notes for the radar alert
+  // scope counts and list actions, the outline patterns, the Data status
+  // retry and copy actions, the menu update check, and the quieter socket
+  // log.
+  AppRelease(
+    version: '0.8.6',
+    date: '2026-12-30',
+    changes: <String>[
+      'The local radar alert badge now says how many alerts are in the radar '
+          'view and how many are at the set point. The badge also shows in '
+          'the large radar view.',
+      'The local radar alert list groups alerts by kind, says if each alert '
+          'is at the set point or in the radar view, and shows the distance '
+          'from the set point for an alert that is away from it. Show on map '
+          'closes the list and highlights the alert on the radar; Clear '
+          'highlight removes the highlight. Alerts with no map area are '
+          'marked at the set point.',
+      'Alert outlines now use a pattern as well as a color: solid for '
+          'warnings, dashed for watches and short dashes for advisories, '
+          'statements and other alerts. A short legend on the radar names the '
+          'patterns.',
+      'The Data status dialog now has Retry now for failed or paused '
+          'sources, Reconnect for the live station link and Open Settings for '
+          'token and key errors. It shows retry progress, the next retry '
+          'time and the last retry result. Copy status copies the status and '
+          'the end of the log with private values masked.',
+      'The Local radar alerts row in Data status now shows the alert layer '
+          'state, failure cause, pause time and retry time.',
+      'An error report now includes the masked Data status summary. Repeated '
+          'live station socket errors write one log line with a repeat '
+          'count, and the last live time updates from rapid wind and lightning '
+          'strike frames.',
+      'The top bar menu now has Check for updates.',
+      'The alert ticker, footer alerts and alert lists drop an alert at its '
+          'end time, and an open alert detail stays with an ended note.',
+    ],
+  ),
   // FB Changed (20261229): added the 0.8.5 release notes for the installer
   // Cancel button, the automatic old dashboard reopen after a failed or
   // cancelled update, the recovery panel with Try again and Exit, and the

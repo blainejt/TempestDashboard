@@ -96,8 +96,19 @@ class WeatherFlowSocket {
   // in the Data status row. These fields are new.
   DateTime? _nextRetryAt;
   DateTime? _lastLiveAt;
+  // FB Changed (20261230): a retry with the same cause no longer writes a new
+  // log line. These fields hold the current cause, its repeat count and the
+  // last time it happened. They are new.
+  String? _lastProblemKey;
+  String? _lastProblemLogLine;
+  int _problemRepeatCount = 0;
+  DateTime? _lastProblemAt;
 
   SocketState get state => _state;
+  // FB Changed (20261230): the repeat count and last time of the current socket
+  // problem for checks and support. These getters are new.
+  int get problemRepeatCount => _problemRepeatCount;
+  DateTime? get lastProblemAt => _lastProblemAt;
   // FB Changed (20261228): getters for the Data status row: the retry attempt
   // count, the next retry time and the last live time. These getters are new.
   int get attemptCount => _attempt;
@@ -118,6 +129,13 @@ class WeatherFlowSocket {
     // These lines are new.
     _nextRetryAt = null;
     _attempt = 0;
+    // FB Changed (20261230): stopping is a state change, so a repeat summary is
+    // written before the problem history is cleared. This call is new.
+    _flushProblemSummary();
+    _lastProblemKey = null;
+    _lastProblemLogLine = null;
+    _problemRepeatCount = 0;
+    _lastProblemAt = null;
     _subscription?.cancel();
     _subscription = null;
     // FB Changed (20261228): close through _closeChannel, so an asynchronous
@@ -195,7 +213,10 @@ class WeatherFlowSocket {
         // FB Changed (20261228): the warning uses the shared tile label now.
         // The old line is kept, commented, for history.
         // AppLog.instance.warn('$_logLabel $message: $reason');
-        AppLog.instance.warn('$tempestStationTilesLogLabel $message: $reason');
+        // FB Changed (20261230): a retry with the same cause only adds to the
+        // repeat count and updates the last time. The old log and report lines
+        // are kept, commented, for history.
+        // AppLog.instance.warn('$tempestStationTilesLogLabel $message: $reason');
         // FB Changed (20261228): the same masked cause goes to the owner, so
         // the footer data status icon and the Data status dialog show why the
         // live socket failed. This line is new.
@@ -203,7 +224,8 @@ class WeatherFlowSocket {
         // the owner text no longer repeats the word socket. The old line is
         // kept, commented, for history.
         // _reportProblem('Live socket $message: $reason');
-        _reportProblem('Live $message: $reason');
+        // _reportProblem('Live $message: $reason');
+        _recordSocketProblem(message, reason);
         if (identical(_channel, channel)) {
           _dropAndRetry();
         }
@@ -315,6 +337,14 @@ class WeatherFlowSocket {
             _attempt = 0;
             _nextRetryAt = null;
             _lastLiveAt = DateTime.now().toUtc();
+            // FB Changed (20261230): the socket is live again, so a repeated
+            // problem gets its summary line and the problem history clears.
+            // These lines are new.
+            _flushProblemSummary();
+            _lastProblemKey = null;
+            _lastProblemLogLine = null;
+            _problemRepeatCount = 0;
+            _lastProblemAt = null;
             _setState(SocketState.live, null);
           },
           onError: (Object error, StackTrace stackTrace) {
@@ -357,12 +387,16 @@ class WeatherFlowSocket {
       // FB Changed (20261228): the warning uses the shared tile label now. The
       // old line is kept, commented, for history.
       // AppLog.instance.warn('$_logLabel socket connect failed: $reason');
-      AppLog.instance.warn(
-        '$tempestStationTilesLogLabel socket connect failed: $reason',
-      );
+      // FB Changed (20261230): repeated connect failures with the same cause
+      // now go through the shared guard. The old log and report lines are kept,
+      // commented, for history.
+      // AppLog.instance.warn(
+      //   '$tempestStationTilesLogLabel socket connect failed: $reason',
+      // );
       // FB Changed (20261228): report the connect failure cause to the owner
       // too, so the footer dialog can show it. This line is new.
-      _reportProblem('Live socket connect failed: $reason');
+      // _reportProblem('Live socket connect failed: $reason');
+      _recordSocketProblem('socket connect failed', reason);
       _channel = null;
       _scheduleRetry();
     }
@@ -610,19 +644,26 @@ class WeatherFlowSocket {
           //   '${status == null ? '' : '[$status] '}'
           //   '$maskedReason',
           // );
-          AppLog.instance.warn(
-            '$tempestStationTilesLogLabel socket error frame: '
-            '${status == null ? '' : '[$status] '}'
-            '$maskedReason',
-          );
+          // FB Changed (20261230): a repeated service error frame goes through
+          // the shared problem guard, so the log keeps one line and a repeat
+          // count instead of one line per frame. The old log and report lines
+          // are kept, commented, for history.
+          // AppLog.instance.warn(
+          //   '$tempestStationTilesLogLabel socket error frame: '
+          //   '${status == null ? '' : '[$status] '}'
+          //   '$maskedReason',
+          // );
           // FB Changed (20261228): a service error frame also reaches the
           // owner, so the footer and the Data status dialog show its cause.
           // This line is new.
-          _reportProblem(
-            'Live socket error frame: '
-            '${status == null ? '' : '[$status] '}'
-            '$maskedReason',
-          );
+          // _reportProblem(
+          //   'Live socket error frame: '
+          //   '${status == null ? '' : '[$status] '}'
+          //   '$maskedReason',
+          // );
+          final frameMessage =
+              'socket error frame${status == null ? '' : ': [$status]'}';
+          _recordSocketProblem(frameMessage, maskedReason);
         case 'ack':
           break;
         default:
@@ -668,6 +709,60 @@ class WeatherFlowSocket {
       _lastLiveAt = lastLive;
     }
     _setState(state, message);
+  }
+
+  // FB Changed (20261230): writes the socket problem only when its cause or
+  // state changes. Repeats add to the count and move the last time. This
+  // method is new.
+  void _recordSocketProblem(String message, String maskedReason) {
+    try {
+      final key = '$message|$maskedReason';
+      final now = DateTime.now().toUtc();
+      if (key == _lastProblemKey) {
+        _problemRepeatCount++;
+        _lastProblemAt = now;
+        return;
+      }
+      _flushProblemSummary();
+      final logLine =
+          '$tempestStationTilesLogLabel $message: $maskedReason';
+      _lastProblemKey = key;
+      _lastProblemLogLine = logLine;
+      _problemRepeatCount = 1;
+      _lastProblemAt = now;
+      AppLog.instance.warn(logLine);
+      _reportProblem('Live $message: $maskedReason');
+    } catch (error) {
+      AppLog.instance.warn(
+        '$tempestStationTilesLogLabel socket problem guard failed: '
+        '${AppLog.instance.mask('$error')}',
+      );
+    }
+  }
+
+  // FB Changed (20261230): a repeated problem writes one summary line when the
+  // cause or state changes, so the log does not fill with retries. This
+  // method is new.
+  void _flushProblemSummary() {
+    if (_problemRepeatCount <= 1) {
+      return;
+    }
+    final line = _lastProblemLogLine;
+    final lastAt = _lastProblemAt;
+    if (line == null || lastAt == null) {
+      return;
+    }
+    try {
+      AppLog.instance.warn(
+        '$line (repeated $_problemRepeatCount times, last at '
+        '${lastAt.toIso8601String()})',
+      );
+    } catch (error) {
+      AppLog.instance.warn(
+        '$tempestStationTilesLogLabel socket summary failed: '
+        '${AppLog.instance.mask('$error')}',
+      );
+    }
   }
 
   // FB Changed (20261228): sends a masked socket problem to the owner callback.

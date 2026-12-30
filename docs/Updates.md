@@ -9,6 +9,9 @@ title: Updates
 <!-- The app checks GitHub Releases when it starts, at most once every 24 hours, and when you press **Check for updates** in Settings. It uses only the public GitHub releases address and needs no login. -->
 The app checks GitHub Releases when it starts, every 12 hours while it stays open, and when you press **Check for updates** in Settings. It uses only the public GitHub releases address and needs no login.
 
+<!-- FB Changed (20261230): the top bar menu now also has Check for updates. -->
+You can also press **Check for updates** in the top bar menu.
+
 ## Find an update
 
 <!-- FB Changed (20261223): the update prompt is now Click to update in the bottom strip; the dialog shows release notes and asks Install it now?. The old lines are kept, commented, for history. -->

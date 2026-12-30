@@ -120,6 +120,17 @@ const Duration localRadarAlertStaleAfter = Duration(minutes: 10);
 // radar fetch.
 const String localRadarAlertFailedSuffix = 'failed to load';
 
+// FB Changed (20261230): the local radar alert kind order from the most serious
+// to the least serious. The tap lookup and the paint order share this list, so
+// the two cannot drift. This constant is new.
+const List<WeatherAlertKind> _localRadarAlertKindOrder = <WeatherAlertKind>[
+  WeatherAlertKind.warning,
+  WeatherAlertKind.watch,
+  WeatherAlertKind.advisory,
+  WeatherAlertKind.statement,
+  WeatherAlertKind.other,
+];
+
 // FB Changed (20261228): the outcome of one alert overlay layer load, so the
 // refresh can tell a good frame from a failed load or a rate limit pause and
 // the tile can show the matching status note.
@@ -136,6 +147,75 @@ class _LocalRadarAlertDetailEntry {
   final DateTime at;
 }
 
+// FB Changed (20261230): one shared result of the local radar alert lookup.
+// It holds the alerts sorted newest first, every polygon record by alert key,
+// the box keys of the shown layers, and the two layer switches. The shows
+// method keeps the layer rule in one place, so the tap lookup and the painted
+// alert areas cannot drift. This class is new.
+// FB Changed (20261230): the lookup now also holds the active point alerts, so
+// the badge, list, map and tap can show one list and point versus radar view
+// counts. The old class lines are kept, commented, for history.
+/*
+class _LocalRadarAlertLookup {
+  const _LocalRadarAlertLookup({
+    required this.sorted,
+    required this.hitById,
+    required this.shownBoxIds,
+    required this.showWarnings,
+    required this.showHazards,
+  });
+
+  final List<WeatherAlert> sorted;
+  final Map<String, List<WeatherAlert>> hitById;
+  final Set<String> shownBoxIds;
+  final bool showWarnings;
+  final bool showHazards;
+
+  // FB Changed (20261230): true when the alert belongs to a shown layer. An
+  // alert in a shown box list uses that layer; every other alert follows the
+  // short-fuse rule. This method is new.
+  bool shows(WeatherAlert alert, String key) {
+    if (shownBoxIds.contains(key)) {
+      return true;
+    }
+    return alertIsShortFuseWarning(alert) ? showWarnings : showHazards;
+  }
+}
+*/
+class _LocalRadarAlertLookup {
+  const _LocalRadarAlertLookup({
+    required this.sorted,
+    required this.pointAlerts,
+    required this.hitById,
+    required this.shownBoxIds,
+    required this.showWarnings,
+    required this.showHazards,
+  });
+
+  final List<WeatherAlert> sorted;
+  // FB Changed (20261230): the active location alerts that are also in sorted.
+  // This field is new.
+  final List<WeatherAlert> pointAlerts;
+  final Map<String, List<WeatherAlert>> hitById;
+  final Set<String> shownBoxIds;
+  final bool showWarnings;
+  final bool showHazards;
+
+  // FB Changed (20261230): true when the alert belongs to a shown layer. An
+  // alert in a shown box list uses that layer; every other alert follows the
+  // short-fuse rule. This method is new.
+  bool shows(WeatherAlert alert, String key) {
+    if (shownBoxIds.contains(key)) {
+      return true;
+    }
+    return alertIsShortFuseWarning(alert) ? showWarnings : showHazards;
+  }
+}
+
+// FB Changed (20261230): a layer load result now carries the cause and retry
+// time of a failed or paused layer, so Data status can show them. The old
+// class lines are kept, commented, for history.
+/*
 class _AlertOverlayLoad {
   const _AlertOverlayLoad({
     this.frame,
@@ -151,6 +231,30 @@ class _AlertOverlayLoad {
   // for this layer. The list is empty when the load failed, paused or no area
   // client is set.
   final List<WeatherAlert> areas;
+}
+*/
+class _AlertOverlayLoad {
+  const _AlertOverlayLoad({
+    this.frame,
+    this.failed = false,
+    this.paused = false,
+    this.areas = const <WeatherAlert>[],
+    // FB Changed (20261230): cause and retryAt are new parameters.
+    this.cause,
+    this.retryAt,
+  });
+
+  final ImageFrame? frame;
+  final bool failed;
+  final bool paused;
+  // FB Changed (20261228): the alerts with their polygons across the radar box
+  // for this layer. The list is empty when the load failed, paused or no area
+  // client is set.
+  final List<WeatherAlert> areas;
+  // FB Changed (20261230): the masked failure cause and the pause retry time,
+  // when known. These fields are new.
+  final String? cause;
+  final DateTime? retryAt;
 }
 
 // FB Changed (20261226): a test can build the account socket with this factory
@@ -1334,6 +1438,10 @@ class AppController extends ChangeNotifier {
     final order = <String>[];
     final alertByKey = <String, WeatherAlert>{};
     final labelsByKey = <String, List<String>>{};
+    // FB Changed (20261230): read only alerts that are active at the current
+    // time, so the footer ticker and the footer list drop an ended alert on
+    // their 15 second clock without waiting for a new poll. This line is new.
+    final now = DateTime.now().toUtc();
     for (final page in current.pages) {
       for (final tile in page.tiles) {
         if (tile.type != 'alerts') {
@@ -1345,7 +1453,16 @@ class AppController extends ChangeNotifier {
         }
         final runtime = locationRuntimeForTile(tile);
         final label = tileLocationLabel(tile, profile).trim();
-        for (final alert in runtime.alerts) {
+        // FB Changed (20261230): skip alerts at or past their end time. The
+        // old loop line is kept, commented, for history.
+        // for (final alert in runtime.alerts) {
+        // FB Changed (20261230): use the shared active-only filter helper, so
+        // the rule has one owner. The old inline filter is kept, commented,
+        // for history.
+        // for (final alert in runtime.alerts.where(
+        //   (alert) => alertIsActiveAt(alert, now),
+        // )) {
+        for (final alert in activeAlertsAt(runtime.alerts, now)) {
           final identity = alert.id.trim().isNotEmpty
               ? alert.id.trim()
               : '${alert.source}|${alert.title}|${alert.sent}|${alert.area}';
@@ -3391,10 +3508,22 @@ class AppController extends ChangeNotifier {
       },
       onRapidWind: (deviceId, wind) {
         rapidWind = wind;
+        // FB Changed (20261230): a rapid wind frame is live data too, so the
+        // last live time updates. These lines are new.
+        final lastLive = socket.lastLiveAt;
+        if (lastLive != null) {
+          health.noteLiveSocketTime('weatherflow', lastLive);
+        }
         notifyListeners();
       },
       onStrike: (deviceId, strike) {
         lastStrike = strike;
+        // FB Changed (20261230): a strike frame is live data too, so the last
+        // live time updates. These lines are new.
+        final lastLive = socket.lastLiveAt;
+        if (lastLive != null) {
+          health.noteLiveSocketTime('weatherflow', lastLive);
+        }
         notifyListeners();
       },
       onState: (state, message) {
@@ -3709,6 +3838,12 @@ class AppController extends ChangeNotifier {
           return;
         }
         runtime.rapidWind = wind;
+        // FB Changed (20261230): a rapid wind frame is live data too, so the
+        // last live time updates. These lines are new.
+        final lastLive = socket.lastLiveAt;
+        if (lastLive != null) {
+          runtime.health.noteLiveSocketTime(runtime.dataHealthId, lastLive);
+        }
         if (!_disposed) {
           notifyListeners();
         }
@@ -3734,6 +3869,12 @@ class AppController extends ChangeNotifier {
           return;
         }
         runtime.lastStrike = strike;
+        // FB Changed (20261230): a strike frame is live data too, so the last
+        // live time updates. These lines are new.
+        final lastLive = socket.lastLiveAt;
+        if (lastLive != null) {
+          runtime.health.noteLiveSocketTime(runtime.dataHealthId, lastLive);
+        }
         if (!_disposed) {
           notifyListeners();
         }
@@ -6990,7 +7131,15 @@ class AppController extends ChangeNotifier {
     if (_isPaused('localRadar:${source.id}')) {
       // FB Changed (20261228): old line kept, commented, for history.
       // return null;
-      return const _AlertOverlayLoad(paused: true);
+      // FB Changed (20261230): a paused layer now carries its cause and retry
+      // time for Data status. The old return line is kept, commented, for
+      // history.
+      // return const _AlertOverlayLoad(paused: true);
+      return _AlertOverlayLoad(
+        paused: true,
+        cause: 'Rate limited',
+        retryAt: _pauseUntil['localRadar:${source.id}'],
+      );
     }
     try {
       // FB Changed (20261228): old return lines kept, commented, for history.
@@ -7100,7 +7249,15 @@ class AppController extends ChangeNotifier {
       _pauseFor('localRadar:${source.id}', error);
       // FB Changed (20261228): old line kept, commented, for history.
       // return null;
-      return const _AlertOverlayLoad(paused: true);
+      // FB Changed (20261230): a paused layer now carries its cause and retry
+      // time for Data status. The old return line is kept, commented, for
+      // history.
+      // return const _AlertOverlayLoad(paused: true);
+      return _AlertOverlayLoad(
+        paused: true,
+        cause: error.message,
+        retryAt: error.retryAt,
+      );
     } catch (error) {
       // FB Changed (20261228): the warning now starts with the tile name. The
       // old line is kept, commented, for history.
@@ -7108,7 +7265,10 @@ class AppController extends ChangeNotifier {
       AppLog.instance.warn('Local radar tile: $label fetch failed ($error)');
       // FB Changed (20261228): old line kept, commented, for history.
       // return null;
-      return const _AlertOverlayLoad(failed: true);
+      // FB Changed (20261230): a failed layer now carries its masked cause for
+      // Data status. The old return line is kept, commented, for history.
+      // return const _AlertOverlayLoad(failed: true);
+      return _AlertOverlayLoad(failed: true, cause: _causeText(error));
     }
   }
 
@@ -7247,6 +7407,10 @@ class AppController extends ChangeNotifier {
     //   return;
     // }
     if (!profile.showLocalRadarAlerts) {
+      // FB Changed (20261230): the Data status row now says the alert layers
+      // are off with the local radar alert setting. These lines are new.
+      health.ensure('localRadarAlerts', 'Local radar alerts');
+      health.markDisabled('localRadarAlerts', 'Local radar alerts are off');
       return;
     }
     // FB Changed (20261228): load only the alert layers whose switch is on.
@@ -7254,6 +7418,13 @@ class AppController extends ChangeNotifier {
     final wantWarnings = profile.showLocalRadarAlertWarnings;
     final wantHazards = profile.showLocalRadarAlertHazards;
     if (!wantWarnings && !wantHazards) {
+      // FB Changed (20261230): both alert layer switches off shows as off in
+      // Data status. These lines are new.
+      health.ensure('localRadarAlerts', 'Local radar alerts');
+      health.markDisabled(
+        'localRadarAlerts',
+        'Both alert layer switches are off',
+      );
       return;
     }
     if (_images == null) {
@@ -7392,6 +7563,15 @@ class AppController extends ChangeNotifier {
       // }
       DateTime? warningsFailedAt;
       DateTime? hazardsFailedAt;
+      // FB Changed (20261230): keep the pause flag, cause and retry time of
+      // each layer for the Local radar alerts Data status row. These lines are
+      // new.
+      var warningsPaused = false;
+      String? warningsCause;
+      DateTime? warningsRetryAt;
+      var hazardsPaused = false;
+      String? hazardsCause;
+      DateTime? hazardsRetryAt;
       if (wantWarnings) {
         // FB Changed (20261228): the warning layer load also fetches the box
         // warning areas. The old call lines are kept, commented, for history.
@@ -7428,6 +7608,11 @@ class AppController extends ChangeNotifier {
         if (warningLoad.failed || warningLoad.paused) {
           warningsFailedAt = DateTime.now().toUtc();
         }
+        // FB Changed (20261230): keep the warning layer pause and cause. These
+        // lines are new.
+        warningsPaused = warningLoad.paused;
+        warningsCause = warningLoad.cause;
+        warningsRetryAt = warningLoad.retryAt;
       }
       if (wantHazards) {
         // FB Changed (20261228): the hazards layer load also fetches the box
@@ -7464,6 +7649,11 @@ class AppController extends ChangeNotifier {
         if (hazardLoad.failed || hazardLoad.paused) {
           hazardsFailedAt = DateTime.now().toUtc();
         }
+        // FB Changed (20261230): keep the hazard layer pause and cause. These
+        // lines are new.
+        hazardsPaused = hazardLoad.paused;
+        hazardsCause = hazardLoad.cause;
+        hazardsRetryAt = hazardLoad.retryAt;
       }
       // FB Changed (20261228): a stale return above skips every write, so a
       // cancelled refresh never leaves a failure time beside an old frame.
@@ -7480,6 +7670,20 @@ class AppController extends ChangeNotifier {
       location.localRadarWarningsFailedAt = warningsFailedAt;
       location.localRadarHazardsFailedAt = hazardsFailedAt;
       notifyListeners();
+      // FB Changed (20261230): report the alert layer state to Data status. This
+      // line is new.
+      _reportLocalRadarAlertHealth(
+        wantWarnings: wantWarnings,
+        wantHazards: wantHazards,
+        warningsFailed: warningsFailedAt != null,
+        warningsPaused: warningsPaused,
+        warningsCause: warningsCause,
+        warningsRetryAt: warningsRetryAt,
+        hazardsFailed: hazardsFailedAt != null,
+        hazardsPaused: hazardsPaused,
+        hazardsCause: hazardsCause,
+        hazardsRetryAt: hazardsRetryAt,
+      );
     } catch (error) {
       // FB Changed (20261228): the warning now starts with the tile name. The
       // old line is kept, commented, for history.
@@ -7500,6 +7704,79 @@ class AppController extends ChangeNotifier {
           unawaited(refreshLocalRadarAlertOverlaysFor(location));
         }
       }
+    }
+  }
+
+  // FB Changed (20261230): writes the Local radar alerts row from the alert
+  // layer results: paused with its pause end, failed with its cause, or OK.
+  // This method is new.
+  void _reportLocalRadarAlertHealth({
+    required bool wantWarnings,
+    required bool wantHazards,
+    required bool warningsFailed,
+    required bool warningsPaused,
+    required String? warningsCause,
+    required DateTime? warningsRetryAt,
+    required bool hazardsFailed,
+    required bool hazardsPaused,
+    required String? hazardsCause,
+    required DateTime? hazardsRetryAt,
+  }) {
+    try {
+      health.ensure('localRadarAlerts', 'Local radar alerts');
+      final paused = <String>[
+        if (warningsPaused) 'Warning areas',
+        if (hazardsPaused) 'Watch and advisory areas',
+      ];
+      if (paused.isNotEmpty) {
+        final scope = paused.length == 2 ? 'Alert areas' : paused.first;
+        final cause = warningsPaused ? warningsCause : hazardsCause;
+        final clean = cause?.trim() ?? '';
+        final message = clean.isEmpty
+            ? '$scope paused'
+            : '$scope paused: $clean';
+        DateTime? retryAt = warningsPaused ? warningsRetryAt : null;
+        if (hazardsPaused && hazardsRetryAt != null) {
+          if (retryAt == null || hazardsRetryAt.isBefore(retryAt)) {
+            retryAt = hazardsRetryAt;
+          }
+        }
+        health.markError('localRadarAlerts', message);
+        if (retryAt != null) {
+          health.notePause('localRadarAlerts', retryAt);
+        }
+        return;
+      }
+      final failed = <String>[
+        if (warningsFailed) 'Warning areas',
+        if (hazardsFailed) 'Watch and advisory areas',
+      ];
+      if (failed.isNotEmpty) {
+        final scope = failed.length == 2 ? 'Alert areas' : failed.first;
+        final causes = <String>[
+          if (warningsFailed && (warningsCause?.trim().isNotEmpty ?? false))
+            'warnings: ${warningsCause!.trim()}',
+          if (hazardsFailed && (hazardsCause?.trim().isNotEmpty ?? false))
+            'watches and advisories: ${hazardsCause!.trim()}',
+        ];
+        final message = causes.isEmpty
+            ? '$scope failed to load'
+            : '$scope failed to load (${causes.join('; ')})';
+        health.markError('localRadarAlerts', message);
+        return;
+      }
+      final layers = <String>[
+        if (wantWarnings) 'warnings',
+        if (wantHazards) 'watches and advisories',
+      ];
+      health.markOk(
+        'localRadarAlerts',
+        message: '${layers.join(' and ')} current',
+      );
+    } catch (error) {
+      AppLog.instance.warn(
+        'Local radar tile: alert health update failed ($error)',
+      );
     }
   }
 
@@ -7698,6 +7975,17 @@ class AppController extends ChangeNotifier {
   // over a box copy of the same id, because it carries the full warning text;
   // a saved full alert record wins over a box copy too. The list is sorted
   // newest first. This helper is new.
+  // FB Changed (20261230): the badge and list now use the shared alert lookup
+  // too, so badge, list, map and tap work on one active alert list with the
+  // same layer and dedupe rules. Ended alerts are dropped here at once. The
+  // old method body is kept, commented, for history.
+  /*
+  // FB Changed (20261228): every alert shown by the local radar alert badge
+  // and its list: the location alerts plus the box area alerts of the shown
+  // and loaded overlay layers, with one alert per id. A location alert wins
+  // over a box copy of the same id, because it carries the full warning text;
+  // a saved full alert record wins over a box copy too. The list is sorted
+  // newest first. This helper is new.
   List<WeatherAlert> localRadarAlertsInBox(LocationRuntime? location) {
     try {
       if (location == null || !profile.showLocalRadarAlerts) {
@@ -7743,7 +8031,172 @@ class AppController extends ChangeNotifier {
       );
     }
   }
+  */
+  List<WeatherAlert> localRadarAlertsInBox(LocationRuntime? location) {
+    try {
+      final lookup = _localRadarAlertLookup(location);
+      if (lookup != null) {
+        return lookup.sorted;
+      }
+      return const <WeatherAlert>[];
+    } catch (error) {
+      AppLog.instance.warn('Local radar tile: alert box list failed ($error)');
+      return const <WeatherAlert>[];
+    }
+  }
 
+  // FB Changed (20261230): the point count and the radar view count for the
+  // badge and list, from the shared lookup. This method is new.
+  ({int atPoint, int inView}) localRadarAlertScopeCounts(
+    LocationRuntime? location,
+  ) {
+    try {
+      final lookup = _localRadarAlertLookup(location);
+      if (lookup == null) {
+        return (atPoint: 0, inView: 0);
+      }
+      return (
+        atPoint: lookup.pointAlerts.length,
+        inView: lookup.sorted.length,
+      );
+    } catch (error) {
+      AppLog.instance.warn(
+        'Local radar tile: alert scope counts failed ($error)',
+      );
+      return (atPoint: 0, inView: 0);
+    }
+  }
+
+  // FB Changed (20261230): the active point alerts in the shared list, so the
+  // list can label each row as at the point or in the radar view. This method
+  // is new.
+  List<WeatherAlert> localRadarAlertsAtPoint(LocationRuntime? location) {
+    try {
+      return _localRadarAlertLookup(location)?.pointAlerts ??
+          const <WeatherAlert>[];
+    } catch (error) {
+      AppLog.instance.warn(
+        'Local radar tile: point alert list failed ($error)',
+      );
+      return const <WeatherAlert>[];
+    }
+  }
+
+  // FB Changed (20261230): one active alert from the shared lookup by id, so
+  // an open tap dialog follows the same list as the badge, list and map. This
+  // method is new.
+  WeatherAlert? localRadarAlertById(LocationRuntime? location, String id) {
+    try {
+      final lookup = _localRadarAlertLookup(location);
+      if (lookup == null || id.trim().isEmpty) {
+        return null;
+      }
+      final key = _localRadarAlertKeyForId(id);
+      for (final alert in lookup.sorted) {
+        if (_localRadarAlertKey(alert) == key) {
+          return alert;
+        }
+      }
+      return null;
+    } catch (error) {
+      AppLog.instance.warn(
+        'Local radar tile: alert by id lookup failed ($error)',
+      );
+      return null;
+    }
+  }
+
+  // FB Changed (20261230): the nearest distance in miles from the set point to
+  // an alert area, or null when the alert has no area. The alert list shows it
+  // so the owner can judge distance from the point. This method is new.
+  int? localRadarAlertNearestMiles(
+    LocationRuntime? location,
+    WeatherAlert alert,
+  ) {
+    try {
+      final point = location?.point;
+      if (point == null) {
+        return null;
+      }
+      double? best;
+      for (final area in alert.areas) {
+        for (final ring in area.rings) {
+          // FB Changed (20261230): measure to each ring edge, not only the
+          // vertices, so a close polygon edge shows its shorter distance. The
+          // old vertex-only loop is kept, commented, for history.
+          // for (final other in ring) {
+          //   final latRad =
+          //       (point.latitude + other.latitude) * 0.5 * math.pi / 180;
+          //   final dx =
+          //       (other.longitude - point.longitude) * math.cos(latRad) * 69.0;
+          //   final dy = (other.latitude - point.latitude) * 69.0;
+          //   final miles = math.sqrt(dx * dx + dy * dy);
+          //   if (best == null || miles < best) {
+          //     best = miles;
+          //   }
+          // }
+          final cosLat = math.cos(point.latitude * math.pi / 180);
+          for (var i = 0; i < ring.length; i++) {
+            final a = ring[i];
+            final b = ring[(i + 1) % ring.length];
+            final ax = (a.longitude - point.longitude) * cosLat * 69.0;
+            final ay = (a.latitude - point.latitude) * 69.0;
+            final bx = (b.longitude - point.longitude) * cosLat * 69.0;
+            final by = (b.latitude - point.latitude) * 69.0;
+            final dx = bx - ax;
+            final dy = by - ay;
+            final length2 = dx * dx + dy * dy;
+            var t = 0.0;
+            if (length2 > 0) {
+              t = (-(ax * dx + ay * dy) / length2).clamp(0.0, 1.0);
+            }
+            final qx = ax + dx * t;
+            final qy = ay + dy * t;
+            final miles = math.sqrt(qx * qx + qy * qy);
+            if (best == null || miles < best) {
+              best = miles;
+            }
+          }
+        }
+      }
+      return best?.round();
+    } catch (error) {
+      AppLog.instance.warn(
+        'Local radar tile: alert distance failed ($error)',
+      );
+      return null;
+    }
+  }
+
+  // FB Changed (20261230): the duplicate key of an alert id without building
+  // an alert. This helper is new.
+  String _localRadarAlertKeyForId(String id) {
+    final trimmed = id.trim();
+    if (trimmed.isEmpty) {
+      return id;
+    }
+    try {
+      return nwsAlertId(trimmed) ?? trimmed;
+    } catch (error) {
+      // FB Changed (20261230): log the key failure so it is not hidden. The
+      // old silent return line is kept, commented, for history.
+      // return trimmed;
+      AppLog.instance.warn(
+        'Local radar tile: alert id key failed ($error)',
+      );
+      return trimmed;
+    }
+  }
+
+  // FB Changed (20261230): the single-alert tap lookup now uses the shared
+  // multi-alert lookup, so the layer, hit-test and severity rules live in one
+  // method. The old method is kept, commented, for history.
+  WeatherAlert? localRadarAlertAtTap(LocationRuntime? location, LatLng point) {
+    final hits = localRadarAlertsAtTap(location, point);
+    return hits.isEmpty ? null : hits.first;
+  }
+
+  /*
   WeatherAlert? localRadarAlertAtTap(LocationRuntime? location, LatLng point) {
     try {
       final currentProfile = profile;
@@ -7875,6 +8328,639 @@ class AppController extends ChangeNotifier {
       return null;
     }
   }
+  */
+
+  // FB Changed (20261230): true when an enabled local radar alert layer is
+  // neither failed nor paused. The map, the tap and the area by id lookup share
+  // this gate, so they cannot disagree about a layer. This helper is new.
+  bool _localRadarAlertLayerReady(
+    bool enabled,
+    DateTime? failedAt,
+    String sourceId,
+  ) {
+    return enabled &&
+        failedAt == null &&
+        _alertLayerRetryAt('localRadar:$sourceId') == null;
+  }
+
+  // FB Changed (20261230): one shared lookup for the local radar alert tap and
+  // painted alert areas. It applies the settings, radar source, coverage and
+  // layer guards, and it gathers the location alerts and the box areas of the
+  // shown layers with the same dedupe key. A layer whose image failed or is
+  // paused stays hidden, while an enabled layer with no image yet still keeps
+  // its loaded alert areas. This helper is new.
+  // FB Changed (20261230): the lookup now returns the helper object above, so
+  // the layer rule lives in one method. The old record type lines are kept,
+  // commented, for history.
+  // ({
+  //   List<WeatherAlert> sorted,
+  //   Map<String, List<WeatherAlert>> hitById,
+  //   Set<String> shownBoxIds,
+  //   bool showWarnings,
+  //   bool showHazards,
+  // })? _localRadarAlertLookup(LocationRuntime? location) {
+  _LocalRadarAlertLookup? _localRadarAlertLookup(LocationRuntime? location) {
+    final currentProfile = profile;
+    if (location == null || !currentProfile.showLocalRadarAlerts) {
+      return null;
+    }
+    final locationPoint = location.point;
+    final sourceId = location.localRadarSourceId;
+    // FB Changed (20261230): point alerts now work before a radar source is
+    // known, so the badge and list share the lookup while the radar loads. The
+    // box areas still need a NEXRAD source when one is known. The old guard
+    // lines are kept, commented, for history.
+    // if (locationPoint == null ||
+    //     sourceId == null ||
+    //     !_isNexradOverlaySource(sourceId) ||
+    //     !_inNwsCoverage(locationPoint)) {
+    //   return null;
+    // }
+    if (locationPoint == null || !_inNwsCoverage(locationPoint)) {
+      return null;
+    }
+    final boxSourceAllowed =
+        sourceId == null || _isNexradOverlaySource(sourceId);
+    // FB Changed (20261230): the layer guard now hides only a failed or paused
+    // layer, so loaded alert areas still show and stay tappable before the
+    // raster image arrives. The old frame guard lines are kept, commented, for
+    // history.
+    // final showWarnings =
+    //     currentProfile.showLocalRadarAlertWarnings &&
+    //     location.localRadarWarnings != null;
+    // final showHazards =
+    //     currentProfile.showLocalRadarAlertHazards &&
+    //     location.localRadarHazards != null;
+    // FB Changed (20261230): both layer switches now use the shared layer gate
+    // helper, so the lookup and the area by id lookup take the same decision.
+    // The old lines are kept, commented, for history.
+    // final showWarnings =
+    //     currentProfile.showLocalRadarAlertWarnings &&
+    //     location.localRadarWarningsFailedAt == null &&
+    //     _alertLayerRetryAt('nws_alert_warnings') == null;
+    // final showHazards =
+    //     currentProfile.showLocalRadarAlertHazards &&
+    //     location.localRadarHazardsFailedAt == null &&
+    //     _alertLayerRetryAt('nws_alert_hazards') == null;
+    final showWarnings = _localRadarAlertLayerReady(
+      currentProfile.showLocalRadarAlertWarnings,
+      location.localRadarWarningsFailedAt,
+      'nws_alert_warnings',
+    );
+    final showHazards = _localRadarAlertLayerReady(
+      currentProfile.showLocalRadarAlertHazards,
+      location.localRadarHazardsFailedAt,
+      'nws_alert_hazards',
+    );
+    if (!showWarnings && !showHazards) {
+      return null;
+    }
+    // FB Changed (20261230): the shared lookup drops ended alerts now and
+    // keeps the active point alert keys for the point count and row labels.
+    // These lines are new.
+    final now = _now().toUtc();
+    final pointKeys = <String>{};
+    // FB Changed (20261230): an active box alert key also lets its point copy
+    // show on that layer, the same rule as shows(). These lines are new.
+    final boxKeys = <String>{
+      if (boxSourceAllowed && showHazards)
+        for (final alert in location.localRadarHazardAreas)
+          if (alertIsActiveAt(alert, now)) _localRadarAlertKey(alert),
+      if (boxSourceAllowed && showWarnings)
+        for (final alert in location.localRadarWarningAreas)
+          if (alertIsActiveAt(alert, now)) _localRadarAlertKey(alert),
+    };
+    final candidatesById = <String, WeatherAlert>{};
+    final hitById = <String, List<WeatherAlert>>{};
+    for (final alert in location.alerts) {
+      final key = _localRadarAlertKey(alert);
+      // FB Changed (20261230): ended alerts and alerts on an off layer are
+      // dropped from the one shared list. These lines are new.
+      if (!alertIsActiveAt(alert, now)) {
+        continue;
+      }
+      final shortFuse = alertIsShortFuseWarning(alert);
+      // FB Changed (20261230): a shown box alert of the same key keeps its point
+      // copy in the list. The old filter lines are kept, commented, for history.
+      // if (shortFuse ? !showWarnings : !showHazards) {
+      //   continue;
+      // }
+      if (shortFuse
+          ? !(showWarnings || boxKeys.contains(key))
+          : !(showHazards || boxKeys.contains(key))) {
+        continue;
+      }
+      pointKeys.add(key);
+      candidatesById[key] = alert;
+      hitById.putIfAbsent(key, () => <WeatherAlert>[]).add(alert);
+    }
+    final shownBoxIds = <String>{};
+    final boxAlerts = <WeatherAlert>[
+      if (boxSourceAllowed && showHazards) ...location.localRadarHazardAreas,
+      if (boxSourceAllowed && showWarnings) ...location.localRadarWarningAreas,
+    ];
+    for (final alert in boxAlerts) {
+      final key = _localRadarAlertKey(alert);
+      shownBoxIds.add(key);
+      if (!alertIsActiveAt(alert, now)) {
+        continue;
+      }
+      hitById.putIfAbsent(key, () => <WeatherAlert>[]).add(alert);
+      candidatesById.putIfAbsent(
+        key,
+        () => _localRadarAlertWithDetails(alert),
+      );
+    }
+    // FB Changed (20261230): the lookup result holds the sorted list, the
+    // active point alert list and the layer rule.
+    final sorted = sortedAlertsNewestFirst(candidatesById.values);
+    final pointAlerts = sorted
+        .where((alert) => pointKeys.contains(_localRadarAlertKey(alert)))
+        .toList(growable: false);
+    return _LocalRadarAlertLookup(
+      sorted: sorted,
+      pointAlerts: pointAlerts,
+      hitById: hitById,
+      shownBoxIds: shownBoxIds,
+      showWarnings: showWarnings,
+      showHazards: showHazards,
+    );
+  }
+
+  // FB Changed (20261230): every alert drawn on the local radar that touches a
+  // tap point. The slop values widen a thin polygon or a near miss, and the
+  // result keeps the most serious kind first and then newest first, so an
+  // overlap can show a choice list. This method is new.
+  // FB Changed (20261230): the lookup now uses the shared helper above, so the
+  // tap and the painted alert areas use one set of rules. The old method body
+  // is kept, commented, for history.
+  /*
+  List<WeatherAlert> localRadarAlertsAtTap(
+    LocationRuntime? location,
+    LatLng point, {
+    double slopLat = 0,
+    double slopLon = 0,
+  }) {
+    try {
+      final currentProfile = profile;
+      if (location == null || !currentProfile.showLocalRadarAlerts) {
+        return const <WeatherAlert>[];
+      }
+      final locationPoint = location.point;
+      final sourceId = location.localRadarSourceId;
+      if (locationPoint == null ||
+          sourceId == null ||
+          !_isNexradOverlaySource(sourceId) ||
+          !_inNwsCoverage(locationPoint)) {
+        return const <WeatherAlert>[];
+      }
+      final showWarnings =
+          currentProfile.showLocalRadarAlertWarnings &&
+          location.localRadarWarnings != null;
+      final showHazards =
+          currentProfile.showLocalRadarAlertHazards &&
+          location.localRadarHazards != null;
+      if (!showWarnings && !showHazards) {
+        return const <WeatherAlert>[];
+      }
+      final candidatesById = <String, WeatherAlert>{};
+      final hitById = <String, List<WeatherAlert>>{};
+      for (final alert in location.alerts) {
+        final key = _localRadarAlertKey(alert);
+        candidatesById[key] = alert;
+        hitById.putIfAbsent(key, () => <WeatherAlert>[]).add(alert);
+      }
+      final shownBoxIds = <String>{};
+      final boxAlerts = <WeatherAlert>[
+        if (showHazards) ...location.localRadarHazardAreas,
+        if (showWarnings) ...location.localRadarWarningAreas,
+      ];
+      for (final alert in boxAlerts) {
+        final key = _localRadarAlertKey(alert);
+        shownBoxIds.add(key);
+        hitById.putIfAbsent(key, () => <WeatherAlert>[]).add(alert);
+        candidatesById.putIfAbsent(
+          key,
+          () => _localRadarAlertWithDetails(alert),
+        );
+      }
+      final sorted = sortedAlertsNewestFirst(candidatesById.values);
+      if (sorted.isEmpty) {
+        return const <WeatherAlert>[];
+      }
+      final hits = <WeatherAlert>[];
+      for (final kind in const <WeatherAlertKind>[
+        WeatherAlertKind.warning,
+        WeatherAlertKind.watch,
+        WeatherAlertKind.advisory,
+        WeatherAlertKind.statement,
+        WeatherAlertKind.other,
+      ]) {
+        for (final alert in sorted) {
+          if (alert.kind != kind) {
+            continue;
+          }
+          final key = _localRadarAlertKey(alert);
+          if (!shownBoxIds.contains(key)) {
+            final shortFuse = alertIsShortFuseWarning(alert);
+            if (shortFuse && !showWarnings) {
+              continue;
+            }
+            if (!shortFuse && !showHazards) {
+              continue;
+            }
+          }
+          final hitAlerts = hitById[key] ?? const <WeatherAlert>[];
+          var touches = false;
+          for (final item in hitAlerts) {
+            if (alertTouchesPoint(
+              item,
+              point,
+              slopLat: slopLat,
+              slopLon: slopLon,
+            )) {
+              touches = true;
+              break;
+            }
+          }
+          if (touches) {
+            hits.add(alert);
+          }
+        }
+      }
+      return hits;
+    } catch (error) {
+      AppLog.instance.warn(
+        'Local radar tile: alert tap lookup failed ($error)',
+      );
+      return const <WeatherAlert>[];
+    }
+  }
+  */
+
+  // FB Changed (20261230): every alert drawn on the local radar that touches a
+  // tap point, using the shared lookup above. This method replaces the old
+  // body.
+  List<WeatherAlert> localRadarAlertsAtTap(
+    LocationRuntime? location,
+    LatLng point, {
+    double slopLat = 0,
+    double slopLon = 0,
+  }) {
+    try {
+      final lookup = _localRadarAlertLookup(location);
+      if (lookup == null) {
+        return const <WeatherAlert>[];
+      }
+      // FB Changed (20261230): the marker keys now come from the shared helper
+      // and lookup, so a tap does not run a second lookup for markers. The old
+      // lines are kept, commented, for history.
+      // final locationPoint = location?.point;
+      // final markerKeys = <String>{
+      //   for (final marker in localRadarPointAlertsWithoutArea(location))
+      //     _localRadarAlertKey(marker),
+      // };
+      // FB Changed (20261230): the set point is still needed for the marker tap
+      // check below. This line is new.
+      final locationPoint = location?.point;
+      final markerKeys = <String>{
+        for (final marker in _localRadarPointAlertMarkers(lookup))
+          _localRadarAlertKey(marker),
+      };
+      // FB Changed (20261230): the kind order now comes from the shared list
+      // and the layer test comes from the lookup helper. The old lines are
+      // kept, commented, for history.
+      // final hits = <WeatherAlert>[];
+      // for (final kind in const <WeatherAlertKind>[
+      //   WeatherAlertKind.warning,
+      //   WeatherAlertKind.watch,
+      //   WeatherAlertKind.advisory,
+      //   WeatherAlertKind.statement,
+      //   WeatherAlertKind.other,
+      // ]) {
+      //   for (final alert in lookup.sorted) {
+      //     if (alert.kind != kind) {
+      //       continue;
+      //     }
+      //     final key = _localRadarAlertKey(alert);
+      //     if (!lookup.shownBoxIds.contains(key)) {
+      //       final shortFuse = alertIsShortFuseWarning(alert);
+      //       if (shortFuse && !lookup.showWarnings) {
+      //         continue;
+      //       }
+      //       if (!shortFuse && !lookup.showHazards) {
+      //         continue;
+      //       }
+      //     }
+      final hits = <WeatherAlert>[];
+      for (final kind in _localRadarAlertKindOrder) {
+        for (final alert in lookup.sorted) {
+          if (alert.kind != kind) {
+            continue;
+          }
+          final key = _localRadarAlertKey(alert);
+          if (!lookup.shows(alert, key)) {
+            continue;
+          }
+          final hitAlerts = lookup.hitById[key] ?? const <WeatherAlert>[];
+          var touches = false;
+          for (final item in hitAlerts) {
+            if (alertTouchesPoint(
+              item,
+              point,
+              slopLat: slopLat,
+              slopLon: slopLon,
+            )) {
+              touches = true;
+              break;
+            }
+          }
+          // FB Changed (20261230): a marker alert without a drawn polygon
+          // touches a tap within the slop of the set point. These lines are
+          // new.
+          if (!touches &&
+              markerKeys.contains(key) &&
+              locationPoint != null) {
+            final latSlop = slopLat.abs();
+            final lonSlop = slopLon.abs();
+            final latHit = latSlop > 0
+                ? (point.latitude - locationPoint.latitude).abs() <= latSlop
+                : point.latitude == locationPoint.latitude;
+            final lonHit = lonSlop > 0
+                ? (point.longitude - locationPoint.longitude).abs() <= lonSlop
+                : point.longitude == locationPoint.longitude;
+            touches = latHit && lonHit;
+          }
+          if (touches) {
+            hits.add(alert);
+          }
+        }
+      }
+      return hits;
+    } catch (error) {
+      AppLog.instance.warn(
+        'Local radar tile: alert tap lookup failed ($error)',
+      );
+      return const <WeatherAlert>[];
+    }
+  }
+
+  // FB Changed (20261230): the previous drawn alert method is kept, commented,
+  // for history. It is replaced below by the shared lookup version.
+  /*
+  // FB Changed (20261230): the alert areas painted on the local radar map and
+  // its large view, one record per alert id. The list uses the location alerts
+  // and the box areas of the shown layers, with the same layer, dedupe and
+  // severity rules as the tap lookup, so the map, the tap and the badge agree.
+  // A layer switch that is on still draws its loaded alert areas when the NWS
+  // raster layer image is missing or empty. The least serious kind comes
+  // first, so the most serious area paints on top. The lookup reads loaded
+  // state only and starts no load. This method is new.
+  List<WeatherAlert> localRadarDrawnAlerts(LocationRuntime? location) {
+    try {
+      final currentProfile = profile;
+      if (location == null || !currentProfile.showLocalRadarAlerts) {
+        return const <WeatherAlert>[];
+      }
+      final locationPoint = location.point;
+      final sourceId = location.localRadarSourceId;
+      if (locationPoint == null ||
+          sourceId == null ||
+          !_isNexradOverlaySource(sourceId) ||
+          !_inNwsCoverage(locationPoint)) {
+        return const <WeatherAlert>[];
+      }
+      final showWarnings = currentProfile.showLocalRadarAlertWarnings;
+      final showHazards = currentProfile.showLocalRadarAlertHazards;
+      if (!showWarnings && !showHazards) {
+        return const <WeatherAlert>[];
+      }
+      final shownBoxIds = <String>{};
+      final boxAlerts = <WeatherAlert>[
+        if (showHazards) ...location.localRadarHazardAreas,
+        if (showWarnings) ...location.localRadarWarningAreas,
+      ];
+      for (final alert in boxAlerts) {
+        shownBoxIds.add(_localRadarAlertKey(alert));
+      }
+      final drawnByKey = <String, WeatherAlert>{};
+      void addAlert(WeatherAlert alert, {required bool fromShownBox}) {
+        if (alert.areas.isEmpty) {
+          return;
+        }
+        final key = _localRadarAlertKey(alert);
+        if (!fromShownBox && !shownBoxIds.contains(key)) {
+          final shortFuse = alertIsShortFuseWarning(alert);
+          if (shortFuse && !showWarnings) {
+            return;
+          }
+          if (!shortFuse && !showHazards) {
+            return;
+          }
+        }
+        drawnByKey.putIfAbsent(
+          key,
+          () => fromShownBox ? _localRadarAlertWithDetails(alert) : alert,
+        );
+      }
+      for (final alert in location.alerts) {
+        addAlert(alert, fromShownBox: false);
+      }
+      for (final alert in boxAlerts) {
+        addAlert(alert, fromShownBox: true);
+      }
+      if (drawnByKey.isEmpty) {
+        return const <WeatherAlert>[];
+      }
+      int paintRank(WeatherAlertKind kind) {
+        switch (kind) {
+          case WeatherAlertKind.warning:
+            return 4;
+          case WeatherAlertKind.watch:
+            return 3;
+          case WeatherAlertKind.advisory:
+            return 2;
+          case WeatherAlertKind.statement:
+            return 1;
+          case WeatherAlertKind.other:
+            return 0;
+        }
+      }
+      final drawn = drawnByKey.values.toList();
+      drawn.sort((a, b) => paintRank(a.kind).compareTo(paintRank(b.kind)));
+      return drawn;
+    } catch (error) {
+      AppLog.instance.warn(
+        'Local radar tile: drawn alert lookup failed ($error)',
+      );
+      return const <WeatherAlert>[];
+    }
+  }
+  */
+
+  // FB Changed (20261230): the alert areas painted on the local radar map and
+  // its large view, one record per alert id, from the shared lookup above. It
+  // uses the same layer, dedupe and severity rules as the tap lookup, so the
+  // map, the tap and the badge agree. A shown alert with no polygon of its own
+  // takes the polygon record of a box area with the same key. The least
+  // serious kind comes first, so the most serious area paints on top. The
+  // lookup reads loaded state only and starts no load. This method is new.
+  List<WeatherAlert> localRadarDrawnAlerts(LocationRuntime? location) {
+    try {
+      final lookup = _localRadarAlertLookup(location);
+      if (lookup == null || lookup.sorted.isEmpty) {
+        return const <WeatherAlert>[];
+      }
+      // FB Changed (20261230): the sorted lookup already holds one alert per
+      // key, so the extra map is gone, and the layer test and kind order come
+      // from the shared helper and list. The old lines are kept, commented,
+      // for history.
+      // final drawnByKey = <String, WeatherAlert>{};
+      // for (final alert in lookup.sorted) {
+      //   final key = _localRadarAlertKey(alert);
+      //   if (!lookup.shownBoxIds.contains(key)) {
+      //     final shortFuse = alertIsShortFuseWarning(alert);
+      //     if (shortFuse && !lookup.showWarnings) {
+      //       continue;
+      //     }
+      //     if (!shortFuse && !lookup.showHazards) {
+      //       continue;
+      //     }
+      //   }
+      //   var display = alert;
+      //   if (display.areas.isEmpty) {
+      //     final hitAlerts = lookup.hitById[key] ?? const <WeatherAlert>[];
+      //     for (final item in hitAlerts) {
+      //       if (item.areas.isNotEmpty) {
+      //         display = _localRadarAlertWithDetails(item);
+      //         break;
+      //       }
+      //     }
+      //   }
+      //   if (display.areas.isEmpty) {
+      //     continue;
+      //   }
+      //   drawnByKey.putIfAbsent(key, () => display);
+      // }
+      // if (drawnByKey.isEmpty) {
+      //   return const <WeatherAlert>[];
+      // }
+      // final paintOrder = <WeatherAlertKind>[
+      //   WeatherAlertKind.other,
+      //   WeatherAlertKind.statement,
+      //   WeatherAlertKind.advisory,
+      //   WeatherAlertKind.watch,
+      //   WeatherAlertKind.warning,
+      // ];
+      // final drawn = drawnByKey.values.toList()
+      //   ..sort(
+      //     (a, b) =>
+      //         paintOrder.indexOf(a.kind).compareTo(paintOrder.indexOf(b.kind)),
+      //   );
+      // return drawn;
+      final drawOrder = _localRadarAlertKindOrder.reversed.toList(
+        growable: false,
+      );
+      final drawn = <WeatherAlert>[];
+      for (final alert in lookup.sorted) {
+        final key = _localRadarAlertKey(alert);
+        if (!lookup.shows(alert, key)) {
+          continue;
+        }
+        var display = alert;
+        if (display.areas.isEmpty) {
+          final hitAlerts = lookup.hitById[key] ?? const <WeatherAlert>[];
+          for (final item in hitAlerts) {
+            if (item.areas.isNotEmpty) {
+              display = _localRadarAlertWithDetails(item);
+              break;
+            }
+          }
+        }
+        if (display.areas.isEmpty) {
+          continue;
+        }
+        drawn.add(display);
+      }
+      drawn.sort(
+        (a, b) =>
+            drawOrder.indexOf(a.kind).compareTo(drawOrder.indexOf(b.kind)),
+      );
+      return drawn;
+    } catch (error) {
+      AppLog.instance.warn(
+        'Local radar tile: drawn alert lookup failed ($error)',
+      );
+      return const <WeatherAlert>[];
+    }
+  }
+
+  // FB Changed (20261230): point alert markers from one shared lookup. A point
+  // alert is marked when neither it nor any polygon record with its key has
+  // areas, so a marker and a drawn area never overlap. The list is ordered
+  // least serious first, so the painter draws the most serious kind on top.
+  // This helper is new.
+  List<WeatherAlert> _localRadarPointAlertMarkers(
+    _LocalRadarAlertLookup lookup,
+  ) {
+    final markers = lookup.pointAlerts.where((alert) {
+      final key = _localRadarAlertKey(alert);
+      if (alert.areas.isNotEmpty) {
+        return false;
+      }
+      final records = lookup.hitById[key] ?? const <WeatherAlert>[];
+      return !records.any((item) => item.areas.isNotEmpty);
+    }).toList();
+    final drawOrder = _localRadarAlertKindOrder.reversed.toList(
+      growable: false,
+    );
+    markers.sort(
+      (a, b) =>
+          drawOrder.indexOf(a.kind).compareTo(drawOrder.indexOf(b.kind)),
+    );
+    return markers;
+  }
+
+  // FB Changed (20261230): active point alerts that have no map area of their
+  // own and no shown box area copy. The local radar map marks these alerts at
+  // the set point while vector alert areas are drawn, so every alert the
+  // badge counts stays visible on the map. The list is ordered least serious
+  // first, so the painter draws the most serious kind on top. This method is
+  // new.
+  List<WeatherAlert> localRadarPointAlertsWithoutArea(
+    LocationRuntime? location,
+  ) {
+    try {
+      final lookup = _localRadarAlertLookup(location);
+      if (lookup == null || location?.point == null) {
+        return const <WeatherAlert>[];
+      }
+      // FB Changed (20261230): the marker list now comes from the shared
+      // lookup, so a second full lookup is not needed. The old lines are kept,
+      // commented, for history.
+      // final drawnKeys = <String>{
+      //   for (final alert in localRadarDrawnAlerts(location))
+      //     _localRadarAlertKey(alert),
+      // };
+      // final markers = lookup.pointAlerts
+      //     .where((alert) => !drawnKeys.contains(_localRadarAlertKey(alert)))
+      //     .toList();
+      // final drawOrder = _localRadarAlertKindOrder.reversed.toList(
+      //   growable: false,
+      // );
+      // markers.sort(
+      //   (a, b) =>
+      //       drawOrder.indexOf(a.kind).compareTo(drawOrder.indexOf(b.kind)),
+      // );
+      // return markers;
+      return _localRadarPointAlertMarkers(lookup);
+    } catch (error) {
+      AppLog.instance.warn(
+        'Local radar tile: point alert marker lookup failed ($error)',
+      );
+      return const <WeatherAlert>[];
+    }
+  }
 
   // FB Changed (20261228): the alert with the given id from the box areas of
   // the shown layers, so the open details dialog keeps showing an alert that
@@ -7883,6 +8969,41 @@ class AppController extends ChangeNotifier {
   // reads loaded state only and starts no load.
   WeatherAlert? localRadarAlertAreaById(LocationRuntime? location, String id) {
     try {
+      // FB Changed (20261230): the area by id now reads the shared alert lookup,
+      // so the map, tap, badge and list use one active, gated list. The old
+      // lookup body below is only reached when the shared lookup is null. These
+      // lines are new.
+      final shared = _localRadarAlertLookup(location);
+      // FB Changed (20261230): the fallback body below is now commented out
+      // and is never reached; the shared lookup covers every state. This
+      // comment is new.
+      // FB Changed (20261230): the shared lookup handles every state, so the
+      // fallback body below is no longer needed and is kept commented, for
+      // history. These lines are new.
+      if (shared == null || id.trim().isEmpty) {
+        return null;
+      }
+      final key = _localRadarAlertKeyForId(id);
+      final records = shared.hitById[key] ?? const <WeatherAlert>[];
+      for (final item in records) {
+        if (item.areas.isNotEmpty) {
+          return _localRadarAlertWithDetails(item);
+        }
+      }
+      return null;
+      // FB Changed (20261230): the old shared block and fallback body are kept,
+      // commented, for history.
+      /*
+      if (shared != null) {
+        final key = _localRadarAlertKeyForId(id);
+        final records = shared.hitById[key] ?? const <WeatherAlert>[];
+        for (final item in records) {
+          if (item.areas.isNotEmpty) {
+            return _localRadarAlertWithDetails(item);
+          }
+        }
+        return null;
+      }
       final currentProfile = profile;
       if (location == null ||
           id.isEmpty ||
@@ -7900,8 +9021,17 @@ class AppController extends ChangeNotifier {
           !_inNwsCoverage(locationPoint)) {
         return null;
       }
-      if (currentProfile.showLocalRadarAlertWarnings &&
-          location.localRadarWarnings != null) {
+      // FB Changed (20261230): the area by id lookup now uses the shared failed
+      // and paused layer gate, so the map, the tap and highlight lookups agree
+      // before the raster image arrives. The old lines are kept, commented, for
+      // history.
+      // if (currentProfile.showLocalRadarAlertWarnings &&
+      //     location.localRadarWarnings != null) {
+      if (_localRadarAlertLayerReady(
+        currentProfile.showLocalRadarAlertWarnings,
+        location.localRadarWarningsFailedAt,
+        'nws_alert_warnings',
+      )) {
         for (final alert in location.localRadarWarningAreas) {
           if (alert.id == id) {
             // FB Changed (20261228): use the loaded full alert record when one
@@ -7912,8 +9042,16 @@ class AppController extends ChangeNotifier {
           }
         }
       }
-      if (currentProfile.showLocalRadarAlertHazards &&
-          location.localRadarHazards != null) {
+      // FB Changed (20261230): the hazards layer now uses the same shared
+      // layer gate as the warnings layer. The old lines are kept, commented,
+      // for history.
+      // if (currentProfile.showLocalRadarAlertHazards &&
+      //     location.localRadarHazards != null) {
+      if (_localRadarAlertLayerReady(
+        currentProfile.showLocalRadarAlertHazards,
+        location.localRadarHazardsFailedAt,
+        'nws_alert_hazards',
+      )) {
         for (final alert in location.localRadarHazardAreas) {
           if (alert.id == id) {
             // FB Changed (20261228): use the loaded full alert record when one
@@ -7925,6 +9063,7 @@ class AppController extends ChangeNotifier {
         }
       }
       return null;
+      */
     } catch (error) {
       // FB Changed (20261228): the warning now starts with the tile name. The
       // old line is kept, commented, for history.
@@ -11216,7 +12355,11 @@ class AppController extends ChangeNotifier {
   }
 
   // FB Changed (20261226): starts the poll of every distinct radar tile feed.
-  void _pollActiveRadarFeeds() {
+  // FB Changed (20261230): the optional pending list collects poll futures so a
+  // Data status retry can close when no tile starts a poll. The old signature
+  // is kept, commented, for history. This parameter is new.
+  // void _pollActiveRadarFeeds() {
+  void _pollActiveRadarFeeds({List<Future<void>>? pending}) {
     final current = layout;
     if (current == null) {
       return;
@@ -11232,13 +12375,25 @@ class AppController extends ChangeNotifier {
         if (!seen.add(imageFeedKey('radar', runtime.key, option))) {
           continue;
         }
-        unawaited(pollRadarFor(runtime, option, 'radar'));
+        // FB Changed (20261230): keep the poll future for a retry when asked.
+        // The old line is kept, commented, for history.
+        // unawaited(pollRadarFor(runtime, option, 'radar'));
+        final poll = pollRadarFor(runtime, option, 'radar');
+        if (pending != null) {
+          pending.add(poll);
+        } else {
+          unawaited(poll);
+        }
       }
     }
   }
 
   // FB Changed (20261226): starts the poll of every distinct satellite feed.
-  void _pollActiveSatelliteFeeds() {
+  // FB Changed (20261230): the optional pending list collects poll futures so a
+  // Data status retry can close when no tile starts a poll. The old signature
+  // is kept, commented, for history. This parameter is new.
+  // void _pollActiveSatelliteFeeds() {
+  void _pollActiveSatelliteFeeds({List<Future<void>>? pending}) {
     final current = layout;
     if (current == null) {
       return;
@@ -11254,13 +12409,25 @@ class AppController extends ChangeNotifier {
         if (!seen.add(imageFeedKey('satellite', runtime.key, option))) {
           continue;
         }
-        unawaited(pollSatelliteFor(runtime, option));
+        // FB Changed (20261230): keep the poll future for a retry when asked.
+        // The old line is kept, commented, for history.
+        // unawaited(pollSatelliteFor(runtime, option));
+        final poll = pollSatelliteFor(runtime, option);
+        if (pending != null) {
+          pending.add(poll);
+        } else {
+          unawaited(poll);
+        }
       }
     }
   }
 
   // FB Changed (20261226): starts the poll of every distinct local radar feed.
-  void _pollActiveLocalRadarFeeds() {
+  // FB Changed (20261230): the optional pending list collects poll futures so a
+  // Data status retry can close when no tile starts a poll. The old signature
+  // is kept, commented, for history. This parameter is new.
+  // void _pollActiveLocalRadarFeeds() {
+  void _pollActiveLocalRadarFeeds({List<Future<void>>? pending}) {
     final current = layout;
     if (current == null) {
       return;
@@ -11275,7 +12442,15 @@ class AppController extends ChangeNotifier {
         if (!seen.add(runtime.key.id)) {
           continue;
         }
-        unawaited(pollLocalRadarFor(runtime));
+        // FB Changed (20261230): keep the poll future for a retry when asked.
+        // The old line is kept, commented, for history.
+        // unawaited(pollLocalRadarFor(runtime));
+        final poll = pollLocalRadarFor(runtime);
+        if (pending != null) {
+          pending.add(poll);
+        } else {
+          unawaited(poll);
+        }
       }
     }
   }
@@ -11358,6 +12533,308 @@ class AppController extends ChangeNotifier {
     return best.clamp(30, 86400).toInt();
   }
 
+  // FB Changed (20261230): retries one failed or paused health source. It clears
+  // the matching pause, restarts the socket or poll for that source, and keeps
+  // every error inside the log so the Data status dialog stays alive. This
+  // method is new.
+  Future<void> retryHealthSource(String id) async {
+    try {
+      final clean = id.trim();
+      if (clean.isEmpty) {
+        return;
+      }
+      final parts = clean.split(':');
+      final kind = parts.first;
+      // FB Changed (20261230): the Local radar alerts row retries the alert
+      // layers themselves. Pause keys live under localRadar:<layer id>, so
+      // clear both, mark retry progress and poll the alert overlays. This block
+      // is new.
+      if (kind == 'localRadarAlerts') {
+        _pauseUntil.remove('localRadar:nws_alert_warnings');
+        _pauseUntil.remove('localRadar:nws_alert_hazards');
+        health.beginRetry(clean);
+        await pollLocalRadarAlertOverlays();
+        if (!_disposed) {
+          // FB Changed (20261230): when no local radar view is active, no
+          // alert refresh runs, so close the retry progress here instead of
+          // leaving it open. These lines are new.
+          SourceHealth? row;
+          for (final item in health.items) {
+            if (item.id == clean) {
+              row = item;
+              break;
+            }
+          }
+          if (row != null && row.retrying) {
+            if (!profile.showLocalRadarAlerts) {
+              health.markDisabled(clean, 'Local radar alerts are off');
+            } else {
+              health.endRetry(
+                clean,
+                'Retry requested; no local radar view is active',
+              );
+            }
+          }
+          notifyListeners();
+        }
+        return;
+      }
+      // FB Changed (20261230): clear every pause key for this source row,
+      // including per-feed keys such as radar:<id>, localRadar:<id> and
+      // localRadar:<layerId>, so Retry now restarts a paused feed. The old
+      // lines are kept, commented, for history.
+      // Clear the pause for this source and for its account, when one exists.
+      // _pauseUntil.remove(kind);
+      // _pauseUntil.remove(clean);
+      // if (parts.length >= 2) {
+      //   _pauseUntil.remove('$kind:${parts[1]}');
+      // }
+      final retrySourceId = parts.length >= 2 ? parts[1] : '';
+      final retryPauseKeys = _pauseUntil.keys.where((key) {
+        if (key == kind || key == clean) {
+          return true;
+        }
+        if (kind == 'weatherflow' || kind == 'lightning') {
+          if (key == 'weatherflow' ||
+              key == 'forecast' ||
+              key == 'lightning') {
+            return true;
+          }
+          if (retrySourceId.isEmpty) {
+            return key.startsWith('weatherflow:');
+          }
+          return key == 'weatherflow:$retrySourceId';
+        }
+        if (key.startsWith('$kind:')) {
+          if (retrySourceId.isEmpty) {
+            return true;
+          }
+          return key == '$kind:$retrySourceId';
+        }
+        return false;
+      }).toList(growable: false);
+      for (final key in retryPauseKeys) {
+        _pauseUntil.remove(key);
+      }
+      // FB Changed (20261230): mark retry progress on this row until the next
+      // good read or error. These lines are new.
+      health.beginRetry(kind);
+      if (clean != kind) {
+        health.beginRetry(clean);
+      }
+      if (kind == 'weatherflow' || kind == 'lightning') {
+        // FB Changed (20261230): the pause keys for this source were already
+        // cleared by retryPauseKeys above, so these duplicate removals are no
+        // longer needed. The old lines are kept, commented, for history.
+        // _pauseUntil.remove('weatherflow');
+        // if (parts.length >= 2) {
+        //   _pauseUntil.remove('weatherflow:${parts[1]}');
+        // }
+        final sourceId = parts.length >= 2 ? parts[1] : '';
+        if (sourceId.isNotEmpty) {
+          final socket = _sourceSockets[sourceId];
+          if (socket != null) {
+            socket.start();
+          } else {
+            _syncSourceSockets();
+          }
+          var matched = false;
+          for (final runtime in _activeSourceRuntimes()) {
+            if (runtime.key.sourceId != sourceId) {
+              continue;
+            }
+            matched = true;
+            unawaited(pollWeatherFor(runtime));
+            unawaited(pollForecastFor(runtime));
+            // FB Changed (20261230): the Lightning Stats loop below already
+            // loads the stats for this source, so this inner duplicate load is
+            // no longer needed. The old lines are kept, commented, for
+            // history.
+            // if (kind == 'lightning' && _statsWantedForRuntime(runtime)) {
+            //   unawaited(loadLightningStatsFor(runtime));
+            // }
+          }
+          if (!matched) {
+            unawaited(pollWeather());
+            unawaited(pollForecast());
+          }
+        } else {
+          if (profile.stationSources.isEmpty) {
+            final legacy = _socket;
+            if (legacy != null) {
+              legacy.start();
+            } else if (station != null) {
+              _startSocket(station!);
+            }
+            unawaited(pollWeather());
+            unawaited(pollForecast());
+          } else {
+            for (final socket in _sourceSockets.values) {
+              socket.start();
+            }
+            _syncSourceSockets();
+            for (final runtime in _activeSourceRuntimes()) {
+              unawaited(pollWeatherFor(runtime));
+              unawaited(pollForecastFor(runtime));
+            }
+          }
+        }
+        if (kind == 'lightning') {
+          for (final runtime in _activeSourceRuntimes()) {
+            if (sourceId.isEmpty || runtime.key.sourceId == sourceId) {
+              if (_statsWantedForRuntime(runtime)) {
+                unawaited(loadLightningStatsFor(runtime));
+              }
+            }
+          }
+          unawaited(_loadLightningStats());
+        }
+        if (!_disposed) {
+          notifyListeners();
+        }
+        return;
+      }
+      // FB Changed (20261230): collect each poll future for this retry, so a
+      // retry with no active view closes instead of staying in progress. This
+      // list is new.
+      final pending = <Future<void>>[];
+      switch (kind) {
+        case 'alerts':
+          for (final location in _activeLocationRuntimes()) {
+            // FB Changed (20261230): keep the poll future for the retry finish
+            // check. The old line is kept, commented, for history.
+            // unawaited(pollAlertsFor(location));
+            pending.add(pollAlertsFor(location));
+          }
+          break;
+        case 'radar':
+          // FB Changed (20261230): pass the pending list to the poll start. The
+          // old line is kept, commented, for history.
+          // _pollActiveRadarFeeds();
+          _pollActiveRadarFeeds(pending: pending);
+          break;
+        case 'localRadar':
+          // FB Changed (20261230): pass the pending list to the poll start. The
+          // old line is kept, commented, for history.
+          // _pollActiveLocalRadarFeeds();
+          _pollActiveLocalRadarFeeds(pending: pending);
+          // FB Changed (20261230): the radar poll refreshes the alert layers
+          // after it clears their pause, so no separate overlay poll is needed.
+          // The old break line is kept, commented, for history.
+          // break;
+          break;
+        case 'satellite':
+          // FB Changed (20261230): pass the pending list to the poll start. The
+          // old line is kept, commented, for history.
+          // _pollActiveSatelliteFeeds();
+          _pollActiveSatelliteFeeds(pending: pending);
+          break;
+        case 'cyclone':
+          // FB Changed (20261230): keep the poll future for the retry finish
+          // check. The old line is kept, commented, for history.
+          // unawaited(pollStorms());
+          pending.add(pollStorms());
+          break;
+        case 'air':
+          for (final location in _activeLocationRuntimes()) {
+            // FB Changed (20261230): keep the poll future for the retry finish
+            // check. The old line is kept, commented, for history.
+            // unawaited(pollAirFor(location));
+            pending.add(pollAirFor(location));
+          }
+          break;
+        case 'openMeteo':
+          for (final location in _activeLocationRuntimes()) {
+            if (_openMeteoWantedFor(location)) {
+              // FB Changed (20261230): keep the poll future for the retry finish
+              // check. The old line is kept, commented, for history.
+              // unawaited(pollOpenMeteoFor(location));
+              pending.add(pollOpenMeteoFor(location));
+            }
+          }
+          break;
+        case 'iss':
+          for (final location in _activeLocationRuntimes()) {
+            // FB Changed (20261230): keep the poll future for the retry finish
+            // check. The old line is kept, commented, for history.
+            // unawaited(pollIssFor(location));
+            pending.add(pollIssFor(location));
+          }
+          break;
+        case 'santa':
+          // FB Changed (20261230): keep the poll future for the retry finish
+          // check. The old line is kept, commented, for history.
+          // unawaited(pollSanta());
+          pending.add(pollSanta());
+          break;
+        default:
+          AppLog.instance.warn('Data source retry skipped for $clean');
+          return;
+      }
+      // FB Changed (20261230): close retry progress when no poll started or
+      // every poll returned without a health result. This call is new.
+      _finishRetryWhenIdle(clean, kind, pending);
+      if (!_disposed) {
+        notifyListeners();
+      }
+    } catch (error) {
+      AppLog.instance.warn('Data source retry failed for $id: $error');
+    }
+  }
+
+  // FB Changed (20261230): closes retry progress when a retry starts no poll or
+  // every poll returns without a health result, so the row does not stay on
+  // Retry in progress.... This method is new.
+  void _finishRetryWhenIdle(
+    String clean,
+    String kind,
+    List<Future<void>> pending,
+  ) {
+    void close() {
+      if (_disposed) {
+        return;
+      }
+      try {
+        for (final id in <String>{clean, kind}) {
+          SourceHealth? row;
+          for (final item in health.items) {
+            if (item.id == id) {
+              row = item;
+              break;
+            }
+          }
+          if (row != null && row.retrying) {
+            health.endRetry(id, 'No active view to retry');
+          }
+        }
+        notifyListeners();
+      } catch (error) {
+        AppLog.instance.warn('Data status retry finish failed: $error');
+      }
+    }
+
+    try {
+      if (pending.isEmpty) {
+        close();
+        return;
+      }
+      unawaited(
+        Future.wait(pending)
+            .then<void>(
+              (_) {},
+              onError: (Object error, StackTrace stackTrace) {
+                AppLog.instance.warn(
+                  'Data status retry poll failed for $clean: $error',
+                );
+              },
+            )
+            .whenComplete(close),
+      );
+    } catch (error) {
+      AppLog.instance.warn('Data status retry finish failed: $error');
+    }
+  }
+
   bool _isPaused(String key) {
     final until = _pauseUntil[key];
     if (until == null) {
@@ -11370,8 +12847,36 @@ class AppController extends ChangeNotifier {
     return false;
   }
 
+  // FB Changed (20261230): maps a pause key to its Data status row and stores
+  // the pause end time there. This method is new.
+  void _noteHealthPause(String key, DateTime retryAt) {
+    try {
+      var id = key;
+      if (key == 'localRadar:nws_alert_warnings' ||
+          key == 'localRadar:nws_alert_hazards') {
+        id = 'localRadarAlerts';
+      } else if (key.startsWith('localRadar:')) {
+        id = 'localRadar';
+      } else if (key.startsWith('weatherflow:')) {
+        id = 'weatherflow';
+      } else {
+        final colon = key.indexOf(':');
+        if (colon > 0) {
+          id = key.substring(0, colon);
+        }
+      }
+      health.notePause(id, retryAt);
+    } catch (error) {
+      AppLog.instance.warn('Data status pause note failed ($error)');
+    }
+  }
+
   void _pauseFor(String key, RateLimited error) {
     _pauseUntil[key] = error.retryAt;
+    // FB Changed (20261230): the pause end is noted after the error state is
+    // written below, because markError clears an old pause end. The old call
+    // line is kept, commented, for history.
+    // _noteHealthPause(key, error.retryAt);
     final message =
         '${error.message}. Next try at ${clock(error.retryAt.toLocal())}';
     // FB Changed (20261226): a pause for one weather station account pauses
@@ -11387,6 +12892,9 @@ class AppController extends ChangeNotifier {
         runtime.health.markError(runtime.statsHealthId, message);
         runtime.lightningStatsMessage = message;
       }
+      // FB Changed (20261230): keep the pause end after the error state on the
+      // weather station rows. This line is new.
+      _noteHealthPause(key, error.retryAt);
       if (!_disposed) {
         notifyListeners();
       }
@@ -11446,6 +12954,9 @@ class AppController extends ChangeNotifier {
         // AppLog.instance.warn(message);
         AppLog.instance.warn('${_pauseTileLabel(key)}: $message');
     }
+    // FB Changed (20261230): show the pause end in Data status after the error
+    // state is written. This line is new.
+    _noteHealthPause(key, error.retryAt);
     notifyListeners();
   }
 

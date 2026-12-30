@@ -448,6 +448,10 @@ class SavedErrorReport {
     required this.stackTrace,
     required this.logLines,
     required this.facts,
+    // FB Changed (20261230): the masked Data status summary saved with the
+    // report. An older report with no field reads as an empty string. This
+    // parameter is new.
+    this.dataStatus = '',
   });
 
   final String id;
@@ -457,6 +461,9 @@ class SavedErrorReport {
   final String stackTrace;
   final List<String> logLines;
   final ReportFacts facts;
+  // FB Changed (20261230): the masked Data status summary saved with the
+  // report. This field is new.
+  final String dataStatus;
 
   SavedErrorReport copyWith({
     String? id,
@@ -464,6 +471,9 @@ class SavedErrorReport {
     String? errorText,
     String? stackTrace,
     List<String>? logLines,
+    // FB Changed (20261230): keeps the summary when a report is trimmed. This
+    // parameter is new.
+    String? dataStatus,
   }) {
     return SavedErrorReport(
       id: id ?? this.id,
@@ -473,6 +483,8 @@ class SavedErrorReport {
       stackTrace: stackTrace ?? this.stackTrace,
       logLines: logLines ?? this.logLines,
       facts: facts,
+      // FB Changed (20261230): copy the summary. This line is new.
+      dataStatus: dataStatus ?? this.dataStatus,
     );
   }
 
@@ -483,6 +495,12 @@ class SavedErrorReport {
     final error = errorText.trim();
     if (error.isNotEmpty) {
       parts.add('Error:\n$error');
+    }
+    // FB Changed (20261230): include the Data status summary in the starter
+    // text when a saved report has one. This block is new.
+    final status = dataStatus.trim();
+    if (status.isNotEmpty) {
+      parts.add('Data status:\n$status');
     }
     final stack = stackTrace.trim();
     if (stack.isNotEmpty) {
@@ -502,6 +520,9 @@ class SavedErrorReport {
       'error': errorText,
       'stack': stackTrace,
       'logs': logLines,
+      // FB Changed (20261230): save the Data status summary with the report.
+      // This entry is new.
+      'dataStatus': dataStatus,
       'facts': <String, dynamic>{
         'app': facts.appLine,
         'releaseDate': facts.releaseDate,
@@ -565,6 +586,9 @@ class SavedErrorReport {
         stackTrace: text(raw['stack']),
         logLines: logs,
         facts: facts,
+        // FB Changed (20261230): read the saved Data status summary. Older
+        // reports without the field get an empty string. This line is new.
+        dataStatus: text(raw['dataStatus']),
       );
     } catch (_) {
       return null;
@@ -674,6 +698,9 @@ class ReportStore {
     required String stackTrace,
     required ReportFacts facts,
     List<String> logLines = const <String>[],
+    // FB Changed (20261230): the Data status summary to save with the report.
+    // This parameter is new.
+    String dataStatus = '',
     Iterable<String> secrets = const <String>[],
     String stationId = '',
     String? homeDir,
@@ -717,6 +744,9 @@ class ReportStore {
         stackTrace: _capWithNote(clean(stackTrace.trim()), 12 * 1024),
         logLines: limitedLogs,
         facts: safeFacts,
+        // FB Changed (20261230): mask and cap the Data status summary. This
+        // line is new.
+        dataStatus: _capWithNote(clean(dataStatus.trim()), 8 * 1024),
       );
       report = _fitReport(report, maxReportBytes);
       final written = await _writeReport(report);
@@ -995,9 +1025,43 @@ class ReportStore {
           stackTrace: _capWithNote(current.stackTrace, half),
         );
       } else if (current.errorText.isNotEmpty) {
+        // FB Changed (20261230): trim the Data status summary before the error
+        // text when the report is still too large. The old direct error trim
+        // is kept, commented, for history.
+        // final half = utf8.encode(current.errorText).length ~/ 2;
+        // current = current.copyWith(
+        //   errorText: _capWithNote(current.errorText, half),
+        // );
+        // FB Changed (20261230): trim the Data status summary only when it is
+        // larger than its share, so every pass makes progress. The old lines
+        // are kept, commented, for history.
+        // final half = utf8.encode(current.errorText).length ~/ 2;
+        // if (current.dataStatus.trim().isNotEmpty) {
+        //   current = current.copyWith(
+        //     dataStatus: _capWithNote(current.dataStatus, half),
+        //   );
+        // } else {
+        //   current = current.copyWith(
+        //     errorText: _capWithNote(current.errorText, half),
+        //   );
+        // }
         final half = utf8.encode(current.errorText).length ~/ 2;
+        if (current.dataStatus.trim().isNotEmpty &&
+            utf8.encode(current.dataStatus).length > half) {
+          current = current.copyWith(
+            dataStatus: _capWithNote(current.dataStatus, half),
+          );
+        } else {
+          current = current.copyWith(
+            errorText: _capWithNote(current.errorText, half),
+          );
+        }
+      } else if (current.dataStatus.isNotEmpty) {
+        // FB Changed (20261230): trim the Data status summary last. This block
+        // is new.
+        final half = utf8.encode(current.dataStatus).length ~/ 2;
         current = current.copyWith(
-          errorText: _capWithNote(current.errorText, half),
+          dataStatus: _capWithNote(current.dataStatus, half),
         );
       } else {
         break;
@@ -1018,10 +1082,20 @@ class AppReports {
 
   AppPaths? _paths;
   ReportStore? _store;
+  // FB Changed (20261230): the callback that builds the current masked Data
+  // status summary for a saved report. It is set after the controller exists.
+  // This field is new.
+  String Function()? _dataStatusSummary;
 
   void attach(AppPaths paths) {
     _paths = paths;
     _store = ReportStore(reportsDir: paths.reportsDir);
+  }
+
+  // FB Changed (20261230): sets or clears the Data status summary builder used
+  // when an error report is saved. This method is new.
+  void setDataStatusSummary(String Function()? builder) {
+    _dataStatusSummary = builder;
   }
 
   // FB Changed (20261221): clears the attached store. Tests and shutdown can
@@ -1029,6 +1103,9 @@ class AppReports {
   void detach() {
     _paths = null;
     _store = null;
+    // FB Changed (20261230): clear the summary builder with the store. This
+    // line is new.
+    _dataStatusSummary = null;
   }
 
   bool get isAttached => _store != null;
@@ -1072,6 +1149,17 @@ class AppReports {
         if (token != null && token.trim().isNotEmpty) token,
         if (key != null && key.trim().isNotEmpty) key,
       ];
+      // FB Changed (20261230): build the current masked Data status summary.
+      // A builder failure never stops the report. This block is new.
+      var dataStatus = '';
+      final summaryBuilder = _dataStatusSummary;
+      if (summaryBuilder != null) {
+        try {
+          dataStatus = summaryBuilder();
+        } catch (_) {
+          dataStatus = '';
+        }
+      }
       final rawTitle = starterReportTitle(titleSource);
       final maskedTitle = maskReportText(
         rawTitle,
@@ -1084,6 +1172,9 @@ class AppReports {
         stackTrace: stack?.toString() ?? '',
         facts: facts,
         logLines: logs,
+        // FB Changed (20261230): save the Data status summary with the report.
+        // This line is new.
+        dataStatus: dataStatus,
         secrets: secrets,
         stationId: stationId,
       );

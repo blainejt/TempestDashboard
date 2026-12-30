@@ -3,6 +3,10 @@
 // source so the status strip and the settings screen can show what is wrong.
 
 import 'package:flutter/foundation.dart';
+// FB Changed (20261230): the Data status report text uses the shared masked log
+// writer and the exact local time format. These import lines are new.
+import 'log.dart';
+import 'time_format.dart';
 
 enum HealthState { unknown, ok, stale, error, disabled }
 
@@ -68,6 +72,12 @@ class SourceHealth {
   // FB Changed (20261228): true while the current error belongs to the live
   // WebSocket. This field is new.
   bool liveSocketError;
+  // FB Changed (20261230): REST pause end, retry in progress flag and the last
+  // retry result, so Data status shows pause times and retry progress. These
+  // fields are new.
+  DateTime? pauseUntil;
+  bool retrying = false;
+  String? lastRetryResult;
 
   Duration get age => lastSuccess == null
       ? const Duration(days: 3650)
@@ -141,6 +151,254 @@ class HealthRegistry extends ChangeNotifier {
         );
     final extra = bad.length > 4 ? ' and ${bad.length - 4} more' : '';
     return 'Data status: ${parts.join(', ')}$extra';
+  }
+
+  // FB Changed (20261230): the masked Data status summary used by the Copy
+  // status action and the saved error reports. It lists each visible source,
+  // its state, cause, exact local last good time and live WebSocket details.
+  // This method is new.
+  String dataStatusReportText({DateTime? now}) {
+    try {
+      final items = this.items
+          .where((item) => item.id != 'config')
+          .toList(growable: false);
+      // FB Changed (20261230): the summary line now comes from the shared Data
+      // status text helper, so the dialog and the copied report use the same
+      // words. The old lines are kept, commented, for history.
+      // final problemCount = items.where((item) => item.isBad).length;
+      // final summary = problemCount == 0
+      //     ? 'No problems. Every data source is current.'
+      //     : '$problemCount '
+      //           '${problemCount == 1 ? 'source needs' : 'sources need'} '
+      //           'attention.';
+      final summary = HealthRegistry.dataStatusSummaryText(items);
+      final checkTime = (now ?? DateTime.now()).toUtc();
+      final buffer = StringBuffer();
+      buffer.writeln('Data status · checked ${clock(checkTime, seconds: true)}');
+      buffer.writeln(summary);
+      for (final item in items) {
+        // FB Changed (20261230): the state name now comes from the shared Data
+        // status text helper. The old line is kept, commented, for history.
+        // final stateLabel = _healthStateLabel(item.state);
+        final stateLabel = HealthRegistry.dataStatusStateLabel(item.state);
+        buffer.writeln('${item.label}: $stateLabel');
+        final message = item.message?.trim() ?? '';
+        if (message.isNotEmpty) {
+          buffer.writeln('  Cause: $message');
+        }
+        // FB Changed (20261230): the last good time and age now come from the
+        // shared Data status text helper. The old lines are kept, commented, for
+        // history.
+        // final lastSuccess = item.lastSuccess;
+        // if (lastSuccess == null) {
+        //   buffer.writeln('  Last good: none yet');
+        // } else {
+        //   buffer.writeln(
+        //     '  Last good: ${clock(lastSuccess, seconds: true)} '
+        //     '(${age(lastSuccess)})',
+        //   );
+        // }
+        final lastGood = HealthRegistry.dataStatusLastGood(item);
+        if (lastGood.clockText == null) {
+          buffer.writeln('  Last good: ${lastGood.ageText}');
+        } else {
+          buffer.writeln(
+            '  Last good: ${lastGood.clockText} (${lastGood.ageText})',
+          );
+        }
+        // FB Changed (20261230): the copied report now includes the pause end,
+        // the retry progress and the last retry result. These lines are new.
+        final retryText = HealthRegistry.dataStatusRetryText(item);
+        if (retryText != null) {
+          buffer.writeln('  $retryText');
+        }
+        final lastRetryText = HealthRegistry.dataStatusLastRetryText(item);
+        if (lastRetryText != null) {
+          buffer.writeln('  $lastRetryText');
+        }
+        final phase = item.liveSocketPhase;
+        if (phase != null) {
+          // FB Changed (20261230): the live WebSocket lines now come from the
+          // shared Data status text helpers. The old lines are kept, commented,
+          // for history.
+          // final nextRetry = item.liveSocketNextRetry;
+          // final nextText = nextRetry == null
+          //     ? 'none'
+          //     : clock(nextRetry, seconds: true);
+          // buffer.writeln(
+          //   '  Live WebSocket: ${_liveSocketPhaseLabel(phase)} · '
+          //   'Attempt ${item.liveSocketAttempt} · Next retry: $nextText',
+          // );
+          // final lastLive = item.liveSocketLastLive;
+          // buffer.writeln(
+          //   lastLive == null
+          //       ? '  Last live: none yet'
+          //       : '  Last live: ${clock(lastLive, seconds: true)} '
+          //             '(${age(lastLive)})',
+          // );
+          buffer.writeln(
+            '  ${HealthRegistry.dataStatusSocketText(item)}',
+          );
+          buffer.writeln(
+            '  ${HealthRegistry.dataStatusLastLiveText(item)}',
+          );
+        }
+      }
+      return AppLog.instance.mask(buffer.toString().trim());
+    } catch (_) {
+      return 'Data status summary is not available.';
+    }
+  }
+
+  // FB Changed (20261230): the Data status text helpers below are shared by the
+  // Data status dialog and the copied status report, so their state, last good
+  // and socket text cannot drift apart. The old report-only helpers are kept,
+  // commented, for history.
+  /*
+  // FB Changed (20261230): the short state name used in the report text. This
+  // helper is new.
+  static String _healthStateLabel(HealthState state) {
+    switch (state) {
+      case HealthState.error:
+        return 'Error';
+      case HealthState.stale:
+        return 'Stale';
+      case HealthState.disabled:
+        return 'Off';
+      case HealthState.unknown:
+        return 'Waiting';
+      case HealthState.ok:
+        return 'OK';
+    }
+  }
+
+  // FB Changed (20261230): the short live WebSocket phase name for the report
+  // text. This helper is new.
+  static String _liveSocketPhaseLabel(LiveSocketPhase phase) {
+    switch (phase) {
+      case LiveSocketPhase.stopped:
+        return 'Off';
+      case LiveSocketPhase.connecting:
+        return 'Connecting';
+      case LiveSocketPhase.live:
+        return 'Live';
+      case LiveSocketPhase.reconnecting:
+        return 'Reconnecting';
+      case LiveSocketPhase.rejected:
+        return 'Rejected';
+    }
+  }
+  */
+
+  // FB Changed (20261230): the one line Data status summary for the dialog
+  // header and the copied report. This method is new.
+  static String dataStatusSummaryText(Iterable<SourceHealth> items) {
+    final problemCount = items.where((item) => item.isBad).length;
+    return problemCount == 0
+        ? 'No problems. Every data source is current.'
+        : '$problemCount '
+              '${problemCount == 1 ? 'source needs' : 'sources need'} '
+              'attention.';
+  }
+
+  // FB Changed (20261230): the short state name for the Data status dialog and
+  // the copied report. This method is new.
+  static String dataStatusStateLabel(HealthState state) {
+    switch (state) {
+      case HealthState.error:
+        return 'Error';
+      case HealthState.stale:
+        return 'Stale';
+      case HealthState.disabled:
+        return 'Off';
+      case HealthState.unknown:
+        return 'Waiting';
+      case HealthState.ok:
+        return 'OK';
+    }
+  }
+
+  // FB Changed (20261230): the short live WebSocket phase name for the Data
+  // status dialog and the copied report. This method is new.
+  static String dataStatusPhaseLabel(LiveSocketPhase phase) {
+    switch (phase) {
+      case LiveSocketPhase.stopped:
+        return 'Off';
+      case LiveSocketPhase.connecting:
+        return 'Connecting';
+      case LiveSocketPhase.live:
+        return 'Live';
+      case LiveSocketPhase.reconnecting:
+        return 'Reconnecting';
+      case LiveSocketPhase.rejected:
+        return 'Rejected';
+    }
+  }
+
+  // FB Changed (20261230): the last good age text and exact local clock text
+  // for the Data status dialog and the copied report. A null clock means there
+  // is no last good time yet. This method is new.
+  static ({String ageText, String? clockText}) dataStatusLastGood(
+    SourceHealth item,
+  ) {
+    final lastSuccess = item.lastSuccess;
+    if (lastSuccess == null) {
+      return (ageText: 'none yet', clockText: null);
+    }
+    return (
+      ageText: age(lastSuccess),
+      clockText: clock(lastSuccess, seconds: true),
+    );
+  }
+
+  // FB Changed (20261230): the retry progress line for the Data status dialog
+  // and the copied report. It returns null when no retry is running and no
+  // pause end is known. This method is new.
+  static String? dataStatusRetryText(SourceHealth item) {
+    if (item.retrying) {
+      return 'Retry in progress...';
+    }
+    final until = item.pauseUntil;
+    // FB Changed (20261230): a pause end in the past no longer shows a next
+    // retry time. The old condition line is kept, commented, for history.
+    // if (until != null) {
+    if (until != null && until.isAfter(DateTime.now().toUtc())) {
+      return 'Next retry at: ${clock(until.toLocal(), seconds: true)}';
+    }
+    return null;
+  }
+
+  // FB Changed (20261230): the last retry result line for the Data status row.
+  // It returns null when no retry result is saved. This method is new.
+  static String? dataStatusLastRetryText(SourceHealth item) {
+    final result = item.lastRetryResult?.trim() ?? '';
+    if (result.isEmpty) {
+      return null;
+    }
+    return 'Last retry: $result';
+  }
+
+  // FB Changed (20261230): the live WebSocket line for the Data status dialog
+  // and the copied report. This method is new.
+  static String dataStatusSocketText(SourceHealth item) {
+    final phase = item.liveSocketPhase;
+    final label = phase == null ? 'Unknown' : dataStatusPhaseLabel(phase);
+    final nextRetry = item.liveSocketNextRetry;
+    final nextText = nextRetry == null
+        ? 'none'
+        : clock(nextRetry, seconds: true);
+    return 'Live WebSocket: $label · Attempt ${item.liveSocketAttempt} · '
+        'Next retry: $nextText';
+  }
+
+  // FB Changed (20261230): the last live line for the Data status dialog and
+  // the copied report. This method is new.
+  static String dataStatusLastLiveText(SourceHealth item) {
+    final lastLive = item.liveSocketLastLive;
+    if (lastLive == null) {
+      return 'Last live: none yet';
+    }
+    return 'Last live: ${clock(lastLive, seconds: true)} (${age(lastLive)})';
   }
 
   // FB Changed (20261224): a caller can turn the stale timer off for local file
@@ -258,6 +516,21 @@ class HealthRegistry extends ChangeNotifier {
     if (item == null) {
       return;
     }
+    // FB Changed (20261230): a retry with the same cause no longer marks the
+    // row again and again, so health listeners wake only on a new cause or
+    // state. The old direct lines are kept, commented, for history.
+    // item
+    //   ..liveSocketError = true
+    //   ..state = HealthState.error
+    //   ..message = message;
+    // notifyListeners();
+    final sameCause =
+        item.liveSocketError &&
+        item.state == HealthState.error &&
+        item.message == message;
+    if (sameCause) {
+      return;
+    }
     item
       ..liveSocketError = true
       ..state = HealthState.error
@@ -281,6 +554,65 @@ class HealthRegistry extends ChangeNotifier {
       ..message = message
       ..lastSuccess = DateTime.now().toUtc();
     notifyListeners();
+  }
+
+  // FB Changed (20261230): stores the pause end of a REST source, so Data
+  // status shows when the next try can run. This method is new.
+  void notePause(String id, DateTime until) {
+    final item = _items[id];
+    if (item == null) {
+      return;
+    }
+    item
+      ..pauseUntil = until
+      ..retrying = false;
+    // FB Changed (20261230): an automatic pause does not write a retry result,
+    // so a source that never retried does not show Last retry. The old line is
+    // kept, commented, for history.
+    // ..lastRetryResult = 'Paused after a rate limit';
+    notifyListeners();
+  }
+
+  // FB Changed (20261230): marks a source retry as started, so Data status
+  // shows retry progress until the next success or error clears it. This
+  // method is new.
+  void beginRetry(String id) {
+    final item = _items[id];
+    if (item == null) {
+      return;
+    }
+    item
+      ..retrying = true
+      ..pauseUntil = null
+      ..lastRetryResult =
+          'Retry requested at ${clock(DateTime.now().toUtc(), seconds: true)}';
+    notifyListeners();
+  }
+
+  // FB Changed (20261230): ends a running retry when no fetch follows it, such
+  // as a retry with no active tile view, and keeps a short result. This method
+  // is new.
+  void endRetry(String id, String result) {
+    final item = _items[id];
+    if (item == null) {
+      return;
+    }
+    item
+      ..retrying = false
+      ..pauseUntil = null
+      ..lastRetryResult = result;
+    notifyListeners();
+  }
+
+  // FB Changed (20261230): closes a running retry and keeps its result when a
+  // source reports success or error. This helper is new.
+  void _finishRetry(SourceHealth item, {required bool ok}) {
+    if (!item.retrying) {
+      return;
+    }
+    item
+      ..retrying = false
+      ..lastRetryResult = ok ? 'Retry succeeded' : 'Retry failed';
   }
 
   /// FB Changed (20261214): the last good read of one source. The tile frame
@@ -308,6 +640,10 @@ class HealthRegistry extends ChangeNotifier {
       if (staleAfter != null) {
         item.staleAfter = staleAfter;
       }
+      // FB Changed (20261230): a good read clears retry progress and pause end.
+      // These lines are new.
+      _finishRetry(item, ok: true);
+      item.pauseUntil = null;
       notifyListeners();
       return;
     }
@@ -320,6 +656,10 @@ class HealthRegistry extends ChangeNotifier {
     if (staleAfter != null) {
       item.staleAfter = staleAfter;
     }
+    // FB Changed (20261230): a good read ends retry progress and any pause.
+    // These lines are new.
+    _finishRetry(item, ok: true);
+    item.pauseUntil = null;
     notifyListeners();
   }
 
@@ -337,6 +677,10 @@ class HealthRegistry extends ChangeNotifier {
       ..liveSocketError = false
       ..state = HealthState.error
       ..message = message;
+    // FB Changed (20261230): an error closes retry progress; a later pause note
+    // sets the pause end again. These lines are new.
+    _finishRetry(item, ok: false);
+    item.pauseUntil = null;
     notifyListeners();
   }
 
@@ -354,6 +698,10 @@ class HealthRegistry extends ChangeNotifier {
       ..liveSocketError = false
       ..state = HealthState.stale
       ..message = message;
+    // FB Changed (20261230): stale clears retry progress and pause end. These
+    // lines are new.
+    _finishRetry(item, ok: false);
+    item.pauseUntil = null;
     notifyListeners();
   }
 
@@ -371,6 +719,10 @@ class HealthRegistry extends ChangeNotifier {
       ..liveSocketError = false
       ..state = HealthState.disabled
       ..message = reason;
+    // FB Changed (20261230): an off source clears retry progress and pause end.
+    // These lines are new.
+    _finishRetry(item, ok: false);
+    item.pauseUntil = null;
     notifyListeners();
   }
 

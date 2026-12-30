@@ -299,6 +299,10 @@ void main() {
     // last. These checks are new.
     expect(find.byKey(const Key('top-menu-layout')), findsOneWidget);
     expect(find.text('Layout editor'), findsOneWidget);
+    // FB Changed (20261230): the top menu has a Check for updates item after
+    // Layout editor. These lines are new.
+    expect(find.byKey(const Key('top-menu-check-updates')), findsOneWidget);
+    expect(find.text('Check for updates'), findsOneWidget);
     final settingsY = tester
         .getTopLeft(find.byKey(const Key('top-menu-settings')))
         .dy;
@@ -311,8 +315,17 @@ void main() {
     final aboutY = tester
         .getTopLeft(find.byKey(const Key('top-menu-about')))
         .dy;
+    // FB Changed (20261230): Check for updates sits between Layout editor and
+    // What's new. These lines are new.
+    final checkY = tester
+        .getTopLeft(find.byKey(const Key('top-menu-check-updates')))
+        .dy;
+    // FB Changed (20261230): the old order check is kept, commented, because
+    // Check for updates now sits between Layout editor and What's new.
+    // expect(layoutY, lessThan(whatsNewY));
     expect(settingsY, lessThan(layoutY));
-    expect(layoutY, lessThan(whatsNewY));
+    expect(layoutY, lessThan(checkY));
+    expect(checkY, lessThan(whatsNewY));
     expect(whatsNewY, lessThan(aboutY));
     expect(find.text('Settings'), findsOneWidget);
     expect(find.text('About'), findsOneWidget);

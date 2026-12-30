@@ -1984,4 +1984,40 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  // FB Changed (20261230): the top bar menu Check for updates item runs a
+  // manual check and opens the update dialog when a newer release is found.
+  // This test is new.
+  testWidgets('the menu Check for updates item opens the update dialog', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_menu_update');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final client = MockClient(
+      (request) async => http.Response.bytes(utf8.encode(_releaseJson()), 200),
+    );
+    final controller = _controller(support, client: client);
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: <Override>[
+          appControllerProvider.overrideWith((ref) => controller),
+        ],
+        child: const MaterialApp(home: DashboardScreen()),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('top-menu')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('top-menu-check-updates')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('top-menu-check-updates')));
+    for (var i = 0; i < 30 && find.byType(UpdateDialog).evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(controller.availableUpdate, isNotNull);
+    expect(find.byType(UpdateDialog), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
 }

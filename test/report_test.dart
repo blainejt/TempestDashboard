@@ -639,6 +639,76 @@ void main() {
     expect(reports.first.facts.osVersion, 'Android 15 (API 35)');
   });
 
+  // FB Changed (20261230): AppReports saves the masked Data status summary with
+  // the report and keeps it in the saved report text and JSON. This test is
+  // new.
+  test('AppReports saves the masked Data status summary with the report', () async {
+    AppReports.instance.detach();
+    final temp = Directory.systemTemp.createTempSync('tempest_status_report');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    for (final name in <String>[
+      'layouts',
+      'themes',
+      'sources',
+      'secrets',
+      'logs',
+      'reports',
+    ]) {
+      Directory('${temp.path}/$name').createSync(recursive: true);
+    }
+    final paths = AppPaths(supportDir: temp, cacheDir: temp);
+    File(paths.tokenFile.path).writeAsStringSync(_secretToken);
+    AppLog.instance.attach(paths.logsDir);
+    AppReports.instance.attach(paths);
+    AppReports.instance.setDataStatusSummary(
+      () => 'Data status\nRadar: Error\n  Cause: token=$_secretToken',
+    );
+    addTearDown(AppReports.instance.detach);
+    final saved = await AppReports.instance.captureError(
+      'Flutter error',
+      error: StateError('Boom'),
+    );
+    expect(saved, isNotNull);
+    expect(saved!.dataStatus, contains('Data status'));
+    expect(saved.dataStatus, contains('Radar: Error'));
+    expect(saved.dataStatus, isNot(contains(_secretToken)));
+    expect(saved.dataStatus, contains('token=***'));
+    expect(saved.starterDetails(), contains('Data status:'));
+    expect(saved.toJson()['dataStatus'], saved.dataStatus);
+    final readBack = SavedErrorReport.fromJson(
+      Map<String, dynamic>.from(saved.toJson()),
+      id: saved.id,
+    );
+    expect(readBack?.dataStatus, saved.dataStatus);
+  });
+
+  // FB Changed (20261230): a huge escaped error with a Data status summary
+  // still shrinks below the byte limit instead of stopping when the summary
+  // already fits its share. This test is new.
+  test('ReportStore fits a huge escaped error with a Data status summary',
+      () async {
+    final temp = Directory.systemTemp.createTempSync(
+      'tempest_status_report_cap',
+    );
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final store = ReportStore(reportsDir: Directory('${temp.path}/reports'));
+    final saved = await store.saveError(
+      title: 'Huge status error',
+      errorText: '\x01' * 10000,
+      stackTrace: '',
+      facts: _facts,
+      logLines: const <String>[],
+      dataStatus: 'D' * 4000,
+      now: DateTime.utc(2026, 12, 30, 15, 32),
+    );
+    expect(saved, isNotNull);
+    final file = File('${store.reportsDir.path}/${saved!.id}.json');
+    expect(file.existsSync(), isTrue);
+    expect(file.readAsBytesSync().length, lessThanOrEqualTo(maxReportBytes));
+    expect(saved.errorText, isNotEmpty);
+    expect(saved.dataStatus, isNotEmpty);
+  });
+
   // FB Changed (20261221): the log tail reader returns at most 50 lines or
   // 8 KB, keeps the newest lines, masks secrets and handles a missing log.
   test('AppLog.recentLines returns a masked, bounded tail', () async {

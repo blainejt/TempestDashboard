@@ -297,11 +297,22 @@ class TileBuilder extends StatelessWidget {
         //   maxItems: tile.optionInt('maxItems', 4).clamp(1, 6),
         // );
         final alertsLocation = controller.locationRuntimeForTile(tile);
-        return _AlertsTile(
-          controller: controller,
-          location: alertsLocation,
-          point: controller.locationPointForTile(tile),
-          maxItems: tile.optionInt('maxItems', 4).clamp(1, 6),
+        // FB Changed (20261230): rebuild the Alerts tile every 15 seconds, so
+        // an alert drops at its end time without waiting for a new poll. The
+        // old call lines are kept, commented, for history.
+        // return _AlertsTile(
+        //   controller: controller,
+        //   location: alertsLocation,
+        //   point: controller.locationPointForTile(tile),
+        //   maxItems: tile.optionInt('maxItems', 4).clamp(1, 6),
+        // );
+        return AlertLiveClock(
+          builder: (context) => _AlertsTile(
+            controller: controller,
+            location: alertsLocation,
+            point: controller.locationPointForTile(tile),
+            maxItems: tile.optionInt('maxItems', 4).clamp(1, 6),
+          ),
         );
       // FB Changed (20261212): the image tiles take their source, frame count,
       // opacity and zoom from the tile options. The controller reads the same
@@ -7971,13 +7982,58 @@ Future<void> _showLiveAlertDetails(
         }
       }
     }
+    // FB Changed (20261230): remember the last known alert record, so when the
+    // alert ends the dialog keeps its title and issue time with an ended
+    // banner instead of swapping to an empty list. This line is new.
+    var lastKnown = alert;
     await showDialog<void>(
       context: context,
-      builder: (_) => AnimatedBuilder(
+      // FB Changed (20261230): the dialog rebuilds every 15 seconds, so an alert
+      // that ends while it is open drops or shows its ended banner. The old
+      // builder line is kept, commented, for history.
+      // builder: (_) => AnimatedBuilder(
+      // FB Changed (20261230): use the shared alert clock, so one clock widget
+      // serves the Alerts tile, the footer and this dialog. The old call line
+      // is kept, commented, for history.
+      // builder: (_) => _LocalRadarAlertLive(
+      builder: (_) => AlertLiveClock(
+        builder: (context) => AnimatedBuilder(
         animation: controller,
         builder: (context, _) {
+          // FB Changed (20261230): a local radar tap now reads the shared alert
+          // list, so ended or hidden alerts and the badge agree. These lines
+          // are new.
+          if (includeRadarAreas) {
+            final found = controller.localRadarAlertById(location, alert.id);
+            if (found != null) {
+              lastKnown = found;
+              final atPoint = controller
+                  .localRadarAlertsAtPoint(location)
+                  .any((item) => item.id == found.id);
+              return AlertDetailDialog(
+                alert: found,
+                hour12: controller.profile.hour12,
+                notice: _localRadarAlertDetailsNotice(controller, found),
+                scopeText: atPoint
+                    ? 'At the set point'
+                    : 'In the radar view',
+              );
+            }
+          }
           for (final item in location.alerts) {
-            if (item.id == alert.id) {
+            // FB Changed (20261230): a local radar dialog follows only the
+            // shared list above, so an ended point alert goes to the ended
+            // banner. Other alert dialogs also skip an ended record so the
+            // ended banner shows at its end time. The old condition line is
+            // kept, commented, for history.
+            // if (item.id == alert.id) {
+            // if (!includeRadarAreas && item.id == alert.id) {
+            if (!includeRadarAreas &&
+                item.id == alert.id &&
+                alertIsActiveAt(item, DateTime.now())) {
+              // FB Changed (20261230): keep the latest full record. This line
+              // is new.
+              lastKnown = item;
               return AlertDetailDialog(
                 alert: item,
                 hour12: controller.profile.hour12,
@@ -7992,6 +8048,9 @@ Future<void> _showLiveAlertDetails(
               alert.id,
             );
             if (areaAlert != null) {
+              // FB Changed (20261230): keep the latest drawn area record. This
+              // line is new.
+              lastKnown = areaAlert;
               // FB Changed (20261228): show a loading or failure note while the
               // full alert record has no text yet. The old return lines are
               // kept, commented, for history.
@@ -8023,17 +8082,80 @@ Future<void> _showLiveAlertDetails(
               );
             }
           }
-          return AlertListDialog(
-            alerts: const <WeatherAlert>[],
+          // FB Changed (20261230): the alert ended while the dialog was open,
+          // so keep its last known title and issue time with an ended banner.
+          // The old empty alert list return is kept, commented, for history.
+          // return AlertListDialog(
+          //   alerts: const <WeatherAlert>[],
+          //   hour12: controller.profile.hour12,
+          // );
+          // FB Changed (20261230): notice follows the radar details rule and
+          // ended shows the banner. These lines are new.
+          return AlertDetailDialog(
+            alert: lastKnown,
             hour12: controller.profile.hour12,
+            notice: includeRadarAreas
+                ? _localRadarAlertDetailsNotice(controller, lastKnown)
+                : '',
+            ended: true,
           );
         },
+      ),
       ),
     );
   } catch (error) {
     AppLog.instance.warn('Alert details dialog failed: $error');
   }
 }
+
+// FB Changed (20261230): _LocalRadarAlertLive is replaced by the shared
+// AlertLiveClock in alert_ticker.dart, so one clock widget serves the tile,
+// the footer and the radar dialog. The old class is kept, commented, for
+// history.
+/*
+// FB Changed (20261230): rebuilds a local radar alert dialog every 15 seconds,
+// so ended alerts drop without waiting for the next poll. The timer is
+// cancelled when the dialog closes. This widget is new.
+class _LocalRadarAlertLive extends StatefulWidget {
+  const _LocalRadarAlertLive({required this.builder});
+
+  final WidgetBuilder builder;
+
+  @override
+  State<_LocalRadarAlertLive> createState() => _LocalRadarAlertLiveState();
+}
+
+class _LocalRadarAlertLiveState extends State<_LocalRadarAlertLive> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted) {
+        setState(() {});
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _timer = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    try {
+      return widget.builder(context);
+    } catch (error) {
+      AppLog.instance.warn('Local radar alert dialog rebuild failed: $error');
+      return const SizedBox.shrink();
+    }
+  }
+}
+*/
 
 class _AlertsTile extends StatelessWidget {
   // FB Changed (20261226): the tile reads its own location runtime and point.
@@ -8070,7 +8192,18 @@ class _AlertsTile extends StatelessWidget {
         icon: Icons.verified_outlined,
       );
     }
-    final alerts = location.alerts;
+    // FB Changed (20261230): drop alerts at or past their end time, so the
+    // tile drops an ended alert on its 15 second clock without waiting for a
+    // new poll. The old line is kept, commented, for history.
+    // final alerts = location.alerts;
+    final now = DateTime.now().toUtc();
+    // FB Changed (20261230): use the shared active-only filter helper, so the
+    // rule has one owner. The old filter lines are kept, commented, for
+    // history.
+    // final alerts = location.alerts
+    //     .where((alert) => alertIsActiveAt(alert, now))
+    //     .toList(growable: false);
+    final alerts = activeAlertsAt(location.alerts, now);
     if (alerts.isEmpty) {
       // FB Changed (20261226): the point is always here after the no-point
       // return. The old lines are kept, commented, for history.
@@ -8399,6 +8532,12 @@ class _ImageTileState extends State<_ImageTile> {
   // FB Changed (20261228): the map box key maps a tap on the local radar
   // image to the latitude and longitude under the finger.
   final GlobalKey _mapBoxKey = GlobalKey();
+  // FB Changed (20261230): the alert area under the open details dialog is
+  // highlighted on the map. This field is new.
+  WeatherAlert? _highlightedAlert;
+  // FB Changed (20261230): a 15 second clock drops ended alerts from the badge
+  // and map without a new poll. This field is new.
+  Timer? _alertClockTimer;
 
   // FB Changed (20261213): opens the radar or satellite frame in a large
   // dialog. The dialog listens to the controller, so new frames show up while
@@ -8442,8 +8581,14 @@ class _ImageTileState extends State<_ImageTile> {
   // radar alert setting is off, or when the location has no active alert.
   Widget? _buildLocalRadarAlertBadge() {
     final location = widget.location;
+    // FB Changed (20261230): the large radar view now shows the alert badge
+    // too, so users can open all active alerts there. The old read-only guard
+    // is kept, commented, for history.
+    // if (widget.overlayKind != _ImageOverlayKind.localRadar ||
+    //     widget.readOnly ||
+    //     location == null ||
+    //     !widget.controller.profile.showLocalRadarAlerts) {
     if (widget.overlayKind != _ImageOverlayKind.localRadar ||
-        widget.readOnly ||
         location == null ||
         !widget.controller.profile.showLocalRadarAlerts) {
       return null;
@@ -8482,8 +8627,19 @@ class _ImageTileState extends State<_ImageTile> {
       }
     }
     final accent = alertKindColor(primaryKind);
-    final countLabel = alertCountLabel(sorted);
-    final summary = alertSummaryLabel(sorted);
+    // FB Changed (20261230): the badge now says if the count is at the set point
+    // or in the radar view, and the tooltip gives both counts. The old lines
+    // are kept, commented, for history.
+    // final countLabel = alertCountLabel(sorted);
+    // final summary = alertSummaryLabel(sorted);
+    final scopeCounts = widget.controller.localRadarAlertScopeCounts(location);
+    final countLabel = alertScopeCountLabel(
+      atPoint: scopeCounts.atPoint,
+      inView: sorted.length,
+    );
+    final summary = '${alertSummaryLabel(sorted)} · '
+        '${scopeCounts.atPoint} at the set point · '
+        '${sorted.length} in the radar view';
     final openHint = sorted.length > 1
         ? 'Press to see all alerts.'
         : 'Press to see the alert details.';
@@ -8498,7 +8654,15 @@ class _ImageTileState extends State<_ImageTile> {
           child: InkWell(
             // FB Changed (20261228): the badge key lets tests find and press
             // the badge.
-            key: const ValueKey<String>('local-radar-alerts-badge'),
+            // FB Changed (20261230): the large view keeps its own badge key so
+            // tests can tell the two views apart. The old key line is kept,
+            // commented, for history.
+            // key: const ValueKey<String>('local-radar-alerts-badge'),
+            key: ValueKey<String>(
+              widget.readOnly
+                  ? 'local-radar-alerts-badge-large'
+                  : 'local-radar-alerts-badge',
+            ),
             onTap: () => _openLocalRadarAlertDetails(),
             borderRadius: BorderRadius.circular(6),
             child: Container(
@@ -8540,6 +8704,59 @@ class _ImageTileState extends State<_ImageTile> {
         ),
       ),
     );
+  }
+
+  // FB Changed (20261230): links a list row to the radar map. It closes the
+  // list, finds the drawn area of the alert and keeps its highlight until the
+  // Clear highlight button is pressed. This method is new.
+  void _showLocalRadarAlertOnMap(
+    AppController controller,
+    LocationRuntime location,
+    WeatherAlert chosen,
+  ) {
+    try {
+      Navigator.of(context, rootNavigator: true).pop();
+    } catch (error) {
+      AppLog.instance.warn('Local radar alert show on map close failed: $error');
+    }
+    try {
+      final area = controller.localRadarAlertAreaById(location, chosen.id);
+      // FB Changed (20261230): an alert with no map area shows a short
+      // message instead of a highlight that paints nothing. The old lines are
+      // kept, commented, for history.
+      // final highlight = area != null && area.areas.isNotEmpty ? area : chosen;
+      // if (mounted) {
+      //   setState(() => _highlightedAlert = highlight);
+      // }
+      if (area == null || area.areas.isEmpty) {
+        if (mounted) {
+          // FB Changed (20261230): a point alert without a polygon still has
+          // a marker at the set point on the map, so the message names that
+          // mark. The old lines are kept, commented, for history.
+          // ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          //   const SnackBar(content: Text('This alert has no map area.')),
+          // );
+          final marked = controller
+              .localRadarPointAlertsWithoutArea(location)
+              .any((alert) => alert.id == chosen.id);
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(
+              content: Text(
+                marked
+                    ? 'This alert has no map area. It is marked at the set point.'
+                    : 'This alert has no map area.',
+              ),
+            ),
+          );
+        }
+        return;
+      }
+      if (mounted) {
+        setState(() => _highlightedAlert = area);
+      }
+    } catch (error) {
+      AppLog.instance.warn('Local radar alert show on map failed: $error');
+    }
   }
 
   // FB Changed (20261228): opens the alert details from the badge. One active
@@ -8589,10 +8806,22 @@ class _ImageTileState extends State<_ImageTile> {
     for (final id in initialToLoad) {
       unawaited(controller.loadLocalRadarAlertDetails(id));
     }
+    // FB Changed (20261230): remember the last single alert, so when it ends
+    // the dialog shows the ended state with its last known details. This line
+    // is new.
+    WeatherAlert? lastSingle;
     try {
       await showDialog<void>(
         context: context,
-        builder: (_) => AnimatedBuilder(
+        // FB Changed (20261230): a 15 second rebuild drops ended alerts while
+        // the list stays open. The old builder line is kept, commented, for
+        // history.
+        // builder: (_) => AnimatedBuilder(
+        // FB Changed (20261230): use the shared alert clock. The old call line
+        // is kept, commented, for history.
+        // builder: (_) => _LocalRadarAlertLive(
+        builder: (_) => AlertLiveClock(
+          builder: (context) => AnimatedBuilder(
           animation: controller,
           builder: (context, _) {
             // FB Changed (20261228): the badge list follows the same radar box
@@ -8600,6 +8829,37 @@ class _ImageTileState extends State<_ImageTile> {
             // history.
             // final current = sortedAlertsNewestFirst(location.alerts);
             final current = controller.localRadarAlertsInBox(location);
+            // FB Changed (20261230): the list shows the point count, the radar
+            // view count, a scope label on each row, and groups rows by kind.
+            // These lines are new.
+            final scopeCounts = controller.localRadarAlertScopeCounts(
+              location,
+            );
+            final pointIds = controller
+                .localRadarAlertsAtPoint(location)
+                .map((item) => item.id)
+                .toSet();
+            final scopeById = <String, String>{
+              for (final alert in current)
+                alert.id: pointIds.contains(alert.id)
+                    ? 'At the set point'
+                    : 'In the radar view',
+            };
+            // FB Changed (20261230): each radar view row also shows its
+            // distance from the set point, so rows can be judged by type and
+            // distance. These lines are new.
+            final distanceById = <String, String>{
+              for (final alert in current)
+                if (!pointIds.contains(alert.id))
+                  alert.id: switch (controller.localRadarAlertNearestMiles(
+                    location,
+                    alert,
+                  )) {
+                    null => '',
+                    0 => 'Less than 1 mi from the set point',
+                    final miles => 'About $miles mi from the set point',
+                  },
+            };
             // FB Changed (20261229): a box only alert that appears while the
             // dialog is open now starts its full alert request after this
             // build, so the row loads its details without closing and
@@ -8618,6 +8878,9 @@ class _ImageTileState extends State<_ImageTile> {
               //   hour12: controller.profile.hour12,
               // );
               final only = current.first;
+              // FB Changed (20261230): keep the latest single alert record. This
+              // line is new.
+              lastSingle = only;
               // FB Changed (20261229): the loading or failure note now comes
               // from the shared helper, so the single badge alert and the
               // badge list use the same words. The old lines are kept,
@@ -8634,6 +8897,23 @@ class _ImageTileState extends State<_ImageTile> {
                 alert: only,
                 hour12: controller.profile.hour12,
                 notice: notice,
+                // FB Changed (20261230): say if this alert is at the point or in
+                // the radar view. This line is new.
+                scopeText: controller
+                        .localRadarAlertsAtPoint(location)
+                        .any((item) => item.id == only.id)
+                    ? 'At the set point'
+                    : 'In the radar view',
+              );
+            }
+            // FB Changed (20261230): a single alert that disappears keeps its
+            // last known details with an ended banner. This block is new.
+            if (current.isEmpty && lastSingle != null) {
+              return AlertDetailDialog(
+                alert: lastSingle!,
+                hour12: controller.profile.hour12,
+                notice: '',
+                ended: true,
               );
             }
             // FB Changed (20261229): the badge list now shows the severity and
@@ -8672,9 +8952,28 @@ class _ImageTileState extends State<_ImageTile> {
               hour12: controller.profile.hour12,
               showSeverity: true,
               notices: notices,
+              // FB Changed (20261230): show scope counts, group by kind, label
+              // each row and let a row send its area to the map. These lines
+              // are new.
+              scopeText: 'Counts: ${scopeCounts.atPoint} at the set point · '
+                  '${current.length} in the radar view',
+              scopeById: scopeById,
+              // FB Changed (20261230): pass the distance text per row. This
+              // line is new.
+              distanceById: distanceById,
+              groupByKind: true,
+              onShowOnMap: (chosen) => _showLocalRadarAlertOnMap(
+                controller,
+                location,
+                chosen,
+              ),
             );
           },
         ),
+      ),
+        // FB Changed (20261230): this extra close came with the live clock
+        // wrapper and is kept, commented, for history.
+        // ),
       );
     } catch (error) {
       AppLog.instance.warn('Local radar alert details dialog failed: $error');
@@ -8809,6 +9108,71 @@ class _ImageTileState extends State<_ImageTile> {
     );
   }
 
+  // FB Changed (20261230): opens one tapped alert with its area highlighted
+  // while the details dialog stays open. The highlight clears when the dialog
+  // closes. This method is new.
+  Future<void> _openTappedLocalRadarAlert(
+    LocationRuntime location,
+    WeatherAlert alert,
+  ) async {
+    if (mounted) {
+      // FB Changed (20261230): a zone alert has no polygon of its own, so use
+      // the drawn area record with the same id for the highlight. The old line
+      // is kept, commented, for history.
+      // setState(() => _highlightedAlert = alert);
+      final areaAlert = alert.areas.isEmpty
+          ? widget.controller.localRadarAlertAreaById(location, alert.id)
+          : null;
+      // FB Changed (20261230): a point alert without a polygon has no area to
+      // highlight, so open its details without an empty Clear highlight chip.
+      // The old lines are kept, commented, for history.
+      // final highlight =
+      //     areaAlert != null && areaAlert.areas.isNotEmpty ? areaAlert : alert;
+      // setState(() => _highlightedAlert = highlight);
+      final highlight =
+          areaAlert != null && areaAlert.areas.isNotEmpty ? areaAlert : alert;
+      setState(
+        () => _highlightedAlert = highlight.areas.isEmpty ? null : highlight,
+      );
+    }
+    try {
+      await _showLiveAlertDetails(
+        context,
+        controller: widget.controller,
+        location: location,
+        alert: alert,
+        includeRadarAreas: true,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _highlightedAlert = null);
+      }
+    }
+  }
+
+  // FB Changed (20261230): when two or more alert areas overlap the tap, show
+  // a choice list instead of always taking the most serious one. A dismissed
+  // choice opens nothing. This method is new.
+  Future<void> _chooseLocalRadarAlertAtTap(
+    LocationRuntime location,
+    List<WeatherAlert> hits,
+  ) async {
+    try {
+      final chosen = await showDialog<WeatherAlert>(
+        context: context,
+        builder: (_) => _LocalRadarAlertChoiceDialog(alerts: hits),
+      );
+      if (chosen != null && mounted) {
+        await _openTappedLocalRadarAlert(location, chosen);
+      }
+    } catch (error) {
+      AppLog.instance.warn('Local radar alert choice failed: $error');
+    }
+  }
+
+  // FB Changed (20261230): the tap handler from before the multi alert lookup
+  // is kept, commented, for history. It is replaced below.
+  /*
   // FB Changed (20261228): handles a tap on the local radar image area. A tap
   // inside an alert area opens that alert's details; any other tap keeps the
   // old tile behavior and opens the large view. In the read-only large view a
@@ -8845,11 +9209,90 @@ class _ImageTileState extends State<_ImageTile> {
       _openLarge();
     }
   }
+  */
+
+  // FB Changed (20261230): handles a tap on the local radar image area. A tap
+  // near an alert area gets up to 12 pixels of slop, and a tap under several
+  // overlapping alerts shows a choice list. Any other tap keeps the old tile
+  // behavior and opens the large view. In the read-only large view a tap
+  // outside an alert area does nothing. This handler replaces the old one.
+  void _handleLocalRadarMapTap(TapUpDetails details) {
+    final location = widget.location;
+    var hits = const <WeatherAlert>[];
+    try {
+      final point = _localRadarMapPointAt(details.globalPosition);
+      if (location != null && point != null) {
+        // FB Changed (20261230): turn the 12 pixel tap slop into latitude and
+        // longitude degrees for the shown map box. This block is new.
+        var slopLat = 0.0;
+        var slopLon = 0.0;
+        final bounds = widget.bounds;
+        final box = _mapBoxKey.currentContext?.findRenderObject();
+        if (bounds != null &&
+            box is RenderBox &&
+            box.hasSize &&
+            box.size.width > 0 &&
+            box.size.height > 0) {
+          const slopPixels = 12.0;
+          slopLat =
+              (bounds.north - bounds.south).abs() *
+              (slopPixels / box.size.height);
+          slopLon =
+              (bounds.east - bounds.west).abs() *
+              (slopPixels / box.size.width);
+        }
+        hits = widget.controller.localRadarAlertsAtTap(
+          location,
+          point,
+          slopLat: slopLat,
+          slopLon: slopLon,
+        );
+      }
+    } catch (error) {
+      AppLog.instance.warn('Local radar alert tap failed: $error');
+    }
+    if (hits.isNotEmpty && location != null) {
+      if (hits.length == 1) {
+        unawaited(_openTappedLocalRadarAlert(location, hits.first));
+      } else {
+        unawaited(_chooseLocalRadarAlertAtTap(location, hits));
+      }
+      return;
+    }
+    if (!widget.readOnly) {
+      _openLarge();
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     _startTimer();
+    // FB Changed (20261230): local radar alert badges and areas refresh on a
+    // 15 second clock, so an alert end time takes effect without the next
+    // poll. These lines are new.
+    if (widget.overlayKind == _ImageOverlayKind.localRadar) {
+      _alertClockTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+        if (mounted) {
+          setState(() {
+            // FB Changed (20261230): a kept highlight clears when its alert
+            // ends or leaves the shared list, so an old area cannot stay
+            // painted. These lines are new.
+            final highlighted = _highlightedAlert;
+            final location = widget.location;
+            if (highlighted != null && location != null) {
+              final area = widget.controller.localRadarAlertAreaById(
+                location,
+                highlighted.id,
+              );
+              if (area == null || area.areas.isEmpty) {
+                _highlightedAlert = null;
+              }
+            }
+          });
+        }
+      });
+    }
   }
 
   void _startTimer() {
@@ -8884,6 +9327,10 @@ class _ImageTileState extends State<_ImageTile> {
   @override
   void dispose() {
     _timer?.cancel();
+    // FB Changed (20261230): cancel the alert expiry clock with the tile. This
+    // line is new.
+    _alertClockTimer?.cancel();
+    _alertClockTimer = null;
     super.dispose();
   }
 
@@ -9144,6 +9591,11 @@ class _ImageTileState extends State<_ImageTile> {
             ),
           );
     */
+    // FB Changed (20261230): the loaded alert areas now paint as vector shapes
+    // with the legend colours, so an alert stays visible when the NWS raster
+    // layer image is missing, empty or does not include it. The old overlay
+    // block is kept, commented, for history.
+    /*
     final alertOverlay = (warningImage == null && hazardImage == null)
         ? null
         : Opacity(
@@ -9161,6 +9613,129 @@ class _ImageTileState extends State<_ImageTile> {
               ),
             ),
           );
+    */
+    final drawnAlerts =
+        widget.overlayKind == _ImageOverlayKind.localRadar
+        ? widget.controller.localRadarDrawnAlerts(widget.location)
+        : const <WeatherAlert>[];
+    // FB Changed (20261230): the overlay stack already ignores pointers, so
+    // the alert areas need no second pointer guard. The old lines are kept,
+    // commented, for history.
+    // final alertAreas = drawnAlerts.isEmpty || widget.bounds == null
+    //     ? null
+    //     : IgnorePointer(
+    //         child: CustomPaint(
+    //           key: const ValueKey<String>('local-radar-alert-areas'),
+    //           painter: _LocalRadarAlertAreasPainter(
+    //             alerts: drawnAlerts,
+    //             bounds: widget.bounds!,
+    //           ),
+    //         ),
+    //       );
+    final alertAreas = drawnAlerts.isEmpty || widget.bounds == null
+        ? null
+        : CustomPaint(
+            key: const ValueKey<String>('local-radar-alert-areas'),
+            painter: _LocalRadarAlertAreasPainter(
+              alerts: drawnAlerts,
+              bounds: widget.bounds!,
+            ),
+          );
+    // FB Changed (20261230): point alerts without a polygon have no vector
+    // area to draw, so mark them at the set point. This keeps every alert the
+    // badge counts visible on the map when vector alert areas replace the
+    // raster image. These lines are new.
+    final markerLocation = widget.location;
+    final markerPoint = markerLocation?.point;
+    final pointMarkerAlerts =
+        widget.overlayKind == _ImageOverlayKind.localRadar &&
+            widget.bounds != null &&
+            markerLocation != null &&
+            markerPoint != null
+        ? widget.controller.localRadarPointAlertsWithoutArea(markerLocation)
+        : const <WeatherAlert>[];
+    final alertPointMarkers = pointMarkerAlerts.isEmpty
+        ? null
+        : Semantics(
+            label: pointMarkerAlerts.length == 1
+                ? '1 alert at the set point has no map area and shows as a '
+                      'point marker.'
+                : '${pointMarkerAlerts.length} alerts at the set point have '
+                      'no map area and show as point markers.',
+            child: CustomPaint(
+              key: const ValueKey<String>('local-radar-alert-points'),
+              painter: _LocalRadarAlertPointsPainter(
+                alerts: pointMarkerAlerts,
+                point: markerPoint!,
+                bounds: widget.bounds!,
+              ),
+            ),
+          );
+    // FB Changed (20261230): the overlay also shows point alert markers, so
+    // an alert without a polygon stays visible. The old condition lines above
+    // are kept, commented, for history.
+    final alertOverlay =
+        warningImage == null &&
+            hazardImage == null &&
+            alertAreas == null &&
+            alertPointMarkers == null
+        ? null
+        : Opacity(
+            // FB Changed (20261228): the key lets tests read the overlay
+            // opacity on the tile and in the large view.
+            key: const ValueKey<String>('local-radar-alerts-opacity'),
+            opacity: radarAlertOpacity,
+            child: IgnorePointer(
+              child: Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  // FB Changed (20261230): one alert look at a time. When the
+                  // vector alert areas paint, the NWS raster alert layers are
+                  // not drawn too, so outlines and fills are not doubled. The
+                  // point alert markers paint with the vector areas or the
+                  // raster fallback, so an alert the badge counts never drops
+                  // off the map. The old child lines above are kept, commented,
+                  // for history.
+                  if (alertAreas != null)
+                    alertAreas
+                  else ...<Widget>[
+                    if (hazardImage != null) hazardImage,
+                    if (warningImage != null) warningImage,
+                  ],
+                  if (alertPointMarkers != null) alertPointMarkers,
+                ],
+              ),
+            ),
+          );
+    // FB Changed (20261230): build the tapped alert highlight and the compact
+    // legend for the local radar alert layers. The highlight shows which area
+    // was tapped, and the legend explains both layers with text and screen
+    // reader labels. These lines are new.
+    final highlightedAlert = _highlightedAlert;
+    final alertHighlight =
+        highlightedAlert != null &&
+            widget.overlayKind == _ImageOverlayKind.localRadar &&
+            widget.bounds != null
+        ? IgnorePointer(
+            child: CustomPaint(
+              key: const ValueKey<String>('local-radar-alert-highlight'),
+              painter: _AlertAreaPainter(
+                alert: highlightedAlert,
+                bounds: widget.bounds!,
+                colour: alertKindColor(highlightedAlert.kind),
+              ),
+            ),
+          )
+        : null;
+    // FB Changed (20261230): the legend shows when any alert layer, vector
+    // alert area or point alert marker paints on the local radar map.
+    final showAlertLegend =
+        widget.overlayKind == _ImageOverlayKind.localRadar &&
+        showRadarAlerts &&
+        (warningImage != null ||
+            hazardImage != null ||
+            alertAreas != null ||
+            alertPointMarkers != null);
     // FB Changed (20261213): roads first, then the state lines on top.
     // FB Changed (20261221): the county lines sit between the roads and the
     // state lines. The old block is kept, commented, for history.
@@ -9303,6 +9878,9 @@ class _ImageTileState extends State<_ImageTile> {
                     // FB Changed (20261228): the NWS alert overlay sits over
                     // the map lines, so warnings stay easy to see.
                     alertOverlay: alertOverlay,
+                    // FB Changed (20261230): draw the tapped alert area above
+                    // the alert overlay. This line is new.
+                    alertHighlight: alertHighlight,
                     // FB Changed (20261228): the map box key maps a tap on the
                     // image to the alert area bounds.
                     boxKey:
@@ -9416,6 +9994,53 @@ class _ImageTileState extends State<_ImageTile> {
         // radar view.
         if (alertBadge != null)
           Positioned(top: 6, left: 6, child: alertBadge),
+        // FB Changed (20261230): the compact legend sits outside the alert
+        // overlay opacity, so its text keeps full contrast at any opacity.
+        // It is the last child and ignores pointers, so map taps pass through.
+        // These lines are new.
+        if (showAlertLegend)
+          Positioned(
+            top: 44,
+            left: 6,
+            child: IgnorePointer(
+              child: _LocalRadarAlertLegend(opacity: radarAlertOpacity),
+            ),
+          ),
+        // FB Changed (20261230): a highlighted area picked from the alert list
+        // stays highlighted until this button clears it. These lines are new.
+        if (_highlightedAlert != null &&
+            widget.overlayKind == _ImageOverlayKind.localRadar &&
+            widget.bounds != null)
+          Positioned(
+            top: 44,
+            right: 6,
+            child: Material(
+              color: Colors.black.withValues(alpha: 0.62),
+              borderRadius: BorderRadius.circular(6),
+              child: InkWell(
+                key: const ValueKey<String>(
+                  'local-radar-alert-highlight-clear',
+                ),
+                onTap: () {
+                  if (mounted) {
+                    setState(() => _highlightedAlert = null);
+                  }
+                },
+                borderRadius: BorderRadius.circular(6),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                  child: Text(
+                    'Clear highlight',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
     );
     // FB Changed (20261214): the two times sit at the left edge, outside the
@@ -9550,6 +10175,9 @@ class _FrameImage extends StatelessWidget {
     this.overlay,
     // FB Changed (20261228): the NWS alert overlay above the map lines.
     this.alertOverlay,
+    // FB Changed (20261230): the tapped alert area highlight. This parameter
+    // is new.
+    this.alertHighlight,
     // FB Changed (20261213): open country boundary lines drawn over the image.
     this.lines = const <List<LatLng>>[],
     // FB Changed (20261213): state and province lines, drawn under the country
@@ -9570,6 +10198,8 @@ class _FrameImage extends StatelessWidget {
   final Widget? overlay;
   // FB Changed (20261228): the NWS alert overlay above the map lines.
   final Widget? alertOverlay;
+  // FB Changed (20261230): the tapped alert area highlight. This field is new.
+  final Widget? alertHighlight;
   // FB Changed (20261228): the map box key lets a tap find the map box size
   // and position. A null key leaves the old layout unchanged.
   final Key? boxKey;
@@ -9641,6 +10271,11 @@ class _FrameImage extends StatelessWidget {
             // lines, so warnings stay easy to see.
             if (alertOverlay != null)
               Positioned.fill(child: alertOverlay!),
+            // FB Changed (20261230): the tapped alert highlight sits over the
+            // alert overlay, so the choice stays easy to see. This block is
+            // new.
+            if (alertHighlight != null)
+              Positioned.fill(child: alertHighlight!),
             // FB Changed (20261221): the city labels were removed on request
             // because the list was too small. The old block is kept,
             // commented, for history.
@@ -10149,6 +10784,761 @@ class _LinePainter extends CustomPainter {
       oldDelegate.colour != colour;
 }
 */
+
+// FB Changed (20261230): builds the plate carree path of one alert area in the
+// local radar map box. The first ring is the outer edge and any other rings
+// are holes, so the even-odd fill rule cuts the holes out. It returns null
+// when the area has no ring with three or more points or the box is empty.
+// This helper is new.
+// FB Changed (20261230): the area path helper now caches paths per area and
+// map box, skips rings outside the view and simplifies very dense rings. Small
+// screens redraw the same alert areas often, so this saves work. The old body
+// is kept, commented, for history.
+/*
+Path? _localRadarAlertAreaPath(
+  WeatherAlertArea area,
+  LatLngBounds bounds,
+  Size size,
+) {
+  final spanX = bounds.east - bounds.west;
+  final spanY = bounds.north - bounds.south;
+  if (spanX.abs() < 0.0001 || spanY.abs() < 0.0001) {
+    return null;
+  }
+  final path = Path()..fillType = PathFillType.evenOdd;
+  var hasRing = false;
+  for (final ring in area.rings) {
+    if (ring.length < 3) {
+      continue;
+    }
+    hasRing = true;
+    for (var i = 0; i < ring.length; i++) {
+      final point = ring[i];
+      final offset = Offset(
+        (point.longitude - bounds.west) / spanX * size.width,
+        (bounds.north - point.latitude) / spanY * size.height,
+      );
+      if (i == 0) {
+        path.moveTo(offset.dx, offset.dy);
+      } else {
+        path.lineTo(offset.dx, offset.dy);
+      }
+    }
+    path.close();
+  }
+  return hasRing ? path : null;
+}
+*/
+final Expando<Map<String, Path>> _localRadarAlertAreaPathCache =
+    Expando<Map<String, Path>>('localRadarAlertAreaPath');
+
+// FB Changed (20261230): true when a ring's latitude and longitude box touches
+// the radar view, so a ring wholly outside the view is skipped. This helper is
+// new.
+bool _localRadarAlertRingVisible(List<LatLng> ring, LatLngBounds bounds) {
+  var minLon = ring.first.longitude;
+  var maxLon = ring.first.longitude;
+  var minLat = ring.first.latitude;
+  var maxLat = ring.first.latitude;
+  for (final point in ring) {
+    if (point.longitude < minLon) minLon = point.longitude;
+    if (point.longitude > maxLon) maxLon = point.longitude;
+    if (point.latitude < minLat) minLat = point.latitude;
+    if (point.latitude > maxLat) maxLat = point.latitude;
+  }
+  return !(maxLon < bounds.west ||
+      minLon > bounds.east ||
+      maxLat < bounds.south ||
+      minLat > bounds.north);
+}
+
+// FB Changed (20261230): drops points closer than the tolerance in screen
+// pixels from the last kept point. Dense rings become light paths that look
+// the same at screen size. The first and last points stay. This helper is new.
+List<Offset> _localRadarAlertSimplifyRing(
+  List<Offset> points,
+  double tolerance,
+) {
+  if (points.length <= 64) {
+    return points;
+  }
+  final limit = tolerance * tolerance;
+  final kept = <Offset>[points.first];
+  for (var i = 1; i < points.length; i++) {
+    final point = points[i];
+    final last = kept.last;
+    final dx = point.dx - last.dx;
+    final dy = point.dy - last.dy;
+    if (i == points.length - 1 || dx * dx + dy * dy >= limit) {
+      kept.add(point);
+    }
+  }
+  return kept.length >= 3 ? kept : points;
+}
+
+// FB Changed (20261230): builds the plate carree path of one alert area in the
+// local radar map box. The first ring is the outer edge and any other rings
+// are holes, so the even-odd fill rule cuts the holes out. It returns null
+// when the area has no ring with three or more points or the box is empty.
+// The cached path is reused while the area and map box stay the same.
+// This helper is new.
+Path? _localRadarAlertAreaPath(
+  WeatherAlertArea area,
+  LatLngBounds bounds,
+  Size size,
+) {
+  final spanX = bounds.east - bounds.west;
+  final spanY = bounds.north - bounds.south;
+  if (spanX.abs() < 0.0001 || spanY.abs() < 0.0001) {
+    return null;
+  }
+  final key =
+      '${bounds.west}|${bounds.south}|${bounds.east}|${bounds.north}|'
+      '${size.width}|${size.height}';
+  var cache = _localRadarAlertAreaPathCache[area];
+  final cached = cache?[key];
+  if (cached != null) {
+    return cached;
+  }
+  final path = Path()..fillType = PathFillType.evenOdd;
+  var hasRing = false;
+  for (final ring in area.rings) {
+    if (ring.length < 3) {
+      continue;
+    }
+    if (!_localRadarAlertRingVisible(ring, bounds)) {
+      continue;
+    }
+    final raw = <Offset>[
+      for (final point in ring)
+        Offset(
+          (point.longitude - bounds.west) / spanX * size.width,
+          (bounds.north - point.latitude) / spanY * size.height,
+        ),
+    ];
+    final offsets = _localRadarAlertSimplifyRing(raw, 0.75);
+    if (offsets.length < 3) {
+      continue;
+    }
+    hasRing = true;
+    for (var i = 0; i < offsets.length; i++) {
+      final offset = offsets[i];
+      if (i == 0) {
+        path.moveTo(offset.dx, offset.dy);
+      } else {
+        path.lineTo(offset.dx, offset.dy);
+      }
+    }
+    path.close();
+  }
+  if (!hasRing) {
+    return null;
+  }
+  if (cache == null) {
+    cache = <String, Path>{};
+    _localRadarAlertAreaPathCache[area] = cache;
+  }
+  if (cache.length >= 12) {
+    cache.clear();
+  }
+  cache[key] = path;
+  return path;
+}
+
+// FB Changed (20261230): draws an alert area outline with a second cue beyond
+// colour: warnings are solid, watches are dashed, and advisories, statements
+// and other alerts use shorter dashes or dots. This helper is new.
+double _localRadarAlertDash(WeatherAlertKind kind) {
+  switch (kind) {
+    case WeatherAlertKind.warning:
+      return 0;
+    case WeatherAlertKind.watch:
+      return 10;
+    case WeatherAlertKind.advisory:
+      return 5;
+    case WeatherAlertKind.statement:
+      return 3;
+    case WeatherAlertKind.other:
+      return 1.5;
+  }
+}
+
+void _drawLocalRadarAlertOutline(
+  Canvas canvas,
+  Path path,
+  WeatherAlertKind kind,
+  Paint edge,
+  Paint stroke,
+) {
+  final dash = _localRadarAlertDash(kind);
+  if (dash <= 0) {
+    canvas.drawPath(path, edge);
+    canvas.drawPath(path, stroke);
+    return;
+  }
+  final gap = kind == WeatherAlertKind.watch
+      ? 6.0
+      : kind == WeatherAlertKind.advisory
+      ? 5.0
+      : 4.0;
+  for (final metric in path.computeMetrics()) {
+    var distance = 0.0;
+    var draw = true;
+    while (distance < metric.length) {
+      final step = draw ? dash : gap;
+      final end = math.min(distance + step, metric.length);
+      if (draw) {
+        final part = metric.extractPath(distance, end);
+        canvas.drawPath(part, edge);
+        canvas.drawPath(part, stroke);
+      }
+      distance = end;
+      draw = !draw;
+    }
+  }
+}
+
+// FB Changed (20261230): paints point alert markers at the set point for
+// alerts that have no polygon of their own, so an alert the badge counts stays
+// visible on the local radar map while vector alert areas are drawn. One
+// target ring is drawn per alert in its kind colour, with the most serious
+// kind in the centre. This class is new.
+class _LocalRadarAlertPointsPainter extends CustomPainter {
+  _LocalRadarAlertPointsPainter({
+    required this.alerts,
+    required this.point,
+    required this.bounds,
+  });
+
+  final List<WeatherAlert> alerts;
+  final LatLng point;
+  final LatLngBounds bounds;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    try {
+      if (alerts.isEmpty) {
+        return;
+      }
+      final spanX = bounds.east - bounds.west;
+      final spanY = bounds.north - bounds.south;
+      if (spanX.abs() < 0.0001 || spanY.abs() < 0.0001) {
+        return;
+      }
+      final centre = Offset(
+        (point.longitude - bounds.west) / spanX * size.width,
+        (bounds.north - point.latitude) / spanY * size.height,
+      );
+      if (centre.dx < 0 ||
+          centre.dy < 0 ||
+          centre.dx > size.width ||
+          centre.dy > size.height) {
+        return;
+      }
+      canvas.save();
+      canvas.clipRect(Offset.zero & size);
+      // Draw the outer rings first, so the most serious kind stays on top.
+      for (var i = alerts.length - 1; i >= 0; i--) {
+        final colour = alertKindColor(alerts[i].kind);
+        final radius = 7.0 + i * 4.5;
+        final edge = Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4.2
+          ..color = Colors.black.withValues(alpha: 0.65);
+        final stroke = Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.2
+          ..color = colour.withValues(alpha: 0.98);
+        canvas.drawCircle(centre, radius, edge);
+        canvas.drawCircle(centre, radius, stroke);
+      }
+      final topColour = alertKindColor(alerts.last.kind);
+      final fill = Paint()
+        ..style = PaintingStyle.fill
+        ..color = topColour.withValues(alpha: 0.98);
+      canvas.drawCircle(centre, 4.0, fill);
+      canvas.restore();
+    } catch (error) {
+      AppLog.instance.warn('Local radar alert point marker failed: $error');
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _LocalRadarAlertPointsPainter oldDelegate) =>
+      oldDelegate.alerts != alerts ||
+      oldDelegate.point.latitude != point.latitude ||
+      oldDelegate.point.longitude != point.longitude ||
+      oldDelegate.bounds.west != bounds.west ||
+      oldDelegate.bounds.south != bounds.south ||
+      oldDelegate.bounds.east != bounds.east ||
+      oldDelegate.bounds.north != bounds.north;
+}
+
+// FB Changed (20261230): paints every loaded local radar alert area as a fill
+// and a bright outline in the legend colour for its kind. This keeps the alert
+// FB Changed (20261230): paints every loaded local radar alert area as a fill
+// and a bright outline in the legend colour for its kind. This keeps the alert
+// areas visible on the radar map even when the NWS raster layer image is
+// missing, empty or does not include an alert. This class is new.
+class _LocalRadarAlertAreasPainter extends CustomPainter {
+  _LocalRadarAlertAreasPainter({required this.alerts, required this.bounds});
+
+  final List<WeatherAlert> alerts;
+  final LatLngBounds bounds;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // FB Changed (20261230): the area path now comes from the shared helper,
+    // so the painted areas and the tap highlight use one map projection and
+    // holes cut out the same way. The old body is kept, commented, for history.
+    /*
+    final spanX = bounds.east - bounds.west;
+    final spanY = bounds.north - bounds.south;
+    if (alerts.isEmpty || spanX.abs() < 0.0001 || spanY.abs() < 0.0001) {
+      return;
+    }
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    for (final alert in alerts) {
+      final colour = alertKindColor(alert.kind);
+      final fill = Paint()
+        ..style = PaintingStyle.fill
+        ..color = colour.withValues(alpha: 0.26);
+      final edge = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.2
+        ..strokeJoin = StrokeJoin.round
+        ..color = Colors.black.withValues(alpha: 0.55);
+      final stroke = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8
+        ..strokeJoin = StrokeJoin.round
+        ..color = colour.withValues(alpha: 0.98);
+      for (final area in alert.areas) {
+        final path = Path()..fillType = PathFillType.evenOdd;
+        var hasRing = false;
+        for (final ring in area.rings) {
+          if (ring.length < 3) {
+            continue;
+          }
+          hasRing = true;
+          for (var i = 0; i < ring.length; i++) {
+            final point = ring[i];
+            final offset = Offset(
+              (point.longitude - bounds.west) / spanX * size.width,
+              (bounds.north - point.latitude) / spanY * size.height,
+            );
+            if (i == 0) {
+              path.moveTo(offset.dx, offset.dy);
+            } else {
+              path.lineTo(offset.dx, offset.dy);
+            }
+          }
+          path.close();
+        }
+        if (!hasRing) {
+          continue;
+        }
+        canvas.drawPath(path, fill);
+        canvas.drawPath(path, edge);
+        canvas.drawPath(path, stroke);
+      }
+    }
+    canvas.restore();
+    */
+    if (alerts.isEmpty) {
+      return;
+    }
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    for (final alert in alerts) {
+      final colour = alertKindColor(alert.kind);
+      final fill = Paint()
+        ..style = PaintingStyle.fill
+        // FB Changed (20261230): a lighter fill keeps the radar image under the
+        // alert colour readable. The old alpha line is kept, commented, for
+        // history.
+        // ..color = colour.withValues(alpha: 0.26);
+        ..color = colour.withValues(alpha: 0.16);
+      final edge = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.2
+        ..strokeJoin = StrokeJoin.round
+        ..color = Colors.black.withValues(alpha: 0.55);
+      final stroke = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8
+        ..strokeJoin = StrokeJoin.round
+        ..color = colour.withValues(alpha: 0.98);
+      for (final area in alert.areas) {
+        final path = _localRadarAlertAreaPath(area, bounds, size);
+        if (path == null) {
+          continue;
+        }
+        canvas.drawPath(path, fill);
+        // FB Changed (20261230): the outline now uses a kind pattern as a
+        // second cue beyond colour. The old solid draw lines are kept,
+        // commented, for history.
+        // canvas.drawPath(path, edge);
+        // canvas.drawPath(path, stroke);
+        _drawLocalRadarAlertOutline(canvas, path, alert.kind, edge, stroke);
+      }
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _LocalRadarAlertAreasPainter oldDelegate) =>
+      oldDelegate.alerts != alerts ||
+      oldDelegate.bounds.west != bounds.west ||
+      oldDelegate.bounds.south != bounds.south ||
+      oldDelegate.bounds.east != bounds.east ||
+      oldDelegate.bounds.north != bounds.north;
+}
+
+// FB Changed (20261230): draws the tapped alert area as a bright outline and
+// a light fill on the local radar map. This class is new.
+class _AlertAreaPainter extends CustomPainter {
+  _AlertAreaPainter({
+    required this.alert,
+    required this.bounds,
+    required this.colour,
+  });
+
+  final WeatherAlert alert;
+  final LatLngBounds bounds;
+  final Color colour;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // FB Changed (20261230): the area path now comes from the shared helper,
+    // so the highlight and the painted alert areas use one map projection and
+    // holes cut out the same way. The old body is kept, commented, for history.
+    /*
+    final spanX = bounds.east - bounds.west;
+    final spanY = bounds.north - bounds.south;
+    if (spanX.abs() < 0.0001 || spanY.abs() < 0.0001) {
+      return;
+    }
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    final fill = Paint()
+      ..style = PaintingStyle.fill
+      ..color = colour.withValues(alpha: 0.20);
+    final edge = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4.2
+      ..strokeJoin = StrokeJoin.round
+      ..color = Colors.black.withValues(alpha: 0.7);
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4
+      ..strokeJoin = StrokeJoin.round
+      ..color = colour.withValues(alpha: 0.98);
+    for (final area in alert.areas) {
+      for (final ring in area.rings) {
+        if (ring.length < 3) {
+          continue;
+        }
+        final path = Path();
+        var first = true;
+        for (final point in ring) {
+          final offset = Offset(
+            (point.longitude - bounds.west) / spanX * size.width,
+            (bounds.north - point.latitude) / spanY * size.height,
+          );
+          if (first) {
+            path.moveTo(offset.dx, offset.dy);
+            first = false;
+          } else {
+            path.lineTo(offset.dx, offset.dy);
+          }
+        }
+        path.close();
+        canvas.drawPath(path, fill);
+        canvas.drawPath(path, edge);
+        canvas.drawPath(path, stroke);
+      }
+    }
+    canvas.restore();
+    */
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    final fill = Paint()
+      ..style = PaintingStyle.fill
+      ..color = colour.withValues(alpha: 0.20);
+    final edge = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4.2
+      ..strokeJoin = StrokeJoin.round
+      ..color = Colors.black.withValues(alpha: 0.7);
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4
+      ..strokeJoin = StrokeJoin.round
+      ..color = colour.withValues(alpha: 0.98);
+    for (final area in alert.areas) {
+      final path = _localRadarAlertAreaPath(area, bounds, size);
+      if (path == null) {
+        continue;
+      }
+      canvas.drawPath(path, fill);
+      canvas.drawPath(path, edge);
+      canvas.drawPath(path, stroke);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _AlertAreaPainter oldDelegate) =>
+      oldDelegate.alert != alert ||
+      oldDelegate.colour != colour ||
+      oldDelegate.bounds.west != bounds.west ||
+      oldDelegate.bounds.south != bounds.south ||
+      oldDelegate.bounds.east != bounds.east ||
+      oldDelegate.bounds.north != bounds.north;
+}
+
+// FB Changed (20261230): a compact legend for the local radar alert layers.
+// It names both layers, explains each colour with visible text and one screen
+// reader label, and sits on an opaque dark card outside the alert overlay
+// opacity, so its contrast stays high at every chosen opacity. This class is
+// new.
+class _LocalRadarAlertLegend extends StatelessWidget {
+  const _LocalRadarAlertLegend({required this.opacity});
+
+  final double opacity;
+
+  static const Color _background = Color(0xD9000000);
+  static const Color _primaryText = Color(0xFFFFFFFF);
+  static const Color _detailText = Color(0xFFE6EDF5);
+
+  Widget _swatch(Color colour) => Container(
+    width: 9,
+    height: 9,
+    margin: const EdgeInsets.only(right: 3),
+    decoration: BoxDecoration(
+      color: colour,
+      borderRadius: BorderRadius.circular(2),
+      border: Border.all(color: Colors.white.withValues(alpha: 0.65)),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final percent = (opacity.clamp(0.1, 1.0) * 100).round();
+    final label =
+        'Radar alert legend. Short-fuse warnings layer uses red for tornado, '
+        'severe thunderstorm, flash flood and snow squall warnings. Watches '
+        'and advisories layer uses amber for watches, green for advisories, '
+        'blue for statements and grey for other alerts. Outlines are solid for '
+        'warnings, dashed for watches and short dashes for the other kinds. '
+        'Alert overlay opacity $percent percent.';
+    return Semantics(
+      container: true,
+      label: label,
+      child: ExcludeSemantics(
+        child: Container(
+          key: const ValueKey<String>('local-radar-alerts-legend'),
+          width: 216,
+          padding: const EdgeInsets.fromLTRB(7, 5, 7, 6),
+          decoration: BoxDecoration(
+            color: _background,
+            borderRadius: BorderRadius.circular(5),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.45)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              const Text(
+                'Radar alert layers',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  color: _primaryText,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Row(
+                children: <Widget>[
+                  _swatch(alertKindColor(WeatherAlertKind.warning)),
+                  const Expanded(
+                    child: Text(
+                      'Short-fuse warnings layer',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: _primaryText,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const Padding(
+                padding: EdgeInsets.only(left: 12, top: 1),
+                child: Text(
+                  'Red: tornado, severe storm, flash flood, snow squall',
+                  style: TextStyle(
+                    fontSize: 9,
+                    height: 1.2,
+                    color: _detailText,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 3),
+              Row(
+                children: <Widget>[
+                  _swatch(alertKindColor(WeatherAlertKind.watch)),
+                  _swatch(alertKindColor(WeatherAlertKind.advisory)),
+                  _swatch(alertKindColor(WeatherAlertKind.statement)),
+                  _swatch(alertKindColor(WeatherAlertKind.other)),
+                  const Expanded(
+                    child: Text(
+                      'Watches and advisories layer',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: _primaryText,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const Padding(
+                padding: EdgeInsets.only(left: 12, top: 1),
+                child: Text(
+                  'Amber: watch · Green: advisory · Blue: statement · '
+                  'Grey: other',
+                  style: TextStyle(
+                    fontSize: 9,
+                    height: 1.2,
+                    color: _detailText,
+                  ),
+                ),
+              ),
+              // FB Changed (20261230): the legend names the outline patterns,
+              // so the second cue does not depend on colour alone. These lines
+              // are new.
+              const Padding(
+                padding: EdgeInsets.only(top: 3),
+                child: Text(
+                  'Outline: solid warning · dashed watch · short dash other',
+                  style: TextStyle(
+                    fontSize: 9,
+                    height: 1.2,
+                    color: _detailText,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// FB Changed (20261230): the choice dialog shown when several local radar alert
+// areas overlap the tap point. Each row keeps a stable key, and a tap returns
+// the chosen alert. This class is new.
+class _LocalRadarAlertChoiceDialog extends StatelessWidget {
+  const _LocalRadarAlertChoiceDialog({required this.alerts});
+
+  final List<WeatherAlert> alerts;
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      key: const Key('local-radar-alert-choice'),
+      insetPadding: const EdgeInsets.all(24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460, maxHeight: 520),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+              child: Row(
+                children: <Widget>[
+                  const Expanded(
+                    child: Text(
+                      'Choose an alert',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    key: const Key('local-radar-alert-choice-close'),
+                    onPressed: () => Navigator.of(context).pop(),
+                    tooltip: 'Close',
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                'Several alert areas touch this point. Choose one to open its '
+                'details.',
+                style: TextStyle(fontSize: 11.5),
+              ),
+            ),
+            Flexible(
+              child: ListView.separated(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                itemCount: alerts.length,
+                separatorBuilder: (context, index) => Divider(
+                  height: 1,
+                  color: Colors.white.withValues(alpha: 0.08),
+                ),
+                itemBuilder: (context, index) {
+                  final alert = alerts[index];
+                  final colour = alertKindColor(alert.kind);
+                  return ListTile(
+                    key: Key('local-radar-alert-choice-${alert.id}'),
+                    onTap: () => Navigator.of(context).pop(alert),
+                    leading: Container(
+                      width: 4,
+                      height: 34,
+                      color: colour,
+                    ),
+                    title: Text(
+                      alert.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Text(
+                      alertKindLabel(alert.kind),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colour,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class _LandPainter extends CustomPainter {
   _LandPainter({

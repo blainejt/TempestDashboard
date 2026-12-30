@@ -251,6 +251,59 @@ bool alertContainsPoint(WeatherAlert alert, LatLng point) {
   return false;
 }
 
+// FB Changed (20261230): true when the point is inside the alert area or close
+// to an edge, so a thin polygon and a near miss are easier to tap. The slop is
+// in latitude and longitude degrees. When both slop values are zero this is
+// the same as alertContainsPoint. This helper is new.
+bool alertTouchesPoint(
+  WeatherAlert alert,
+  LatLng point, {
+  double slopLat = 0,
+  double slopLon = 0,
+}) {
+  if (alertContainsPoint(alert, point)) {
+    return true;
+  }
+  if (!point.latitude.isFinite || !point.longitude.isFinite) {
+    return false;
+  }
+  final latSlop = slopLat.abs();
+  final lonSlop = slopLon.abs();
+  final scaleY = latSlop > 0 ? latSlop : lonSlop;
+  final scaleX = lonSlop > 0 ? lonSlop : latSlop;
+  if (scaleX <= 0 || scaleY <= 0) {
+    return false;
+  }
+  for (final area in alert.areas) {
+    for (final ring in area.rings) {
+      if (ring.length < 2) {
+        continue;
+      }
+      for (var i = 0; i < ring.length; i++) {
+        final a = ring[i];
+        final b = ring[(i + 1) % ring.length];
+        final ax = (a.longitude - point.longitude) / scaleX;
+        final ay = (a.latitude - point.latitude) / scaleY;
+        final bx = (b.longitude - point.longitude) / scaleX;
+        final by = (b.latitude - point.latitude) / scaleY;
+        final dx = bx - ax;
+        final dy = by - ay;
+        final length2 = dx * dx + dy * dy;
+        var t = 0.0;
+        if (length2 > 0) {
+          t = (-(ax * dx + ay * dy) / length2).clamp(0.0, 1.0);
+        }
+        final qx = ax + dx * t;
+        final qy = ay + dy * t;
+        if (qx * qx + qy * qy <= 1.0) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
 // FB Changed (20261228): true when the alert is drawn on the NWS short-fuse
 // warnings layer (wwa:warnings): tornado, severe thunderstorm, flash flood and
 // special marine warnings. All other alerts are on the watches and advisories
@@ -325,6 +378,115 @@ String alertCountLabel(Iterable<WeatherAlert> alerts) {
     return 'No active alerts';
   }
   return '$count ${count == 1 ? 'alert' : 'alerts'}';
+}
+
+// FB Changed (20261230): true when the alert has no end time, or its end time
+// is later than the given time. An alert at its exact end time is ended, so
+// the badge, list, map and tap lookups drop it without a new poll. This helper
+// is new.
+bool alertIsActiveAt(WeatherAlert alert, DateTime now) {
+  final end = alert.ends;
+  if (end == null) {
+    return true;
+  }
+  return end.toUtc().isAfter(now.toUtc());
+}
+
+// FB Changed (20261230): keeps only the alerts that are active at the given
+// time. The Alerts tile, the footer ticker, the footer list and the controller
+// lookup call this one helper, so the active-only rule has one owner. This
+// helper is new.
+List<WeatherAlert> activeAlertsAt(Iterable<WeatherAlert> alerts, DateTime now) {
+  return alerts.where((alert) => alertIsActiveAt(alert, now)).toList(
+    growable: false,
+  );
+}
+
+// FB Changed (20261230): keeps only the located alerts that are active at the
+// given time, so the footer ticker and the footer list show only live alerts.
+// This helper is new.
+List<LocatedAlert> activeLocatedAlertsAt(
+  Iterable<LocatedAlert> alerts,
+  DateTime now,
+) {
+  return alerts
+      .where((entry) => alertIsActiveAt(entry.alert, now))
+      .toList(growable: false);
+}
+
+// FB Changed (20261230): the short time left text for the alert list and the
+// details dialog. It returns an empty string when the alert has no end time.
+// This helper is new.
+String alertTimeLeftLabel(WeatherAlert alert, DateTime now) {
+  final end = alert.ends;
+  if (end == null) {
+    return '';
+  }
+  final left = end.toUtc().difference(now.toUtc());
+  if (left <= Duration.zero) {
+    return 'Ended';
+  }
+  if (left.inMinutes < 1) {
+    return 'Less than 1 min left';
+  }
+  if (left.inMinutes < 60) {
+    return '${left.inMinutes} min left';
+  }
+  final hours = left.inHours;
+  final minutes = left.inMinutes % 60;
+  if (minutes == 0) {
+    return '$hours hr left';
+  }
+  return '$hours hr $minutes min left';
+}
+
+// FB Changed (20261230): the badge count with its scope, so the owner can tell
+// a point count from a radar view count. Equal counts mean every alert is at
+// the set point. A different count names both the radar view and the point.
+// This helper is new.
+String alertScopeCountLabel({required int atPoint, required int inView}) {
+  if (inView <= 0) {
+    return 'No active alerts';
+  }
+  final viewText = '$inView ${inView == 1 ? 'alert' : 'alerts'}';
+  if (atPoint == inView) {
+    return '$viewText at the point';
+  }
+  return '$inView in radar view · $atPoint at point';
+}
+
+// FB Changed (20261230): the alert list in kind order, from warning to other,
+// and newest first inside each kind. The local radar list uses it to group by
+// type. This helper is new.
+List<WeatherAlert> sortedAlertsByKindThenNewest(Iterable<WeatherAlert> alerts) {
+  const order = <WeatherAlertKind>[
+    WeatherAlertKind.warning,
+    WeatherAlertKind.watch,
+    WeatherAlertKind.advisory,
+    WeatherAlertKind.statement,
+    WeatherAlertKind.other,
+  ];
+  final list = sortedAlertsNewestFirst(alerts);
+  list.sort((a, b) {
+    final byKind = order.indexOf(a.kind).compareTo(order.indexOf(b.kind));
+    if (byKind != 0) {
+      return byKind;
+    }
+    final aTime = a.sent ?? a.onset;
+    final bTime = b.sent ?? b.onset;
+    if (aTime == null && bTime == null) {
+      return a.id.compareTo(b.id);
+    }
+    if (aTime == null) {
+      return 1;
+    }
+    if (bTime == null) {
+      return -1;
+    }
+    final byTime = bTime.compareTo(aTime);
+    return byTime != 0 ? byTime : a.id.compareTo(b.id);
+  });
+  return list;
 }
 
 // FB Changed (20261222): a short area label for the moving ticker and other

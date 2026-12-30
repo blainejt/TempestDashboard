@@ -510,6 +510,27 @@ void main() {
     expect(frameLines.single, contains('[400]'));
     expect(frameLines.single, contains('listen_start failed token=***'));
     expect(frameLines.single, isNot(contains('frame-secret')));
+    // FB Changed (20261230): a second identical error frame only adds to the
+    // repeat count and writes no new log line. These lines are new.
+    fixture.fake.addIncoming(
+      jsonEncode(<String, dynamic>{
+        'type': 'error',
+        'status': <String, dynamic>{
+          'status_code': 400,
+          'status_message': 'listen_start failed token=frame-secret',
+        },
+      }),
+    );
+    await pumpEventQueue();
+    expect(harness.problems, hasLength(1));
+    expect(harness.socket.problemRepeatCount, 2);
+    final repeatedLines = await _waitForLog(fixture.temp, 'socket error frame');
+    expect(
+      repeatedLines
+          .where((line) => line.contains('socket error frame'))
+          .toList(),
+      hasLength(1),
+    );
   });
 
   // FB Changed (20261228): nested 401 and 403 error frames reject the socket
@@ -633,5 +654,73 @@ void main() {
       harness.socket.lastLiveAt!.isBefore(firstLive!),
       isFalse,
     );
+  });
+
+  // FB Changed (20261230): repeated retries with the same cause write one log
+  // line and one problem report, while the repeat count and last time move.
+  // A new cause writes one summary line for the repeats, then the new cause.
+  // This test is new.
+  test('same socket failures log once and keep a repeat count', () async {
+    final temp = _attachTempLog();
+    addTearDown(() => _removeTempLog(temp));
+    var cause = 'Failed host lookup';
+    final harness = _SocketHarness(
+      connect: (uri) {
+        throw SocketException('$cause token=repeat-secret');
+      },
+    );
+    addTearDown(harness.socket.stop);
+    harness.socket.start();
+    await pumpEventQueue();
+    expect(harness.problems, hasLength(1));
+    expect(harness.socket.problemRepeatCount, 1);
+    final firstAt = harness.socket.lastProblemAt;
+    expect(firstAt, isNotNull);
+    final retryEnd = DateTime.now().add(const Duration(seconds: 4));
+    while (harness.socket.problemRepeatCount < 2 &&
+        DateTime.now().isBefore(retryEnd)) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    await pumpEventQueue();
+    expect(harness.socket.problemRepeatCount, greaterThanOrEqualTo(2));
+    expect(harness.socket.lastProblemAt!.isBefore(firstAt!), isFalse);
+    expect(harness.problems, hasLength(1));
+    final firstLines = await _waitForLog(temp, 'socket connect failed');
+    final directFirst = firstLines
+        .where(
+          (line) =>
+              line.contains('socket connect failed') &&
+              !line.contains('(repeated'),
+        )
+        .toList();
+    expect(directFirst, hasLength(1));
+
+    cause = 'Connection refused';
+    final changeEnd = DateTime.now().add(const Duration(seconds: 6));
+    while (DateTime.now().isBefore(changeEnd)) {
+      final current = _logLines(temp);
+      if (current.any((line) => line.contains('Connection refused'))) {
+        break;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    final lines = await _waitForLog(temp, 'Connection refused');
+    await pumpEventQueue();
+    expect(harness.problems, hasLength(2));
+    expect(harness.socket.problemRepeatCount, 1);
+    final summary = lines
+        .where((line) => line.contains('(repeated') && line.contains('socket connect failed'))
+        .toList();
+    expect(summary, hasLength(1));
+    expect(summary.single, contains('last at'));
+    final direct = lines
+        .where(
+          (line) =>
+              line.contains('socket connect failed') &&
+              !line.contains('(repeated'),
+        )
+        .toList();
+    expect(direct, hasLength(2));
+    expect(direct.last, contains('Connection refused'));
   });
 }

@@ -22,6 +22,9 @@ import 'package:tempest_dashboard/core/paths.dart';
 // FB Changed (20261224): the config footer test uses the health registry type
 // and states directly.
 import 'package:tempest_dashboard/core/health.dart';
+// FB Changed (20261230): the Copy status test writes and reads the app log.
+// This import line is new.
+import 'package:tempest_dashboard/core/log.dart';
 import 'package:tempest_dashboard/core/profile.dart';
 // FB Changed (20261228): the live WebSocket row test formats retry and live
 // times with the shared clock helper. This import line is new.
@@ -34,6 +37,9 @@ import 'package:tempest_dashboard/data/weatherflow/models.dart';
 import 'package:tempest_dashboard/data/weatherflow/weatherflow_client.dart';
 import 'package:tempest_dashboard/state/app_controller.dart';
 import 'package:tempest_dashboard/state/providers.dart';
+// FB Changed (20261230): the Data status recovery test wraps the dashboard in
+// SettingsScope to check Open Settings. This import line is new.
+import 'package:tempest_dashboard/app/app.dart';
 import 'package:tempest_dashboard/ui/alerts/alert_ticker.dart';
 import 'package:tempest_dashboard/ui/layout/layout_spec.dart';
 import 'package:tempest_dashboard/ui/settings/settings_screen.dart';
@@ -144,7 +150,15 @@ List<WeatherAlert> _alerts() {
       sent: DateTime.utc(2026, 12, 22, 8),
       // FB Changed (20261222): each sample alert carries the covered area,
       // full warning text and safety steps for the dialog and tile tests.
-      ends: DateTime.utc(2026, 12, 23, 12),
+      // FB Changed (20261230): the sample watch ends in the future, so the
+      // active-only alert filter keeps it. The old fixed end time is kept,
+      // commented, for history.
+      // ends: DateTime.utc(2026, 12, 23, 12),
+      // FB Changed (20261230): use a fixed far future end time, so the sample
+      // watch stays active on every run without a run time clock. The old
+      // relative end line is kept, commented, for history.
+      // ends: DateTime.now().toUtc().add(const Duration(hours: 12)),
+      ends: DateTime.utc(2099, 1, 1, 12),
       area: 'Central Pennsylvania',
       description: 'Heavy snow possible Wednesday night.',
       instruction: 'Monitor later forecasts.',
@@ -622,6 +636,13 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Turn around, don\'t drown.'), findsOneWidget);
+    // FB Changed (20261230): when the alert ends, the open detail dialog keeps
+    // its title and shows the ended banner. These lines are new.
+    controller.alerts = const <WeatherAlert>[];
+    controller.notifyListeners();
+    await tester.pump();
+    expect(find.byKey(const Key('alert-detail-ended')), findsOneWidget);
+    expect(find.text('Flood Warning'), findsWidgets);
     await tester.tap(find.byKey(const Key('alert-detail-close')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -1757,5 +1778,415 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+  });
+
+  // FB Changed (20261230): the Data status dialog shows the exact local last
+  // good time, Copy status copies the masked summary and log tail, Retry now
+  // runs a source retry, Open Settings opens Settings for a token error, and
+  // the live timer rebuilds it without errors. This test is new.
+  testWidgets('Data status has Copy status and recovery actions', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(760, 500);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support = Directory.systemTemp.createTempSync('tempest_data_actions');
+    _cleanUpTemp(support);
+    final controller = _controller(support);
+    controller.health.ensure('weatherflow', 'WeatherFlow');
+    controller.health.ensure('radar', 'Radar');
+    controller.health.markOk('weatherflow', message: 'Live');
+    controller.health.markOk('radar', message: 'Live');
+    controller.health.markError(
+      'weatherflow',
+      'Live socket connect failed: token=secret123',
+    );
+    controller.health.updateLiveSocket(
+      'weatherflow',
+      phase: LiveSocketPhase.reconnecting,
+      attempt: 4,
+      nextRetry: DateTime.now().toUtc().add(const Duration(seconds: 15)),
+      lastLive: DateTime.now().toUtc().subtract(const Duration(minutes: 1)),
+    );
+    controller.health.markError(
+      'radar',
+      'Radar API key unauthorized (401) token=radar-secret',
+    );
+    final radarLastGood = controller.health.items
+        .firstWhere((item) => item.id == 'radar')
+        .lastSuccess!;
+    AppLog.instance.attach(Directory('${support.path}/logs'));
+    AppLog.instance.info('Test log tail line');
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 80)),
+    );
+    String? copied;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') {
+            final args = Map<String, dynamic>.from(call.arguments as Map);
+            copied = args['text'] as String?;
+          }
+          return null;
+        });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+    var settingsOpened = false;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          appControllerProvider.overrideWith((ref) => controller),
+        ],
+        child: MaterialApp(
+          home: SettingsScope(
+            openSettings: () => settingsOpened = true,
+            openLayoutEditor: () {},
+            child: const DashboardScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('footer-data-status')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('data-status-dialog')), findsOneWidget);
+    final radarRow = find.byKey(const Key('data-status-item-radar'));
+    expect(
+      find.descendant(
+        of: radarRow,
+        matching: find.text(
+          'Last good at: ${clock(radarLastGood, seconds: true)}',
+        ),
+      ),
+      findsOneWidget,
+    );
+    final wfRetry = find.byKey(const Key('data-status-retry-weatherflow'));
+    expect(wfRetry, findsOneWidget);
+    expect(
+      find.descendant(of: wfRetry, matching: find.text('Reconnect')),
+      findsOneWidget,
+    );
+    final radarRetry = find.byKey(const Key('data-status-retry-radar'));
+    expect(radarRetry, findsOneWidget);
+    expect(
+      find.descendant(of: radarRetry, matching: find.text('Retry now')),
+      findsOneWidget,
+    );
+    final radarSettings = find.byKey(const Key('data-status-settings-radar'));
+    expect(radarSettings, findsOneWidget);
+    expect(
+      find.descendant(of: radarSettings, matching: find.text('Open Settings')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('data-status-copy')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('data-status-copy')));
+    // The log tail read and the clipboard reply use real file and platform
+    // work, so let the real event loop finish before the check.
+    for (var i = 0; i < 30 && copied == null; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    expect(copied, isNotNull);
+    expect(copied, contains('Data status'));
+    expect(copied, contains('Live WebSocket: Reconnecting'));
+    expect(copied, contains('Last good: ${clock(radarLastGood, seconds: true)}'));
+    expect(copied, contains('token=***'));
+    expect(copied, isNot(contains('secret123')));
+    expect(copied, isNot(contains('radar-secret')));
+    expect(copied, contains('Log tail:'));
+    expect(copied, contains('Test log tail line'));
+
+    // The one second timer rebuilds the open dialog without an error.
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byKey(const Key('data-status-dialog')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const Key('data-status-retry-radar')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byKey(const Key('data-status-dialog')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('data-status-settings-radar')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(settingsOpened, isTrue);
+    expect(find.byKey(const Key('data-status-dialog')), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261230): a retry that starts no poll closes its Data status
+  // progress with a short result instead of staying in progress. This test is
+  // new.
+  test('Retry now closes when no active view starts a poll', () async {
+    final support = Directory.systemTemp.createTempSync('tempest_retry_no_view');
+    _cleanUpTemp(support);
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.health.ensure('radar', 'Radar');
+    controller.health.markError('radar', 'Radar failed');
+    await controller.retryHealthSource('radar');
+    final row = controller.health.items.firstWhere(
+      (item) => item.id == 'radar',
+    );
+    expect(row.retrying, isFalse);
+    expect(HealthRegistry.dataStatusRetryText(row), isNull);
+    expect(
+      HealthRegistry.dataStatusLastRetryText(row),
+      'Last retry: No active view to retry',
+    );
+  });
+
+  // FB Changed (20261230): the Data status Local radar alerts row shows the
+  // next retry time, closes a retry that starts no local radar view, and shows
+  // the retry result text. This test is new.
+  testWidgets('Data status Local radar alerts row shows retry text', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(760, 500);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_radar_retry_text',
+    );
+    _cleanUpTemp(support);
+    final controller = _controller(support);
+    controller.profile.showLocalRadarAlerts = true;
+    controller.health.ensure('localRadarAlerts', 'Local radar alerts');
+    final until = DateTime.now().toUtc().add(const Duration(minutes: 2));
+    controller.health.markError(
+      'localRadarAlerts',
+      'Warning areas paused: Too many requests',
+    );
+    controller.health.notePause('localRadarAlerts', until);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          appControllerProvider.overrideWith((ref) => controller),
+        ],
+        child: MaterialApp(
+          home: SettingsScope(
+            openSettings: () {},
+            openLayoutEditor: () {},
+            child: const DashboardScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('footer-data-status')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final row = find.byKey(const Key('data-status-item-localRadarAlerts'));
+    expect(row, findsOneWidget);
+    final retryButton = find.byKey(
+      const Key('data-status-retry-localRadarAlerts'),
+    );
+    await tester.ensureVisible(retryButton);
+    await tester.pump();
+    expect(
+      find.descendant(of: row, matching: find.text('Retry now')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: row,
+        matching: find.text(
+          'Next retry at: ${clock(until.toLocal(), seconds: true)}',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row, matching: find.textContaining('Last retry:')),
+      findsNothing,
+    );
+    await tester.tap(retryButton);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      find.descendant(
+        of: row,
+        matching: find.text(
+          'Last retry: Retry requested; no local radar view is active',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row, matching: find.textContaining('Next retry at:')),
+      findsNothing,
+    );
+    expect(find.text('Retry requested.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('data-status-close')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261230): the Alerts tile, the footer ticker and the footer
+  // alert list drop an alert at its end time on a 15 second clock, without a
+  // new poll. This test is new.
+  testWidgets('the Alerts tile and footer alerts drop at their end time', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support = Directory.systemTemp.createTempSync('tempest_alert_end');
+    _cleanUpTemp(support);
+    final controller = _controller(support);
+    final now = DateTime.now().toUtc();
+    final shortAlert = WeatherAlert(
+      id: 'short',
+      title: 'Short Watch',
+      severity: 'Moderate',
+      source: 'NWS',
+      event: 'Flood Watch',
+      sent: now.subtract(const Duration(minutes: 10)),
+      ends: now.add(const Duration(seconds: 2)),
+    );
+    final longAlert = WeatherAlert(
+      id: 'long',
+      title: 'Long Warning',
+      severity: 'Severe',
+      source: 'NWS',
+      event: 'Flood Warning',
+      sent: now.subtract(const Duration(minutes: 5)),
+      ends: now.add(const Duration(seconds: 4)),
+    );
+    controller
+      ..alerts = <WeatherAlert>[shortAlert, longAlert]
+      ..layout = const LayoutSpec(
+        id: 'test-end',
+        name: 'Test end',
+        grid: GridSpec(columns: 12, rowHeight: 82, gap: 8, padding: 12),
+        pages: <PageSpec>[
+          PageSpec(
+            id: 'main',
+            name: 'Main',
+            tiles: <TileSpec>[
+              TileSpec(
+                id: 'alerts',
+                type: 'alerts',
+                title: 'Alerts',
+                x: 0,
+                y: 0,
+                w: 12,
+                h: 5,
+              ),
+            ],
+          ),
+        ],
+      );
+    await _pumpDashboard(tester, controller);
+    expect(tester.takeException(), isNull);
+    expect(find.text('2 alerts'), findsOneWidget);
+    expect(find.text('Short Watch'), findsWidgets);
+    expect(find.text('Long Warning'), findsWidgets);
+
+    // The footer list follows the same clock as the ticker and the tile.
+    await tester.tap(find.byKey(const Key('alert-ticker')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('alerts-dialog')), findsOneWidget);
+    expect(find.text('Active alerts (2)'), findsOneWidget);
+
+    // Let the short watch pass its real end time, then fire the 15 second
+    // clock. It drops from the list, the ticker badge and the tile. One
+    // alert left turns the footer dialog into the single alert details
+    // dialog, so the list header and the list close key go away.
+    // FB Changed (20261230): check the single detail dialog after the drop.
+    // The old list expectations are kept, commented, for history.
+    // expect(find.text('Active alerts (1)'), findsOneWidget);
+    // await tester.tap(find.byKey(const Key('alerts-dialog-close')));
+    // expect(find.byKey(const Key('alerts-dialog')), findsNothing);
+    // FB Changed (20261230): wait only until just past the short alert end
+    // time, so the clock tick does not depend on a fixed sleep. The old fixed
+    // delay is kept, commented, for history.
+    // await tester.runAsync(
+    //   () => Future<void>.delayed(const Duration(milliseconds: 2300)),
+    // );
+    final shortLeft =
+        shortAlert.ends!.difference(DateTime.now().toUtc()) +
+        const Duration(milliseconds: 150);
+    if (shortLeft > Duration.zero) {
+      await tester.runAsync(() => Future<void>.delayed(shortLeft));
+    }
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pump();
+    expect(find.byKey(const Key('alerts-dialog')), findsNothing);
+    expect(find.byKey(const Key('alert-detail-dialog')), findsOneWidget);
+    expect(find.text('Short Watch'), findsNothing);
+    expect(find.text('Long Warning'), findsWidgets);
+
+    await tester.tap(find.byKey(const Key('alert-detail-close')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('alert-detail-dialog')), findsNothing);
+    expect(find.text('1 alert'), findsOneWidget);
+    expect(find.text('Short Watch'), findsNothing);
+
+    // Let the long warning pass its end time too. On the next clock tick the
+    // ticker goes away, the normal footer returns and the tile is empty.
+    // FB Changed (20261230): wait only until just past the long alert end
+    // time. The old fixed delay is kept, commented, for history.
+    // await tester.runAsync(
+    //   () => Future<void>.delayed(const Duration(milliseconds: 1900)),
+    // );
+    final longLeft =
+        longAlert.ends!.difference(DateTime.now().toUtc()) +
+        const Duration(milliseconds: 150);
+    if (longLeft > Duration.zero) {
+      await tester.runAsync(() => Future<void>.delayed(longLeft));
+    }
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pump();
+    expect(find.byKey(const Key('alert-ticker')), findsNothing);
+    expect(find.textContaining('age '), findsOneWidget);
+    expect(find.text('Long Warning'), findsNothing);
+    expect(find.text('No active alerts'), findsWidgets);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  // FB Changed (20261230): the shared alert clock rebuilds its child every 15
+  // seconds and cancels its timer when it leaves the tree. This test is new.
+  testWidgets('the alert clock rebuilds every 15 seconds', (
+    WidgetTester tester,
+  ) async {
+    var builds = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AlertLiveClock(
+          builder: (_) {
+            builds++;
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(builds, 1);
+    await tester.pump(const Duration(seconds: 14));
+    expect(builds, 1);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(builds, 2);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(tester.takeException(), isNull);
   });
 }

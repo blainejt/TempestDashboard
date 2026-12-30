@@ -1600,4 +1600,58 @@ void main() {
     );
     empty.close();
   });
+
+  // FB Changed (20261230): the active-only alert filter drops an ended alert
+  // and an alert at its exact end time, keeps a live alert and keeps an alert
+  // with no end time. This test is new.
+  test('the active alert filter drops ended alerts and keeps open alerts',
+      () {
+    final now = DateTime.utc(2026, 12, 30, 12);
+    final ended = WeatherAlert(
+      id: 'ended',
+      title: 'Flood Watch',
+      severity: 'Moderate',
+      source: 'NWS',
+      ends: DateTime.utc(2026, 12, 30, 11, 59),
+    );
+    final atEnd = WeatherAlert(
+      id: 'at-end',
+      title: 'Wind Advisory',
+      severity: 'Moderate',
+      source: 'NWS',
+      ends: now,
+    );
+    final live = WeatherAlert(
+      id: 'live',
+      title: 'Tornado Warning',
+      severity: 'Severe',
+      source: 'NWS',
+      ends: DateTime.utc(2026, 12, 30, 12, 1),
+    );
+    final open = WeatherAlert(
+      id: 'open',
+      title: 'Special Weather Statement',
+      severity: 'Minor',
+      source: 'NWS',
+    );
+    expect(alertIsActiveAt(atEnd, now), isFalse);
+    expect(alertIsActiveAt(open, now), isTrue);
+    final active = activeAlertsAt(
+      <WeatherAlert>[ended, atEnd, live, open],
+      now,
+    );
+    expect(active.map((alert) => alert.id), <String>['live', 'open']);
+    final located = activeLocatedAlertsAt(
+      <LocatedAlert>[
+        LocatedAlert(alert: ended, locationLabel: 'North'),
+        LocatedAlert(alert: live, locationLabel: 'North'),
+        LocatedAlert(alert: open, locationLabel: 'South'),
+      ],
+      now,
+    );
+    expect(
+      located.map((entry) => entry.alert.id),
+      <String>['live', 'open'],
+    );
+  });
 }

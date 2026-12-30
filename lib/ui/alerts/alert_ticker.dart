@@ -7,6 +7,9 @@
 // FB Changed (20261222): the fixed footer badge now shows only the total
 // number of alerts. The type breakdown stays in the tooltip and the dialog.
 
+// FB Changed (20261230): the alert clock uses Timer. This import line is new.
+import 'dart:async';
+
 // The SDK marks the material import path; the widgets still build.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -81,6 +84,50 @@ String _tickerSegment(WeatherAlert alert, bool hour12) {
       '${alert.title}$areaPart$time';
 }
 
+// FB Changed (20261230): rebuilds its child every 15 seconds, so the Alerts
+// tile, the footer alert ticker and the footer alert list drop an alert at its
+// end time without waiting for the next poll. The timer is cancelled when the
+// widget leaves the tree, and a builder failure is logged. This widget is new.
+class AlertLiveClock extends StatefulWidget {
+  const AlertLiveClock({super.key, required this.builder});
+
+  final WidgetBuilder builder;
+
+  @override
+  State<AlertLiveClock> createState() => _AlertLiveClockState();
+}
+
+class _AlertLiveClockState extends State<AlertLiveClock> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted) {
+        setState(() {});
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _timer = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    try {
+      return widget.builder(context);
+    } catch (error) {
+      AppLog.instance.warn('Alert clock rebuild failed: $error');
+      return const SizedBox.shrink();
+    }
+  }
+}
+
 // FB Changed (20261222): the scrolling alert ticker shown in the footer while
 // alerts are active. It fills the footer space from the data age to the
 // Click to update link. Pressing it opens the details for one alert and the
@@ -111,11 +158,25 @@ class AlertTicker extends StatelessWidget {
   Widget build(BuildContext context) {
     // FB Changed (20261226): build the effective alert list and the label of
     // each alert. Without locatedAlerts the old list works unchanged.
+    // FB Changed (20261230): keep only alerts that are active at the current
+    // time, so the ticker drops an alert at its end time on the 15 second
+    // clock. The old block is kept, commented, for history.
+    /*
     final entries =
         locatedAlerts ??
         alerts
             .map((alert) => LocatedAlert(alert: alert, locationLabel: ''))
             .toList(growable: false);
+    */
+    final now = DateTime.now().toUtc();
+    // FB Changed (20261230): use the shared active-only filter helper, so the
+    // rule has one owner. The old block above is kept, commented, for history.
+    final allEntries =
+        locatedAlerts ??
+        alerts
+            .map((alert) => LocatedAlert(alert: alert, locationLabel: ''))
+            .toList(growable: false);
+    final entries = activeLocatedAlertsAt(allEntries, now);
     final sourceAlerts = entries
         .map((entry) => entry.alert)
         .toList(growable: false);
@@ -689,6 +750,16 @@ class AlertListDialog extends StatelessWidget {
     // These lines are new.
     this.showSeverity = false,
     this.notices = const <String, String>{},
+    // FB Changed (20261230): optional scope line, per alert scope labels,
+    // grouping by kind, and a Show on map action. The defaults keep every
+    // other list unchanged. These parameters are new.
+    this.scopeText = '',
+    this.scopeById = const <String, String>{},
+    // FB Changed (20261230): optional distance text per alert id, so a radar
+    // view row can name its distance from the set point. This parameter is new.
+    this.distanceById = const <String, String>{},
+    this.groupByKind = false,
+    this.onShowOnMap,
   });
 
   final List<WeatherAlert> alerts;
@@ -701,10 +772,22 @@ class AlertListDialog extends StatelessWidget {
   // FB Changed (20261229): loading or failure note per alert id, empty when
   // none. This field is new.
   final Map<String, String> notices;
+  // FB Changed (20261230): scope line under the title, per alert scope label,
+  // kind grouping switch and optional Show on map action. These fields are
+  // new.
+  final String scopeText;
+  final Map<String, String> scopeById;
+  // FB Changed (20261230): distance text per alert id. This field is new.
+  final Map<String, String> distanceById;
+  final bool groupByKind;
+  final void Function(WeatherAlert alert)? onShowOnMap;
 
   @override
   Widget build(BuildContext context) {
     final sorted = sortedAlertsNewestFirst(alerts);
+    // FB Changed (20261230): group the rows by kind when asked, so the radar
+    // view list reads by type. This line is new.
+    final ordered = groupByKind ? sortedAlertsByKindThenNewest(sorted) : sorted;
     // FB Changed (20261226): map each alert to its location label.
     final labelByAlert = <WeatherAlert, String>{
       for (final entry in locatedAlerts ?? const <LocatedAlert>[])
@@ -788,6 +871,10 @@ class AlertListDialog extends StatelessWidget {
       ),
     );
     */
+    // FB Changed (20261230): the list now shows the scope line, optional kind
+    // headers, the per alert scope and the Show on map button. The old return
+    // block is kept, commented, for history.
+    /*
     return _AlertDialogFrame(
       dialogKey: const Key('alerts-dialog'),
       closeKey: const Key('alerts-dialog-close'),
@@ -820,6 +907,106 @@ class AlertListDialog extends StatelessWidget {
               ),
             ),
     );
+    */
+    return _AlertDialogFrame(
+      dialogKey: const Key('alerts-dialog'),
+      closeKey: const Key('alerts-dialog-close'),
+      accent: accent,
+      title: 'Active alerts (${sorted.length})',
+      subtitle: alertSummaryLabel(sorted),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (scopeText.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+              child: Text(
+                scopeText,
+                key: const Key('alerts-dialog-scope'),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white.withValues(alpha: 0.82),
+                ),
+              ),
+            ),
+          Flexible(
+            child: sorted.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.all(20),
+                    child: Text('No active alerts'),
+                  )
+                // FB Changed (20261230): the rows are built in one scroll
+                // view, so every row and its details request is ready even
+                // when the row is just below the fold. The old lazy list block
+                // is kept, commented, for history.
+                /*
+                : ListView.separated(
+                    shrinkWrap: true,
+                    cacheExtent: 3000,
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                    itemCount: ordered.length,
+                    separatorBuilder: (context, index) => Divider(
+                      height: 1,
+                      color: Colors.white.withValues(alpha: 0.08),
+                    ),
+                    itemBuilder: (context, index) {
+                      final alert = ordered[index];
+                      return _AlertListRow(
+                        alert: alert,
+                        hour12: hour12,
+                        locationLabel: labelByAlert[alert] ?? '',
+                        showSeverity: showSeverity,
+                        notice: notices[alert.id] ?? '',
+                        scopeLabel: scopeById[alert.id] ?? '',
+                        onShowOnMap: onShowOnMap == null
+                            ? null
+                            : () => onShowOnMap!(alert),
+                      );
+                    },
+                  ),
+                */
+                : SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        for (var index = 0; index < ordered.length; index++) ...<Widget>[
+                          if (index > 0)
+                            Divider(
+                              height: 1,
+                              color: Colors.white.withValues(alpha: 0.08),
+                            ),
+                          _AlertListRow(
+                            alert: ordered[index],
+                            hour12: hour12,
+                            // FB Changed (20261226): pass the location label
+                            // beside the alert when it has one.
+                            locationLabel: labelByAlert[ordered[index]] ?? '',
+                            // FB Changed (20261229): pass the severity flag and
+                            // the note of the alert to its row.
+                            showSeverity: showSeverity,
+                            notice: notices[ordered[index].id] ?? '',
+                            // FB Changed (20261230): pass the point or view
+                            // scope and the optional map action.
+                            scopeLabel: scopeById[ordered[index].id] ?? '',
+                            // FB Changed (20261230): pass the distance text.
+                            // This line is new.
+                            distanceLabel:
+                                distanceById[ordered[index].id] ?? '',
+                            onShowOnMap: onShowOnMap == null
+                                ? null
+                                : () => onShowOnMap!(ordered[index]),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -841,6 +1028,13 @@ class AlertDetailDialog extends StatelessWidget {
     // FB Changed (20261228): optional loading or failure note of a full alert
     // request, shown above the alert row. This line is new.
     this.notice = '',
+    // FB Changed (20261230): true when the alert has ended, so the dialog keeps
+    // its last known title and issue time with an ended banner. This parameter
+    // is new.
+    this.ended = false,
+    // FB Changed (20261230): optional scope line that says if the alert is at
+    // the point or in the radar view. This parameter is new.
+    this.scopeText = '',
   });
 
   final WeatherAlert alert;
@@ -850,6 +1044,10 @@ class AlertDetailDialog extends StatelessWidget {
   // FB Changed (20261228): the loading or failure note, empty when none. This
   // field is new.
   final String notice;
+  // FB Changed (20261230): true when the alert has ended. This field is new.
+  final bool ended;
+  // FB Changed (20261230): optional scope line. This field is new.
+  final String scopeText;
 
   @override
   Widget build(BuildContext context) {
@@ -909,6 +1107,10 @@ class AlertDetailDialog extends StatelessWidget {
       closeKey: const Key('alert-detail-close'),
       accent: accent,
       title: 'Alert details',
+      // FB Changed (20261230): the details dialog now shows an optional scope
+      // line above the row. The old child block is kept, commented, for
+      // history.
+      /*
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
         // FB Changed (20261226): pass the location label to the row.
@@ -923,6 +1125,45 @@ class AlertDetailDialog extends StatelessWidget {
           // FB Changed (20261228): pass the loading or failure note of a full
           // alert request to the row. This line is new.
           notice: notice,
+          // FB Changed (20261230): pass the ended state to the row. This line
+          // is new.
+          ended: ended,
+        ),
+      ),
+      */
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            if (scopeText.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+                child: Text(
+                  scopeText,
+                  key: const Key('alert-detail-scope'),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white.withValues(alpha: 0.82),
+                  ),
+                ),
+              ),
+            // FB Changed (20261226): pass the location label to the row.
+            _AlertListRow(
+              alert: alert,
+              hour12: hour12,
+              locationLabel: locationLabel,
+              // FB Changed (20261228): the details dialog shows the severity
+              // line; the compact alert list rows keep the default false.
+              showSeverity: true,
+              // FB Changed (20261228): pass the loading or failure note of a
+              // full alert request to the row.
+              notice: notice,
+              // FB Changed (20261230): pass the ended state to the row.
+              ended: ended,
+            ),
+          ],
         ),
       ),
     );
@@ -949,6 +1190,16 @@ class _AlertListRow extends StatelessWidget {
     // FB Changed (20261228): optional loading or failure note, empty for the
     // alert list rows. This line is new.
     this.notice = '',
+    // FB Changed (20261230): true when the row shows a just-ended alert in the
+    // details dialog. This parameter is new.
+    this.ended = false,
+    // FB Changed (20261230): optional point or radar view scope label, and an
+    // optional Show on map action. These parameters are new.
+    this.scopeLabel = '',
+    // FB Changed (20261230): optional distance text under the scope label.
+    // This parameter is new.
+    this.distanceLabel = '',
+    this.onShowOnMap,
   });
 
   final WeatherAlert alert;
@@ -961,6 +1212,15 @@ class _AlertListRow extends StatelessWidget {
   // FB Changed (20261228): the loading or failure note, empty when none. This
   // field is new.
   final String notice;
+  // FB Changed (20261230): true when the alert has ended. This field is new.
+  final bool ended;
+  // FB Changed (20261230): point or radar view scope label for this row, and
+  // the optional Show on map action. These fields are new.
+  final String scopeLabel;
+  // FB Changed (20261230): distance text under the scope label. This field is
+  // new.
+  final String distanceLabel;
+  final VoidCallback? onShowOnMap;
 
   @override
   Widget build(BuildContext context) {
@@ -995,6 +1255,9 @@ class _AlertListRow extends StatelessWidget {
     final description = alertParagraphText(alert.description);
     final instruction = alertParagraphText(alert.instruction);
     final ends = alert.ends;
+    // FB Changed (20261230): show how much time is left beside the end time.
+    // This line is new.
+    final timeLeft = alertTimeLeftLabel(alert, DateTime.now().toUtc());
     // FB Changed (20261222): the meta line names the NWS office when the feed
     // sends one, for example "NWS State College PA", and keeps the source
     // otherwise. The old source line is kept, commented, for history.
@@ -1006,6 +1269,8 @@ class _AlertListRow extends StatelessWidget {
       // alert.source,
       sourceLabel,
       if (ends != null) 'ends ${clock(ends, hour12: hour12)}',
+      // FB Changed (20261230): time left joins the meta line. This line is new.
+      if (timeLeft.isNotEmpty) timeLeft,
     ].join(' · ');
     final url = alert.url;
     // FB Changed (20261222): the row no longer opens the browser from a tap
@@ -1036,6 +1301,33 @@ class _AlertListRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
+                  // FB Changed (20261230): show an ended banner while the last
+                  // known title and issue time stay below. These lines are new.
+                  if (ended) ...<Widget>[
+                    Container(
+                      key: const Key('alert-detail-ended'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.28),
+                        ),
+                      ),
+                      child: Text(
+                        'This alert has ended. Last known details are below.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white.withValues(alpha: 0.85),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   // FB Changed (20261228): show the loading or failure note of
                   // a full alert request above the alert details. These lines
                   // are new.
@@ -1102,6 +1394,35 @@ class _AlertListRow extends StatelessWidget {
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                         color: Colors.white.withValues(alpha: 0.78),
+                      ),
+                    ),
+                  ],
+                  // FB Changed (20261230): say if this alert is at the set point
+                  // or in the radar view. These lines are new.
+                  if (scopeLabel.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 2),
+                    Text(
+                      scopeLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white.withValues(alpha: 0.78),
+                      ),
+                    ),
+                  ],
+                  // FB Changed (20261230): show the distance text from the set
+                  // point when the radar list gives one. These lines are new.
+                  if (distanceLabel.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 1),
+                    Text(
+                      distanceLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: Colors.white.withValues(alpha: 0.65),
                       ),
                     ),
                   ],
@@ -1181,6 +1502,34 @@ class _AlertListRow extends StatelessWidget {
                           foregroundColor: colour,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 6,
+                            vertical: 2,
+                          ),
+                          minimumSize: const Size(0, 30),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          textStyle: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  // FB Changed (20261230): link the list row to the map. The
+                  // radar list passes this action; other lists keep it null.
+                  // These lines are new.
+                  if (onShowOnMap != null) ...<Widget>[
+                    const SizedBox(height: 4),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        key: Key('alert-show-on-map-${alert.id}'),
+                        onPressed: onShowOnMap,
+                        icon: const Icon(Icons.map_outlined, size: 14),
+                        label: const Text('Show on map'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: colour,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
                             vertical: 2,
                           ),
                           minimumSize: const Size(0, 30),

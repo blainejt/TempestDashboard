@@ -58,11 +58,19 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // 'Settings, About and What\'s new. What\'s new opens a dialog with the '
         // 'changes in every version, newest first, and it also opens by itself on '
         // 'the first start of a new version.',
+        // FB Changed (20261230): the menu now lists Check for updates after
+        // Layout editor. The old lines are kept, commented, for history.
+        // 'The menu button in the top bar has three lines and opens a menu with '
+        // 'Settings, Layout editor, What\'s new and About. About is last. '
+        // 'What\'s new opens a dialog with the changes in every version, newest '
+        // 'first, and it also opens by itself on the first start of a new '
+        // 'version.',
         'The menu button in the top bar has three lines and opens a menu with '
-        'Settings, Layout editor, What\'s new and About. About is last. '
-        'What\'s new opens a dialog with the changes in every version, newest '
-        'first, and it also opens by itself on the first start of a new '
-        'version.',
+        'Settings, Layout editor, Check for updates, What\'s new and About. '
+        'About is last. Check for updates runs an update check now, like the '
+        'button in Settings. What\'s new opens a dialog with the changes in '
+        'every version, newest first, and it also opens by itself on the first '
+        'start of a new version.',
   ),
   // FB Changed (20261221): help for the report block and the report window.
   'report': HelpTopic(
@@ -91,9 +99,16 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'fills the window as a Bug; you can edit all of it. The app keeps at '
         'most 20 saved reports and removes the oldest. Nothing is sent until '
         'you press Open GitHub issue and submit the issue on GitHub.\n\n'
+        // FB Changed (20261230): the report help now names the masked Data
+        // status summary saved with an error report. The old lines are kept,
+        // commented, for history.
+        // 'If the browser does not open, the window shows a message and you can '
+        // 'press Copy report. If the web link is too long, the app opens the '
+        // 'new issue page, copies the report and asks you to paste it.',
         'If the browser does not open, the window shows a message and you can '
         'press Copy report. If the web link is too long, the app opens the '
-        'new issue page, copies the report and asks you to paste it.',
+        'new issue page, copies the report and asks you to paste it.\n\n'
+        'A saved error report also holds the masked Data status summary.',
   ),
   'station': HelpTopic(
     title: 'Weather stations',
@@ -520,9 +535,20 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // FB Changed (20261228): the health help now says that a press on a
         // footer item or the status icon opens the Data status dialog. These
         // lines are new.
+        // FB Changed (20261230): the help now names the retry, reconnect,
+        // settings and copy actions and the retry lines. The old lines are kept,
+        // commented, for history.
+        // 'Press the data status icon or a source in the footer to open the '
+        // 'Data status dialog. It shows each error, stale or no data cause, '
+        // 'with the last good data time.',
         'Press the data status icon or a source in the footer to open the '
         'Data status dialog. It shows each error, stale or no data cause, '
-        'with the last good data time.',
+        'with the last good data time.\n\n'
+        'A failed or paused source has a Retry now button. The live station '
+        'link has Reconnect. A token or key error has Open Settings. The '
+        'dialog shows Retry in progress..., Next retry at: the next retry '
+        'time, and Last retry: the result of the last retry. Copy status '
+        'copies the status and the end of the log with private values masked.',
   ),
   'configfolder': HelpTopic(
     title: 'Config folder',
@@ -1412,12 +1438,41 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // 'note when the alert areas are old, failed to load or paused. Press '
         // 'an alert area for this location on the map to open that alert\'s '
         // 'details in the tile or the large view.',
+        // FB Changed (20261230): the help now names the radar view and set
+        // point counts, the alert list scope, distance and map actions, the
+        // point markers and outline patterns. The old lines are kept,
+        // commented, for history.
+        // 'The Watches and advisories switch sets the watch, advisory and '
+        // 'long-duration hazard areas. The Alert overlay opacity slider sets '
+        // 'how solid the areas look. The tile and the large view show a short '
+        // 'note when the alert areas are old, failed to load or paused. Press '
+        // 'any alert area drawn on the map to open that alert\'s details in '
+        // 'the tile or the large view.',
         'The Watches and advisories switch sets the watch, advisory and '
         'long-duration hazard areas. The Alert overlay opacity slider sets '
         'how solid the areas look. The tile and the large view show a short '
         'note when the alert areas are old, failed to load or paused. Press '
         'any alert area drawn on the map to open that alert\'s details in '
-        'the tile or the large view.',
+        'the tile or the large view.\n\n'
+        // FB Changed (20261230): the badge opens the alert details for one
+        // alert or the alert list for more than one. The old lines are kept,
+        // commented, for history.
+        // 'The alert badge shows the number of alerts in the radar view and at '
+        // 'the set point. Press the badge to open the alert list. The list '
+        // 'groups alerts by kind, says if each alert is at the set point or in '
+        'The alert badge shows the number of alerts in the radar view and at '
+        'the set point. Press the badge to open the alert details when one '
+        'alert is shown, or the alert list when more than one alert is shown. '
+        'The list groups alerts by kind, says if each alert is at the set point or in '
+        'the radar view, and shows the distance from the set point for an '
+        'alert that is away from it. Show on map closes the list and marks '
+        'the alert on the radar; Clear highlight removes the mark. An alert '
+        'with no map area is marked at the set point. If alert areas overlap '
+        'where you press, a short list lets you pick the alert.\n\n'
+        'Warning outlines are solid, watch outlines are dashed, and advisory, '
+        'statement and other outlines are short dashes, so the lines do not '
+        'depend on color alone. A short legend on the radar names the line '
+        'patterns.',
   ),
   'tile_satellite': HelpTopic(
     title: 'Satellite tile',

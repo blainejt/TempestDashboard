@@ -1178,6 +1178,29 @@ void main() {
     expect(live.liveSocketAttempt, 0);
     expect(live.liveSocketNextRetry, isNull);
     expect(live.liveSocketLastLive, lastLive);
+    // FB Changed (20261230): rapid wind and strike frames move the last live
+    // time forward too. These lines are new.
+    final windLive = lastLive.add(const Duration(seconds: 30));
+    sockets.single.lastLiveForTest = windLive;
+    sockets.single.onRapidWind(
+      101,
+      RapidWind(time: windLive, speed: 3.5, direction: 180),
+    );
+    expect(
+      controller.health.items
+          .firstWhere((entry) => entry.id == runtime.dataHealthId)
+          .liveSocketLastLive,
+      windLive,
+    );
+    final strikeLive = windLive.add(const Duration(seconds: 20));
+    sockets.single.lastLiveForTest = strikeLive;
+    sockets.single.onStrike(101, Strike(time: strikeLive, distanceKm: 12));
+    expect(
+      controller.health.items
+          .firstWhere((entry) => entry.id == runtime.dataHealthId)
+          .liveSocketLastLive,
+      strikeLive,
+    );
   });
 
   // FB Changed (20261228): the old single station socket follows the same Data
@@ -1274,6 +1297,7 @@ void main() {
     );
     expect(keptError.state, HealthState.error);
     expect(keptError.message, 'Could not read the station list');
+
   });
 
   // FB Changed (20261228): a socket error frame in the nested status shape

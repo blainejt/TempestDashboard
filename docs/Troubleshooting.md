@@ -73,6 +73,9 @@ Open Settings and look at **Source health**. Each source shows its state and a s
 <!-- FB Changed (20261223): added the data status icon note for the alert ticker. -->
 When the alert ticker is on, a data status icon at the left of the ticker shows green when data is current, amber when data is stale and red when a source, the internet connection or the Tempest station has an error.
 
+<!-- FB Changed (20261230): added the Data status dialog and retry help. -->
+Press the data status icon or a source in the footer to open **Data status**. It shows the cause of each error, stale or no data state, with the last good time. **Retry now** retries a failed or paused source, **Reconnect** retries the live station link and **Open Settings** opens Settings for a token or key error. The row shows retry progress, the next retry time and the last retry result. Copy status copies the status and the end of the log with private values masked.
+
 ## Start over
 
 <!-- FB Changed (20261223): the start-over steps now mention the userdata folder and adding a latitude and longitude. The old line is kept, commented, for history. -->

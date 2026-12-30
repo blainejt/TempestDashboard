@@ -93,6 +93,11 @@ Future<void> main() async {
     // from this point on. An error before the folders exist is only logged.
     AppReports.instance.attach(paths);
     final controller = AppController(paths: paths, bundle: rootBundle);
+    // FB Changed (20261230): saved error reports include the same masked Data
+    // status summary as the Copy status action. These lines are new.
+    AppReports.instance.setDataStatusSummary(
+      controller.health.dataStatusReportText,
+    );
     await controller.bootstrap();
     // FB Changed (20261220): the saved profile picks full screen or windowed
     // start. The old call is kept, commented, for history.
