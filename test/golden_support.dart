@@ -52,8 +52,21 @@ class TempestGoldenFileComparator extends LocalFileComparator {
 
 // FB Changed (20261226): use the tolerant comparator for one test file and
 // restore the previous comparator when the test ends.
-void useTempestGoldenComparator(Uri testFile) {
+// FB Changed (20261231): a test file can ask for a larger pixel tolerance when
+// a text heavy tile renders a few percent differently on Windows and Linux.
+// The old signature line is kept, commented, for history.
+// void useTempestGoldenComparator(Uri testFile) {
+void useTempestGoldenComparator(
+  Uri testFile, {
+  double maxDiffPercent = tempestGoldenMaxDiffPercent,
+}) {
   final GoldenFileComparator previous = goldenFileComparator;
-  goldenFileComparator = TempestGoldenFileComparator(testFile);
+  // FB Changed (20261231): pass the tolerance through to the comparator. The
+  // old line is kept, commented, for history.
+  // goldenFileComparator = TempestGoldenFileComparator(testFile);
+  goldenFileComparator = TempestGoldenFileComparator(
+    testFile,
+    maxDiffPercent: maxDiffPercent,
+  );
   addTearDown(() => goldenFileComparator = previous);
 }
