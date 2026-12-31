@@ -82,6 +82,9 @@
 # FB Changed (20261230): the image installs Tempest Dashboard 0.8.7 now. The
 # old line is kept, commented, for history.
 # Dashboard 0.8.7 and WeatherFlow PiConsole with the official PiConsole
+# FB Changed (20261231): the image installs Tempest Dashboard 0.8.8 now. The
+# old line is kept, commented, for history.
+# Dashboard 0.8.8 and WeatherFlow PiConsole with the official PiConsole
 # installer, adds desktop icons and a first-boot guide, and adds the helper
 # that keeps /home/pi valid after the Pi OS wizard renames the first user.
 #
@@ -169,7 +172,9 @@ apt-get install -y --no-install-recommends \
 # echo "== 2. Tempest Dashboard 0.8.5 =="
 # FB Changed (20261230): the release folder is 0.8.7 now. The old line is kept, commented, for history.
 # echo "== 2. Tempest Dashboard 0.8.6 =="
-echo "== 2. Tempest Dashboard 0.8.7 =="
+# FB Changed (20261231): the release folder is 0.8.8 now. The old line is kept, commented, for history.
+# echo "== 2. Tempest Dashboard 0.8.7 =="
+echo "== 2. Tempest Dashboard 0.8.8 =="
 tar -xzf "${SETUP}/tempest-dashboard.tar.gz" -C "${IMGHOME}"
 rm -rf "${IMGHOME}/tempest-dashboard"
 # mv "${IMGHOME}/tempest-dashboard-0.0.4-linux-arm64" "${IMGHOME}/tempest-dashboard"
@@ -211,7 +216,9 @@ rm -rf "${IMGHOME}/tempest-dashboard"
 # mv "${IMGHOME}/tempest-dashboard-0.8.5-linux-arm64" "${IMGHOME}/tempest-dashboard"
 # FB Changed (20261230): the release folder is 0.8.7 now. The old line is kept, commented, for history.
 # mv "${IMGHOME}/tempest-dashboard-0.8.6-linux-arm64" "${IMGHOME}/tempest-dashboard"
-mv "${IMGHOME}/tempest-dashboard-0.8.7-linux-arm64" "${IMGHOME}/tempest-dashboard"
+# FB Changed (20261231): the release folder is 0.8.8 now. The old line is kept, commented, for history.
+# mv "${IMGHOME}/tempest-dashboard-0.8.7-linux-arm64" "${IMGHOME}/tempest-dashboard"
+mv "${IMGHOME}/tempest-dashboard-0.8.8-linux-arm64" "${IMGHOME}/tempest-dashboard"
 chown -R "${IMGUSER}:${IMGUSER}" "${IMGHOME}/tempest-dashboard"
 chmod 755 "${IMGHOME}/tempest-dashboard/tempest_dashboard"
 
@@ -378,7 +385,9 @@ PICONSOLE_VERSION="$(git -c safe.directory="${IMGHOME}/wfpiconsole" -C "${IMGHOM
 	# echo "tempest_dashboard=0.8.5"
 	# FB Changed (20261230): record the 0.8.7 version now. The old line is kept, commented, for history.
 	# echo "tempest_dashboard=0.8.6"
-	echo "tempest_dashboard=0.8.7"
+	# FB Changed (20261231): record the 0.8.8 version now. The old line is kept, commented, for history.
+	# echo "tempest_dashboard=0.8.7"
+	echo "tempest_dashboard=0.8.8"
 	echo "wfpiconsole=${PICONSOLE_VERSION}"
 	echo "base=${VERSION_CODENAME}"
 } > /etc/tempest-console-image
