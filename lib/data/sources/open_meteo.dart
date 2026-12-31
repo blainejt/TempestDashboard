@@ -222,6 +222,59 @@ String openMeteoPrecipitationType({
   return 'None';
 }
 
+/// FB Changed (20261231): maps the WMO weather code to the sky icon name used
+/// by the Open-Meteo forecast tile. Clear and mainly clear days use the clear
+/// look, partly cloudy and overcast days use the cloudy look, fog uses the
+/// cloudy look, drizzle and rain use the rain look, snow uses the snow look,
+/// and thunderstorms use the rain look. A missing or unknown code uses the
+/// unknown look. This helper is new.
+String openMeteoWeatherIcon(int? code) {
+  switch (code) {
+    case 0:
+    case 1:
+      return 'clear-day';
+    case 2:
+      return 'partly-cloudy-day';
+    case 3:
+      return 'cloudy';
+    case 45:
+    case 48:
+      return 'fog';
+    case 51:
+    case 53:
+    case 55:
+      return 'drizzle';
+    case 56:
+    case 57:
+      return 'freezing-rain';
+    case 61:
+    case 63:
+    case 65:
+    case 66:
+    case 67:
+      return 'rain';
+    case 71:
+    case 73:
+    case 75:
+    case 77:
+      return 'snow';
+    case 80:
+    case 81:
+    case 82:
+      return 'rain-showers';
+    case 85:
+    case 86:
+      return 'snow-showers';
+    case 95:
+    case 96:
+    case 97:
+    case 99:
+      return 'thunderstorm';
+    default:
+      return 'unknown';
+  }
+}
+
 /// FB Changed (20261228): reads the Open-Meteo daily forecast for one point.
 /// The client is read-only and never throws to the caller without a short
 /// Open-MeteoException, except for an HTTP 429 RateLimited pause.

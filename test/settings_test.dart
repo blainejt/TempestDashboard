@@ -9,6 +9,9 @@ import 'dart:io';
 // FB Changed (20261214): the controller test needs the asset bundle.
 // FB Changed (20261221): the Settings scroll bar test needs Material widgets
 // and the app controller provider. The old imports stay below, unchanged.
+// FB Changed (20261231): the Window size submenu platform test switches the
+// target platform, then resets it. This import line is new.
+import 'package:flutter/foundation.dart';
 // The SDK marks the material import path; the widgets still build.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -38,6 +41,9 @@ import 'package:tempest_dashboard/core/saved_location.dart';
 import 'package:tempest_dashboard/core/weather_station_source.dart';
 // import 'package:tempest_console/core/time_format.dart';
 import 'package:tempest_dashboard/core/time_format.dart';
+// FB Changed (20261230): the Pi window controls test calls the window mode
+// helper. This import line is new.
+import 'package:tempest_dashboard/core/window_mode.dart';
 // FB Changed (20261221): the size list test also checks the time help text.
 import 'package:tempest_dashboard/ui/help/help_topics.dart';
 // FB Changed (20261214): the pressure unit and the tile unit options.
@@ -312,6 +318,56 @@ void main() {
     expect(saved['fullScreen'], isTrue);
     final loaded = await Profile.load(file);
     expect(loaded.fullScreen, isTrue);
+  });
+
+  // FB Changed (20261230): the desktop window is kept resizable and maximizable,
+  // so the Raspberry Pi window manager shows the maximize control and edge
+  // resize handles. This test is new.
+  test('the desktop window stays resizable and maximizable', () async {
+    const channel = MethodChannel('window_manager');
+    final calls = <String, Object?>{};
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls[call.method] = call.arguments;
+      return true;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+    // FB Changed (20261231): WindowMode uses defaultTargetPlatform now, so this
+    // test acts as a desktop host and resets the platform after. These lines
+    // are new.
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+    });
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    await WindowMode.ensureWindowControls();
+    expect((calls['setResizable'] as Map)['isResizable'], isTrue);
+    expect((calls['setMaximizable'] as Map)['isMaximizable'], isTrue);
+    // FB Changed (20261231): the Window size submenu calls minimize and the
+    // separate maximize and restore calls. These lines are new.
+    expect(await WindowMode.minimize(), isTrue);
+    expect(calls.containsKey('minimize'), isTrue);
+    expect(await WindowMode.setMaximized(true), isTrue);
+    expect(calls.containsKey('maximize'), isTrue);
+    expect(await WindowMode.setMaximized(false), isTrue);
+    expect(calls.containsKey('unmaximize'), isTrue);
+  });
+
+  // FB Changed (20261231): the Window size submenu shows on Linux and the
+  // Raspberry Pi, and not on Windows where the caption has the controls.
+  // Android has one mode, so it shows no submenu. This test is new.
+  test('the Window size submenu shows only on Linux desktop', () {
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+    });
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    expect(WindowMode.showsWindowSizeMenu, isFalse);
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    expect(WindowMode.showsWindowSizeMenu, isFalse);
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    expect(WindowMode.showsWindowSizeMenu, isTrue);
   });
 
   // FB Changed (20261220): the scroll bar choice is saved by the controller

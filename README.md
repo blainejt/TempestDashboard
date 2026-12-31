@@ -61,7 +61,10 @@ The current version is **0.8.5**. The top bar shows it as `v0.8.5 Beta`.
 <!-- FB Changed (20261230): the current version is 0.8.7 now. The old line is kept, commented, for history.
 The current version is **0.8.6**. The top bar shows it as `v0.8.6 Beta`.
 -->
+<!-- FB Changed (20261231): the current version is 0.8.8 now. The old line is kept, commented, for history.
 The current version is **0.8.7**. The top bar shows it as `v0.8.7 Beta`.
+-->
+The current version is **0.8.8**. The top bar shows it as `v0.8.8 Beta`.
 
 The user guide with screenshots is at [tempestdashboard.thenerdgroup.net](https://tempestdashboard.thenerdgroup.net/).
 
@@ -212,12 +215,20 @@ the file for your platform:
 | Raspberry Pi | `tempest-dashboard-0.8.6-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
 | Android | `tempest-dashboard-0.8.6-android.apk` | Android 7.0 (API level 24) or newer |
 -->
+<!-- FB Changed (20261231): the release file names are 0.8.8 now. The old table is kept, commented, for history.
 | Platform | File | Runs on |
 | --- | --- | --- |
 | Windows | `tempest-dashboard-0.8.7-windows-x64.zip` | Windows 10 or 11, 64-bit |
 | Linux PC | `tempest-dashboard-0.8.7-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
 | Raspberry Pi | `tempest-dashboard-0.8.7-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
 | Android | `tempest-dashboard-0.8.7-android.apk` | Android 7.0 (API level 24) or newer |
+-->
+| Platform | File | Runs on |
+| --- | --- | --- |
+| Windows | `tempest-dashboard-0.8.8-windows-x64.zip` | Windows 10 or 11, 64-bit |
+| Linux PC | `tempest-dashboard-0.8.8-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
+| Raspberry Pi | `tempest-dashboard-0.8.8-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
+| Android | `tempest-dashboard-0.8.8-android.apk` | Android 7.0 (API level 24) or newer |
 
 The release file names hold the version number. A newer release has its own
 version in the file names.
@@ -274,7 +285,10 @@ version in the file names.
 <!-- FB Changed (20261230): the Windows file name is 0.8.7 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.8.6-windows-x64.zip`.
 -->
+<!-- FB Changed (20261231): the Windows file name is 0.8.8 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.8.7-windows-x64.zip`.
+-->
+1. Download `tempest-dashboard-0.8.8-windows-x64.zip`.
 2. Unpack the zip. Keep the whole folder together. It holds
    `tempest_dashboard.exe`, the `.dll` files and the `data` folder.
 3. Run `tempest_dashboard.exe`.
@@ -475,6 +489,7 @@ it also runs on a PC without the Visual C++ Redistributable.
    ./tempest_dashboard
    ```
 -->
+<!-- FB Changed (20261231): the Linux PC file names are 0.8.8 now. The old lines and code lines are kept, commented, for history.
 1. Download `tempest-dashboard-0.8.7-linux-x64.tar.gz`.
 2. Install the system libraries (Ubuntu and Debian):
 
@@ -487,6 +502,21 @@ it also runs on a PC without the Visual C++ Redistributable.
    ```sh
    tar -xzf tempest-dashboard-0.8.7-linux-x64.tar.gz
    cd tempest-dashboard-0.8.7-linux-x64
+   ./tempest_dashboard
+   ```
+-->
+1. Download `tempest-dashboard-0.8.8-linux-x64.tar.gz`.
+2. Install the system libraries (Ubuntu and Debian):
+
+   ```sh
+   sudo apt-get install libgtk-3-0 libblkid1 liblzma5
+   ```
+
+3. Unpack the file and start the app:
+
+   ```sh
+   tar -xzf tempest-dashboard-0.8.8-linux-x64.tar.gz
+   cd tempest-dashboard-0.8.8-linux-x64
    ./tempest_dashboard
    ```
 
@@ -695,6 +725,7 @@ ways. See [image/README.md](image/README.md) for the full steps.
    ./tempest_dashboard
    ```
 -->
+<!-- FB Changed (20261231): the Raspberry Pi file names are 0.8.8 now. The old lines and code lines are kept, commented, for history.
 1. Download `tempest-dashboard-0.8.7-linux-arm64.tar.gz`.
 2. Install the system libraries and start the app the same way as on Linux:
 
@@ -702,6 +733,16 @@ ways. See [image/README.md](image/README.md) for the full steps.
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
    tar -xzf tempest-dashboard-0.8.7-linux-arm64.tar.gz
    cd tempest-dashboard-0.8.7-linux-arm64
+   ./tempest_dashboard
+   ```
+-->
+1. Download `tempest-dashboard-0.8.8-linux-arm64.tar.gz`.
+2. Install the system libraries and start the app the same way as on Linux:
+
+   ```sh
+   sudo apt-get install libgtk-3-0 libblkid1 liblzma5
+   tar -xzf tempest-dashboard-0.8.8-linux-arm64.tar.gz
+   cd tempest-dashboard-0.8.8-linux-arm64
    ./tempest_dashboard
    ```
 
@@ -767,7 +808,11 @@ ways. See [image/README.md](image/README.md) for the full steps.
 1. Download `tempest-dashboard-0.8.6-android.apk` on the phone, or copy the
    file to the phone.
 -->
+<!-- FB Changed (20261231): the Android file name is 0.8.8 now. The old lines are kept, commented, for history.
 1. Download `tempest-dashboard-0.8.7-android.apk` on the phone, or copy the
+   file to the phone.
+-->
+1. Download `tempest-dashboard-0.8.8-android.apk` on the phone, or copy the
    file to the phone.
 2. Open the file. If Android asks, allow this app or browser to install apps.
 3. Open **Tempest Dashboard**.
@@ -804,6 +849,7 @@ touch screens. It switches the dashboard page scroll bar between the normal
 dynamic bar and a wide bar that always stays visible beside the tiles. Next to
 it, when a newer release exists, is **Click to update**.
 -->
+<!-- FB Changed (20261230): the menu now lists Layout editor, Check for updates, What's new, About and Exit last, and a normal Pi window can be resized and maximized. The old paragraph is kept, commented, for history.
 The top bar holds the app icon, the station name, buttons for each page, a
 title line with the date and the clock with seconds, the version, an **Edit
 layout** button and a **menu** button with three lines. The menu button opens
@@ -816,6 +862,58 @@ bar button, with a large tap target for touch screens. It switches the
 dashboard page scroll bar between the normal dynamic bar and a wide bar that
 always stays visible beside the tiles. Next to it, when a newer release
 exists, is **Click to update**.
+-->
+<!-- FB Changed (20261230): a normal desktop window now has Maximize window or Restore window above Exit. The old paragraph is kept, commented, for history.
+The top bar holds the app icon, the station name, buttons for each page, a
+title line with the date and the clock with seconds, the version, an **Edit
+layout** button and a **menu** button with three lines. The menu button opens
+a menu with **Settings**, **Layout editor**, **Check for updates**, **What's
+new**, **About** and **Exit**. **Exit** is last and closes the app. On Windows
+and Linux it also has a full screen button that switches between a normal
+window and full screen. A normal window can be resized and maximized,
+including on the Raspberry Pi. Until a station is saved, the top bar shows the
+app name. The strip at the bottom of the screen starts with the data age on
+the far left, before the update times of every data source. At the bottom
+right corner is the scroll bar button, with a large tap target for touch
+screens. It switches the dashboard page scroll bar between the normal dynamic
+bar and a wide bar that always stays visible beside the tiles. Next to it,
+when a newer release exists, is **Click to update**.
+-->
+<!-- FB Changed (20261231): the window options moved into a Window size submenu on Linux and the Raspberry Pi; Windows keeps them in the window caption, and all desktop windows can be resized. The old paragraph is kept, commented, for history.
+The top bar holds the app icon, the station name, buttons for each page, a
+title line with the date and the clock with seconds, the version, an **Edit
+layout** button and a **menu** button with three lines. The menu button opens
+a menu with **Settings**, **Layout editor**, **Check for updates**, **What's
+new**, **About** and **Exit**. **Exit** is last and closes the app. On Windows
+and Linux it also has a full screen button that switches between a normal
+window and full screen. In a normal window on Windows and Linux, the menu
+also has **Maximize window**, or **Restore window** when the window is
+maximized, above **Exit**. A normal window can be resized and maximized,
+including on the Raspberry Pi. Until a station is saved, the top bar shows the
+app name. The strip at the bottom of the screen starts with the data age on
+the far left, before the update times of every data source. At the bottom
+right corner is the scroll bar button, with a large tap target for touch
+screens. It switches the dashboard page scroll bar between the normal dynamic
+bar and a wide bar that always stays visible beside the tiles. Next to it,
+when a newer release exists, is **Click to update**.
+-->
+The top bar holds the app icon, the station name, buttons for each page, a
+title line with the date and the clock with seconds, the version, an **Edit
+layout** button and a **menu** button with three lines. The menu button opens
+a menu with **Settings**, **Layout editor**, **Check for updates**, **What's
+new**, **About** and **Exit**. **Exit** is last and closes the app. On Windows
+and Linux it also has a full screen button that switches between a normal
+window and full screen. In a normal window on Linux and the Raspberry Pi, the
+menu also has a **Window size** submenu with **Maximize**, **Minimize** and
+**Restore**. Windows has these controls in the window caption, so its menu
+does not repeat them. A normal window can be resized and maximized on
+Windows, Linux and the Raspberry Pi. Until a station is saved, the top bar
+shows the app name. The strip at the bottom of the screen starts with the
+data age on the far left, before the update times of every data source. At
+the bottom right corner is the scroll bar button, with a large tap target
+for touch screens. It switches the dashboard page scroll bar between the
+normal dynamic bar and a wide bar that always stays visible beside the
+tiles. Next to it, when a newer release exists, is **Click to update**.
 
 ### Tiles
 
@@ -1535,16 +1633,16 @@ FB Changed (20261230): the check release tag example is 0.8.6 now. The old bulle
   version.
 -->
 
-<!-- FB Changed (20261229): added the active Checks bullets in one clean list after the history notes, so Markdown renders one list. These lines are new. -->
-- `flutter analyze` checks the Dart code for errors and style problems.
-- `flutter test` runs the unit and widget tests in `test/`.
-- The `test/version_consistency_test.dart` test runs with `flutter test`. It
-  checks the version in all release files and in the tests.
-- The golden image tests in `test/moon_golden_test.dart` and
-  `test/globe_golden_test.dart` compare the drawn Moon phases, the southern
-  hemisphere Moon view, the North Pole globe view and the normal globe with the
-  approved PNG images in `test/goldens/`. After a deliberate visual change,
-  check the new pictures and update them with `flutter test --update-goldens`.
+<!-- FB Changed (20261230): added the shared Markdown guard and release helper bullet notes for the active Checks list. These notes are new.
+The docs Markdown table guard in `tool/markdown_checks.py` also runs with the
+Python tests. The new `tool/bump_version.py` updates all release files for a new
+version, and `tool/sync_branches.py` pulls `main` and `github_pages` from origin
+and returns to the original branch.
+-->
+
+<!-- FB Changed (20261230): the old Python test bullets are kept here, commented,
+for history. One active bullet in the clean list below now owns the Python test
+command and lists all the tools it covers.
 - `python3 -m unittest discover -s tool/tests -v` runs the Python tests for
   `tool/update_pi_release.py` and `tool/update_github_pages.py`. On Windows, use
   `py -3` in place of `python3`.
@@ -1555,6 +1653,39 @@ FB Changed (20261230): the check release tag example is 0.8.6 now. The old bulle
 - The same command also runs the README code block checks and the release
   workflow checks. The workflow checks need PyYAML (`python3 -m pip install
   pyyaml` or `sudo apt-get install python3-yaml` on Linux).
+-->
+<!-- FB Changed (20261230): the old duplicate Python test and helper bullet is
+kept here, commented, for history. The test command is now listed in one bullet
+below; the active bullet in the clean list covers how to run the helpers.
+- The same Python test command also tests the shared docs Markdown table
+  guard (`tool/markdown_checks.py`) and the new release helpers
+  `tool/bump_version.py` and `tool/sync_branches.py`. Use
+  `python3 tool/bump_version.py` with `--version`, `--build` and `--note` to
+  update all release files; add `--skip-check` to skip
+  `test/version_consistency_test.dart`. Run `python3 tool/sync_branches.py` in
+  a clean tree to pull `main` and `github_pages` and return to your branch. On
+  Windows, use `py -3` in place of `python3`.
+-->
+<!-- FB Changed (20261231): the check release tag example is 0.8.8 now. The old bullet is kept, commented, for history.
+- `flutter analyze` checks the Dart code for errors and style problems.
+- `flutter test` runs the unit and widget tests in `test/`.
+- The `test/version_consistency_test.dart` test runs with `flutter test`. It
+  checks the version in all release files and in the tests.
+- The golden image tests in `test/moon_golden_test.dart` and
+  `test/globe_golden_test.dart` compare the drawn Moon phases, the southern
+  hemisphere Moon view, the North Pole globe view and the normal globe with the
+  approved PNG images in `test/goldens/`. After a deliberate visual change,
+  check the new pictures and update them with `flutter test --update-goldens`.
+- `python3 -m unittest discover -s tool/tests -v` runs the Python tests for
+  `tool/update_pi_release.py`, `tool/update_github_pages.py`,
+  `tool/smoke_release.py`, `tool/bump_version.py`, `tool/sync_branches.py` and
+  the shared docs Markdown checks in `tool/markdown_checks.py`, plus the README
+  code block checks and the release workflow checks. The workflow checks need
+  PyYAML (`python3 -m pip install pyyaml` or `sudo apt-get install
+  python3-yaml` on Linux). On Windows, use `py -3` in place of `python3`.
+- The release, SD image and finish-release workflows run
+  `tool/smoke_release.py` after each release, so a bad archive, published
+  file, Pi file or GitHub Pages value fails the workflow run.
 - The `.github/workflows/test.yml` workflow runs the Python tests,
   `flutter analyze` and `flutter test` on every push to `main` and every pull
   request to `main`.
@@ -1569,6 +1700,42 @@ FB Changed (20261230): the check release tag example is 0.8.6 now. The old bulle
   checks the Pi files on `main` and the live GitHub Pages values, so use the
   current release tag. An older tag can fail after `main` moves to a newer
   version.
+-->
+
+<!-- FB Changed (20261229): added the active Checks bullets in one clean list after the history notes, so Markdown renders one list. These lines are new. -->
+- `flutter analyze` checks the Dart code for errors and style problems.
+- `flutter test` runs the unit and widget tests in `test/`.
+- The `test/version_consistency_test.dart` test runs with `flutter test`. It
+  checks the version in all release files and in the tests.
+- The golden image tests in `test/moon_golden_test.dart` and
+  `test/globe_golden_test.dart` compare the drawn Moon phases, the southern
+  hemisphere Moon view, the North Pole globe view and the normal globe with the
+  approved PNG images in `test/goldens/`. After a deliberate visual change,
+  check the new pictures and update them with `flutter test --update-goldens`.
+- `python3 -m unittest discover -s tool/tests -v` runs the Python tests for
+  `tool/update_pi_release.py`, `tool/update_github_pages.py`,
+  `tool/smoke_release.py`, `tool/bump_version.py`, `tool/sync_branches.py` and
+  the shared docs Markdown checks in `tool/markdown_checks.py`, plus the README
+  code block checks and the release workflow checks. The workflow checks need
+  PyYAML (`python3 -m pip install pyyaml` or `sudo apt-get install
+  python3-yaml` on Linux). On Windows, use `py -3` in place of `python3`.
+- The release, SD image and finish-release workflows run
+  `tool/smoke_release.py` after each release, so a bad archive, published
+  file, Pi file or GitHub Pages value fails the workflow run.
+- The `.github/workflows/test.yml` workflow runs the Python tests,
+  `flutter analyze` and `flutter test` on every push to `main` and every pull
+  request to `main`.
+- The golden image tests allow a small pixel difference of up to 1% to reduce
+  small drawing differences between Windows and Linux. A real visual change
+  still fails. They also compare the Moon loading placeholder and the drawn
+  fallback Moon that shows if the bundled picture fails to load.
+- To check the current published release again without changing files, start
+  the **Check release** workflow (`.github/workflows/check-release.yml`) with
+  the published tag, for example `v0.8.8` or `pi-image-release-<date>-0.8.8`.
+  The workflow runs the matching `app-release` or `pi-release` smoke check. It
+  checks the Pi files on `main` and the live GitHub Pages values, so use the
+  current release tag. An older tag can fail after `main` moves to a newer
+  version.
 - With the archives from a release build, run
   `python3 tool/smoke_release.py archives --dist dist --version <version>`.
   The `app-release` and `pi-release` subcommands check a published release and
@@ -1576,6 +1743,11 @@ FB Changed (20261230): the check release tag example is 0.8.6 now. The old bulle
 - Optional network check: `dart run tool/smoke.dart`. It calls real data
   endpoints (GDACS, NHC, NASA GIBS, DWD, EUMETSAT) and prints the result for
   each one. It needs internet access and is not part of the app.
+- Use `python3 tool/bump_version.py` with `--version`, `--build` and `--note`
+  to update all release files. Add `--skip-check` to skip
+  `test/version_consistency_test.dart`. Run `python3 tool/sync_branches.py` in
+  a clean tree to pull `main` and `github_pages` and return to your branch. On
+  Windows, use `py -3` in place of `python3`.
 
 ### Linux and Raspberry Pi
 
@@ -1756,8 +1928,12 @@ The GitHub release title uses the same stage, for example
 The GitHub release title uses the same stage, for example
 **Tempest Dashboard 0.8.6 Beta**.
 -->
+<!-- FB Changed (20261231): the release title example is 0.8.8 now. The old paragraph is kept, commented, for history.
 The GitHub release title uses the same stage, for example
 **Tempest Dashboard 0.8.7 Beta**.
+-->
+The GitHub release title uses the same stage, for example
+**Tempest Dashboard 0.8.8 Beta**.
 
 ## How releases are made
 
@@ -1799,9 +1975,15 @@ To make a release:
    git push origin v0.8.6
    ```
    -->
+   <!-- FB Changed (20261231): the tag example is 0.8.8 now. The old code lines are kept, commented, for history.
    ```sh
    git tag -a v0.8.7 -m "Tempest Dashboard 0.8.7 Beta"
    git push origin v0.8.7
+   ```
+   -->
+   ```sh
+   git tag -a v0.8.8 -m "Tempest Dashboard 0.8.8 Beta"
+   git push origin v0.8.8
    ```
 
 6. GitHub builds four files and creates the release with a title that shows
@@ -1811,7 +1993,10 @@ To make a release:
    <!-- FB Changed (20261230): the release title example is 0.8.7 now. The old line is kept, commented, for history.
    the version and stage, for example **Tempest Dashboard 0.8.6 Beta**.
    -->
+   <!-- FB Changed (20261231): the release title example is 0.8.8 now. The old line is kept, commented, for history.
    the version and stage, for example **Tempest Dashboard 0.8.7 Beta**.
+   -->
+   the version and stage, for example **Tempest Dashboard 0.8.8 Beta**.
 7. After the release job succeeds, the `update-github-pages` job copies `docs/`
    to the `github_pages` branch and updates its release values. It sets the
    current version and stage, the download file names on the site (from the
@@ -1857,9 +2042,15 @@ To make a release:
    git push --force origin v0.8.6
    ```
    -->
+   <!-- FB Changed (20261231): the forced tag example is 0.8.8 now. The old code lines are kept, commented, for history.
    ```sh
    git tag -f -a v0.8.7 -m "Tempest Dashboard 0.8.7 Beta"
    git push --force origin v0.8.7
+   ```
+   -->
+   ```sh
+   git tag -f -a v0.8.8 -m "Tempest Dashboard 0.8.8 Beta"
+   git push --force origin v0.8.8
    ```
 
 10. After each app release and each Pi image release, the workflows run
@@ -2356,11 +2547,18 @@ used again, even after the release is deleted. To fix a released version,
 make a new release with a new tag name, for example `v0.8.6-beta`. The title
 still shows the version and stage: **Tempest Dashboard 0.8.6 Beta**.
 -->
+<!-- FB Changed (20261231): the immutable release tag and title examples are 0.8.8 now. The old paragraph is kept, commented, for history.
 This repository uses immutable releases. After GitHub publishes a release,
 its tag and files cannot be changed. A tag name that had a release cannot be
 used again, even after the release is deleted. To fix a released version,
 make a new release with a new tag name, for example `v0.8.7-beta`. The title
 still shows the version and stage: **Tempest Dashboard 0.8.7 Beta**.
+-->
+This repository uses immutable releases. After GitHub publishes a release,
+its tag and files cannot be changed. A tag name that had a release cannot be
+used again, even after the release is deleted. To fix a released version,
+make a new release with a new tag name, for example `v0.8.8-beta`. The title
+still shows the version and stage: **Tempest Dashboard 0.8.8 Beta**.
 
 The app's update check reads the latest published full release. Mark a
 release as a pre-release on GitHub if the app should not offer it. Keep the
@@ -2474,9 +2672,15 @@ If a post-release job fails after the release is published, start the manual
 release tag, for example `v0.8.6`. You can start it on GitHub under
 **Actions**, **Finish release**, **Run workflow**, or with:
 -->
+<!-- FB Changed (20261231): the finish release tag example is 0.8.8 now. The old paragraph is kept, commented, for history.
 If a post-release job fails after the release is published, start the manual
 **Finish release** workflow (`.github/workflows/finish-release.yml`) with the
 release tag, for example `v0.8.7`. You can start it on GitHub under
+**Actions**, **Finish release**, **Run workflow**, or with:
+-->
+If a post-release job fails after the release is published, start the manual
+**Finish release** workflow (`.github/workflows/finish-release.yml`) with the
+release tag, for example `v0.8.8`. You can start it on GitHub under
 **Actions**, **Finish release**, **Run workflow**, or with:
 
 <!-- FB Changed (20261226): the old code lines are kept, commented, for history:
@@ -2518,8 +2722,13 @@ gh workflow run finish-release.yml --ref main -f tag=v0.8.5
 gh workflow run finish-release.yml --ref main -f tag=v0.8.6
 ```
 -->
+<!-- FB Changed (20261231): the finish release workflow example is 0.8.8 now. The old code lines are kept, commented, for history.
 ```sh
 gh workflow run finish-release.yml --ref main -f tag=v0.8.7
+```
+-->
+```sh
+gh workflow run finish-release.yml --ref main -f tag=v0.8.8
 ```
 
 It checks that `main` still has that release version in `pubspec.yaml` and

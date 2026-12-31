@@ -26,6 +26,11 @@ import shutil
 import subprocess
 import urllib.error
 import urllib.request
+# FB Changed (20261230): the docs sync uses the shared Markdown table check.
+import markdown_checks
+# FB Changed (20261230): the release stage and label rules come from the shared
+# version helper, so tool/bump_version.py uses the same rule.
+import version_rules
 
 # FB Changed (20261223): each release value that is written to release.yml.
 RELEASE_KEYS = ("version", "version_label", "pi_image_tag", "pi_image_date")
@@ -55,9 +60,13 @@ def stage_for(major: int, minor: int) -> str:
 
     FB Changed (20261223): this matches the stage rule in release.yml.
     """
-    if major == 0:
-        return "Alpha" if minor < 5 else "Beta"
-    return ""
+    # FB Changed (20261230): moved the stage rule to tool/version_rules.py so
+    # tool/bump_version.py uses the same rule. The old lines are kept,
+    # commented, for history.
+    # if major == 0:
+    #     return "Alpha" if minor < 5 else "Beta"
+    # return ""
+    return version_rules.stage_for_parts(major, minor)
 
 
 def parse_version_tag(tag: str) -> tuple[str, str]:
@@ -72,8 +81,11 @@ def parse_version_tag(tag: str) -> tuple[str, str]:
     minor = int(match.group(2))
     patch = int(match.group(3))
     version = f"{major}.{minor}.{patch}"
-    stage = stage_for(major, minor)
-    label = f"v{version} {stage}" if stage else f"v{version}"
+    # FB Changed (20261230): use the shared label rule. The old lines are kept,
+    # commented, for history.
+    # stage = stage_for(major, minor)
+    # label = f"v{version} {stage}" if stage else f"v{version}"
+    label = version_rules.version_label(version)
     return version, label
 
 
@@ -288,6 +300,30 @@ PUBSPEC_VERSION_RE = re.compile(
 )
 
 
+# FB Changed (20261230): added this check before the docs copy. A docs table
+# with an HTML comment directly before it shows as plain text on the site, so
+# the publish step stops before it copies a broken help page.
+def validate_docs_markdown(docs_dir: Path) -> None:
+    """Raise UpdateError if a docs Markdown table follows a comment directly."""
+    if not docs_dir.is_dir():
+        raise UpdateError(f"The help folder does not exist: {docs_dir}")
+    docs_root = docs_dir.resolve()
+    problems: list[str] = []
+    try:
+        for path in sorted(docs_root.rglob("*.md")):
+            text = path.read_text(encoding="utf-8")
+            relative = path.relative_to(docs_root).as_posix()
+            for line_number in markdown_checks.comment_before_table_lines(text):
+                problems.append(f"{relative}:{line_number}")
+    except (OSError, UnicodeError) as exc:
+        raise UpdateError(f"Cannot check the help Markdown: {exc}") from exc
+    if problems:
+        raise UpdateError(
+            "Add a blank line between the HTML comment and the table row in: "
+            + ", ".join(problems)
+        )
+
+
 def sync_docs(docs_dir: Path, pages_dir: Path) -> None:
     """Copy docs/ to the pages folder, like rsync -a --delete.
 
@@ -311,6 +347,9 @@ def sync_docs(docs_dir: Path, pages_dir: Path) -> None:
         raise UpdateError(
             "The help folder and the GitHub Pages folder must be separate folders."
         )
+    # FB Changed (20261230): stop before any copy or delete if a docs Markdown
+    # table follows an HTML comment directly.
+    validate_docs_markdown(docs_root)
 
     seed = docs_root / RELEASE_DATA_PATH
     release_file = pages_root / RELEASE_DATA_PATH

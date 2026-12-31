@@ -121,6 +121,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
   // is still running.
   bool _fullScreen = false;
   bool _windowModeBusy = false;
+  // FB Changed (20261230): the current maximized state, so the menu shows
+  // Maximize window or Restore window. This field is new.
+  // FB Changed (20261231): the state now enables Maximize or Restore in the
+  // Window size submenu. This comment is new.
+  bool _maximized = false;
   // FB Changed (20261222): true after the footer X closes the alert ticker in
   // this session. The footer alert button sets it back to false. The saved
   // Show alert ticker switch in Settings is not changed by X.
@@ -136,6 +141,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
       windowManager.addListener(this);
     }
     _loadFullScreen();
+    // FB Changed (20261230): read the maximized state for the window menu
+    // item. This line is new.
+    _loadMaximized();
   }
 
   @override
@@ -151,6 +159,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     final fullScreen = await WindowMode.isFullScreen();
     if (mounted) {
       setState(() => _fullScreen = fullScreen);
+    }
+  }
+
+  // FB Changed (20261230): reads whether the window is maximized, so the menu
+  // shows Maximize window or Restore window. This method is new.
+  // FB Changed (20261231): the state now enables the Window size submenu
+  // items. This comment is new.
+  Future<void> _loadMaximized() async {
+    final maximized = await WindowMode.isMaximized();
+    if (mounted) {
+      setState(() => _maximized = maximized);
     }
   }
 
@@ -191,6 +210,93 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
       if (mounted) {
         setState(() => _windowModeBusy = false);
       }
+    }
+  }
+
+  // FB Changed (20261230): maximizes or restores the normal window from the
+  // menu, so the Pi version can maximize without full screen. A failed change
+  // shows a short message and does not crash. This method is new.
+  /*
+  Future<void> _toggleMaximized() async {
+    final next = !_maximized;
+    final changed = await WindowMode.setMaximized(next);
+    if (!mounted) {
+      return;
+    }
+    if (!changed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('The window size did not change.')),
+      );
+      return;
+    }
+    setState(() => _maximized = next);
+  }
+  */
+
+  // FB Changed (20261231): the Window size submenu has separate Maximize,
+  // Minimize and Restore items now. The old toggle method is kept, commented,
+  // above. A failed change shows a short message and does not crash. These
+  // methods are new.
+  /*
+  Future<void> _maximizeWindow() async {
+    final changed = await WindowMode.setMaximized(true);
+    if (!mounted) {
+      return;
+    }
+    if (!changed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('The window size did not change.')),
+      );
+      return;
+    }
+    setState(() => _maximized = true);
+  }
+
+  Future<void> _restoreWindow() async {
+    final changed = await WindowMode.setMaximized(false);
+    if (!mounted) {
+      return;
+    }
+    if (!changed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('The window size did not change.')),
+      );
+      return;
+    }
+    setState(() => _maximized = false);
+  }
+  */
+
+  // FB Changed (20261231): Maximize and Restore share one helper, so the error
+  // message and the state update live in one place. The old methods are kept,
+  // commented, above. These methods are new.
+  Future<void> _maximizeWindow() => _setMaximized(true);
+
+  Future<void> _restoreWindow() => _setMaximized(false);
+
+  Future<void> _setMaximized(bool maximized) async {
+    final changed = await WindowMode.setMaximized(maximized);
+    if (!mounted) {
+      return;
+    }
+    if (!changed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('The window size did not change.')),
+      );
+      return;
+    }
+    setState(() => _maximized = maximized);
+  }
+
+  Future<void> _minimizeWindow() async {
+    final changed = await WindowMode.minimize();
+    if (!mounted) {
+      return;
+    }
+    if (!changed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('The window did not minimize.')),
+      );
     }
   }
 
@@ -274,6 +380,25 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     _externalFullScreenChange(false);
   }
 
+  // FB Changed (20261230): keep the Maximize window menu label in step when
+  // the window is maximized or restored from another control. These methods
+  // are new.
+  // FB Changed (20261231): the state now keeps the Window size submenu in step
+  // too. This comment is new.
+  @override
+  void onWindowMaximize() {
+    if (mounted && !_maximized) {
+      setState(() => _maximized = true);
+    }
+  }
+
+  @override
+  void onWindowUnmaximize() {
+    if (mounted && _maximized) {
+      setState(() => _maximized = false);
+    }
+  }
+
   // FB Changed (20261220): a window manager key or a desktop shortcut can
   // change the window mode without the top-bar button. Save that mode too, so
   // the next start uses it and the Settings switch shows the same choice. A
@@ -326,6 +451,22 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
         child: Column(
           children: [
             _TopBar(
+              // FB Changed (20261230): the bottom menu Exit item closes the app.
+              // This line is new.
+              onExit: _exitApp,
+              // FB Changed (20261230): the Maximize window menu item needs the
+              // state and callback. These lines are new.
+              maximized: _maximized,
+              // FB Changed (20261231): the Window size submenu has separate
+              // Maximize, Minimize and Restore items. The old callback line is
+              // kept, commented, and the new callbacks are below it.
+              // onMaximize: _toggleMaximized,
+              onMaximize: _maximizeWindow,
+              onRestore: _restoreWindow,
+              onMinimize: _minimizeWindow,
+              // FB Changed (20261230): read the maximized state again when the
+              // menu opens. This line is new.
+              onMenuOpened: _loadMaximized,
               // FB Changed (20261230): the menu Check for updates item runs an
               // update check from the dashboard. This line is new.
               onCheckUpdates: _checkForUpdatesFromMenu,
@@ -441,6 +582,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
         ),
       ),
     );
+  }
+
+  // FB Changed (20261230): closes the app from the Exit item at the bottom of
+  // the menu. A failed close shows a short message and does not crash. This
+  // method is new.
+  Future<void> _exitApp() async {
+    final closed = await WindowMode.exitApp();
+    if (!closed && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('The app could not close.')),
+      );
+    }
   }
 
   void _openSettings() {
@@ -738,6 +891,20 @@ class _TopBar extends StatelessWidget {
     // FB Changed (20261230): the Menu has a Check for updates item. This
     // parameter is new.
     required this.onCheckUpdates,
+    // FB Changed (20261230): the Maximize window menu item needs the state
+    // and callback. These parameters are new.
+    required this.maximized,
+    required this.onMaximize,
+    // FB Changed (20261231): the Window size submenu also has Minimize and
+    // Restore items. These parameters are new.
+    required this.onRestore,
+    required this.onMinimize,
+    // FB Changed (20261230): reads the maximized state again when the menu
+    // opens. This parameter is new.
+    required this.onMenuOpened,
+    // FB Changed (20261230): the bottom Exit menu item closes the app. This
+    // parameter is new.
+    required this.onExit,
     required this.fullScreen,
     required this.onFullScreen,
   });
@@ -756,6 +923,20 @@ class _TopBar extends StatelessWidget {
   // FB Changed (20261230): runs the manual update check from the menu. This
   // field is new.
   final VoidCallback onCheckUpdates;
+  // FB Changed (20261230): true when the normal desktop window is maximized,
+  // and the callback that maximizes or restores it. These fields are new.
+  final bool maximized;
+  final VoidCallback onMaximize;
+  // FB Changed (20261231): the Window size submenu also has Minimize and
+  // Restore actions. These fields are new.
+  final VoidCallback onRestore;
+  final VoidCallback onMinimize;
+  // FB Changed (20261230): refreshes the window state when the menu opens.
+  // This field is new.
+  final VoidCallback onMenuOpened;
+  // FB Changed (20261230): closes the app from the bottom menu item. This
+  // field is new.
+  final VoidCallback onExit;
   // FB Changed (20261217): the newer release shown by the orange dot, and the
   // callback that opens the update dialog. Null update keeps the plain
   // version text.
@@ -1077,148 +1258,335 @@ class _TopBar extends StatelessWidget {
                       //   icon: const Icon(Icons.settings_outlined),
                       //   tooltip: 'Settings',
                       // ),
-                      PopupMenuButton<String>(
-                        key: const Key('top-menu'),
-                        tooltip: 'Menu',
-                        // FB Changed (20261227): the top bar menu button now
-                        // shows a hamburger menu icon with three lines instead
-                        // of a gear. The old icon line is kept, commented, for
-                        // history.
-                        // icon: const Icon(Icons.settings_outlined),
-                        icon: const Icon(Icons.menu),
-                        onSelected: (value) {
-                          switch (value) {
-                            case 'settings':
-                              onSettings();
-                              break;
-                            // FB Changed (20261228): the menu now opens the
-                            // layout editor too. This case is new.
-                            case 'layout':
-                              onLayout();
-                              break;
-                            case 'about':
-                              onAbout();
-                              break;
-                            // FB Changed (20261230): the Menu Check for updates
-                            // item runs an update check. This case is new.
-                            case 'check-updates':
-                              onCheckUpdates();
-                              break;
-                            case 'whats-new':
-                              onWhatsNew();
-                              break;
-                          }
-                        },
-                        // FB Changed (20261228): the menu order is Settings,
-                        // Layout editor, What's new and About last. The old
-                        // list and order are kept, commented, for history.
-                        /*
-                        itemBuilder: (context) => const <PopupMenuEntry<String>>[
-                          PopupMenuItem<String>(
-                            key: Key('top-menu-settings'),
-                            value: 'settings',
-                            child: Row(
-                              children: <Widget>[
-                                Icon(Icons.settings_outlined, size: 18),
-                                SizedBox(width: 10),
-                                Text('Settings'),
-                              ],
+                      // FB Changed (20261231): the window options moved into a
+                      // Window size submenu. Windows keeps these controls in the
+                      // window caption, so the submenu shows only on Linux and
+                      // the Raspberry Pi in a normal window. A full screen kiosk
+                      // keeps only Exit. The old popup menu is kept, commented,
+                      // for history.
+                      // PopupMenuButton<String>(
+                      //   key: const Key('top-menu'),
+                      //   tooltip: 'Menu',
+                      //   // FB Changed (20261230): read the maximized state again
+                      //   // when the menu opens, so the label matches the real
+                      //   // window even if the window manager ignored a request.
+                      //   // This line is new.
+                      //   onOpened: onMenuOpened,
+                      //   // FB Changed (20261227): the top bar menu button now
+                      //   // shows a hamburger menu icon with three lines instead
+                      //   // of a gear. The old icon line is kept, commented, for
+                      //   // history.
+                      //   // icon: const Icon(Icons.settings_outlined),
+                      //   icon: const Icon(Icons.menu),
+                      //   onSelected: (value) {
+                      //     switch (value) {
+                      //       case 'settings':
+                      //         onSettings();
+                      //         break;
+                      //       // FB Changed (20261228): the menu now opens the
+                      //       // layout editor too. This case is new.
+                      //       case 'layout':
+                      //         onLayout();
+                      //         break;
+                      //       case 'about':
+                      //         onAbout();
+                      //         break;
+                      //       // FB Changed (20261230): the Menu Check for updates
+                      //       // item runs an update check. This case is new.
+                      //       case 'check-updates':
+                      //         onCheckUpdates();
+                      //         break;
+                      //       case 'whats-new':
+                      //         onWhatsNew();
+                      //         break;
+                      //       // FB Changed (20261230): the Maximize window or
+                      //       // Restore window item changes the normal window
+                      //       // size. This case is new.
+                      //       case 'maximize':
+                      //         onMaximize();
+                      //         break;
+                      //       // FB Changed (20261230): the bottom Exit item
+                      //       // closes the app. This case is new.
+                      //       case 'exit':
+                      //         onExit();
+                      //         break;
+                      //     }
+                      //   },
+                      //   // FB Changed (20261228): the menu order is Settings,
+                      //   // Layout editor, What's new and About last. The old
+                      //   // list and order are kept, commented, for history.
+                      //   /*
+                      //   itemBuilder: (context) => const <PopupMenuEntry<String>>[
+                      //     PopupMenuItem<String>(
+                      //       key: Key('top-menu-settings'),
+                      //       value: 'settings',
+                      //       child: Row(
+                      //         children: <Widget>[
+                      //           Icon(Icons.settings_outlined, size: 18),
+                      //           SizedBox(width: 10),
+                      //           Text('Settings'),
+                      //         ],
+                      //       ),
+                      //     ),
+                      //     PopupMenuItem<String>(
+                      //       key: Key('top-menu-about'),
+                      //       value: 'about',
+                      //       child: Row(
+                      //         children: <Widget>[
+                      //           Icon(Icons.info_outline, size: 18),
+                      //           SizedBox(width: 10),
+                      //           Text('About'),
+                      //         ],
+                      //       ),
+                      //     ),
+                      //     PopupMenuItem<String>(
+                      //       key: Key('top-menu-whats-new'),
+                      //       value: 'whats-new',
+                      //       child: Row(
+                      //         children: <Widget>[
+                      //           Icon(Icons.new_releases_outlined, size: 18),
+                      //           SizedBox(width: 10),
+                      //           Text("What's new"),
+                      //         ],
+                      //       ),
+                      //     ),
+                      //   ],
+                      //   */
+                      //   // FB Changed (20261230): the item list is not const
+                      //   // now, so Maximize window can hide in full screen.
+                      //   // The old line is kept, commented, for history.
+                      //   // itemBuilder: (context) => const <PopupMenuEntry<String>>[
+                      //   itemBuilder: (context) => <PopupMenuEntry<String>>[
+                      //     PopupMenuItem<String>(
+                      //       key: Key('top-menu-settings'),
+                      //       value: 'settings',
+                      //       child: Row(
+                      //         children: <Widget>[
+                      //           Icon(Icons.settings_outlined, size: 18),
+                      //           SizedBox(width: 10),
+                      //           Text('Settings'),
+                      //         ],
+                      //       ),
+                      //     ),
+                      //     PopupMenuItem<String>(
+                      //       key: Key('top-menu-layout'),
+                      //       value: 'layout',
+                      //       child: Row(
+                      //         children: <Widget>[
+                      //           Icon(
+                      //             Icons.dashboard_customize_outlined,
+                      //             size: 18,
+                      //           ),
+                      //           SizedBox(width: 10),
+                      //           Text('Layout editor'),
+                      //         ],
+                      //       ),
+                      //     ),
+                      //     // FB Changed (20261230): the Menu now lists Check
+                      //     // for updates after Layout editor. This item is new.
+                      //     PopupMenuItem<String>(
+                      //       key: Key('top-menu-check-updates'),
+                      //       value: 'check-updates',
+                      //       child: Row(
+                      //         children: <Widget>[
+                      //           Icon(Icons.refresh, size: 18),
+                      //           SizedBox(width: 10),
+                      //           // FB Changed (20261230): keep the wide menu
+                      //           // label inside a narrow menu. This line is new.
+                      //           Flexible(
+                      //             child: Text(
+                      //               'Check for updates',
+                      //               maxLines: 1,
+                      //               overflow: TextOverflow.ellipsis,
+                      //             ),
+                      //           ),
+                      //         ],
+                      //       ),
+                      //     ),
+                      //     PopupMenuItem<String>(
+                      //       key: Key('top-menu-whats-new'),
+                      //       value: 'whats-new',
+                      //       child: Row(
+                      //         children: <Widget>[
+                      //           Icon(Icons.new_releases_outlined, size: 18),
+                      //           SizedBox(width: 10),
+                      //           Text("What's new"),
+                      //         ],
+                      //       ),
+                      //     ),
+                      //     PopupMenuItem<String>(
+                      //       key: Key('top-menu-about'),
+                      //       value: 'about',
+                      //       child: Row(
+                      //         children: <Widget>[
+                      //           Icon(Icons.info_outline, size: 18),
+                      //           SizedBox(width: 10),
+                      //           Text('About'),
+                      //         ],
+                      //       ),
+                      //     ),
+                      //     // FB Changed (20261230): a normal desktop window
+                      //     // gets Maximize window or Restore window above Exit,
+                      //     // so the Pi window can maximize without full screen.
+                      //     // This item is new.
+                      //     if (!fullScreen && WindowMode.isSupported)
+                      //       PopupMenuItem<String>(
+                      //         key: const Key('top-menu-maximize'),
+                      //         value: 'maximize',
+                      //         child: Row(
+                      //           children: <Widget>[
+                      //             Icon(
+                      //               maximized
+                      //                   ? Icons.crop_square
+                      //                   : Icons.maximize,
+                      //               size: 18,
+                      //             ),
+                      //             SizedBox(width: 10),
+                      //             Text(
+                      //               maximized
+                      //                   ? 'Restore window'
+                      //                   : 'Maximize window',
+                      //             ),
+                      //           ],
+                      //         ),
+                      //       ),
+                      //     // FB Changed (20261230): Exit sits last at the
+                      //     // bottom of the menu and closes the app, so a full
+                      //     // screen kiosk needs no window caption X. This item
+                      //     // is new.
+                      //     PopupMenuItem<String>(
+                      //       key: Key('top-menu-exit'),
+                      //       value: 'exit',
+                      //       child: Row(
+                      //         children: <Widget>[
+                      //           Icon(Icons.exit_to_app, size: 18),
+                      //           SizedBox(width: 10),
+                      //           Text('Exit'),
+                      //         ],
+                      //       ),
+                      //     ),
+                      //   ],
+                      // ),
+                      MenuAnchor(
+                        onOpen: onMenuOpened,
+                        menuChildren: <Widget>[
+                          MenuItemButton(
+                            key: const Key('top-menu-settings'),
+                            onPressed: onSettings,
+                            leadingIcon: const Icon(
+                              Icons.settings_outlined,
+                              size: 18,
                             ),
+                            child: const Text('Settings'),
                           ),
-                          PopupMenuItem<String>(
-                            key: Key('top-menu-about'),
-                            value: 'about',
-                            child: Row(
-                              children: <Widget>[
-                                Icon(Icons.info_outline, size: 18),
-                                SizedBox(width: 10),
-                                Text('About'),
-                              ],
+                          MenuItemButton(
+                            key: const Key('top-menu-layout'),
+                            onPressed: onLayout,
+                            leadingIcon: Icon(
+                              Icons.dashboard_customize_outlined,
+                              size: 18,
                             ),
+                            child: const Text('Layout editor'),
                           ),
-                          PopupMenuItem<String>(
-                            key: Key('top-menu-whats-new'),
-                            value: 'whats-new',
-                            child: Row(
-                              children: <Widget>[
-                                Icon(Icons.new_releases_outlined, size: 18),
-                                SizedBox(width: 10),
-                                Text("What's new"),
-                              ],
+                          MenuItemButton(
+                            key: const Key('top-menu-check-updates'),
+                            onPressed: onCheckUpdates,
+                            leadingIcon: const Icon(Icons.refresh, size: 18),
+                            child: const Text('Check for updates'),
+                          ),
+                          MenuItemButton(
+                            key: const Key('top-menu-whats-new'),
+                            onPressed: onWhatsNew,
+                            leadingIcon: const Icon(
+                              Icons.new_releases_outlined,
+                              size: 18,
                             ),
+                            child: const Text("What's new"),
                           ),
-                        ],
-                        */
-                        itemBuilder: (context) => const <PopupMenuEntry<String>>[
-                          PopupMenuItem<String>(
-                            key: Key('top-menu-settings'),
-                            value: 'settings',
-                            child: Row(
-                              children: <Widget>[
-                                Icon(Icons.settings_outlined, size: 18),
-                                SizedBox(width: 10),
-                                Text('Settings'),
-                              ],
+                          MenuItemButton(
+                            key: const Key('top-menu-about'),
+                            onPressed: onAbout,
+                            leadingIcon: const Icon(
+                              Icons.info_outline,
+                              size: 18,
                             ),
+                            child: const Text('About'),
                           ),
-                          PopupMenuItem<String>(
-                            key: Key('top-menu-layout'),
-                            value: 'layout',
-                            child: Row(
-                              children: <Widget>[
-                                Icon(
-                                  Icons.dashboard_customize_outlined,
-                                  size: 18,
-                                ),
-                                SizedBox(width: 10),
-                                Text('Layout editor'),
-                              ],
-                            ),
-                          ),
-                          // FB Changed (20261230): the Menu now lists Check
-                          // for updates after Layout editor. This item is new.
-                          PopupMenuItem<String>(
-                            key: Key('top-menu-check-updates'),
-                            value: 'check-updates',
-                            child: Row(
-                              children: <Widget>[
-                                Icon(Icons.refresh, size: 18),
-                                SizedBox(width: 10),
-                                // FB Changed (20261230): keep the wide menu
-                                // label inside a narrow menu. This line is new.
-                                Flexible(
-                                  child: Text(
-                                    'Check for updates',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                          // FB Changed (20261231): a normal window on Linux and
+                          // the Raspberry Pi gets a Window size submenu with
+                          // Maximize, Minimize and Restore. Windows has these
+                          // controls in the window caption, so its menu does
+                          // not repeat them. This submenu is new.
+                          if (!fullScreen && WindowMode.showsWindowSizeMenu)
+                            SubmenuButton(
+                              key: const Key('top-menu-window-size'),
+                              leadingIcon: const Icon(
+                                Icons.aspect_ratio,
+                                size: 18,
+                              ),
+                              menuChildren: <Widget>[
+                                MenuItemButton(
+                                  key: const Key('top-menu-maximize'),
+                                  onPressed: maximized ? null : onMaximize,
+                                  leadingIcon: const Icon(
+                                    Icons.maximize,
+                                    size: 18,
                                   ),
+                                  child: const Text('Maximize'),
+                                ),
+                                MenuItemButton(
+                                  key: const Key('top-menu-minimize'),
+                                  onPressed: onMinimize,
+                                  leadingIcon: const Icon(
+                                    Icons.minimize,
+                                    size: 18,
+                                  ),
+                                  child: const Text('Minimize'),
+                                ),
+                                MenuItemButton(
+                                  key: const Key('top-menu-restore'),
+                                  onPressed: maximized ? onRestore : null,
+                                  leadingIcon: const Icon(
+                                    Icons.crop_square,
+                                    size: 18,
+                                  ),
+                                  child: const Text('Restore'),
                                 ),
                               ],
+                              child: const Text('Window size'),
                             ),
-                          ),
-                          PopupMenuItem<String>(
-                            key: Key('top-menu-whats-new'),
-                            value: 'whats-new',
-                            child: Row(
-                              children: <Widget>[
-                                Icon(Icons.new_releases_outlined, size: 18),
-                                SizedBox(width: 10),
-                                Text("What's new"),
-                              ],
+                          // FB Changed (20261230): Exit sits last at the
+                          // bottom of the menu and closes the app, so a full
+                          // screen kiosk needs no window caption X. This item
+                          // is new.
+                          MenuItemButton(
+                            key: const Key('top-menu-exit'),
+                            onPressed: onExit,
+                            leadingIcon: const Icon(
+                              Icons.exit_to_app,
+                              size: 18,
                             ),
-                          ),
-                          PopupMenuItem<String>(
-                            key: Key('top-menu-about'),
-                            value: 'about',
-                            child: Row(
-                              children: <Widget>[
-                                Icon(Icons.info_outline, size: 18),
-                                SizedBox(width: 10),
-                                Text('About'),
-                              ],
-                            ),
+                            child: const Text('Exit'),
                           ),
                         ],
+                        builder: (
+                          BuildContext context,
+                          MenuController controller,
+                          Widget? child,
+                        ) {
+                          return IconButton(
+                            key: const Key('top-menu'),
+                            tooltip: 'Menu',
+                            icon: const Icon(Icons.menu),
+                            onPressed: () {
+                              if (controller.isOpen) {
+                                controller.close();
+                              } else {
+                                controller.open();
+                              }
+                            },
+                          );
+                        },
                       ),
                         ],
                       ),

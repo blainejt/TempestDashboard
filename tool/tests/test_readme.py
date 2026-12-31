@@ -3,11 +3,19 @@
 
 from pathlib import Path
 import re
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 README = ROOT / "README.md"
 PUBSPEC = ROOT / "pubspec.yaml"
+# FB Changed (20261230): import the shared Markdown scanner from tool/.
+TOOL_DIR = Path(__file__).resolve().parents[1]
+if str(TOOL_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOL_DIR))
+
+# FB Changed (20261230): README and docs checks use one shared scanner now.
+import markdown_checks as _markdown_checks  # noqa: E402
 
 
 def _readme_text() -> str:
@@ -53,67 +61,72 @@ def _current_version() -> str:
 # FB Changed (20261229): replaced the partial Markdown parser with one compact
 # line check. It marks comment and fenced code lines, then tests the lines
 # beside each comment run for a split list or paragraph.
-LIST_RE = re.compile(r"^( *)([-*+]|\d+[.)])( +)(?=\S|$)")
-BLOCK_RE = re.compile(r"^\s*(?:#{1,6}\s|```|~~~|\||>|(?:[-*_]\s*){3,}$)")
-
-
-def _comment_split_lines(text: str):
-    lines = text.splitlines()
-    kind = [""] * len(lines)
-    fence = open_comment = 0
-    for i, item in enumerate(lines):
-        s = item.strip()
-        if open_comment:
-            kind[i], open_comment = "c", 0 if "-->" in item else open_comment
-        elif fence:
-            kind[i], fence = "f", 0 if s.startswith(fence) else fence
-        elif s.startswith(("```", "~~~")):
-            kind[i], fence = "f", s[:3]
-        elif item.lstrip().startswith("<!--"):
-            kind[i], open_comment = "c", 0 if "-->" in item else i + 1
-    if open_comment:
-        raise AssertionError("README.md has an unclosed HTML comment at line %d." % open_comment)
-    def mark(item):
-        m = LIST_RE.match(item)
-        return m and (len(m[1]), m.end(2) + len(m[3]), m[2] if m[2] in "-*+" else m[2][-1])
-    splits, i = [], 0
-    while i < len(lines):
-        if kind[i] != "c":
-            i += 1
-            continue
-        start = i
-        while i < len(lines) and kind[i] == "c":
-            i += 1
-        end = i - 1
-        indent = min((len(l) - len(l.lstrip()) for l in lines[start:end+1] if l.strip()[:4] == "<!--"), default=0)
-        p, code = start - 1, False
-        while p >= 0 and (kind[p] or not lines[p].strip()):
-            code = code or kind[p] == "f"
-            p -= 1
-        n = end + 1
-        while n < len(lines) and (kind[n] == "c" or not lines[n].strip()):
-            n += 1
-        if indent > 3 or p < 0 or n >= len(lines):
-            continue
-        prev, nxt = lines[p], lines[n]
-        pm, nm = mark(prev), mark(nxt)
-        pi, ni = len(prev) - len(prev.lstrip()), len(nxt) - len(nxt.lstrip())
-        is_fence = nxt.strip().startswith(("```", "~~~"))
-        adj = bool(0 < start and end + 1 < len(lines) and lines[start - 1].strip() and lines[end + 1].strip())
-        split = False
-        if pm and indent < pm[1]:
-            split = bool(nm and (nm[0], nm[2]) == (pm[0], pm[2])) or (is_fence and ni >= pm[1])
-            split = split or (not nm and not is_fence and not BLOCK_RE.match(nxt) and ni >= pm[1])
-            split = split or bool(adj and not BLOCK_RE.match(lines[end + 1]) and not mark(lines[end + 1]))
-        elif pi > 0 and indent < pi and not BLOCK_RE.match(prev):
-            split = bool(nm and (pi >= nm[1] or code)) or bool(not nm and is_fence and ni >= pi)
-            split = split or (not nm and not is_fence and not BLOCK_RE.match(nxt) and ni >= pi)
-        if adj and not BLOCK_RE.match(prev) and not BLOCK_RE.match(nxt):
-            a, b = lines[start - 1], lines[end + 1]
-            split = split or (not mark(a) and not mark(b) and not a.startswith(" ") and not b.startswith(" "))
-        if split:
-            splits.append(start + 1)
-    return splits
+# FB Changed (20261230): moved the scanner to tool/markdown_checks.py so the
+# README and docs checks share one copy. The old lines are kept, commented, for
+# history.
+# LIST_RE = re.compile(r"^( *)([-*+]|\d+[.)])( +)(?=\S|$)")
+# BLOCK_RE = re.compile(r"^\s*(?:#{1,6}\s|```|~~~|\||>|(?:[-*_]\s*){3,}$)")
+#
+#
+# def _comment_split_lines(text: str):
+#     lines = text.splitlines()
+#     kind = [""] * len(lines)
+#     fence = open_comment = 0
+#     for i, item in enumerate(lines):
+#         s = item.strip()
+#         if open_comment:
+#             kind[i], open_comment = "c", 0 if "-->" in item else open_comment
+#         elif fence:
+#             kind[i], fence = "f", 0 if s.startswith(fence) else fence
+#         elif s.startswith(("```", "~~~")):
+#             kind[i], fence = "f", s[:3]
+#         elif item.lstrip().startswith("<!--"):
+#             kind[i], open_comment = "c", 0 if "-->" in item else i + 1
+#     if open_comment:
+#         raise AssertionError("README.md has an unclosed HTML comment at line %d." % open_comment)
+#     def mark(item):
+#         m = LIST_RE.match(item)
+#         return m and (len(m[1]), m.end(2) + len(m[3]), m[2] if m[2] in "-*+" else m[2][-1])
+#     splits, i = [], 0
+#     while i < len(lines):
+#         if kind[i] != "c":
+#             i += 1
+#             continue
+#         start = i
+#         while i < len(lines) and kind[i] == "c":
+#             i += 1
+#         end = i - 1
+#         indent = min((len(l) - len(l.lstrip()) for l in lines[start:end+1] if l.strip()[:4] == "<!--"), default=0)
+#         p, code = start - 1, False
+#         while p >= 0 and (kind[p] or not lines[p].strip()):
+#             code = code or kind[p] == "f"
+#             p -= 1
+#         n = end + 1
+#         while n < len(lines) and (kind[n] == "c" or not lines[n].strip()):
+#             n += 1
+#         if indent > 3 or p < 0 or n >= len(lines):
+#             continue
+#         prev, nxt = lines[p], lines[n]
+#         pm, nm = mark(prev), mark(nxt)
+#         pi, ni = len(prev) - len(prev.lstrip()), len(nxt) - len(nxt.lstrip())
+#         is_fence = nxt.strip().startswith(("```", "~~~"))
+#         adj = bool(0 < start and end + 1 < len(lines) and lines[start - 1].strip() and lines[end + 1].strip())
+#         split = False
+#         if pm and indent < pm[1]:
+#             split = bool(nm and (nm[0], nm[2]) == (pm[0], pm[2])) or (is_fence and ni >= pm[1])
+#             split = split or (not nm and not is_fence and not BLOCK_RE.match(nxt) and ni >= pm[1])
+#             split = split or bool(adj and not BLOCK_RE.match(lines[end + 1]) and not mark(lines[end + 1]))
+#         elif pi > 0 and indent < pi and not BLOCK_RE.match(prev):
+#             split = bool(nm and (pi >= nm[1] or code)) or bool(not nm and is_fence and ni >= pi)
+#             split = split or (not nm and not is_fence and not BLOCK_RE.match(nxt) and ni >= pi)
+#         if adj and not BLOCK_RE.match(prev) and not BLOCK_RE.match(nxt):
+#             a, b = lines[start - 1], lines[end + 1]
+#             split = split or (not mark(a) and not mark(b) and not a.startswith(" ") and not b.startswith(" "))
+#         if split:
+#             splits.append(start + 1)
+#     return splits
+# FB Changed (20261230): the checks call the shared scanner now.
+_comment_split_lines = _markdown_checks.comment_split_lines
 
 
 class ReadmeChecksTest(unittest.TestCase):

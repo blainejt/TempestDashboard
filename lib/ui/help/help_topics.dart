@@ -65,12 +65,44 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         // 'What\'s new opens a dialog with the changes in every version, newest '
         // 'first, and it also opens by itself on the first start of a new '
         // 'version.',
+        // FB Changed (20261230): Exit is now at the bottom of the menu after
+        // About, so a full screen kiosk can close the app. The old lines are
+        // kept, commented, for history.
+        // 'The menu button in the top bar has three lines and opens a menu with '
+        // 'Settings, Layout editor, Check for updates, What\'s new and About. '
+        // 'About is last. Check for updates runs an update check now, like the '
+        // 'button in Settings. What\'s new opens a dialog with the changes in '
+        // 'every version, newest first, and it also opens by itself on the first '
+        // 'start of a new version.',
+        // FB Changed (20261230): a normal desktop window now has a Maximize
+        // window or Restore window item above Exit. The old lines are kept,
+        // commented, for history.
+        // 'The menu button in the top bar has three lines and opens a menu with '
+        // 'Settings, Layout editor, Check for updates, What\'s new, About and '
+        // 'Exit. Exit is last and closes the app. Check for updates runs an '
+        // 'update check now, like the button in Settings. What\'s new opens a '
+        // 'dialog with the changes in every version, newest first, and it also '
+        // 'opens by itself on the first start of a new version.',
+        // FB Changed (20261231): the window options moved into a Window size
+        // submenu on Linux and the Raspberry Pi. Windows keeps them in the
+        // window caption. The old lines are kept, commented, for history.
+        // 'The menu button in the top bar has three lines and opens a menu with '
+        // 'Settings, Layout editor, Check for updates, What\'s new, About and '
+        // 'Exit. Exit is last and closes the app. In a normal window on Windows '
+        // 'and Linux, Maximize window sits above Exit, and Restore window shows '
+        // 'while the window is maximized. Check for updates runs an update check '
+        // 'now, like the button in Settings. What\'s new opens a dialog with the '
+        // 'changes in every version, newest first, and it also opens by itself '
+        // 'on the first start of a new version.',
         'The menu button in the top bar has three lines and opens a menu with '
-        'Settings, Layout editor, Check for updates, What\'s new and About. '
-        'About is last. Check for updates runs an update check now, like the '
-        'button in Settings. What\'s new opens a dialog with the changes in '
-        'every version, newest first, and it also opens by itself on the first '
-        'start of a new version.',
+        'Settings, Layout editor, Check for updates, What\'s new, About and '
+        'Exit. Exit is last and closes the app. On Linux and the Raspberry Pi, '
+        'a normal window also has a Window size submenu with Maximize, '
+        'Minimize and Restore. Windows has these controls in the window '
+        'caption, so its menu does not repeat them. Check for updates runs an '
+        'update check now, like the button in Settings. What\'s new opens a '
+        'dialog with the changes in every version, newest first, and it also '
+        'opens by itself on the first start of a new version.',
   ),
   // FB Changed (20261221): help for the report block and the report window.
   'report': HelpTopic(
@@ -1280,6 +1312,10 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
     body: 'The WeatherFlow forecast for the next days, day by day.\n\n'
         'Option: Days sets how many days to show, from 1 to 7.',
     */
+    // FB Changed (20261231): the Tempest forecast tile now shares the six
+    // column look of the Open-Meteo tile, with wind, conditions and the
+    // precipitation amount. The old body is kept, commented, for history.
+    /*
     body: 'The WeatherFlow forecast for the next days, day by day, with a '
         'sky icon and whole degree high and low.\n\n'
         // FB Changed (20261226): the tile now names the layout editor station
@@ -1288,16 +1324,81 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'Option: Days sets how many days to show, from 1 to 7.\n\n'
         'In the layout editor, Station picks the weather station account and '
         'station for this tile. With one saved station, the tile binds to it.',
+    */
+    body: 'The WeatherFlow forecast for the next days, day by day. Each day is '
+        'one line in six columns under icon headings: the day, the sky icon, '
+        'the conditions text, the precipitation chance with its amount and '
+        'type, the high and low temperature, and the wind speed with its '
+        'direction. Values that belong together stack inside their column, '
+        'such as the high over the low. A dry day shows only the chance and '
+        'the amount, with no precipitation type.\n\n'
+        'Option: Days sets how many days to show, from 1 to 7.\n\n'
+        'In the layout editor, Station picks the weather station account and '
+        'station for this tile. With one saved station, the tile binds to it.',
   ),
   // FB Changed (20261228): help for the separate Open-Meteo forecast tile.
   // This topic is new.
   'tile_openMeteo': HelpTopic(
     title: 'Open-Meteo forecast tile',
+    // FB Changed (20261231): each day now shows a sky icon and the conditions
+    // text, with the same row style as the Tempest forecast tile. The old
+    // body is kept, commented, for history.
+    /*
     body: 'The daily forecast from Open-Meteo for the next days, separate '
         'from the Tempest station forecast tile. Each day shows the low and '
         'high temperature, the maximum wind with its direction, and the '
         'precipitation chance with its type, such as Rain, Snow, Showers or '
         'Thunderstorm.\n\n'
+        'Option: Days sets how many days to show, from 1 to 7.\n\n'
+        'The tile shows "Forecast powered by Open-Meteo". Press that line to '
+        'open the official Open-Meteo page. Open-Meteo data is offered under '
+        'CC BY 4.0. No API key is needed.\n\n'
+        'In the layout editor, Location sets the latitude and longitude for '
+        'this tile. Clear both to use the default location in Settings.',
+    */
+    // FB Changed (20261231): the tile now shows one line per day in columns
+    // under icon headings, and a dry day leaves off the None precipitation
+    // type. The old body is kept, commented, for history.
+    /*
+    body: 'The daily forecast from Open-Meteo for the next days, separate '
+        'from the Tempest station forecast tile. Each day shows a sky icon, '
+        'the low and high temperature, the maximum wind with its direction, '
+        'the precipitation chance with its type, such as Rain, Snow, Showers '
+        'or Thunderstorm, and the conditions text.\n\n'
+        'Option: Days sets how many days to show, from 1 to 7.\n\n'
+        'The tile shows "Forecast powered by Open-Meteo". Press that line to '
+        'open the official Open-Meteo page. Open-Meteo data is offered under '
+        'CC BY 4.0. No API key is needed.\n\n'
+        'In the layout editor, Location sets the latitude and longitude for '
+        'this tile. Clear both to use the default location in Settings.',
+    */
+    // FB Changed (20261231): the Open-Meteo tile now shows the precipitation
+    // amount too, so both forecast tiles have the same information and look.
+    // The old body is kept, commented, for history.
+    /*
+    body: 'The daily forecast from Open-Meteo for the next days, separate '
+        'from the Tempest station forecast tile. Each day is one line in six '
+        'columns under icon headings: the day, the sky icon, the conditions '
+        'text, the precipitation chance with its type, the high and low '
+        'temperature, and the wind speed with its direction. Values that '
+        'belong together stack inside their column, such as the high over the '
+        'low. A day with no precipitation shows only the chance, with no '
+        'type.\n\n'
+        'Option: Days sets how many days to show, from 1 to 7.\n\n'
+        'The tile shows "Forecast powered by Open-Meteo". Press that line to '
+        'open the official Open-Meteo page. Open-Meteo data is offered under '
+        'CC BY 4.0. No API key is needed.\n\n'
+        'In the layout editor, Location sets the latitude and longitude for '
+        'this tile. Clear both to use the default location in Settings.',
+    */
+    body: 'The daily forecast from Open-Meteo for the next days, separate '
+        'from the Tempest station forecast tile. Each day is one line in six '
+        'columns under icon headings: the day, the sky icon, the conditions '
+        'text, the precipitation chance with its amount and type, the high and '
+        'low temperature, and the wind speed with its direction. Values that '
+        'belong together stack inside their column, such as the high over the '
+        'low. A dry day shows only the chance and the amount, with no '
+        'precipitation type.\n\n'
         'Option: Days sets how many days to show, from 1 to 7.\n\n'
         'The tile shows "Forecast powered by Open-Meteo". Press that line to '
         'open the official Open-Meteo page. Open-Meteo data is offered under '

@@ -7,6 +7,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+// FB Changed (20261231): the menu test switches the target platform to Linux
+// to check the Window size submenu, then resets it. This import line is new.
+import 'package:flutter/foundation.dart';
 // The SDK marks the material import path; the widgets still build.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -26,7 +29,11 @@ import 'package:tempest_dashboard/ui/about/whats_new_dialog.dart';
 import 'package:tempest_dashboard/ui/layout/layout_spec.dart';
 import 'package:tempest_dashboard/ui/shell/dashboard.dart';
 import 'package:tempest_dashboard/ui/theme/theme_spec.dart';
-import 'package:flutter/services.dart' show rootBundle;
+// FB Changed (20261230): the menu Exit test mocks the window_manager channel.
+// One services import now provides MethodChannel and rootBundle. The old
+// import line is kept, commented, for history.
+// import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show MethodChannel, rootBundle;
 
 AppController _controller(Directory support) {
   for (final name in <String>['layouts', 'themes', 'sources', 'secrets', 'logs']) {
@@ -241,6 +248,59 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    // FB Changed (20261230): mock the window manager channel so the Exit item
+    // can be checked without a native window. This block is new.
+    const windowChannel = MethodChannel('window_manager');
+    var closeCalled = false;
+    var maximizeCalled = false;
+    var unmaximizeCalled = false;
+    // FB Changed (20261231): the Window size submenu Minimize item calls the
+    // window manager minimize method. This variable is new.
+    var minimizeCalled = false;
+    // FB Changed (20261230): the mock keeps the window state, so the menu can
+    // read the real state back through isMaximized. This line is new.
+    var windowMaximized = false;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(windowChannel, (call) async {
+      if (call.method == 'close') {
+        closeCalled = true;
+        return true;
+      }
+      if (call.method == 'maximize') {
+        maximizeCalled = true;
+        windowMaximized = true;
+        return true;
+      }
+      // FB Changed (20261230): the menu restore item calls unmaximize. This
+      // block is new.
+      if (call.method == 'unmaximize') {
+        unmaximizeCalled = true;
+        windowMaximized = false;
+        return true;
+      }
+      // FB Changed (20261231): the Window size submenu Minimize item calls
+      // minimize. This block is new.
+      if (call.method == 'minimize') {
+        minimizeCalled = true;
+        return true;
+      }
+      if (call.method == 'isFullScreen') {
+        return false;
+      }
+      if (call.method == 'isMaximized') {
+        return windowMaximized;
+      }
+      return true;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(windowChannel, null);
+    });
+    // FB Changed (20261231): put the test platform back after the Linux menu
+    // check. This tear down is new.
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+    });
     final support = Directory.systemTemp.createTempSync('tempest_menu');
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox());
@@ -261,6 +321,10 @@ void main() {
     });
     final controller = _controller(support);
     _setDashboard(controller);
+    // FB Changed (20261231): start the menu checks as Windows, so the test
+    // gives the same result on a Windows or Linux test host. The later Linux
+    // override checks the Window size submenu. This line is new.
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     // FB Changed (20261228): the layout editor opens from the menu through
     // SettingsScope, so the test records that call. The old child line is
     // kept, commented, for history.
@@ -327,6 +391,30 @@ void main() {
     expect(layoutY, lessThan(checkY));
     expect(checkY, lessThan(whatsNewY));
     expect(whatsNewY, lessThan(aboutY));
+    // FB Changed (20261231): Windows has the window controls in the caption,
+    // so its menu has no Window size submenu. Exit sits last after About. The
+    // old Maximize window checks are kept, commented, for history.
+    // expect(find.byKey(const Key('top-menu-maximize')), findsOneWidget);
+    // expect(find.text('Maximize window'), findsOneWidget);
+    // final maximizeY = tester
+    //     .getTopLeft(find.byKey(const Key('top-menu-maximize')))
+    //     .dy;
+    // expect(aboutY, lessThan(maximizeY));
+    // expect(find.byKey(const Key('top-menu-exit')), findsOneWidget);
+    // expect(find.text('Exit'), findsOneWidget);
+    // final exitY =
+    //     tester.getTopLeft(find.byKey(const Key('top-menu-exit'))).dy;
+    // expect(maximizeY, lessThan(exitY));
+    expect(find.byKey(const Key('top-menu-window-size')), findsNothing);
+    expect(find.text('Window size'), findsNothing);
+    expect(find.byKey(const Key('top-menu-maximize')), findsNothing);
+    expect(find.byKey(const Key('top-menu-minimize')), findsNothing);
+    expect(find.byKey(const Key('top-menu-restore')), findsNothing);
+    expect(find.byKey(const Key('top-menu-exit')), findsOneWidget);
+    expect(find.text('Exit'), findsOneWidget);
+    final exitY =
+        tester.getTopLeft(find.byKey(const Key('top-menu-exit'))).dy;
+    expect(aboutY, lessThan(exitY));
     expect(find.text('Settings'), findsOneWidget);
     expect(find.text('About'), findsOneWidget);
     expect(find.text("What's new"), findsOneWidget);
@@ -359,6 +447,131 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(WhatsNewDialog), findsNothing);
     expect(controller.profile.whatsNewSeenVersion, appVersion);
+    // FB Changed (20261231): the old Maximize window and Restore window label
+    // checks are kept, commented, for history.
+    /*
+    // FB Changed (20261230): Maximize window maximizes the normal window, and
+    // the menu label then changes to Restore window. These lines are new.
+    await tester.tap(find.byKey(const Key('top-menu')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const Key('top-menu-maximize')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(maximizeCalled, isTrue);
+    await tester.tap(find.byKey(const Key('top-menu')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Restore window'), findsOneWidget);
+    // FB Changed (20261230): Restore window restores the normal window, and
+    // the menu label then changes back to Maximize window. These lines are
+    // new.
+    await tester.tap(find.byKey(const Key('top-menu-maximize')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(unmaximizeCalled, isTrue);
+    await tester.tap(find.byKey(const Key('top-menu')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Maximize window'), findsOneWidget);
+    */
+    // FB Changed (20261231): on Linux and the Raspberry Pi, the main menu has
+    // a Window size submenu with Maximize, Minimize and Restore. The submenu
+    // shows only on Linux, so the test switches the target platform to Linux.
+    // These lines are new.
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('top-menu')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('top-menu-window-size')), findsOneWidget);
+    expect(find.text('Window size'), findsOneWidget);
+    // FB Changed (20261231): SubmenuButton has no render object of its own, so
+    // measure its Window size text for the order check. The old finder lines
+    // are kept, commented, for history.
+    // final windowSizeY = tester
+    //     .getTopLeft(find.byKey(const Key('top-menu-window-size')))
+    //     .dy;
+    final windowSizeY = tester.getTopLeft(find.text('Window size')).dy;
+    // FB Changed (20261231): compare the order in the Linux menu itself,
+    // because the extra Window size item moves Exit down. The old checks are
+    // kept, commented, for history.
+    // expect(aboutY, lessThan(windowSizeY));
+    // expect(windowSizeY, lessThan(exitY));
+    final linuxAboutY = tester
+        .getTopLeft(find.byKey(const Key('top-menu-about')))
+        .dy;
+    final linuxExitY = tester
+        .getTopLeft(find.byKey(const Key('top-menu-exit')))
+        .dy;
+    expect(linuxAboutY, lessThan(windowSizeY));
+    expect(windowSizeY, lessThan(linuxExitY));
+    await tester.tap(find.byKey(const Key('top-menu-window-size')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('top-menu-maximize')), findsOneWidget);
+    expect(find.byKey(const Key('top-menu-minimize')), findsOneWidget);
+    expect(find.byKey(const Key('top-menu-restore')), findsOneWidget);
+    expect(find.text('Maximize'), findsOneWidget);
+    expect(find.text('Minimize'), findsOneWidget);
+    expect(find.text('Restore'), findsOneWidget);
+    final maximizeButton = tester.widget<MenuItemButton>(
+      find.byKey(const Key('top-menu-maximize')),
+    );
+    final restoreButton = tester.widget<MenuItemButton>(
+      find.byKey(const Key('top-menu-restore')),
+    );
+    expect(maximizeButton.enabled, isTrue);
+    expect(restoreButton.enabled, isFalse);
+    // FB Changed (20261231): Maximize maximizes the normal window, then the
+    // submenu disables Maximize and enables Restore. These lines are new.
+    await tester.tap(find.byKey(const Key('top-menu-maximize')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(maximizeCalled, isTrue);
+    await tester.tap(find.byKey(const Key('top-menu')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const Key('top-menu-window-size')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final maximizeButtonNow = tester.widget<MenuItemButton>(
+      find.byKey(const Key('top-menu-maximize')),
+    );
+    final restoreButtonNow = tester.widget<MenuItemButton>(
+      find.byKey(const Key('top-menu-restore')),
+    );
+    expect(maximizeButtonNow.enabled, isFalse);
+    expect(restoreButtonNow.enabled, isTrue);
+    // FB Changed (20261231): Restore restores the normal window. These lines
+    // are new.
+    await tester.tap(find.byKey(const Key('top-menu-restore')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(unmaximizeCalled, isTrue);
+    // FB Changed (20261231): Minimize minimizes the normal window. These lines
+    // are new.
+    await tester.tap(find.byKey(const Key('top-menu')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const Key('top-menu-window-size')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const Key('top-menu-minimize')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(minimizeCalled, isTrue);
+    // FB Changed (20261230): the Exit menu item closes the app window. These
+    // lines are new.
+    // FB Changed (20261231): open the menu again after Minimize, then press
+    // Exit at the bottom of the main menu. These lines are new.
+    await tester.tap(find.byKey(const Key('top-menu')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const Key('top-menu-exit')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(closeCalled, isTrue);
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
   });

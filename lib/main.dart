@@ -22,6 +22,9 @@ import 'core/paths.dart';
 // FB Changed (20261221): the global error handlers also save a local error
 // report for the Report a problem or idea window.
 import 'core/report.dart';
+// FB Changed (20261231): the window starts resizable on desktop builds. This
+// import line is new.
+import 'core/window_mode.dart';
 // FB Changed (20261221): the update helper branch and its job variable name.
 import 'data/update/update_applier.dart';
 import 'state/app_controller.dart';
@@ -201,6 +204,10 @@ Future<void> _prepareWindow(bool startFullScreen) async {
   }
   try {
     await windowManager.ensureInitialized();
+    // FB Changed (20261231): keep the window resizable at start on Linux, the
+    // Raspberry Pi and Windows. Android has one mode, so it is not changed.
+    // This line is new.
+    await WindowMode.ensureWindowControls();
     // FB Changed (20261220): the options are not const now, because the saved
     // profile picks full screen or windowed start on Windows and Linux. The
     // old lines are kept, commented, for history.

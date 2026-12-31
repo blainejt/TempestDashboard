@@ -127,4 +127,80 @@ void main() {
     expect(forecast.current!.precipToday, 8.1);
     expect(forecast.current!.precipTodayIsRainCheck, isTrue);
   });
+
+  // FB Changed (20261231): the daily precipitation type is read, and the
+  // documented hourly wind and rain values fill the daily wind speed, wind
+  // direction and rain total when the daily row has none. This test is new.
+  test('daily precipitation type and hourly wind fill the forecast day', () {
+    const start = 1797000000;
+    final forecast = Forecast.fromJson(<String, dynamic>{
+      'forecast': <String, dynamic>{
+        'daily': <dynamic>[
+          <String, dynamic>{
+            'day_start_local': start,
+            'air_temp_low': 2.0,
+            'air_temp_high': 10.0,
+            'icon': 'rainy',
+            'precip_probability': 60,
+            'precip_type': 'sleet',
+            'conditions': 'Rain Likely',
+          },
+        ],
+        'hourly': <dynamic>[
+          <String, dynamic>{
+            'time': start,
+            'air_temperature': 5.0,
+            'icon': 'rainy',
+            'precip_probability': 60,
+            'wind_avg': 2.0,
+            'wind_direction': 180.0,
+            'precip': 1.0,
+          },
+          <String, dynamic>{
+            'time': start + 3600,
+            'air_temperature': 6.0,
+            'icon': 'rainy',
+            'precip_probability': 70,
+            'wind_avg': 4.0,
+            'wind_direction': 180.0,
+            'precip': 2.0,
+          },
+        ],
+      },
+    });
+    final day = forecast.days.single;
+    expect(day.precipType, 'sleet');
+    expect(day.windAvg, closeTo(3.0, 0.0001));
+    expect(day.windDirectionDeg, closeTo(180.0, 0.0001));
+    expect(day.precipMm, closeTo(3.0, 0.0001));
+    // FB Changed (20261231): hourly values make the wind and rain known. These
+    // lines are new.
+    expect(day.windKnown, isTrue);
+    expect(day.precipKnown, isTrue);
+  });
+
+  // FB Changed (20261231): a daily row without wind or rain data and no hourly
+  // rows keeps both values unknown, so the forecast tile shows a dash instead
+  // of a false calm or dry reading. This test is new.
+  test('a forecast day with no wind or rain data marks them unknown', () {
+    const start = 1797000000;
+    final forecast = Forecast.fromJson(<String, dynamic>{
+      'forecast': <String, dynamic>{
+        'daily': <dynamic>[
+          <String, dynamic>{
+            'day_start_local': start,
+            'air_temp_low': 2.0,
+            'air_temp_high': 10.0,
+            'icon': 'clear-day',
+            'precip_probability': 0,
+            'conditions': 'Clear',
+          },
+        ],
+        'hourly': <dynamic>[],
+      },
+    });
+    final day = forecast.days.single;
+    expect(day.windKnown, isFalse);
+    expect(day.precipKnown, isFalse);
+  });
 }

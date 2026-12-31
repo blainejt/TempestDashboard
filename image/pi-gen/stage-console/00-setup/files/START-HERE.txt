@@ -21,9 +21,28 @@ This image has Raspberry Pi OS 64-bit Desktop with two consoles installed:
 1. Tempest Dashboard 0.8.7 - https://github.com/blainejt/TempestDashboard
 2. WeatherFlow PiConsole - https://github.com/peted-davis/WeatherFlow_PiConsole
 
+# FB Changed (20261230): a normal Pi window can be resized and maximized, and the menu Exit item closes the app. The old lines are kept, commented, for history.
+# Tempest Dashboard starts in a normal window. Use the full screen button in its
+# top bar to fill the screen. WeatherFlow PiConsole fills the screen. Open one
+# at a time. Close one before you open the other.
+# FB Changed (20261230): the menu Maximize window item maximizes a normal Pi window, and Exit closes the app. The old lines are kept, commented, for history.
+# Tempest Dashboard starts in a normal window. Use the full screen button in its
+# top bar to fill the screen. A normal window can be resized and maximized. To
+# close the app, press the menu button with three lines, then press Exit.
+# WeatherFlow PiConsole fills the screen. Open one at a time. Close one before
+# you open the other.
+# FB Changed (20261231): a normal Pi window can be resized, and its window options are in a Window size submenu. The old lines are kept, commented, for history.
+# Tempest Dashboard starts in a normal window. Use the full screen button in its
+# top bar to fill the screen. A normal window can be resized and maximized from
+# the window controls or the Maximize window menu item. To close the app, press
+# the menu button with three lines, then press Exit. WeatherFlow PiConsole fills
+# the screen. Open one at a time. Close one before you open the other.
 Tempest Dashboard starts in a normal window. Use the full screen button in its
-top bar to fill the screen. WeatherFlow PiConsole fills the screen. Open one
-at a time. Close one before you open the other.
+top bar to fill the screen. A normal window can be resized. To maximize, minimize
+or restore it, use the window controls or the Window size submenu in the menu.
+To close the app, press the menu button with three lines, then press Exit.
+WeatherFlow PiConsole fills the screen. Open one at a time. Close one before you
+open the other.
 
 FIRST BOOT
 - Follow the setup wizard. It asks for your country, language, time zone,

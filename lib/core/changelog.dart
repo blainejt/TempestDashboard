@@ -26,6 +26,30 @@ class AppRelease {
 /// decreasing version order, so the newest changes are at the top of the
 /// What's new dialog. Add the new version at the top on each release.
 const List<AppRelease> appReleases = <AppRelease>[
+  // FB Changed (20261231): added the 0.8.8 release notes. This block is new.
+  AppRelease(
+    version: '0.8.8',
+    date: '2026-12-31',
+    changes: <String>[
+      'The Tempest forecast tile and the Open-Meteo forecast tile now '
+          'have the same six columns under icon headings: the day, the sky '
+          'icon, the conditions, the precipitation chance with amount and '
+          'type, the high and low, and the wind with direction. The Tempest '
+          'forecast tile gained wind and conditions, and the Open-Meteo '
+          'tile gained the precipitation amount. A dry day shows no '
+          'precipitation type.',
+      'The top bar menu now ends with Exit, which closes the app even '
+          'from full screen. On Linux and the Raspberry Pi, a normal window '
+          'has a Window size submenu with Maximize, Minimize and Restore. '
+          'Windows keeps these controls in the window caption, so its menu '
+          'does not repeat them. On the Raspberry Pi, a normal window shows '
+          'minimize, maximize and close buttons in the title bar, and every '
+          'desktop window can be resized.',
+      'The help pages describe the Window size submenu and the shared '
+          'forecast tile columns, and the dashboard help page now covers '
+          'the Open-Meteo forecast tile.',
+    ],
+  ),
   // FB Changed (20261230): added the 0.8.7 release notes for the outline-only
   // local radar alert areas, the alert legend beside the frame and update
   // times that shows with no active alerts, and the Data status retry
@@ -47,6 +71,60 @@ const List<AppRelease> appReleases = <AppRelease>[
           'or recovers.',
       'The help pages now state that alert areas are outlines only, and the '
           'download and troubleshooting tables show again.',
+      // FB Changed (20261231): these notes cover changes made after 0.8.7
+      // shipped, so they now live in the 0.8.8 release entry above. The old
+      // lines are kept, commented, for history.
+      /*
+      // FB Changed (20261230): added the Exit menu item and the Pi window
+      // resize and maximize fix to the 0.8.7 notes. These lines are new.
+      // FB Changed (20261230): the menu also has Maximize window and Restore
+      // window above Exit. The old lines are kept, commented, for history.
+      // 'The top bar menu now ends with Exit, which closes the app even from '
+      //     'full screen. A normal window on the Raspberry Pi can now be resized '
+      //     'and maximized.',
+      // FB Changed (20261231): the Pi title bar now shows minimize, maximize
+      // and close buttons. The old lines are kept, commented, for history.
+      // 'The top bar menu now ends with Exit, which closes the app even from '
+      //     'full screen. In a normal window the menu also has Maximize window, '
+      //     'or Restore window when maximized, above Exit. A normal window on '
+      //     'the Raspberry Pi can now be resized and maximized.',
+      // FB Changed (20261231): the window options are in a Window size submenu
+      // on Linux and the Raspberry Pi now, and Windows keeps them in the
+      // window caption. The old lines are kept, commented, for history.
+      // 'The top bar menu now ends with Exit, which closes the app even from '
+      //     'full screen. In a normal window the menu also has Maximize window, '
+      //     'or Restore window when maximized, above Exit. On the Raspberry Pi, '
+      //     'a normal window shows minimize, maximize and close buttons in the '
+      //     'title bar, and can be resized.',
+      'The top bar menu now ends with Exit, which closes the app even from '
+          'full screen. On Linux and the Raspberry Pi, a normal window has a '
+          'Window size submenu with Maximize, Minimize and Restore. Windows '
+          'keeps these controls in the window caption, so its menu does not '
+          'repeat them. On the Raspberry Pi, a normal window shows minimize, '
+          'maximize and close buttons in the title bar, and every desktop '
+          'window can be resized.',
+      // FB Changed (20261231): the Open-Meteo tile now has a sky icon and the
+      // conditions text, with the same row style as the Tempest forecast tile.
+      // This line is new.
+      'The Open-Meteo forecast tile now shows a sky icon and the conditions '
+          'text for each day, with the same row style as the Tempest forecast '
+          'tile.',
+      // FB Changed (20261231): the Open-Meteo tile now puts each day on one
+      // line in columns under icon headings, and a dry day leaves off the None
+      // precipitation type. These lines are new.
+      // FB Changed (20261231): both forecast tiles now share the same six
+      // columns under icon headings, with wind and precipitation amount. The
+      // old Open-Meteo only line is kept, commented, for history.
+      // 'The Open-Meteo forecast tile now shows each day on one line in '
+      //     'columns under icon headings. A day with no precipitation shows '
+      //     'only the chance, with no None type.',
+      'The Tempest forecast tile and the Open-Meteo forecast tile now have the '
+          'same six columns under icon headings: the day, the sky icon, the '
+          'conditions, the precipitation chance with amount and type, the high '
+          'and low, and the wind with direction. The Tempest forecast tile '
+          'gained wind and conditions, and the Open-Meteo tile gained the '
+          'precipitation amount. A dry day shows no precipitation type.',
+      */
     ],
   ),
   // FB Changed (20261230): added the 0.8.6 release notes for the radar alert

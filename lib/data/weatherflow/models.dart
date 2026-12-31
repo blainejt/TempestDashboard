@@ -561,7 +561,22 @@ class ForecastDay {
     this.uv,
     this.solarRadiation,
     this.cloudCover,
+    // FB Changed (20261231): added the daily wind direction and precipitation
+    // type for the forecast tile columns. The old closing lines are kept,
+    // commented, for history.
+    // this.conditions = '',
+    // });
     this.conditions = '',
+    // FB Changed (20261231): a null direction means no wind direction is known,
+    // so the tile shows no false compass point. These lines are new.
+    this.windDirectionDeg,
+    this.precipType = '',
+    // FB Changed (20261231): windKnown and precipKnown tell the forecast tile
+    // when a zero wind speed or rain total is a real reading and not a missing
+    // field, so a missing value shows a dash. Direct callers keep the default
+    // true. These lines are new.
+    this.windKnown = true,
+    this.precipKnown = true,
   });
 
   final DateTime time;
@@ -578,6 +593,15 @@ class ForecastDay {
   final double? solarRadiation;
   final double? cloudCover;
   final String conditions;
+  // FB Changed (20261231): the wind direction in degrees and the daily
+  // precipitation type from the documented forecast fields. A missing
+  // direction stays null. These fields are new.
+  final double? windDirectionDeg;
+  final String precipType;
+  // FB Changed (20261231): true when the day has a real wind speed or rain
+  // total. A false flag makes the tile show a dash. These fields are new.
+  final bool windKnown;
+  final bool precipKnown;
 }
 
 class ForecastHour {
@@ -586,12 +610,25 @@ class ForecastHour {
     required this.temperature,
     required this.icon,
     required this.precipProbability,
+    // FB Changed (20261231): the documented hourly wind and rain values give
+    // the Tempest forecast tile a daily wind direction and a rain total when
+    // the daily row has none. They are optional so an older payload parses.
+    // The old closing lines are kept, commented, for history.
+    // });
+    this.windAvg,
+    this.windDirection,
+    this.precipMm,
   });
 
   final DateTime time;
   final double temperature;
   final String icon;
   final int precipProbability;
+  // FB Changed (20261231): optional hourly wind speed in m/s, wind direction
+  // in degrees and rain in millimetres. These fields are new.
+  final double? windAvg;
+  final double? windDirection;
+  final double? precipMm;
 }
 
 /// FB Changed (20261213): the current sky gives the rain tile the live icon
@@ -732,6 +769,17 @@ class Forecast {
             conditions: item['conditions'] is String
                 ? item['conditions'] as String
                 : '',
+            // FB Changed (20261231): the documented daily precipitation type,
+            // such as rain, snow, sleet or storm, is read here. This line is
+            // new.
+            precipType: item['precip_type'] is String
+                ? (item['precip_type'] as String)
+                : '',
+            // FB Changed (20261231): remember if the daily row held a wind
+            // speed and a rain total. A missing value can then fall back to the
+            // hourly rows or show a dash. These lines are new.
+            windKnown: item['wind_avg'] is num,
+            precipKnown: item['precip'] is num,
           ),
         );
       }
@@ -753,6 +801,12 @@ class Forecast {
             temperature: _num(item['air_temperature']),
             icon: item['icon'] is String ? item['icon'] as String : 'unknown',
             precipProbability: _int(item['precip_probability']),
+            // FB Changed (20261231): the documented hourly wind and rain
+            // fields fill the daily wind line and a missing daily rain total.
+            // These lines are new.
+            windAvg: _maybeNum(item['wind_avg']),
+            windDirection: _maybeNum(item['wind_direction']),
+            precipMm: _maybeNum(item['precip']),
           ),
         );
       }
@@ -765,7 +819,117 @@ class Forecast {
     if (currentJson is Map<String, dynamic>) {
       current = CurrentConditions.fromJson(currentJson);
     }
-    return Forecast(days: days, hours: hours, current: current);
+    // FB Changed (20261231): daily rows now get a wind direction and a wind and
+    // rain fallback from the documented hourly rows. The old return line is
+    // kept, commented, for history.
+    // return Forecast(days: days, hours: hours, current: current);
+    // FB Changed (20261231): the local name is dailyWithHourly, because daily
+    // already names the forecast daily list above. The old line is kept,
+    // commented, for history.
+    // final daily = _daysWithHourlyValues(days, hours);
+    final dailyWithHourly = _daysWithHourlyValues(days, hours);
+    return Forecast(days: dailyWithHourly, hours: hours, current: current);
+  }
+
+  // FB Changed (20261231): adds the daily wind direction from the speed
+  // weighted hourly wind directions. A daily wind speed or rain total of zero
+  // uses the mean hourly wind speed or the hourly rain sum instead. The
+  // hourly rows belong to a day when their time falls between the day start
+  // and the next day start. This helper is new.
+  static List<ForecastDay> _daysWithHourlyValues(
+    List<ForecastDay> days,
+    List<ForecastHour> hours,
+  ) {
+    if (days.isEmpty || hours.isEmpty) {
+      return days;
+    }
+    final result = <ForecastDay>[];
+    for (var i = 0; i < days.length; i++) {
+      final day = days[i];
+      final start = day.time.millisecondsSinceEpoch;
+      final end = i + 1 < days.length
+          ? days[i + 1].time.millisecondsSinceEpoch
+          : start + const Duration(days: 1).inMilliseconds;
+      var windTotal = 0.0;
+      var windCount = 0;
+      var rainTotal = 0.0;
+      var hasRain = false;
+      var east = 0.0;
+      var north = 0.0;
+      var directionWeight = 0.0;
+      for (final hour in hours) {
+        final stamp = hour.time.millisecondsSinceEpoch;
+        if (stamp < start || stamp >= end) {
+          continue;
+        }
+        final speed = hour.windAvg;
+        if (speed != null && speed.isFinite) {
+          windTotal += speed;
+          windCount++;
+          final direction = hour.windDirection;
+          if (speed > 0 && direction != null && direction.isFinite) {
+            final radians = direction * math.pi / 180;
+            east += math.sin(radians) * speed;
+            north += math.cos(radians) * speed;
+            directionWeight += speed;
+          }
+        }
+        final rain = hour.precipMm;
+        if (rain != null && rain.isFinite) {
+          rainTotal += rain;
+          hasRain = true;
+        }
+      }
+      // FB Changed (20261231): the known flags keep a real calm or dry daily
+      // reading apart from a missing value. The old lines are kept, commented,
+      // for history.
+      // final windAvg = day.windAvg > 0
+      //     ? day.windAvg
+      //     : (windCount > 0 ? windTotal / windCount : day.windAvg);
+      // final precipMm = day.precipMm > 0
+      //     ? day.precipMm
+      //     : (hasRain ? rainTotal : day.precipMm);
+      final windAvg = day.windKnown && day.windAvg > 0
+          ? day.windAvg
+          : (windCount > 0 ? windTotal / windCount : day.windAvg);
+      final windKnown = day.windKnown || windCount > 0;
+      final precipMm = day.precipKnown && day.precipMm > 0
+          ? day.precipMm
+          : (hasRain ? rainTotal : day.precipMm);
+      final precipKnown = day.precipKnown || hasRain;
+      double? direction;
+      if (directionWeight > 0) {
+        var degrees = math.atan2(east, north) * 180 / math.pi;
+        degrees = (degrees + 360) % 360;
+        direction = degrees;
+      }
+      result.add(
+        ForecastDay(
+          time: day.time,
+          min: day.min,
+          max: day.max,
+          icon: day.icon,
+          precipProbability: day.precipProbability,
+          precipMm: precipMm,
+          windAvg: windAvg,
+          sunrise: day.sunrise,
+          sunset: day.sunset,
+          uv: day.uv,
+          solarRadiation: day.solarRadiation,
+          cloudCover: day.cloudCover,
+          conditions: day.conditions,
+          // FB Changed (20261231): a set daily direction wins; else the hourly
+          // mean direction. These lines are new.
+          windDirectionDeg: day.windDirectionDeg ?? direction,
+          precipType: day.precipType,
+          // FB Changed (20261231): carry the known flags to the daily row.
+          // These lines are new.
+          windKnown: windKnown,
+          precipKnown: precipKnown,
+        ),
+      );
+    }
+    return result;
   }
 
   static double _num(Object? value) => value is num ? value.toDouble() : 0;

@@ -360,6 +360,47 @@ class UpdateGithubPagesTest(unittest.TestCase):
         self.assertIn("expected one active pi_image_tag", str(caught.exception))
         self.assertEqual(duplicate.read_text(encoding="utf-8"), before)
 
+    # FB Changed (20261230): added this check. A docs table that follows an
+    # HTML comment directly must stop the sync before it copies any file.
+    def test_sync_docs_rejects_comment_directly_before_table(self) -> None:
+        (self.docs / "Install.md").write_text(
+            "<!-- old table note -->\n| a | b |\n| --- | --- |\n",
+            encoding="utf-8",
+        )
+        (self.pages / "Install.md").write_text("old install\n", encoding="utf-8")
+        before = self.pages_release.read_text(encoding="utf-8")
+        with self.assertRaises(pages.UpdateError) as caught:
+            pages.sync_docs(self.docs, self.pages)
+        self.assertIn("Install.md:1", str(caught.exception))
+        self.assertEqual(
+            (self.pages / "Install.md").read_text(encoding="utf-8"),
+            "old install\n",
+        )
+        self.assertEqual(self.pages_release.read_text(encoding="utf-8"), before)
+
+        good = "<!-- ok note -->\n\n| a | b |\n| --- | --- |\n"
+        (self.docs / "Install.md").write_text(good, encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            pages.sync_docs(self.docs, self.pages)
+        self.assertEqual(
+            (self.pages / "Install.md").read_text(encoding="utf-8"), good
+        )
+
+    # FB Changed (20261230): added this check. The shared validator accepts
+    # inline code that shows a comment and rejects a nested broken docs file.
+    def test_validate_docs_markdown_shared_rules(self) -> None:
+        (self.docs / "nested").mkdir()
+        (self.docs / "nested" / "Foo.md").write_text(
+            "Use `<!-- note` in prose.\n-->\n| a | b |\n", encoding="utf-8"
+        )
+        pages.validate_docs_markdown(self.docs)
+        (self.docs / "nested" / "Foo.md").write_text(
+            "<!-- note -->\n| a | b |\n", encoding="utf-8"
+        )
+        with self.assertRaises(pages.UpdateError) as caught:
+            pages.validate_docs_markdown(self.docs)
+        self.assertIn("nested/Foo.md:1", str(caught.exception))
+
     def test_sync_docs_copies_files_and_keeps_live_data_and_git(self) -> None:
         (self.docs / "index.md").write_text("new index\n", encoding="utf-8")
         (self.docs / "install.md").write_text("new install\n", encoding="utf-8")

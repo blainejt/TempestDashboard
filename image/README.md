@@ -466,9 +466,31 @@ delete the `/home/pi` link.
 <!-- 1. Double-click **Tempest Dashboard**. -->
 <!-- 1. Double-click **Tempest Dashboard**. It opens full screen. The desktop does
    not ask for confirmation. -->
+<!-- FB Changed (20261230): Exit at the bottom of the top bar menu closes the app, and a normal Pi window can be resized and maximized. The old lines are kept, commented, for history.
 1. Double-click **Tempest Dashboard**. It opens in a normal window. The desktop
    does not ask for confirmation. Press the full screen button in the top bar
    to fill the screen, or press it again to return to a window.
+-->
+<!-- FB Changed (20261230): the menu Maximize window item maximizes a normal Pi window, and Exit closes the app. The old lines are kept, commented, for history.
+1. Double-click **Tempest Dashboard**. It opens in a normal window. The desktop
+   does not ask for confirmation. Press the full screen button in the top bar
+   to fill the screen, or press it again to return to a window. To close the
+   app, press the menu button with three lines, then press **Exit**.
+-->
+<!-- FB Changed (20261231): a normal Pi window can be resized, and its window options are in a Window size submenu. The old lines are kept, commented, for history.
+1. Double-click **Tempest Dashboard**. It opens in a normal window. The desktop
+   does not ask for confirmation. Press the full screen button in the top bar
+   to fill the screen, or press it again to return to a window. A normal
+   window can be resized and maximized from the window controls or the
+   **Maximize window** menu item. To close the app, press the menu button with
+   three lines, then press **Exit**.
+-->
+1. Double-click **Tempest Dashboard**. It opens in a normal window. The desktop
+   does not ask for confirmation. Press the full screen button in the top bar
+   to fill the screen, or press it again to return to a window. A normal
+   window can be resized. To maximize, minimize or restore it, use the window
+   controls or the **Window size** submenu in the menu. To close the app, press
+   the menu button with three lines, then press **Exit**.
 2. Make a WeatherFlow token at
    [tempestwx.com/settings/tokens](https://tempestwx.com/settings/tokens).
 <!-- FB Changed (20261227): the top bar menu button now shows a hamburger menu icon with three lines. The old lines are kept, commented, for history.

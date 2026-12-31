@@ -7668,6 +7668,10 @@ class _ForecastTile extends StatelessWidget {
       ],
     );
     */
+    // FB Changed (20261231): the old Tempest forecast row list is kept,
+    // commented, while the tile moves to the shared six-column layout. These
+    // lines are new.
+    /*
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -7760,7 +7764,144 @@ class _ForecastTile extends StatelessWidget {
           ),
       ],
     );
+    */
+    // FB Changed (20261231): the Tempest forecast tile now uses the same six
+    // columns and icon headings as the Open-Meteo forecast tile: the day, the
+    // sky icon, the conditions, the precipitation chance with amount and type,
+    // the high and low, and the wind speed with direction. A short tile hides
+    // the heading row. The old row list above is kept, commented, for history.
+    final shown = days.take(count).toList(growable: false);
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints box) {
+        final Widget list = ListView.builder(
+          padding: EdgeInsets.zero,
+          itemCount: shown.length,
+          itemBuilder: (context, index) {
+            final day = shown[index];
+            final chance = day.precipProbability.clamp(0, 100).toInt();
+            // FB Changed (20261231): missing wind or rain values now show a
+            // dash, and the direction comes from the shared helper so both
+            // forecast tiles hide the direction on a calm day. The old lines
+            // are kept, commented, for history.
+            // final amount = units.rainLabel(day.precipMm, digits: 1);
+            // final direction = day.windDirectionDeg;
+            // final windDirection = day.windAvg <= 0 || direction == null
+            //     ? ''
+            //     : Units.compass(direction);
+            final amount = day.precipKnown
+                ? units.rainLabel(day.precipMm, digits: 1)
+                : '—';
+            final windSpeed = day.windKnown
+                ? units.windLabel(day.windAvg)
+                : '—';
+            final windDirection = _forecastWindDirectionLabel(
+              day.windKnown ? day.windAvg : null,
+              day.windDirectionDeg,
+            );
+            return _ForecastColumnDayRow(
+              key: ValueKey<String>(
+                'forecast-day-${day.time.millisecondsSinceEpoch}',
+              ),
+              keyPrefix: 'forecast',
+              dayMs: day.time.millisecondsSinceEpoch,
+              dayLabel: dayShort(day.time),
+              icon: day.icon,
+              iconLabel: day.conditions,
+              conditions: day.conditions.isEmpty ? '—' : day.conditions,
+              precipitation: '$chance% $amount',
+              precipitationType: _forecastPrecipTypeLabel(
+                day.precipType,
+                chance: chance,
+                amountMm: day.precipKnown ? day.precipMm : null,
+              ),
+              high: units.temperatureLabel(day.max, digits: 0),
+              low: units.temperatureLabel(day.min, digits: 0),
+              // FB Changed (20261231): the wind speed text follows the missing
+              // value rule above. The old line is kept, commented, for history.
+              // windSpeed: units.windLabel(day.windAvg),
+              windSpeed: windSpeed,
+              windDirection: windDirection,
+            );
+          },
+        );
+        // FB Changed (20261231): a tile body under 64 pixels is too short for
+        // the heading block, so only the day list shows, like the Open-Meteo
+        // tile. These lines are new.
+        if (box.maxHeight < 64.0) {
+          return list;
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            const _ForecastColumnHeadingRow(keyPrefix: 'forecast'),
+            const SizedBox(height: 3),
+            Container(
+              height: 1,
+              color: Theme.of(
+                context,
+              ).colorScheme.onSurface.withValues(alpha: 0.10),
+            ),
+            const SizedBox(height: 2),
+            Expanded(child: list),
+          ],
+        );
+      },
+    );
   }
+}
+
+// FB Changed (20261231): both forecast tiles now share one precipitation type
+// rule, so a dry day hides the type on both. The Tempest only helper it
+// replaces is kept, commented, for history.
+/*
+// FB Changed (20261231): the Tempest precipitation type in the short title form
+// the forecast tile shows, such as Rain, Snow, Sleet or Storm. The API sends
+// the type in lower case. A day with no chance and no rain total shows no type,
+// so a dry day does not look wet. This helper is new.
+String _tempestPrecipTypeLabel(
+  String rawType, {
+  required int chance,
+  required double amountMm,
+}) {
+  final trimmed = rawType.trim();
+  if (trimmed.isEmpty || (chance <= 0 && amountMm <= 0)) {
+    return '';
+  }
+  final lower = trimmed.toLowerCase();
+  return '${lower[0].toUpperCase()}${lower.substring(1)}';
+}
+*/
+
+// FB Changed (20261231): the precipitation type in the short title form both
+// forecast tiles show, such as Rain, Snow, Sleet, Storm or Freezing rain. The
+// API sends the Tempest type in lower case and Open-Meteo sends None on a dry
+// day. A day with no chance and no rain total shows no type, so a dry day does
+// not look wet. Blank means no type line. This helper is new.
+String _forecastPrecipTypeLabel(
+  String rawType, {
+  required num? chance,
+  required double? amountMm,
+}) {
+  final trimmed = rawType.trim();
+  if (trimmed.isEmpty || trimmed.toLowerCase() == 'none') {
+    return '';
+  }
+  final noChance = chance != null && chance <= 0;
+  final noAmount = amountMm == null || amountMm <= 0;
+  if (noChance && noAmount) {
+    return '';
+  }
+  return '${trimmed[0].toUpperCase()}${trimmed.substring(1)}';
+}
+
+// FB Changed (20261231): the wind direction text both forecast tiles show. A
+// missing speed, a calm day, or a missing direction shows no compass point.
+// This helper is new.
+String _forecastWindDirectionLabel(double? speed, double? directionDeg) {
+  if (speed == null || speed <= 0 || directionDeg == null) {
+    return '';
+  }
+  return Units.compass(directionDeg);
 }
 
 /// FB Changed (20261215): the forecast icon string to the sky look used by the
@@ -7771,7 +7912,12 @@ RainLook _forecastLook(String icon) {
   if (icon.contains('snow')) {
     return RainLook.snow;
   }
-  if (icon.contains('rain') || icon.contains('thunder')) {
+  // FB Changed (20261231): Open-Meteo drizzle uses the rain look. The old line
+  // is kept, commented, for history.
+  // if (icon.contains('rain') || icon.contains('thunder')) {
+  if (icon.contains('rain') ||
+      icon.contains('thunder') ||
+      icon.contains('drizzle')) {
     return RainLook.rain;
   }
   if (icon.contains('cloudy') ||
@@ -12418,6 +12564,10 @@ class _AirTile extends StatelessWidget {
 // the low and high temperature, the maximum wind with its direction, and the
 // precipitation chance with its type. The Open-Meteo credit line sits at the
 // bottom of the tile and opens https://open-meteo.com/. This class is new.
+// FB Changed (20261231): the tile now puts each day on one line in six columns
+// under an icon heading row: day, sky icon, conditions, precipitation chance
+// and type, high and low temperature, and wind speed and direction. Related
+// values stack inside their column. These comment lines are new.
 class _OpenMeteoTile extends StatelessWidget {
   const _OpenMeteoTile({
     required this.location,
@@ -12447,6 +12597,10 @@ class _OpenMeteoTile extends StatelessWidget {
       );
     } else {
       final shown = days.take(count).toList(growable: false);
+      // FB Changed (20261231): the tile now has a heading row with an icon for
+      // each column, so every day is one line in fixed columns. The old list
+      // is kept, commented, for history.
+      /*
       body = ListView.builder(
         padding: EdgeInsets.zero,
         itemCount: shown.length,
@@ -12461,6 +12615,84 @@ class _OpenMeteoTile extends StatelessWidget {
           );
         },
       );
+      */
+      // FB Changed (20261231): a very short tile hides the heading row, so the
+      // heading and divider never overflow the small body. The first column
+      // version is kept, commented, for history.
+      /*
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const _OpenMeteoHeadingRow(),
+          const SizedBox(height: 3),
+          Container(
+            height: 1,
+            color: Theme.of(
+              context,
+            ).colorScheme.onSurface.withValues(alpha: 0.10),
+          ),
+          const SizedBox(height: 2),
+          Expanded(
+            child: ListView.builder(
+              padding: EdgeInsets.zero,
+              itemCount: shown.length,
+              itemBuilder: (context, index) {
+                final day = shown[index];
+                return _OpenMeteoDayRow(
+                  key: ValueKey<String>(
+                    'open-meteo-day-${day.date.millisecondsSinceEpoch}',
+                  ),
+                  day: day,
+                  units: units,
+                );
+              },
+            ),
+          ),
+        ],
+      );
+      */
+      body = LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints box) {
+          final Widget list = ListView.builder(
+            padding: EdgeInsets.zero,
+            itemCount: shown.length,
+            itemBuilder: (context, index) {
+              final day = shown[index];
+              return _OpenMeteoDayRow(
+                key: ValueKey<String>(
+                  'open-meteo-day-${day.date.millisecondsSinceEpoch}',
+                ),
+                day: day,
+                units: units,
+              );
+            },
+          );
+          // FB Changed (20261231): the heading block takes 19 pixels, so below
+          // 64 pixels the tile shows the list only. These lines are new.
+          if (box.maxHeight < 64.0) {
+            return list;
+          }
+          // FB Changed (20261231): the heading row now uses the shared forecast
+          // column heading, so both forecast tiles have the same look. The old
+          // call line is kept, commented, for history.
+          // const _OpenMeteoHeadingRow(),
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              const _ForecastColumnHeadingRow(keyPrefix: 'open-meteo'),
+              const SizedBox(height: 3),
+              Container(
+                height: 1,
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.10),
+              ),
+              const SizedBox(height: 2),
+              Expanded(child: list),
+            ],
+          );
+        },
+      );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -12471,6 +12703,409 @@ class _OpenMeteoTile extends StatelessWidget {
     );
   }
 }
+
+// FB Changed (20261231): the first Open-Meteo only column helpers are kept,
+// commented, while both forecast tiles share one set below. These lines are
+// new.
+/*
+// FB Changed (20261231): the flex shares of the six Open-Meteo tile columns.
+// The order is day, sky icon, conditions, precipitation, temperature and wind.
+// The heading row and every day row use the same shares, so their columns line
+// up at any tile width. This constant is new.
+const List<int> _openMeteoColumnFlex = <int>[16, 7, 24, 17, 11, 17];
+
+// FB Changed (20261231): one cell of the Open-Meteo column layout. It gets a
+// flex share of the row and scales its content down, so a narrow tile never
+// overflows. The heading row and the day rows share it, so their columns line
+// up. This widget is new.
+class _OpenMeteoCell extends StatelessWidget {
+  const _OpenMeteoCell({required this.index, required this.child});
+
+  final int index;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      flex: _openMeteoColumnFlex[index],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 1),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.center,
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+// FB Changed (20261231): two values stacked inside one Open-Meteo column, such
+// as the chance over the type, the high over the low, or the wind speed over
+// the direction. An empty second value keeps a blank line, so the top values
+// stay on the same line across all days. This widget is new.
+class _OpenMeteoStack extends StatelessWidget {
+  const _OpenMeteoStack({
+    required this.top,
+    required this.bottom,
+    required this.topStyle,
+    required this.bottomStyle,
+  });
+
+  final String top;
+  final String bottom;
+  final TextStyle topStyle;
+  final TextStyle bottomStyle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: <Widget>[
+        Text(top, maxLines: 1, style: topStyle),
+        Text(bottom.isEmpty ? ' ' : bottom, maxLines: 1, style: bottomStyle),
+      ],
+    );
+  }
+}
+*/
+
+// FB Changed (20261231): the flex shares of the six forecast tile columns. The
+// Tempest forecast tile and the Open-Meteo forecast tile both use them. The
+// order is day, sky icon, conditions, precipitation, temperature and wind. The
+// heading row and every day row use the same shares, so their columns line up
+// at any tile width. This constant is new.
+const List<int> _forecastColumnFlex = <int>[16, 7, 24, 17, 11, 17];
+
+// FB Changed (20261231): one cell of the shared forecast column layout. It gets
+// a flex share of the row and scales its content down, so a narrow tile never
+// overflows. The heading row and the day rows share it, so their columns line
+// up. This widget is new.
+class _ForecastColumnCell extends StatelessWidget {
+  const _ForecastColumnCell({required this.index, required this.child});
+
+  final int index;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      flex: _forecastColumnFlex[index],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 1),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.center,
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+// FB Changed (20261231): two values stacked inside one forecast column, such as
+// the chance and amount over the type, the high over the low, or the wind
+// speed over the direction. An empty second value keeps a blank line, so the
+// top values stay on the same line across all days. This widget is new.
+class _ForecastColumnStack extends StatelessWidget {
+  const _ForecastColumnStack({
+    required this.top,
+    required this.bottom,
+    required this.topStyle,
+    required this.bottomStyle,
+  });
+
+  final String top;
+  final String bottom;
+  final TextStyle topStyle;
+  final TextStyle bottomStyle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: <Widget>[
+        Text(top, maxLines: 1, style: topStyle),
+        Text(bottom.isEmpty ? ' ' : bottom, maxLines: 1, style: bottomStyle),
+      ],
+    );
+  }
+}
+
+// FB Changed (20261231): the heading row shared by both forecast tiles. Each
+// column has an icon heading with a tooltip. The key prefix names the tile in
+// the heading keys, such as forecast-heading-day or open-meteo-heading-day.
+// This widget is new.
+class _ForecastColumnHeadingRow extends StatelessWidget {
+  const _ForecastColumnHeadingRow({required this.keyPrefix});
+
+  final String keyPrefix;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(
+      context,
+    ).colorScheme.onSurface.withValues(alpha: 0.55);
+    // FB Changed (20261231): the heading row has the same 2 pixel side padding
+    // as a day row, so every heading sits exactly over its column. These lines
+    // are new.
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Row(
+        children: <Widget>[
+          _ForecastColumnCell(
+            index: 0,
+            child: Tooltip(
+              key: ValueKey<String>('$keyPrefix-heading-day'),
+              message: 'Day',
+              child: Icon(
+                Icons.calendar_today_outlined,
+                size: 13,
+                color: color,
+              ),
+            ),
+          ),
+          _ForecastColumnCell(
+            index: 1,
+            child: Tooltip(
+              key: ValueKey<String>('$keyPrefix-heading-sky'),
+              message: 'Sky',
+              child: Icon(Icons.cloud_outlined, size: 13, color: color),
+            ),
+          ),
+          _ForecastColumnCell(
+            index: 2,
+            child: Tooltip(
+              key: ValueKey<String>('$keyPrefix-heading-conditions'),
+              message: 'Conditions',
+              child: Icon(Icons.notes, size: 13, color: color),
+            ),
+          ),
+          _ForecastColumnCell(
+            index: 3,
+            child: Tooltip(
+              key: ValueKey<String>('$keyPrefix-heading-precipitation'),
+              message: 'Precipitation chance, amount and type',
+              child: Icon(Icons.water_drop_outlined, size: 13, color: color),
+            ),
+          ),
+          _ForecastColumnCell(
+            index: 4,
+            child: Tooltip(
+              key: ValueKey<String>('$keyPrefix-heading-temperature'),
+              message: 'High and low temperature',
+              child: Icon(Icons.thermostat, size: 13, color: color),
+            ),
+          ),
+          _ForecastColumnCell(
+            index: 5,
+            child: Tooltip(
+              key: ValueKey<String>('$keyPrefix-heading-wind'),
+              message: 'Wind speed and direction',
+              child: Icon(Icons.air, size: 13, color: color),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// FB Changed (20261231): one shared day row for both forecast tiles. It keeps
+// the row style of the Open-Meteo tile: one line in six columns under the icon
+// headings, with the chance and amount over the type, the high over the low,
+// and the wind speed over the direction. The key prefix names the tile in the
+// sky icon key. This widget is new.
+class _ForecastColumnDayRow extends StatelessWidget {
+  const _ForecastColumnDayRow({
+    super.key,
+    required this.keyPrefix,
+    required this.dayMs,
+    required this.dayLabel,
+    required this.icon,
+    required this.iconLabel,
+    required this.conditions,
+    required this.precipitation,
+    required this.precipitationType,
+    required this.high,
+    required this.low,
+    required this.windSpeed,
+    required this.windDirection,
+  });
+
+  final String keyPrefix;
+  final int dayMs;
+  final String dayLabel;
+  final String icon;
+  final String iconLabel;
+  final String conditions;
+  final String precipitation;
+  final String precipitationType;
+  final String high;
+  final String low;
+  final String windSpeed;
+  final String windDirection;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Tooltip(
+        message: conditions,
+        // FB Changed (20261231): the conditions text is visible in its column,
+        // so the tooltip does not repeat it to screen readers. This line is
+        // new.
+        excludeFromSemantics: true,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: <Widget>[
+            _ForecastColumnCell(
+              index: 0,
+              child: Text(
+                dayLabel,
+                maxLines: 1,
+                style: _labelStyle(context, size: 12),
+              ),
+            ),
+            _ForecastColumnCell(
+              index: 1,
+              child: _ForecastIcon(
+                key: ValueKey<String>('$keyPrefix-icon-$dayMs'),
+                icon: icon,
+                label: iconLabel,
+              ),
+            ),
+            _ForecastColumnCell(
+              index: 2,
+              child: Text(
+                conditions,
+                maxLines: 1,
+                style: _labelStyle(context, size: 11.5),
+              ),
+            ),
+            _ForecastColumnCell(
+              index: 3,
+              child: _ForecastColumnStack(
+                top: precipitation,
+                bottom: precipitationType,
+                topStyle: _labelStyle(
+                  context,
+                  size: 12,
+                ).copyWith(fontWeight: FontWeight.w600),
+                bottomStyle: _labelStyle(context, size: 11),
+              ),
+            ),
+            _ForecastColumnCell(
+              index: 4,
+              child: _ForecastColumnStack(
+                top: high,
+                bottom: low,
+                topStyle: _labelStyle(
+                  context,
+                  size: 12.5,
+                ).copyWith(fontWeight: FontWeight.w600),
+                bottomStyle: _labelStyle(context, size: 11),
+              ),
+            ),
+            _ForecastColumnCell(
+              index: 5,
+              child: _ForecastColumnStack(
+                top: windSpeed,
+                bottom: windDirection,
+                topStyle: _labelStyle(context, size: 12),
+                bottomStyle: _labelStyle(context, size: 11),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// FB Changed (20261231): the heading row class moved to the shared forecast
+// column heading above. The old class is kept, commented, for history.
+/*
+// FB Changed (20261231): the heading row of the Open-Meteo tile. Each column
+// has an icon heading with a tooltip, so the row is easy to read and needs
+// little width. The day rows use the same column shares. This widget is new.
+class _OpenMeteoHeadingRow extends StatelessWidget {
+  const _OpenMeteoHeadingRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(
+      context,
+    ).colorScheme.onSurface.withValues(alpha: 0.55);
+    // FB Changed (20261231): the heading row now has the same 2 pixel side
+    // padding as a day row, so every heading sits exactly over its column. The
+    // old return line is kept, commented, for history.
+    // return Row(
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Row(
+      children: <Widget>[
+        _OpenMeteoCell(
+          index: 0,
+          child: Tooltip(
+            key: const ValueKey<String>('open-meteo-heading-day'),
+            message: 'Day',
+            child: Icon(Icons.calendar_today_outlined, size: 13, color: color),
+          ),
+        ),
+        _OpenMeteoCell(
+          index: 1,
+          child: Tooltip(
+            key: const ValueKey<String>('open-meteo-heading-sky'),
+            message: 'Sky',
+            child: Icon(Icons.cloud_outlined, size: 13, color: color),
+          ),
+        ),
+        _OpenMeteoCell(
+          index: 2,
+          child: Tooltip(
+            key: const ValueKey<String>('open-meteo-heading-conditions'),
+            message: 'Conditions',
+            child: Icon(Icons.notes, size: 13, color: color),
+          ),
+        ),
+        _OpenMeteoCell(
+          index: 3,
+          child: Tooltip(
+            key: const ValueKey<String>('open-meteo-heading-precipitation'),
+            message: 'Precipitation chance and type',
+            child: Icon(Icons.water_drop_outlined, size: 13, color: color),
+          ),
+        ),
+        _OpenMeteoCell(
+          index: 4,
+          child: Tooltip(
+            key: const ValueKey<String>('open-meteo-heading-temperature'),
+            message: 'High and low temperature',
+            child: Icon(Icons.thermostat, size: 13, color: color),
+          ),
+        ),
+        _OpenMeteoCell(
+          index: 5,
+          child: Tooltip(
+            key: const ValueKey<String>('open-meteo-heading-wind'),
+            message: 'Wind speed and direction',
+            child: Icon(Icons.air, size: 13, color: color),
+          ),
+        ),
+      ],
+      ),
+    );
+  }
+}
+*/
 
 // FB Changed (20261228): one day row of the Open-Meteo forecast tile. This
 // class is new.
@@ -12490,15 +13125,49 @@ class _OpenMeteoDayRow extends StatelessWidget {
         : units.temperatureLabel(day.tempMinC!, digits: 0);
     final speed = day.windMaxMps;
     final direction = day.windDirectionDeg;
-    final wind = speed == null
-        ? 'Wind —'
-        : 'Wind ${direction == null ? '' : '${Units.compass(direction)} '}'
-              '${units.windLabel(speed)}';
+    // FB Changed (20261231): wind speed and direction now stack in one column,
+    // and a day with no precipitation leaves out the None type. The old lines
+    // are kept, commented, for history.
+    // final wind = speed == null
+    //     ? 'Wind —'
+    //     : 'Wind ${direction == null ? '' : '${Units.compass(direction)} '}'
+    //           '${units.windLabel(speed)}';
+    final windSpeedText = speed == null ? '—' : units.windLabel(speed);
+    // FB Changed (20261231): calm wind now hides the direction on both tiles,
+    // through the shared helper. The old lines are kept, commented, for history.
+    // final windDirectionText = speed == null || direction == null
+    //     ? ''
+    //     : Units.compass(direction);
+    final windDirectionText = _forecastWindDirectionLabel(speed, direction);
     final chance = day.precipProbabilityMax;
     final chanceText = chance == null
         ? '—'
         : '${chance.round().clamp(0, 100)}%';
-    final precipitation = '$chanceText ${day.precipitationType}';
+    // FB Changed (20261231): the precipitation column now shows the rain total
+    // after the chance, like the Tempest forecast tile. A missing total shows a
+    // dash. These lines are new.
+    final precipTotal = day.precipitationSumMm;
+    final amountText = precipTotal == null
+        ? '—'
+        : units.rainLabel(precipTotal, digits: 1);
+    // final precipitation = '$chanceText ${day.precipitationType}';
+    // FB Changed (20261231): the type now follows the shared dry day rule, so a
+    // rainy sky code with no chance and no rain total shows no type, like the
+    // Tempest tile. The old lines are kept, commented, for history.
+    // final precipitationType = day.precipitationType == 'None'
+    //     ? ''
+    //     : day.precipitationType;
+    final precipitationType = _forecastPrecipTypeLabel(
+      day.precipitationType,
+      chance: chance,
+      amountMm: precipTotal,
+    );
+    // FB Changed (20261231): each day row now matches the Tempest forecast
+    // tile style and shows a sky icon from the WMO weather code. The first
+    // line holds the date, icon, precipitation chance and type, and the high
+    // and low. The second line holds the wind and the conditions text. The old
+    // row is kept, commented, for history.
+    /*
     return Container(
       margin: const EdgeInsets.only(bottom: 3),
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
@@ -12578,6 +13247,292 @@ class _OpenMeteoDayRow extends StatelessWidget {
       ),
       ),
     );
+    */
+    // FB Changed (20261231): the old six-column return is kept, commented,
+    // while the row moves to the shared forecast column row. These lines are
+    // new.
+    /*
+    return Container(
+      margin: const EdgeInsets.only(bottom: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Tooltip(
+        message: day.conditions,
+        // FB Changed (20261231): the conditions text is visible in its column
+        // now, so the tooltip does not repeat it to screen readers. This line
+        // is new.
+        excludeFromSemantics: true,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: <Widget>[
+            _OpenMeteoCell(
+              index: 0,
+              child: Text(
+                dayShort(day.date),
+                maxLines: 1,
+                style: _labelStyle(context, size: 12),
+              ),
+            ),
+            _OpenMeteoCell(
+              index: 1,
+              child: _ForecastIcon(
+                key: ValueKey<String>(
+                  'open-meteo-icon-${day.date.millisecondsSinceEpoch}',
+                ),
+                icon: openMeteoWeatherIcon(day.weatherCode),
+                label: day.conditions,
+              ),
+            ),
+            _OpenMeteoCell(
+              index: 2,
+              child: Text(
+                day.conditions,
+                maxLines: 1,
+                style: _labelStyle(context, size: 11.5),
+              ),
+            ),
+            _OpenMeteoCell(
+              index: 3,
+              child: _OpenMeteoStack(
+                top: chanceText,
+                bottom: precipitationType,
+                topStyle: _labelStyle(
+                  context,
+                  size: 12,
+                ).copyWith(fontWeight: FontWeight.w600),
+                bottomStyle: _labelStyle(context, size: 11),
+              ),
+            ),
+            _OpenMeteoCell(
+              index: 4,
+              child: _OpenMeteoStack(
+                top: high,
+                bottom: low,
+                topStyle: _labelStyle(
+                  context,
+                  size: 12.5,
+                ).copyWith(fontWeight: FontWeight.w600),
+                bottomStyle: _labelStyle(context, size: 11),
+              ),
+            ),
+            _OpenMeteoCell(
+              index: 5,
+              child: _OpenMeteoStack(
+                top: windSpeedText,
+                bottom: windDirectionText,
+                topStyle: _labelStyle(context, size: 12),
+                bottomStyle: _labelStyle(context, size: 11),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    */
+    // FB Changed (20261231): the row now uses the shared forecast column row,
+    // so the Tempest forecast tile and the Open-Meteo tile have the same look.
+    // The old six-column return above is kept, commented, for history.
+    return _ForecastColumnDayRow(
+      keyPrefix: 'open-meteo',
+      dayMs: day.date.millisecondsSinceEpoch,
+      dayLabel: dayShort(day.date),
+      icon: openMeteoWeatherIcon(day.weatherCode),
+      iconLabel: day.conditions,
+      conditions: day.conditions,
+      precipitation: '$chanceText $amountText',
+      precipitationType: precipitationType,
+      high: high,
+      low: low,
+      windSpeed: windSpeedText,
+      windDirection: windDirectionText,
+    );
+    /*
+    // FB Changed (20261231): a narrow tile uses a compact row, so the date, icon
+    // and temperatures never overflow the tile. The normal row stays below.
+    // These lines are new.
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints box) {
+        if (box.maxWidth < 190.0) {
+          return Container(
+            margin: const EdgeInsets.only(bottom: 3),
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.primary.withValues(
+                alpha: 0.06,
+              ),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Tooltip(
+              message: day.conditions,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      _ForecastIcon(
+                        key: ValueKey<String>(
+                          'open-meteo-icon-${day.date.millisecondsSinceEpoch}',
+                        ),
+                        icon: openMeteoWeatherIcon(day.weatherCode),
+                        label: day.conditions,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                dayShort(day.date),
+                                maxLines: 1,
+                                style: _labelStyle(context, size: 12),
+                              ),
+                            ),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                '$high / $low',
+                                maxLines: 1,
+                                style: _labelStyle(context, size: 13.5)
+                                    .copyWith(fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 1),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      precipitation,
+                      maxLines: 1,
+                      style: _labelStyle(context, size: 11.5),
+                    ),
+                  ),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      wind,
+                      maxLines: 1,
+                      style: _labelStyle(context, size: 11.5),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+        return Container(
+      margin: const EdgeInsets.only(bottom: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Tooltip(
+        message: day.conditions,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                SizedBox(
+                  width: 64,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      dayShort(day.date),
+                      maxLines: 1,
+                      style: _labelStyle(context, size: 12),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                _ForecastIcon(
+                  key: ValueKey<String>(
+                    'open-meteo-icon-${day.date.millisecondsSinceEpoch}',
+                  ),
+                  icon: openMeteoWeatherIcon(day.weatherCode),
+                  label: day.conditions,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  flex: 3,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      precipitation,
+                      maxLines: 1,
+                      style: _labelStyle(context, size: 11.5),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  flex: 2,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      '$high / $low',
+                      maxLines: 1,
+                      style: _labelStyle(context, size: 13.5).copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 1),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  flex: 3,
+                  child: Text(
+                    wind,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _labelStyle(context, size: 11.5),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  flex: 3,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      day.conditions,
+                      maxLines: 1,
+                      style: _labelStyle(context, size: 11.5),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+      },
+    );
+    */
   }
 }
 

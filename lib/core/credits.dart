@@ -51,10 +51,16 @@ const List<DataCredit> dataCredits = <DataCredit>[
   // The tile shows the credit line next to its data. This credit is new.
   DataCredit(
     name: 'Open-Meteo',
+    // FB Changed (20261231): the tile now also shows a sky icon and the
+    // conditions text. The old lines are kept, commented, for history.
+    // provides:
+    //     'Daily weather forecast for the Open-Meteo forecast tile: low and '
+    //     'high temperature, wind, precipitation chance and precipitation '
+    //     'type. No API key is needed.',
     provides:
-        'Daily weather forecast for the Open-Meteo forecast tile: low and '
-        'high temperature, wind, precipitation chance and precipitation '
-        'type. No API key is needed.',
+        'Daily weather forecast for the Open-Meteo forecast tile: sky icon, '
+        'conditions, low and high temperature, wind, precipitation chance and '
+        'precipitation type. No API key is needed.',
     licence: 'CC BY 4.0',
     url: 'https://open-meteo.com/en/licence',
   ),

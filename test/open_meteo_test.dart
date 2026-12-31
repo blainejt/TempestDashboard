@@ -146,6 +146,24 @@ void main() {
     expect(openMeteoPrecipitationType(weatherCode: 56), 'Freezing rain');
   });
 
+  // FB Changed (20261231): the forecast tile picks a sky icon from the WMO
+  // weather code. This test is new.
+  test('the WMO weather code maps to a forecast sky icon', () {
+    expect(openMeteoWeatherIcon(0), 'clear-day');
+    expect(openMeteoWeatherIcon(1), 'clear-day');
+    expect(openMeteoWeatherIcon(2), 'partly-cloudy-day');
+    expect(openMeteoWeatherIcon(3), 'cloudy');
+    expect(openMeteoWeatherIcon(45), 'fog');
+    expect(openMeteoWeatherIcon(51), 'drizzle');
+    expect(openMeteoWeatherIcon(56), 'freezing-rain');
+    expect(openMeteoWeatherIcon(61), 'rain');
+    expect(openMeteoWeatherIcon(71), 'snow');
+    expect(openMeteoWeatherIcon(80), 'rain-showers');
+    expect(openMeteoWeatherIcon(85), 'snow-showers');
+    expect(openMeteoWeatherIcon(95), 'thunderstorm');
+    expect(openMeteoWeatherIcon(null), 'unknown');
+  });
+
   // FB Changed (20261228): HTTP errors and broken documents give plain
   // Open-Meteo messages. These tests are new.
   test('the client reports an Open-Meteo error reason', () async {
@@ -238,6 +256,9 @@ void main() {
           windDirectionDeg: 270,
           precipProbabilityMax: 60,
           rainSumMm: 4,
+          // FB Changed (20261231): the precipitation column now shows the
+          // rain total after the chance. This line is new.
+          precipitationSumMm: 5,
           weatherCode: 61,
         ),
         OpenMeteoDay(
@@ -248,6 +269,9 @@ void main() {
           windDirectionDeg: 45,
           precipProbabilityMax: 40,
           snowfallSumCm: 2,
+          // FB Changed (20261231): the second day also has a rain total. This
+          // line is new.
+          precipitationSumMm: 2,
           weatherCode: 71,
         ),
       ],
@@ -267,16 +291,445 @@ void main() {
     );
     await tester.pump();
     expect(tester.takeException(), isNull);
-    expect(find.text('50°F / 36°F'), findsOneWidget);
-    expect(find.text('Wind W 11 mph'), findsOneWidget);
-    expect(find.text('60% Rain'), findsOneWidget);
+    // FB Changed (20261231): the day row now shows the same sky icon style as
+    // the Tempest forecast tile, plus the conditions text. These lines are new.
+    expect(
+      find.byKey(
+        ValueKey<String>(
+          'open-meteo-icon-${DateTime(2026, 12, 28).millisecondsSinceEpoch}',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Slight rain'), findsOneWidget);
+    // FB Changed (20261231): each day is one line in columns, so the high and
+    // low, the wind speed and direction, and the chance and type are separate
+    // texts. The old combined lines are kept, commented, for history.
+    // expect(find.text('50°F / 36°F'), findsOneWidget);
+    // expect(find.text('Wind W 11 mph'), findsOneWidget);
+    // expect(find.text('60% Rain'), findsOneWidget);
+    expect(find.text('50°F'), findsOneWidget);
+    expect(find.text('36°F'), findsOneWidget);
+    expect(find.text('11 mph'), findsOneWidget);
+    expect(find.text('W'), findsOneWidget);
+    // FB Changed (20261231): the precipitation column now holds the chance and
+    // the rain total on its top line. The old chance only line is kept,
+    // commented, for history.
+    // expect(find.text('60%'), findsOneWidget);
+    expect(find.text('60% 0.2 in'), findsOneWidget);
+    expect(find.text('Rain'), findsOneWidget);
     expect(find.text(openMeteoAttribution), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('open-meteo-attribution')), findsOneWidget);
+    // FB Changed (20261231): the heading row gives each column an icon
+    // heading. These lines are new.
+    for (final key in <String>[
+      'open-meteo-heading-day',
+      'open-meteo-heading-sky',
+      'open-meteo-heading-conditions',
+      'open-meteo-heading-precipitation',
+      'open-meteo-heading-temperature',
+      'open-meteo-heading-wind',
+    ]) {
+      expect(find.byKey(ValueKey<String>(key)), findsOneWidget, reason: key);
+    }
     // The count option limits the tile to the first day.
-    expect(find.text('41°F / 27°F'), findsNothing);
-    expect(find.text('40% Snow'), findsNothing);
+    // FB Changed (20261231): the second day is now separate texts. The old
+    // combined lines are kept, commented, for history.
+    // expect(find.text('41°F / 27°F'), findsNothing);
+    // expect(find.text('40% Snow'), findsNothing);
+    expect(find.text('41°F'), findsNothing);
+    expect(find.text('27°F'), findsNothing);
+    // FB Changed (20261231): the second day would show its chance and rain
+    // total together. The old chance only line is kept, commented, for history.
+    // expect(find.text('40%'), findsNothing);
+    expect(find.text('40% 0.1 in'), findsNothing);
+    expect(find.text('Snow'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
+
+  // FB Changed (20261231): a dry day with a 0% chance leaves out the None
+  // precipitation type, and the tile has icon headings for its columns. This
+  // test is new.
+  testWidgets('a dry day leaves out None and the tile has icon headings', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_open_meteo_dry');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    final tile = _tile(options: <String, dynamic>{
+      'latitude': 35.47,
+      'longitude': -97.52,
+      'count': 1,
+    });
+    final runtime = controller.locationRuntimeForTile(tile);
+    runtime.openMeteo = OpenMeteoForecast(
+      days: <OpenMeteoDay>[
+        OpenMeteoDay(
+          date: DateTime(2026, 12, 28),
+          tempMaxC: 10,
+          tempMinC: 2,
+          windMaxMps: 5,
+          windDirectionDeg: 270,
+          precipProbabilityMax: 0,
+          // FB Changed (20261231): a dry day shows a zero rain total. This line
+          // is new.
+          precipitationSumMm: 0,
+          weatherCode: 3,
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 420,
+              height: 200,
+              child: TileBuilder(tile: tile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    // FB Changed (20261231): a dry day shows the chance and the zero rain total
+    // on one line, with no type. The old chance only line is kept, commented,
+    // for history.
+    // expect(find.text('0%'), findsOneWidget);
+    expect(find.text('0% 0.0 in'), findsOneWidget);
+    expect(find.text('None'), findsNothing);
+    expect(find.text('Overcast'), findsOneWidget);
+    expect(find.text('50°F'), findsOneWidget);
+    expect(find.text('36°F'), findsOneWidget);
+    expect(find.text('11 mph'), findsOneWidget);
+    expect(find.text('W'), findsOneWidget);
+    // FB Changed (20261231): each heading sits over its data column, so the
+    // table reads in line. These lines are new.
+    void sameColumn(String headingKey, String valueText) {
+      final headingX = tester
+          .getCenter(find.byKey(ValueKey<String>(headingKey)))
+          .dx;
+      final dataX = tester.getCenter(find.text(valueText)).dx;
+      expect(
+        dataX,
+        closeTo(headingX, 1.0),
+        reason: '$headingKey over $valueText',
+      );
+    }
+
+    sameColumn('open-meteo-heading-day', 'Mon 28 Dec');
+    sameColumn('open-meteo-heading-conditions', 'Overcast');
+    // FB Changed (20261231): the precipitation heading now sits over the chance
+    // and rain total line. The old value line is kept, commented, for history.
+    // sameColumn('open-meteo-heading-precipitation', '0%');
+    sameColumn('open-meteo-heading-precipitation', '0% 0.0 in');
+    sameColumn('open-meteo-heading-temperature', '50°F');
+    sameColumn('open-meteo-heading-wind', '11 mph');
+    expect(
+      tester
+          .getCenter(
+            find.byKey(
+              ValueKey<String>(
+                'open-meteo-icon-'
+                '${DateTime(2026, 12, 28).millisecondsSinceEpoch}',
+              ),
+            ),
+          )
+          .dx,
+      closeTo(
+        tester
+            .getCenter(
+              find.byKey(const ValueKey<String>('open-meteo-heading-sky')),
+            )
+            .dx,
+        1.0,
+      ),
+    );
+    // FB Changed (20261231): every column heading is present, and its tooltip
+    // names the column. These lines are new.
+    for (final entry in <String, String>{
+      'open-meteo-heading-day': 'Day',
+      'open-meteo-heading-sky': 'Sky',
+      'open-meteo-heading-conditions': 'Conditions',
+      // FB Changed (20261231): the precipitation heading tooltip now names the
+      // amount too. The old line is kept, commented, for history.
+      // 'open-meteo-heading-precipitation': 'Precipitation chance and type',
+      'open-meteo-heading-precipitation':
+          'Precipitation chance, amount and type',
+      'open-meteo-heading-temperature': 'High and low temperature',
+      'open-meteo-heading-wind': 'Wind speed and direction',
+    }.entries) {
+      expect(
+        find.byKey(ValueKey<String>(entry.key)),
+        findsOneWidget,
+        reason: entry.key,
+      );
+      expect(
+        find.byTooltip(entry.value),
+        findsOneWidget,
+        reason: entry.value,
+      );
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // FB Changed (20261231): the day row has a compact layout for a narrow tile,
+  // so the tile content never overflows. These widths match the inner space of
+  // a narrow tile after the frame padding. This test is new.
+  // FB Changed (20261231): the tile now uses the same column row at every
+  // width and each cell scales down, so a narrow tile still never overflows.
+  // These comment lines are new.
+  testWidgets('the tile fits narrow widths without an overflow', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync('tempest_open_meteo_narrow');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    final tile = _tile(options: <String, dynamic>{
+      'latitude': 35.47,
+      'longitude': -97.52,
+      'count': 4,
+    });
+    final runtime = controller.locationRuntimeForTile(tile);
+    runtime.openMeteo = OpenMeteoForecast(
+      days: <OpenMeteoDay>[
+        OpenMeteoDay(
+          date: DateTime(2026, 12, 28),
+          tempMaxC: 10,
+          tempMinC: 2,
+          windMaxMps: 5,
+          windDirectionDeg: 270,
+          precipProbabilityMax: 60,
+          rainSumMm: 4,
+          weatherCode: 61,
+        ),
+        OpenMeteoDay(
+          date: DateTime(2026, 12, 29),
+          tempMaxC: 4,
+          tempMinC: -3,
+          windMaxMps: 8,
+          windDirectionDeg: 45,
+          precipProbabilityMax: 40,
+          snowfallSumCm: 2,
+          weatherCode: 71,
+        ),
+      ],
+    );
+    for (final width in <double>[96, 77, 34]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: width,
+                height: 240,
+                child: TileBuilder(tile: tile, controller: controller),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull, reason: 'width $width');
+      expect(
+        find.byKey(
+          ValueKey<String>(
+            'open-meteo-icon-${DateTime(2026, 12, 28).millisecondsSinceEpoch}',
+          ),
+        ),
+        findsOneWidget,
+      );
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // FB Changed (20261231): the tile fits its normal 4-day dashboard size with
+  // four days, and a very short tile hides the heading row instead of
+  // overflowing. Missing values show a dash. This test is new.
+  testWidgets('the tile fits a four-day size and a short tile hides headings', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_open_meteo_size',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    final tile = _tile(options: <String, dynamic>{
+      'latitude': 35.47,
+      'longitude': -97.52,
+      'count': 4,
+    });
+    final runtime = controller.locationRuntimeForTile(tile);
+    runtime.openMeteo = OpenMeteoForecast(
+      days: <OpenMeteoDay>[
+        OpenMeteoDay(
+          date: DateTime(2026, 12, 28),
+          tempMaxC: 10,
+          tempMinC: 2,
+          windMaxMps: 5,
+          windDirectionDeg: 270,
+          precipProbabilityMax: 0,
+          weatherCode: 3,
+        ),
+        OpenMeteoDay(
+          date: DateTime(2026, 12, 29),
+          tempMaxC: 4,
+          tempMinC: -3,
+          windMaxMps: 8,
+          windDirectionDeg: 45,
+          precipProbabilityMax: 40,
+          snowfallSumCm: 2,
+          weatherCode: 71,
+        ),
+        OpenMeteoDay(
+          date: DateTime(2026, 12, 30),
+          tempMaxC: 18,
+          tempMinC: 11,
+          windMaxMps: 10,
+          windDirectionDeg: 180,
+          precipProbabilityMax: 26,
+          rainSumMm: 1,
+          weatherCode: 51,
+        ),
+        OpenMeteoDay(
+          date: DateTime(2026, 12, 31),
+          tempMaxC: 18,
+          tempMinC: 12,
+          windMaxMps: 12,
+          windDirectionDeg: 225,
+          precipProbabilityMax: 94,
+          showersSumMm: 6,
+          weatherCode: 81,
+        ),
+      ],
+    );
+
+    Future<void> pumpAt(double height) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 452,
+                height: height,
+                child: TileBuilder(tile: tile, controller: controller),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    await pumpAt(263);
+    expect(tester.takeException(), isNull);
+    for (final day in <DateTime>[
+      DateTime(2026, 12, 28),
+      DateTime(2026, 12, 29),
+      DateTime(2026, 12, 30),
+      DateTime(2026, 12, 31),
+    ]) {
+      expect(
+        find.byKey(
+          ValueKey<String>('open-meteo-icon-${day.millisecondsSinceEpoch}'),
+        ),
+        findsOneWidget,
+      );
+    }
+    expect(find.text('None'), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('open-meteo-heading-day')),
+      findsOneWidget,
+    );
+
+    // FB Changed (20261231): a tile body under 64 pixels is too short for the
+    // heading block, so only the day list shows. This size is near a one-row
+    // tile body after the credit line. These lines are new.
+    await pumpAt(58);
+    expect(tester.takeException(), isNull);
+    expect(
+      find.byKey(const ValueKey<String>('open-meteo-heading-day')),
+      findsNothing,
+    );
+
+    // FB Changed (20261231): a day with no values shows dashes and no None
+    // text, with no overflow. These lines are new.
+    runtime.openMeteo = OpenMeteoForecast(
+      days: <OpenMeteoDay>[OpenMeteoDay(date: DateTime(2026, 12, 28))],
+    );
+    await pumpAt(200);
+    expect(tester.takeException(), isNull);
+    // FB Changed (20261231): a missing chance and rain total show a dash pair
+    // on the precipitation line, so three single dashes remain for the high,
+    // the low and the wind speed. The old count line is kept, commented, for
+    // history.
+    // expect(find.text('—'), findsNWidgets(4));
+    expect(find.text('—'), findsNWidgets(3));
+    expect(find.text('— —'), findsOneWidget);
+    expect(find.text('None'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // FB Changed (20261231): a dry day with a rainy WMO code hides the type, and
+  // a calm day hides the wind direction on the Open-Meteo tile. This test is
+  // new.
+  testWidgets(
+    'a rainy code with zero chance hides type and calm wind hides direction',
+    (WidgetTester tester) async {
+      final support = Directory.systemTemp.createTempSync(
+        'tempest_open_meteo_dry_rain',
+      );
+      addTearDown(() => support.deleteSync(recursive: true));
+      final controller = _controller(support);
+      addTearDown(controller.dispose);
+      final tile = _tile(options: <String, dynamic>{
+        'latitude': 35.47,
+        'longitude': -97.52,
+        'count': 1,
+      });
+      final runtime = controller.locationRuntimeForTile(tile);
+      runtime.openMeteo = OpenMeteoForecast(
+        days: <OpenMeteoDay>[
+          OpenMeteoDay(
+            date: DateTime(2026, 12, 28),
+            tempMaxC: 10,
+            tempMinC: 2,
+            windMaxMps: 0,
+            windDirectionDeg: 270,
+            precipProbabilityMax: 0,
+            precipitationSumMm: 0,
+            weatherCode: 61,
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 420,
+                height: 200,
+                child: TileBuilder(tile: tile, controller: controller),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text('0% 0.0 in'), findsOneWidget);
+      expect(find.text('0 mph'), findsOneWidget);
+      expect(find.text('Slight rain'), findsOneWidget);
+      expect(find.text('Rain'), findsNothing);
+      expect(find.text('W'), findsNothing);
+      expect(find.text('None'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('the tile asks for a location and keeps the credit line', (
     WidgetTester tester,

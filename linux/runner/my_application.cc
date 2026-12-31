@@ -20,9 +20,24 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
 
+  // FB Changed (20261231): on Raspberry Pi OS Trixie, the labwc desktop shows
+  // only a close button in a GTK window title bar. Set the title bar buttons
+  // for this app, so minimize, maximize and close always show. The old lines
+  // had no title bar setting. These lines are new.
+  GtkSettings* settings = gtk_settings_get_default();
+  if (settings != nullptr) {
+    g_object_set(settings, "gtk-decoration-layout",
+                 ":minimize,maximize,close", nullptr);
+  }
+
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   gtk_window_set_default_size(window, 1280, 720);
+  // FB Changed (20261230): keep the Pi window resizable with a normal window
+  // type, so the window manager shows the maximize control and edge resize
+  // handles in windowed mode. These lines are new.
+  gtk_window_set_resizable(window, TRUE);
+  gtk_window_set_type_hint(window, GDK_WINDOW_TYPE_HINT_NORMAL);
 
   // If you want to use a header bar, uncomment the following lines.
   // Header bars are commonly used in GNOME based desktop environments and
