@@ -181,6 +181,23 @@ class BumpVersionTest(unittest.TestCase):
         readme = self._read("README.md")
         active_readme = re.sub(r"<!--[\s\S]*?-->", "", readme)
         self.assertNotIn(old_version, active_readme)
+        # FB Changed (20261231): the check-release history comment must hold
+        # only the old bullet, not a copy of the whole Checks list. These
+        # checks are new.
+        tag_notes = re.findall(
+            r"<!-- FB Changed \("
+            + new_date.replace("-", "")
+            + r"\): the check release tag example is "
+            + re.escape(new_version)
+            + r" now\.[\s\S]*?-->",
+            readme,
+        )
+        self.assertEqual(1, len(tag_notes))
+        self.assertIn("- To check the current published release again", tag_notes[0])
+        self.assertIn(f"`v{old_version}`", tag_notes[0])
+        self.assertNotIn("- With the archives from a release build", tag_notes[0])
+        self.assertNotIn("`flutter analyze`", tag_notes[0])
+        self.assertIn("- `flutter analyze` checks", active_readme)
         self.assertIn(
             f"The current version is **{new_version}**. The top bar shows it as "
             f"`{bump.version_label(new_version)}`.",

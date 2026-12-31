@@ -1227,14 +1227,35 @@ def _update_readme(
     )
     flags = _active_readme_flags(lines)
     start = anchor
-    while (
-        start > 0
-        and flags[start - 1]
-        and (
-            lines[start - 1].startswith("  ")
-            or lines[start - 1].startswith("- ")
-        )
-    ):
+    # FB Changed (20261231): stop the backward scan at the start of the
+    # check-release bullet, so only that bullet goes into the history comment
+    # and not the whole Checks list. Require a list marker above the tag line,
+    # so a reflowed bullet fails with a clear error. The old loop is kept,
+    # commented, for history.
+    # while (
+    #     start > 0
+    #     and flags[start - 1]
+    #     and (
+    #         lines[start - 1].startswith("  ")
+    #         or lines[start - 1].startswith("- ")
+    #     )
+    # ):
+    #     start -= 1
+    if not markdown_checks.LIST_RE.match(lines[start]):
+        while (
+            start > 0
+            and flags[start - 1]
+            and lines[start - 1].startswith("  ")
+        ):
+            start -= 1
+        if (
+            start == 0
+            or not flags[start - 1]
+            or not markdown_checks.LIST_RE.match(lines[start - 1])
+        ):
+            raise BumpError(
+                "The Check release tag bullet in README.md has no list marker."
+            )
         start -= 1
     end = anchor
     while (
