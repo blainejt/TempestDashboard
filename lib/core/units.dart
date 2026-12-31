@@ -225,3 +225,39 @@ class Units {
     return (index - 32) * 5 / 9;
   }
 }
+
+// FB Changed (20261231): the speed weighted average wind direction used by the
+// Tempest forecast parsing and the Open-Meteo client, so the math lives in one
+// place. This class is new.
+class WindDirectionAverage {
+  double _east = 0;
+  double _north = 0;
+  double _weight = 0;
+
+  /// FB Changed (20261231): adds one wind sample. A missing or calm speed and a
+  /// missing or non-finite direction have no effect. This method is new.
+  void add(double? speed, double? directionDeg) {
+    if (speed == null ||
+        !speed.isFinite ||
+        speed <= 0 ||
+        directionDeg == null ||
+        !directionDeg.isFinite) {
+      return;
+    }
+    final radians = directionDeg * math.pi / 180;
+    _east += math.sin(radians) * speed;
+    _north += math.cos(radians) * speed;
+    _weight += speed;
+  }
+
+  /// FB Changed (20261231): the mean direction in degrees from 0 to 360, or
+  /// null when no sample has a speed and a direction. This getter is new.
+  double? get meanDeg {
+    if (_weight <= 0) {
+      return null;
+    }
+    var degrees = math.atan2(_east, _north) * 180 / math.pi;
+    degrees = (degrees + 360) % 360;
+    return degrees;
+  }
+}

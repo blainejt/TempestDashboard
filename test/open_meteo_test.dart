@@ -38,6 +38,19 @@ Map<String, dynamic> _forecastJson({List<String>? times}) {
       'snowfall_sum': <num>[0.0, 2.0],
       'precipitation_sum': <num>[5.0, 2.0],
     },
+    // FB Changed (20261231): the client now reads hourly wind speed and
+    // direction and averages them by day, the same meaning as the Tempest
+    // forecast tile. These lines are new.
+    'hourly': <String, dynamic>{
+      'time': <String>[
+        '2026-12-28T00:00',
+        '2026-12-28T12:00',
+        '2026-12-29T00:00',
+        '2026-12-29T12:00',
+      ],
+      'wind_speed_10m': <num>[4.0, 6.0, 8.0, 8.0],
+      'wind_direction_10m': <num>[270.0, 270.0, 45.0, 45.0],
+    },
   };
 }
 
@@ -105,18 +118,113 @@ void main() {
     ]) {
       expect(daily.split(','), contains(field));
     }
+    // FB Changed (20261231): the request now asks for the hourly wind fields.
+    // These lines are new.
+    final hourly = uri.queryParameters['hourly'] ?? '';
+    expect(hourly.split(','), contains('wind_speed_10m'));
+    expect(hourly.split(','), contains('wind_direction_10m'));
     expect(forecast.days, hasLength(2));
     final first = forecast.days.first;
     expect(first.date, DateTime(2026, 12, 28));
     expect(first.tempMaxC, 10.0);
     expect(first.tempMinC, 2.0);
     expect(first.windMaxMps, 5.0);
+    // FB Changed (20261231): the tile now uses the daily hourly average wind
+    // speed. The old daily maximum check above is kept for history.
+    expect(first.windAvgMps, 5.0);
     expect(first.windDirectionDeg, 270.0);
     expect(first.precipProbabilityMax, 60.0);
     expect(first.weatherCode, 61);
     expect(first.precipitationType, 'Rain');
     expect(first.conditions, 'Slight rain');
     expect(forecast.days[1].precipitationType, 'Snow');
+  });
+
+  // FB Changed (20261231): the daily wind speed is the mean of the hourly
+  // values, and the direction is the hourly mean weighted by wind speed. This
+  // matches the Tempest forecast tile. This test is new.
+  test('the daily wind is the hourly average with a speed weighted direction', () async {
+    final client = OpenMeteoClient(
+      client: MockClient((request) async {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'daily': <String, dynamic>{
+              'time': <String>['2026-12-28'],
+              'wind_speed_10m_max': <num>[20.0],
+              'wind_direction_10m_dominant': <num>[270.0],
+            },
+            'hourly': <String, dynamic>{
+              'time': <String>['2026-12-28T00:00', '2026-12-28T01:00'],
+              'wind_speed_10m': <num>[2.0, 8.0],
+              'wind_direction_10m': <num>[270.0, 90.0],
+            },
+          }),
+          200,
+          headers: <String, String>{'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(client.close);
+    final day = (await client.fetch(const LatLng(35.47, -97.52))).days.single;
+    expect(day.windAvgMps, closeTo(5.0, 0.0001));
+    expect(day.windDirectionDeg, closeTo(90.0, 0.0001));
+    expect(day.windMaxMps, 20.0);
+  });
+
+  // FB Changed (20261231): a daily-only Open-Meteo response has no hourly wind
+  // rows, so the day uses the daily maximum wind speed and the daily dominant
+  // direction as the fallback, and the tile shows a wind value, not a dash.
+  // This test is new.
+  test('a daily-only response falls back to the daily wind values', () async {
+    final client = OpenMeteoClient(
+      client: MockClient((request) async {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'daily': <String, dynamic>{
+              'time': <String>['2026-12-28'],
+              'wind_speed_10m_max': <num>[7.5],
+              'wind_direction_10m_dominant': <num>[225.0],
+            },
+          }),
+          200,
+          headers: <String, String>{'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(client.close);
+    final day = (await client.fetch(const LatLng(35.47, -97.52))).days.single;
+    expect(day.windAvgMps, 7.5);
+    expect(day.windDirectionDeg, 225.0);
+    expect(day.windMaxMps, 7.5);
+  });
+
+  // FB Changed (20261231): hourly wind speeds with no hourly directions still
+  // give the average speed, and the daily dominant direction is the fallback.
+  // This test is new.
+  test('hourly wind with no directions keeps the daily dominant', () async {
+    final client = OpenMeteoClient(
+      client: MockClient((request) async {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'daily': <String, dynamic>{
+              'time': <String>['2026-12-28'],
+              'wind_speed_10m_max': <num>[20.0],
+              'wind_direction_10m_dominant': <num>[225.0],
+            },
+            'hourly': <String, dynamic>{
+              'time': <String>['2026-12-28T00:00', '2026-12-28T01:00'],
+              'wind_speed_10m': <num>[2.0, 4.0],
+            },
+          }),
+          200,
+          headers: <String, String>{'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(client.close);
+    final day = (await client.fetch(const LatLng(35.47, -97.52))).days.single;
+    expect(day.windAvgMps, closeTo(3.0, 0.0001));
+    expect(day.windDirectionDeg, 225.0);
   });
 
   test('the precipitation type follows the WMO code and the daily sums', () {
@@ -252,7 +360,10 @@ void main() {
           date: DateTime(2026, 12, 28),
           tempMaxC: 10,
           tempMinC: 2,
-          windMaxMps: 5,
+          // FB Changed (20261231): the tile now uses the daily average wind
+          // speed. The old line is kept, commented, for history.
+          // windMaxMps: 5,
+          windAvgMps: 5,
           windDirectionDeg: 270,
           precipProbabilityMax: 60,
           rainSumMm: 4,
@@ -265,7 +376,10 @@ void main() {
           date: DateTime(2026, 12, 29),
           tempMaxC: 4,
           tempMinC: -3,
-          windMaxMps: 8,
+          // FB Changed (20261231): the tile now uses the daily average wind
+          // speed. The old line is kept, commented, for history.
+          // windMaxMps: 8,
+          windAvgMps: 8,
           windDirectionDeg: 45,
           precipProbabilityMax: 40,
           snowfallSumCm: 2,
@@ -369,7 +483,10 @@ void main() {
           date: DateTime(2026, 12, 28),
           tempMaxC: 10,
           tempMinC: 2,
-          windMaxMps: 5,
+          // FB Changed (20261231): the tile now uses the daily average wind
+          // speed. The old line is kept, commented, for history.
+          // windMaxMps: 5,
+          windAvgMps: 5,
           windDirectionDeg: 270,
           precipProbabilityMax: 0,
           // FB Changed (20261231): a dry day shows a zero rain total. This line
@@ -459,6 +576,14 @@ void main() {
       'open-meteo-heading-precipitation':
           'Precipitation chance, amount and type',
       'open-meteo-heading-temperature': 'High and low temperature',
+      // FB Changed (20261231): the Open-Meteo wind is now the daily hourly
+      // average, like the Tempest tile, so the wind tooltip names the average.
+      // The old lines are kept, commented, for history.
+      // 'open-meteo-heading-wind': 'Wind speed and direction',
+      // 'open-meteo-heading-wind': 'Maximum wind speed and direction',
+      // 'open-meteo-heading-wind': 'Average wind speed and direction',
+      // FB Changed (20261231): the fallback wind is the daily maximum, so the
+      // tooltip stays neutral. This line is new.
       'open-meteo-heading-wind': 'Wind speed and direction',
     }.entries) {
       expect(
@@ -500,7 +625,10 @@ void main() {
           date: DateTime(2026, 12, 28),
           tempMaxC: 10,
           tempMinC: 2,
-          windMaxMps: 5,
+          // FB Changed (20261231): the tile now uses the daily average wind
+          // speed. The old line is kept, commented, for history.
+          // windMaxMps: 5,
+          windAvgMps: 5,
           windDirectionDeg: 270,
           precipProbabilityMax: 60,
           rainSumMm: 4,
@@ -510,7 +638,10 @@ void main() {
           date: DateTime(2026, 12, 29),
           tempMaxC: 4,
           tempMinC: -3,
-          windMaxMps: 8,
+          // FB Changed (20261231): the tile now uses the daily average wind
+          // speed. The old line is kept, commented, for history.
+          // windMaxMps: 8,
+          windAvgMps: 8,
           windDirectionDeg: 45,
           precipProbabilityMax: 40,
           snowfallSumCm: 2,
@@ -570,7 +701,10 @@ void main() {
           date: DateTime(2026, 12, 28),
           tempMaxC: 10,
           tempMinC: 2,
-          windMaxMps: 5,
+          // FB Changed (20261231): the tile now uses the daily average wind
+          // speed. The old line is kept, commented, for history.
+          // windMaxMps: 5,
+          windAvgMps: 5,
           windDirectionDeg: 270,
           precipProbabilityMax: 0,
           weatherCode: 3,
@@ -579,7 +713,10 @@ void main() {
           date: DateTime(2026, 12, 29),
           tempMaxC: 4,
           tempMinC: -3,
-          windMaxMps: 8,
+          // FB Changed (20261231): the tile now uses the daily average wind
+          // speed. The old line is kept, commented, for history.
+          // windMaxMps: 8,
+          windAvgMps: 8,
           windDirectionDeg: 45,
           precipProbabilityMax: 40,
           snowfallSumCm: 2,
@@ -589,7 +726,10 @@ void main() {
           date: DateTime(2026, 12, 30),
           tempMaxC: 18,
           tempMinC: 11,
-          windMaxMps: 10,
+          // FB Changed (20261231): the tile now uses the daily average wind
+          // speed. The old line is kept, commented, for history.
+          // windMaxMps: 10,
+          windAvgMps: 10,
           windDirectionDeg: 180,
           precipProbabilityMax: 26,
           rainSumMm: 1,
@@ -599,7 +739,10 @@ void main() {
           date: DateTime(2026, 12, 31),
           tempMaxC: 18,
           tempMinC: 12,
-          windMaxMps: 12,
+          // FB Changed (20261231): the tile now uses the daily average wind
+          // speed. The old line is kept, commented, for history.
+          // windMaxMps: 12,
+          windAvgMps: 12,
           windDirectionDeg: 225,
           precipProbabilityMax: 94,
           showersSumMm: 6,
@@ -698,7 +841,10 @@ void main() {
             date: DateTime(2026, 12, 28),
             tempMaxC: 10,
             tempMinC: 2,
-            windMaxMps: 0,
+            // FB Changed (20261231): the tile now uses the daily average wind
+            // speed. The old line is kept, commented, for history.
+            // windMaxMps: 0,
+            windAvgMps: 0,
             windDirectionDeg: 270,
             precipProbabilityMax: 0,
             precipitationSumMm: 0,
@@ -756,6 +902,65 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('Set a location on this tile'), findsOneWidget);
     expect(find.text(openMeteoAttribution), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // FB Changed (20261231): a daily-only Open-Meteo response shows the daily
+  // fallback wind speed and direction on the tile, not a dash. This test is
+  // new.
+  testWidgets('a daily-only response shows the fallback wind on the tile', (
+    WidgetTester tester,
+  ) async {
+    final support = Directory.systemTemp.createTempSync(
+      'tempest_open_meteo_daily_only',
+    );
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    final tile = _tile(options: <String, dynamic>{
+      'latitude': 35.47,
+      'longitude': -97.52,
+      'count': 1,
+    });
+    final runtime = controller.locationRuntimeForTile(tile);
+    final client = OpenMeteoClient(
+      client: MockClient((request) async {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'daily': <String, dynamic>{
+              'time': <String>['2026-12-28'],
+              'temperature_2m_max': <num>[10.0],
+              'temperature_2m_min': <num>[2.0],
+              'wind_speed_10m_max': <num>[7.5],
+              'wind_direction_10m_dominant': <num>[270.0],
+            },
+          }),
+          200,
+          headers: <String, String>{'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(client.close);
+    runtime.openMeteo = await client.fetch(const LatLng(35.47, -97.52));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 420,
+              height: 200,
+              child: TileBuilder(tile: tile, controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('50°F'), findsOneWidget);
+    expect(find.text('36°F'), findsOneWidget);
+    expect(find.text('17 mph'), findsOneWidget);
+    expect(find.text('W'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

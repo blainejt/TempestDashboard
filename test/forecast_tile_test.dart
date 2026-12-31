@@ -118,7 +118,10 @@ void main() {
       'forecast-heading-precipitation':
           'Precipitation chance, amount and type',
       'forecast-heading-temperature': 'High and low temperature',
-      'forecast-heading-wind': 'Wind speed and direction',
+      // FB Changed (20261231): the Tempest wind is the daily average, so the
+      // wind tooltip says so. The old line is kept, commented, for history.
+      // 'forecast-heading-wind': 'Wind speed and direction',
+      'forecast-heading-wind': 'Average wind speed and direction',
     }.entries) {
       expect(
         find.byKey(ValueKey<String>(entry.key)),

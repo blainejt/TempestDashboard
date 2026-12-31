@@ -102,6 +102,10 @@ import '../iss/iss_globe.dart';
 import '../iss/iss_icon.dart';
 import '../layout/layout_spec.dart';
 // import '../map/city_labels.dart';
+// FB Changed (20261231): the forecast tile widgets and helpers now live in this
+// part file, so they share the imports and private names of this file. This
+// directive is new.
+part 'forecast_tiles.dart';
 
 // FB Changed (20261225): the Santa globe zooms in on the Arctic when Santa is
 // at the North Pole. At zoom 2.0 the round frame shows the area about 30
@@ -7605,6 +7609,10 @@ _SolarInfo _solarInfo(AppController controller, LatLng? point) {
   );
 }
 
+/*
+// FB Changed (20261231): the forecast tile widgets and helpers moved to
+// lib/ui/tiles/forecast_tiles.dart, a part of this library. The old active
+// lines are kept, commented, for history.
 class _ForecastTile extends StatelessWidget {
   const _ForecastTile({required this.controller, required this.station, required this.count});
 
@@ -7833,7 +7841,14 @@ class _ForecastTile extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            const _ForecastColumnHeadingRow(keyPrefix: 'forecast'),
+            // FB Changed (20261231): the Tempest wind value is the daily
+            // average, so the wind tooltip names it. The old line is kept,
+            // commented, for history.
+            // const _ForecastColumnHeadingRow(keyPrefix: 'forecast'),
+            const _ForecastColumnHeadingRow(
+              keyPrefix: 'forecast',
+              windTooltip: 'Average wind speed and direction',
+            ),
             const SizedBox(height: 3),
             Container(
               height: 1,
@@ -7961,6 +7976,7 @@ class _ForecastIcon extends StatelessWidget {
   }
 }
 
+*/
 // FB Changed (20261229): one place for the loading or failure note of a local
 // radar alert's full record, so the map tap, the single badge alert and the
 // badge list use the same words. An alert with full details gets no note, and
@@ -12560,10 +12576,17 @@ class _AirTile extends StatelessWidget {
   }
 }
 
+/*
+// FB Changed (20261231): the Open-Meteo tile and the shared forecast column
+// widgets moved to lib/ui/tiles/forecast_tiles.dart. The old active lines are
+// kept, commented, for history.
 // FB Changed (20261228): the separate Open-Meteo forecast tile. Each day shows
 // the low and high temperature, the maximum wind with its direction, and the
 // precipitation chance with its type. The Open-Meteo credit line sits at the
 // bottom of the tile and opens https://open-meteo.com/. This class is new.
+// FB Changed (20261231): the wind is now the daily hourly average with the
+// speed weighted mean direction, so it has the same meaning as the Tempest
+// forecast tile. The old comment lines are kept above for history.
 // FB Changed (20261231): the tile now puts each day on one line in six columns
 // under an icon heading row: day, sky icon, conditions, precipitation chance
 // and type, high and low temperature, and wind speed and direction. Related
@@ -12679,7 +12702,18 @@ class _OpenMeteoTile extends StatelessWidget {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              const _ForecastColumnHeadingRow(keyPrefix: 'open-meteo'),
+              // FB Changed (20261231): the Open-Meteo wind value is the daily
+              // maximum, so the wind tooltip names it. The old line is kept,
+              // commented, for history.
+              // const _ForecastColumnHeadingRow(keyPrefix: 'open-meteo'),
+              const _ForecastColumnHeadingRow(
+                keyPrefix: 'open-meteo',
+                // FB Changed (20261231): the Open-Meteo tile now shows the daily
+                // average wind, like the Tempest tile, so the tooltip names the
+                // average. The old line is kept, commented, for history.
+                // windTooltip: 'Maximum wind speed and direction',
+                windTooltip: 'Average wind speed and direction',
+              ),
               const SizedBox(height: 3),
               Container(
                 height: 1,
@@ -12839,9 +12873,19 @@ class _ForecastColumnStack extends StatelessWidget {
 // the heading keys, such as forecast-heading-day or open-meteo-heading-day.
 // This widget is new.
 class _ForecastColumnHeadingRow extends StatelessWidget {
-  const _ForecastColumnHeadingRow({required this.keyPrefix});
+  // FB Changed (20261231): each tile now passes its own wind tooltip, so the
+  // tooltip says if the wind value is the average or the maximum. The old
+  // constructor line is kept, commented, for history.
+  // const _ForecastColumnHeadingRow({required this.keyPrefix});
+  const _ForecastColumnHeadingRow({
+    required this.keyPrefix,
+    required this.windTooltip,
+  });
 
   final String keyPrefix;
+  // FB Changed (20261231): the wind tooltip text for this tile. This line is
+  // new.
+  final String windTooltip;
 
   @override
   Widget build(BuildContext context) {
@@ -12903,7 +12947,11 @@ class _ForecastColumnHeadingRow extends StatelessWidget {
             index: 5,
             child: Tooltip(
               key: ValueKey<String>('$keyPrefix-heading-wind'),
-              message: 'Wind speed and direction',
+              // FB Changed (20261231): the wind tooltip comes from the tile, so
+              // it names the average or the maximum wind. The old line is kept,
+              // commented, for history.
+              // message: 'Wind speed and direction',
+              message: windTooltip,
               child: Icon(Icons.air, size: 13, color: color),
             ),
           ),
@@ -13123,7 +13171,11 @@ class _OpenMeteoDayRow extends StatelessWidget {
     final low = day.tempMinC == null
         ? '—'
         : units.temperatureLabel(day.tempMinC!, digits: 0);
-    final speed = day.windMaxMps;
+    // FB Changed (20261231): the tile now shows the daily hourly average wind
+    // speed, like the Tempest forecast tile. The old line is kept, commented,
+    // for history.
+    // final speed = day.windMaxMps;
+    final speed = day.windAvgMps;
     final direction = day.windDirectionDeg;
     // FB Changed (20261231): wind speed and direction now stack in one column,
     // and a day with no precipitation leaves out the None type. The old lines
@@ -13592,6 +13644,7 @@ class _OpenMeteoCredit extends StatelessWidget {
   }
 }
 
+*/
 class _ClockTile extends StatelessWidget {
   const _ClockTile({required this.controller, required this.seconds});
 

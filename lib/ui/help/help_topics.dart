@@ -1325,6 +1325,10 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'In the layout editor, Station picks the weather station account and '
         'station for this tile. With one saved station, the tile binds to it.',
     */
+    // FB Changed (20261231): both forecast tiles now show the daily average
+    // wind speed and the speed weighted mean direction, so the help says so.
+    // The old body is kept, commented, for history.
+    /*
     body: 'The WeatherFlow forecast for the next days, day by day. Each day is '
         'one line in six columns under icon headings: the day, the sky icon, '
         'the conditions text, the precipitation chance with its amount and '
@@ -1332,6 +1336,17 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'direction. Values that belong together stack inside their column, '
         'such as the high over the low. A dry day shows only the chance and '
         'the amount, with no precipitation type.\n\n'
+        'Option: Days sets how many days to show, from 1 to 7.\n\n'
+        'In the layout editor, Station picks the weather station account and '
+        'station for this tile. With one saved station, the tile binds to it.',
+    */
+    body: 'The WeatherFlow forecast for the next days, day by day. Each day is '
+        'one line in six columns under icon headings: the day, the sky icon, '
+        'the conditions text, the precipitation chance with its amount and '
+        'type, the high and low temperature, and the daily average wind speed '
+        'with its mean direction. Values that belong together stack inside '
+        'their column, such as the high over the low. A dry day shows only '
+        'the chance and the amount, with no precipitation type.\n\n'
         'Option: Days sets how many days to show, from 1 to 7.\n\n'
         'In the layout editor, Station picks the weather station account and '
         'station for this tile. With one saved station, the tile binds to it.',
@@ -1391,6 +1406,10 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'In the layout editor, Location sets the latitude and longitude for '
         'this tile. Clear both to use the default location in Settings.',
     */
+    // FB Changed (20261231): the Open-Meteo tile now shows the daily average
+    // wind speed and the speed weighted mean direction, like the Tempest
+    // tile, so the help says so. The old body is kept, commented, for history.
+    /*
     body: 'The daily forecast from Open-Meteo for the next days, separate '
         'from the Tempest station forecast tile. Each day is one line in six '
         'columns under icon headings: the day, the sky icon, the conditions '
@@ -1399,6 +1418,21 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'belong together stack inside their column, such as the high over the '
         'low. A dry day shows only the chance and the amount, with no '
         'precipitation type.\n\n'
+        'Option: Days sets how many days to show, from 1 to 7.\n\n'
+        'The tile shows "Forecast powered by Open-Meteo". Press that line to '
+        'open the official Open-Meteo page. Open-Meteo data is offered under '
+        'CC BY 4.0. No API key is needed.\n\n'
+        'In the layout editor, Location sets the latitude and longitude for '
+        'this tile. Clear both to use the default location in Settings.',
+    */
+    body: 'The daily forecast from Open-Meteo for the next days, separate '
+        'from the Tempest station forecast tile. Each day is one line in six '
+        'columns under icon headings: the day, the sky icon, the conditions '
+        'text, the precipitation chance with its amount and type, the high and '
+        'low temperature, and the daily average wind speed with its mean '
+        'direction. Values that belong together stack inside their column, '
+        'such as the high over the low. A dry day shows only the chance and '
+        'the amount, with no precipitation type.\n\n'
         'Option: Days sets how many days to show, from 1 to 7.\n\n'
         'The tile shows "Forecast powered by Open-Meteo". Press that line to '
         'open the official Open-Meteo page. Open-Meteo data is offered under '

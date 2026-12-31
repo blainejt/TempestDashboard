@@ -8,10 +8,20 @@ import 'dart:async';
 import 'dart:convert';
 // FB Changed (20261228): the socket and TLS error types give clear messages.
 import 'dart:io';
+// FB Changed (20261231): the daily wind values are now the average hourly wind
+// speed and the speed weighted mean direction, the same meaning as the Tempest
+// forecast tile. This import line is new.
+// FB Changed (20261231): the wind direction math moved to the shared helper in
+// core/units.dart, so dart:math is no longer used here. The old import line is
+// kept, commented, for history.
+// import 'dart:math' as math;
 
 import 'package:http/http.dart' as http;
 
 import '../../core/rate_limit.dart';
+// FB Changed (20261231): the speed weighted mean wind direction comes from the
+// shared helper. This import line is new.
+import '../../core/units.dart';
 import 'registry.dart';
 
 /// FB Changed (20261228): the official Open-Meteo forecast endpoint.
@@ -39,6 +49,9 @@ class OpenMeteoDay {
     this.tempMinC,
     this.windMaxMps,
     this.windDirectionDeg,
+    // FB Changed (20261231): the daily wind speed is the hourly average now.
+    // This line is new.
+    this.windAvgMps,
     this.precipProbabilityMax,
     this.rainSumMm,
     this.showersSumMm,
@@ -52,6 +65,11 @@ class OpenMeteoDay {
   final double? tempMinC;
   final double? windMaxMps;
   final double? windDirectionDeg;
+  // FB Changed (20261231): the average hourly wind speed in m/s from the hourly
+  // rows, with the same meaning as the Tempest daily wind. This field is new.
+  // FB Changed (20261231): a day with no hourly wind rows falls back to the
+  // daily maximum wind speed. This line is new.
+  final double? windAvgMps;
   final double? precipProbabilityMax;
   final double? rainSumMm;
   final double? showersSumMm;
@@ -275,6 +293,21 @@ String openMeteoWeatherIcon(int? code) {
   }
 }
 
+// FB Changed (20261231): one day of hourly wind values, used to build the daily
+// average wind speed and the speed weighted mean direction. This class is new.
+class _OpenMeteoWindStats {
+  double speedTotal = 0;
+  int speedCount = 0;
+  // FB Changed (20261231): the direction sums moved to the shared helper. The
+  // old lines are kept, commented, for history.
+  // double east = 0;
+  // double north = 0;
+  // double weight = 0;
+  // FB Changed (20261231): the speed weighted mean direction of this day. This
+  // line is new.
+  final WindDirectionAverage direction = WindDirectionAverage();
+}
+
 /// FB Changed (20261228): reads the Open-Meteo daily forecast for one point.
 /// The client is read-only and never throws to the caller without a short
 /// Open-MeteoException, except for an HTTP 429 RateLimited pause.
@@ -296,6 +329,10 @@ class OpenMeteoClient {
             'wind_speed_10m_max,wind_direction_10m_dominant,'
             'precipitation_probability_max,rain_sum,showers_sum,'
             'snowfall_sum,precipitation_sum',
+        // FB Changed (20261231): ask for the hourly wind speed and direction,
+        // so the tile can show the daily average wind and the speed weighted
+        // mean direction, like the Tempest forecast tile. These lines are new.
+        'hourly': 'wind_speed_10m,wind_direction_10m',
         'timezone': 'auto',
         'forecast_days': '$openMeteoForecastDays',
         'temperature_unit': 'celsius',
@@ -381,19 +418,112 @@ class OpenMeteoClient {
     final snowSums = _listOf(daily['snowfall_sum']);
     final precipSums = _listOf(daily['precipitation_sum']);
     final codes = _listOf(daily['weather_code']);
+    // FB Changed (20261231): read the hourly wind rows and group them by local
+    // date. The daily row now shows the mean hourly wind speed and the speed
+    // weighted mean direction, the same meaning as the Tempest forecast tile.
+    // The daily maximum wind stays parsed below for history. These lines are
+    // new.
+    // FB Changed (20261231): the daily maximum wind is the fallback for a day
+    // with no hourly wind rows. This line is new.
+    final hourly = decoded['hourly'];
+    final hourlyMap = hourly is Map<String, dynamic> ? hourly : null;
+    final hourTimes = _listOf(hourlyMap?['time']);
+    final hourSpeeds = _listOf(hourlyMap?['wind_speed_10m']);
+    final hourDirs = _listOf(hourlyMap?['wind_direction_10m']);
+    final hourlyWind = <DateTime, _OpenMeteoWindStats>{};
+    for (var i = 0; i < hourTimes.length; i++) {
+      final date = _dateOf(hourTimes[i]);
+      if (date == null) {
+        continue;
+      }
+      final speed = _doubleAt(hourSpeeds, i);
+      if (speed == null) {
+        continue;
+      }
+      final stats = hourlyWind.putIfAbsent(date, _OpenMeteoWindStats.new);
+      stats.speedTotal += speed;
+      stats.speedCount++;
+      // FB Changed (20261231): the speed weighted mean direction now uses the
+      // shared helper, so the math lives in one place. The old lines are kept,
+      // commented, for history.
+      // final direction = _doubleAt(hourDirs, i);
+      // if (speed > 0 && direction != null) {
+      //   final radians = direction * math.pi / 180;
+      //   stats.east += math.sin(radians) * speed;
+      //   stats.north += math.cos(radians) * speed;
+      //   stats.weight += speed;
+      // }
+      stats.direction.add(speed, _doubleAt(hourDirs, i));
+    }
     final days = <OpenMeteoDay>[];
     for (var i = 0; i < times.length; i++) {
       final date = _dateOf(times[i]);
       if (date == null) {
         continue;
       }
+      // FB Changed (20261231): the daily wind now uses the hourly average
+      // speed and the speed weighted mean direction, so it has the same meaning
+      // as the Tempest forecast tile. The daily maximum and dominant wind stay
+      // as a fallback when there are no hourly wind rows. These lines are new.
+      // FB Changed (20261231): the daily dominant direction is also the
+      // fallback when hourly speeds exist but have no directions. The old
+      // comment line above is kept for history. This line is new.
+      final windStats = hourlyWind[date];
+      // FB Changed (20261231): when the hourly wind rows are missing, the
+      // daily maximum wind speed is the fallback, so the tile shows the daily
+      // value instead of a dash. The old lines are kept, commented, for
+      // history.
+      // final windAvg = windStats != null && windStats.speedCount > 0
+      //     ? windStats.speedTotal / windStats.speedCount
+      //     : null;
+      // final hasHourlyWind = windStats != null && windStats.speedCount > 0;
+      // final windAvg = hasHourlyWind
+      //     ? windStats.speedTotal / windStats.speedCount
+      //     : _doubleAt(windSpeeds, i);
+      final dailyWind = _doubleAt(windSpeeds, i);
+      // FB Changed (20261231): an hourly wind stats entry only exists after a
+      // finite speed was added, so a non-null entry means hourly wind exists.
+      // The old line is kept, commented, for history.
+      // final hasHourlyWind = windStats != null && windStats.speedCount > 0;
+      final hasHourlyWind = windStats != null;
+      final windAvg = hasHourlyWind
+          ? windStats.speedTotal / windStats.speedCount
+          : dailyWind;
+      // FB Changed (20261231): the mean direction now comes from the shared
+      // helper. The old lines are kept, commented, for history.
+      // double? meanDirection;
+      // if (windStats != null && windStats.weight > 0) {
+      //   var degrees =
+      //       math.atan2(windStats.east, windStats.north) * 180 / math.pi;
+      //   degrees = (degrees + 360) % 360;
+      //   meanDirection = degrees;
+      // }
+      final meanDirection = windStats?.direction.meanDeg;
       days.add(
         OpenMeteoDay(
           date: date,
           tempMaxC: _doubleAt(maxTemps, i),
           tempMinC: _doubleAt(minTemps, i),
-          windMaxMps: _doubleAt(windSpeeds, i),
-          windDirectionDeg: _doubleAt(windDirs, i),
+          // FB Changed (20261231): the daily maximum wind is looked up once and
+          // also used as the fallback wind speed. The old line is kept,
+          // commented, for history.
+          // windMaxMps: _doubleAt(windSpeeds, i),
+          windMaxMps: dailyWind,
+          // FB Changed (20261231): the daily wind speed is the hourly average
+          // now. This line is new.
+          windAvgMps: windAvg,
+          // FB Changed (20261231): the direction follows the hourly wind rows
+          // with the speed weighted mean, like the Tempest forecast tile. The
+          // daily dominant direction stays as a fallback when there are no
+          // hourly wind rows. The old line is kept, commented, for history.
+          // windDirectionDeg: _doubleAt(windDirs, i),
+          // FB Changed (20261231): the speed weighted mean direction is used
+          // when the hourly rows give one. Otherwise the daily dominant
+          // direction is the fallback, also when the hourly rows have no
+          // directions. These lines are new.
+          // windDirectionDeg:
+          //     hasHourlyWind ? meanDirection : _doubleAt(windDirs, i),
+          windDirectionDeg: meanDirection ?? _doubleAt(windDirs, i),
           precipProbabilityMax: _doubleAt(precipProbs, i),
           rainSumMm: _doubleAt(rainSums, i),
           showersSumMm: _doubleAt(showerSums, i),

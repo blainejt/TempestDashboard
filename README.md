@@ -1952,9 +1952,15 @@ To make a release:
 2. Update the version and file names in this README.
 3. Update the help pages in `docs/` when a user-facing behavior or help text
    changes. The help site source lives in `docs/` on `main`; edit the page
-   there, not on the `github_pages` branch. The release workflow copies
+   there, not on the `github_pages` branch.
+   <!-- FB Changed (20261231): the Sync GitHub Pages workflow copies docs/ on each push to main, not the release workflow. The old lines are kept, commented, for history.
+   The release workflow copies
    `docs/` to `github_pages` on every push to `main` (and by hand with
    `workflow_dispatch`), so the help site stays current with every change.
+   -->
+   The Sync GitHub Pages workflow copies `docs/` to `github_pages` on every
+   push to `main` (and by hand with `workflow_dispatch`), so the help site
+   stays current with every change.
    The release workflow also writes the version, stage and current Pi image
    release into `_data/release.yml` on the `github_pages` branch; the help
    pages build the download names from that version. The seed in

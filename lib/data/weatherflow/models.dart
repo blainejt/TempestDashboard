@@ -577,6 +577,10 @@ class ForecastDay {
     // true. These lines are new.
     this.windKnown = true,
     this.precipKnown = true,
+    // FB Changed (20261231): the documented day_num tells which local day this
+    // row is, so the last forecast day can find its hourly rows on a daylight
+    // saving time change day. This line is new.
+    this.localDay,
   });
 
   final DateTime time;
@@ -602,6 +606,9 @@ class ForecastDay {
   // total. A false flag makes the tile show a dash. These fields are new.
   final bool windKnown;
   final bool precipKnown;
+  // FB Changed (20261231): the local day of month from day_num, or null when
+  // the payload does not send it. This field is new.
+  final int? localDay;
 }
 
 class ForecastHour {
@@ -618,6 +625,10 @@ class ForecastHour {
     this.windAvg,
     this.windDirection,
     this.precipMm,
+    // FB Changed (20261231): the documented hourly local_day helps the last
+    // forecast day find its hours on a daylight saving time change day. This
+    // line is new.
+    this.localDay,
   });
 
   final DateTime time;
@@ -629,6 +640,9 @@ class ForecastHour {
   final double? windAvg;
   final double? windDirection;
   final double? precipMm;
+  // FB Changed (20261231): the local day of month from local_day, or null when
+  // the payload does not send it. This field is new.
+  final int? localDay;
 }
 
 /// FB Changed (20261213): the current sky gives the rain tile the live icon
@@ -780,6 +794,10 @@ class Forecast {
             // hourly rows or show a dash. These lines are new.
             windKnown: item['wind_avg'] is num,
             precipKnown: item['precip'] is num,
+            // FB Changed (20261231): keep the documented local day number for
+            // the last day hourly window on a daylight saving time change day.
+            // This line is new.
+            localDay: _maybeInt(item['day_num']),
           ),
         );
       }
@@ -807,6 +825,10 @@ class Forecast {
             windAvg: _maybeNum(item['wind_avg']),
             windDirection: _maybeNum(item['wind_direction']),
             precipMm: _maybeNum(item['precip']),
+            // FB Changed (20261231): keep the documented hourly local day for
+            // the last day hourly window on a daylight saving time change day.
+            // This line is new.
+            localDay: _maybeInt(item['local_day']),
           ),
         );
       }
@@ -847,32 +869,91 @@ class Forecast {
     for (var i = 0; i < days.length; i++) {
       final day = days[i];
       final start = day.time.millisecondsSinceEpoch;
-      final end = i + 1 < days.length
-          ? days[i + 1].time.millisecondsSinceEpoch
-          : start + const Duration(days: 1).inMilliseconds;
+      // FB Changed (20261231): on the last forecast day, match the hourly rows
+      // by the documented local_day when both sides carry it, so a 23 hour or
+      // 25 hour daylight saving time day keeps all its hours and no others.
+      // The old fixed 24 hour window is kept, commented, for history.
+      // final end = i + 1 < days.length
+      //     ? days[i + 1].time.millisecondsSinceEpoch
+      //     : start + const Duration(days: 1).inMilliseconds;
+      // FB Changed (20261231): the old window lines are kept, commented, for
+      // history.
+      // final bool lastDay = i + 1 >= days.length;
+      // final int? nextDayStart = lastDay
+      //     ? null
+      //     : days[i + 1].time.millisecondsSinceEpoch;
+      // final int end =
+      //     nextDayStart ?? start + const Duration(hours: 26).inMilliseconds;
+      final bool lastDay = i + 1 >= days.length;
+      final int? dayNumber = lastDay ? day.localDay : null;
+      final int end;
+      if (!lastDay) {
+        end = days[i + 1].time.millisecondsSinceEpoch;
+      } else if (dayNumber != null) {
+        // A 25 hour fall back day has 25 hourly rows from the day start.
+        end = start + const Duration(hours: 25).inMilliseconds;
+      } else {
+        end = start + const Duration(hours: 24).inMilliseconds;
+      }
       var windTotal = 0.0;
       var windCount = 0;
       var rainTotal = 0.0;
       var hasRain = false;
-      var east = 0.0;
-      var north = 0.0;
-      var directionWeight = 0.0;
+      // FB Changed (20261231): the speed weighted direction sums moved to the
+      // shared helper. The old lines are kept, commented, for history.
+      // var east = 0.0;
+      // var north = 0.0;
+      // var directionWeight = 0.0;
+      // FB Changed (20261231): the speed weighted mean direction of this day.
+      // This line is new.
+      final directionAverage = WindDirectionAverage();
       for (final hour in hours) {
         final stamp = hour.time.millisecondsSinceEpoch;
         if (stamp < start || stamp >= end) {
           continue;
         }
+        // FB Changed (20261231): the last day uses the local day number when
+        // both the day and the hour have it. An hour without a local day
+        // number keeps the old 24 hour window. The old lines are kept,
+        // commented, for history.
+        // if (lastDay) {
+        //   final dayNumber = day.localDay;
+        //   final hourDay = hour.localDay;
+        //   if (dayNumber != null && hourDay != null) {
+        //     if (hourDay != dayNumber) {
+        //       continue;
+        //     }
+        //   } else if (stamp >=
+        //       start + const Duration(hours: 24).inMilliseconds) {
+        //     continue;
+        //   }
+        // }
+        if (dayNumber != null) {
+          final hourDay = hour.localDay;
+          if (hourDay != null) {
+            if (hourDay != dayNumber) {
+              continue;
+            }
+          } else if (stamp >=
+              start + const Duration(hours: 24).inMilliseconds) {
+            continue;
+          }
+        }
         final speed = hour.windAvg;
         if (speed != null && speed.isFinite) {
           windTotal += speed;
           windCount++;
-          final direction = hour.windDirection;
-          if (speed > 0 && direction != null && direction.isFinite) {
-            final radians = direction * math.pi / 180;
-            east += math.sin(radians) * speed;
-            north += math.cos(radians) * speed;
-            directionWeight += speed;
-          }
+          // FB Changed (20261231): the speed weighted mean direction now uses
+          // the shared helper, so the math lives in one place. The old lines
+          // are kept, commented, for history.
+          // final direction = hour.windDirection;
+          // if (speed > 0 && direction != null && direction.isFinite) {
+          //   final radians = direction * math.pi / 180;
+          //   east += math.sin(radians) * speed;
+          //   north += math.cos(radians) * speed;
+          //   directionWeight += speed;
+          // }
+          directionAverage.add(speed, hour.windDirection);
         }
         final rain = hour.precipMm;
         if (rain != null && rain.isFinite) {
@@ -897,12 +978,15 @@ class Forecast {
           ? day.precipMm
           : (hasRain ? rainTotal : day.precipMm);
       final precipKnown = day.precipKnown || hasRain;
-      double? direction;
-      if (directionWeight > 0) {
-        var degrees = math.atan2(east, north) * 180 / math.pi;
-        degrees = (degrees + 360) % 360;
-        direction = degrees;
-      }
+      // FB Changed (20261231): the mean direction now comes from the shared
+      // helper. The old lines are kept, commented, for history.
+      // double? direction;
+      // if (directionWeight > 0) {
+      //   var degrees = math.atan2(east, north) * 180 / math.pi;
+      //   degrees = (degrees + 360) % 360;
+      //   direction = degrees;
+      // }
+      final direction = directionAverage.meanDeg;
       result.add(
         ForecastDay(
           time: day.time,
@@ -926,6 +1010,12 @@ class Forecast {
           // These lines are new.
           windKnown: windKnown,
           precipKnown: precipKnown,
+          // FB Changed (20261231): carry the local day number to the daily row.
+          // This line is new.
+          // FB Changed (20261231): the local day number is only needed while the
+          // hourly rows are grouped, so it is not carried to the daily row. The
+          // old line is kept, commented, for history.
+          // localDay: day.localDay,
         ),
       );
     }
@@ -935,6 +1025,11 @@ class Forecast {
   static double _num(Object? value) => value is num ? value.toDouble() : 0;
 
   static int _int(Object? value) => value is num ? value.toInt() : 0;
+
+  // FB Changed (20261231): optional whole number for the documented local day
+  // fields day_num and local_day. This helper is new.
+  static int? _maybeInt(Object? value) =>
+      value is num && value.isFinite ? value.toInt() : null;
 
   // FB Changed (20261213): helpers for optional numbers and epoch seconds.
   static double? _maybeNum(Object? value) =>
