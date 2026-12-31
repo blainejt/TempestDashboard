@@ -164,7 +164,9 @@ IDI_APP_ICON            ICON                    "resources\\app_icon.ico"
 // #define VERSION_AS_NUMBER 0,8,6,0
 // FB Changed (20261231): the version is 0.8.8 now. The old line is kept, commented, for history.
 // #define VERSION_AS_NUMBER 0,8,7,0
-#define VERSION_AS_NUMBER 0,8,8,0
+// FB Changed (20261231): the version is 0.8.9 now. The old line is kept, commented, for history.
+// #define VERSION_AS_NUMBER 0,8,8,0
+#define VERSION_AS_NUMBER 0,8,9,0
 #endif
 
 #if defined(FLUTTER_VERSION)
@@ -271,7 +273,9 @@ IDI_APP_ICON            ICON                    "resources\\app_icon.ico"
 // #define VERSION_AS_STRING "0.8.6"
 // FB Changed (20261231): the version is 0.8.8 now. The old line is kept, commented, for history.
 // #define VERSION_AS_STRING "0.8.7"
-#define VERSION_AS_STRING "0.8.8"
+// FB Changed (20261231): the version is 0.8.9 now. The old line is kept, commented, for history.
+// #define VERSION_AS_STRING "0.8.8"
+#define VERSION_AS_STRING "0.8.9"
 #endif
 
 VS_VERSION_INFO VERSIONINFO

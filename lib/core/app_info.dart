@@ -200,7 +200,9 @@ const String appName = 'Tempest Dashboard';
 // const String appVersion = '0.8.6';
 // FB Changed (20261231): the version is 0.8.8 now. The old line is kept, commented, for history.
 // const String appVersion = '0.8.7';
-const String appVersion = '0.8.8';
+// FB Changed (20261231): the version is 0.8.9 now. The old line is kept, commented, for history.
+// const String appVersion = '0.8.8';
+const String appVersion = '0.8.9';
 
 // FB Changed (20261221): the public release date of this version, as an ISO
 // date. The About dialog shows it. Update it with appVersion on every release.
@@ -243,6 +245,7 @@ const String appVersion = '0.8.8';
 // FB Changed (20261230): 0.8.7 is released on the same day as 0.8.6, so the release date stays 2026-12-30.
 // FB Changed (20261231): 0.8.8 is released on 2026-12-31 now. The old line is kept, commented, for history.
 // const String appReleaseDate = '2026-12-30';
+// FB Changed (20261231): 0.8.9 is released on the same day as 0.8.8, so the release date stays 2026-12-31.
 const String appReleaseDate = '2026-12-31';
 
 // FB Changed (20261217): the build number is 2 now. The old line is kept,
@@ -322,7 +325,9 @@ const String appReleaseDate = '2026-12-31';
 // const String appBuild = '32';
 // FB Changed (20261231): the build is 34 now. The old line is kept, commented, for history.
 // const String appBuild = '33';
-const String appBuild = '34';
+// FB Changed (20261231): the build is 35 now. The old line is kept, commented, for history.
+// const String appBuild = '34';
+const String appBuild = '35';
 
 /// FB Changed (20261215): the version in short form, for example "v1.0.0".
 const String appVersionLabel = 'v$appVersion';

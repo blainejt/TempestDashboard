@@ -26,6 +26,21 @@ class AppRelease {
 /// decreasing version order, so the newest changes are at the top of the
 /// What's new dialog. Add the new version at the top on each release.
 const List<AppRelease> appReleases = <AppRelease>[
+  // FB Changed (20261231): added the 0.8.9 release notes. This block is new.
+  AppRelease(
+    version: '0.8.9',
+    date: '2026-12-31',
+    changes: <String>[
+      'The Tempest forecast tile and the Open-Meteo forecast tile now '
+          'show the daily average wind speed and the speed weighted mean '
+          'direction, so both tiles use the same wind meaning.',
+      'The Tempest forecast tile now fills a missing daily wind '
+          'direction and rain total from the hourly forecast, and the last '
+          'day keeps its hours on a daylight saving time change day.',
+      'The help pages now describe the shared six forecast columns, the '
+          'daily average wind and the Open-Meteo credit line.',
+    ],
+  ),
   // FB Changed (20261231): added the 0.8.8 release notes. This block is new.
   AppRelease(
     version: '0.8.8',
