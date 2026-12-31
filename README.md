@@ -1711,33 +1711,9 @@ below; the active bullet in the clean list covers how to run the helpers.
   a clean tree to pull `main` and `github_pages` and return to your branch. On
   Windows, use `py -3` in place of `python3`.
 -->
+<!-- FB Changed (20261231): removed the duplicate full Checks list from the 0.8.8 and 0.8.9 history comments below. Each comment now keeps only its old check-release tag bullet. -->
+
 <!-- FB Changed (20261231): the check release tag example is 0.8.8 now. The old bullet is kept, commented, for history.
-- `flutter analyze` checks the Dart code for errors and style problems.
-- `flutter test` runs the unit and widget tests in `test/`.
-- The `test/version_consistency_test.dart` test runs with `flutter test`. It
-  checks the version in all release files and in the tests.
-- The golden image tests in `test/moon_golden_test.dart` and
-  `test/globe_golden_test.dart` compare the drawn Moon phases, the southern
-  hemisphere Moon view, the North Pole globe view and the normal globe with the
-  approved PNG images in `test/goldens/`. After a deliberate visual change,
-  check the new pictures and update them with `flutter test --update-goldens`.
-- `python3 -m unittest discover -s tool/tests -v` runs the Python tests for
-  `tool/update_pi_release.py`, `tool/update_github_pages.py`,
-  `tool/smoke_release.py`, `tool/bump_version.py`, `tool/sync_branches.py` and
-  the shared docs Markdown checks in `tool/markdown_checks.py`, plus the README
-  code block checks and the release workflow checks. The workflow checks need
-  PyYAML (`python3 -m pip install pyyaml` or `sudo apt-get install
-  python3-yaml` on Linux). On Windows, use `py -3` in place of `python3`.
-- The release, SD image and finish-release workflows run
-  `tool/smoke_release.py` after each release, so a bad archive, published
-  file, Pi file or GitHub Pages value fails the workflow run.
-- The `.github/workflows/test.yml` workflow runs the Python tests,
-  `flutter analyze` and `flutter test` on every push to `main` and every pull
-  request to `main`.
-- The golden image tests allow a small pixel difference of up to 1% to reduce
-  small drawing differences between Windows and Linux. A real visual change
-  still fails. They also compare the Moon loading placeholder and the drawn
-  fallback Moon that shows if the bundled picture fails to load.
 - To check the current published release again without changing files, start
   the **Check release** workflow (`.github/workflows/check-release.yml`) with
   the published tag, for example `v0.8.7` or `pi-image-release-<date>-0.8.7`.
@@ -1748,32 +1724,6 @@ below; the active bullet in the clean list covers how to run the helpers.
 -->
 
 <!-- FB Changed (20261231): the check release tag example is 0.8.9 now. The old bullet is kept, commented, for history.
-- `flutter analyze` checks the Dart code for errors and style problems.
-- `flutter test` runs the unit and widget tests in `test/`.
-- The `test/version_consistency_test.dart` test runs with `flutter test`. It
-  checks the version in all release files and in the tests.
-- The golden image tests in `test/moon_golden_test.dart` and
-  `test/globe_golden_test.dart` compare the drawn Moon phases, the southern
-  hemisphere Moon view, the North Pole globe view and the normal globe with the
-  approved PNG images in `test/goldens/`. After a deliberate visual change,
-  check the new pictures and update them with `flutter test --update-goldens`.
-- `python3 -m unittest discover -s tool/tests -v` runs the Python tests for
-  `tool/update_pi_release.py`, `tool/update_github_pages.py`,
-  `tool/smoke_release.py`, `tool/bump_version.py`, `tool/sync_branches.py` and
-  the shared docs Markdown checks in `tool/markdown_checks.py`, plus the README
-  code block checks and the release workflow checks. The workflow checks need
-  PyYAML (`python3 -m pip install pyyaml` or `sudo apt-get install
-  python3-yaml` on Linux). On Windows, use `py -3` in place of `python3`.
-- The release, SD image and finish-release workflows run
-  `tool/smoke_release.py` after each release, so a bad archive, published
-  file, Pi file or GitHub Pages value fails the workflow run.
-- The `.github/workflows/test.yml` workflow runs the Python tests,
-  `flutter analyze` and `flutter test` on every push to `main` and every pull
-  request to `main`.
-- The golden image tests allow a small pixel difference of up to 1% to reduce
-  small drawing differences between Windows and Linux. A real visual change
-  still fails. They also compare the Moon loading placeholder and the drawn
-  fallback Moon that shows if the bundled picture fails to load.
 - To check the current published release again without changing files, start
   the **Check release** workflow (`.github/workflows/check-release.yml`) with
   the published tag, for example `v0.8.8` or `pi-image-release-<date>-0.8.8`.
