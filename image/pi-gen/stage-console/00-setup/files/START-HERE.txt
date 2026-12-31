@@ -20,7 +20,9 @@ This image has Raspberry Pi OS 64-bit Desktop with two consoles installed:
 # 1. Tempest Dashboard 0.8.6 - https://github.com/blainejt/TempestDashboard
 # FB Changed (20261231): the guide is for Tempest Dashboard 0.8.8 now. The old line is kept, commented, for history.
 # 1. Tempest Dashboard 0.8.7 - https://github.com/blainejt/TempestDashboard
-1. Tempest Dashboard 0.8.8 - https://github.com/blainejt/TempestDashboard
+# FB Changed (20261231): the guide is for Tempest Dashboard 0.8.9 now. The old line is kept, commented, for history.
+# 1. Tempest Dashboard 0.8.8 - https://github.com/blainejt/TempestDashboard
+1. Tempest Dashboard 0.8.9 - https://github.com/blainejt/TempestDashboard
 2. WeatherFlow PiConsole - https://github.com/peted-davis/WeatherFlow_PiConsole
 
 # FB Changed (20261230): a normal Pi window can be resized and maximized, and the menu Exit item closes the app. The old lines are kept, commented, for history.
@@ -167,3 +169,5 @@ CHANGE NOTES
   version was 0.8.6.
 - FB Changed (20261231): the image has Tempest Dashboard 0.8.8 now. The old
   version was 0.8.7.
+- FB Changed (20261231): the image has Tempest Dashboard 0.8.9 now. The old
+  version was 0.8.8.
