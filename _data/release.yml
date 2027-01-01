@@ -194,7 +194,12 @@
 # pi_image_tag: "pi-image-release-2026-12-31-0.8.9"
 # pi_image_date: "2026-12-31"
 # FB Changed (20270101): set the GitHub Pages release values for v0.8.10 Beta and pi-image-release-2026-12-31-0.8.9. Any old value lines are kept, commented, for history.
+# version: "0.8.10"
+# version_label: "v0.8.10 Beta"
+# pi_image_tag: "pi-image-release-2026-12-31-0.8.9"
+# pi_image_date: "2026-12-31"
+# FB Changed (20270101): set the GitHub Pages release values for v0.8.10 Beta and pi-image-release-2027-01-01-0.8.10. Any old value lines are kept, commented, for history.
 version: "0.8.10"
 version_label: "v0.8.10 Beta"
-pi_image_tag: "pi-image-release-2026-12-31-0.8.9"
-pi_image_date: "2026-12-31"
+pi_image_tag: "pi-image-release-2027-01-01-0.8.10"
+pi_image_date: "2027-01-01"
