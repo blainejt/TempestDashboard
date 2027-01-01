@@ -88,6 +88,9 @@
 # FB Changed (20261231): the installer adds Tempest Dashboard 0.8.9 now. The
 # old line is kept, commented, for history.
 # 0.8.9 and WeatherFlow PiConsole to an existing 64-bit Raspberry Pi OS
+# FB Changed (20270101): the installer adds Tempest Dashboard 0.8.10 now. The
+# old line is kept, commented, for history.
+# 0.8.10 and WeatherFlow PiConsole to an existing 64-bit Raspberry Pi OS
 # (Bookworm or Trixie) Desktop system. It does not write to the boot medium,
 # so it works on a Pi that boots from eMMC, an SSD, a USB drive or an SD card.
 # It stops before any change on a 32-bit system, because Tempest Dashboard
@@ -211,9 +214,13 @@ set -euo pipefail
 # TEMPEST_URL="https://github.com/blainejt/TempestDashboard/releases/download/v0.8.8/tempest-dashboard-0.8.8-linux-arm64.tar.gz"
 # TEMPEST_SHA256="564cb7caa0f8e11ac5099cba9431c57a99cf9b5931df30dc48d1bcc24b46fafa"
 # FB Changed (20261231): use the published 0.8.9 arm64 file and its SHA-256. The old lines are kept, commented, for history.
-TEMPEST_VERSION="0.8.9"
-TEMPEST_URL="https://github.com/blainejt/TempestDashboard/releases/download/v0.8.9/tempest-dashboard-0.8.9-linux-arm64.tar.gz"
-TEMPEST_SHA256="5aa740fccfeafd6a3fd03c612cb391058d48da7ddefe48a90c44b58a5b1f0fbc"
+# TEMPEST_VERSION="0.8.9"
+# TEMPEST_URL="https://github.com/blainejt/TempestDashboard/releases/download/v0.8.9/tempest-dashboard-0.8.9-linux-arm64.tar.gz"
+# TEMPEST_SHA256="5aa740fccfeafd6a3fd03c612cb391058d48da7ddefe48a90c44b58a5b1f0fbc"
+# FB Changed (20270101): use the published 0.8.10 arm64 file and its SHA-256. The old lines are kept, commented, for history.
+TEMPEST_VERSION="0.8.10"
+TEMPEST_URL="https://github.com/blainejt/TempestDashboard/releases/download/v0.8.10/tempest-dashboard-0.8.10-linux-arm64.tar.gz"
+TEMPEST_SHA256="6b106bc5604a2eebf169433e4a6fd4cf4d1f4c559aac237963326591cdd7c608"
 PICONSOLE_INSTALLER_URL="https://raw.githubusercontent.com/peted-davis/WeatherFlow_PiConsole/v26.4.2/wfpiconsole.sh"
 PICONSOLE_INSTALLER_TAG="v26.4.2"
 

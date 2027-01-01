@@ -54,7 +54,9 @@ Pi:
 <!-- - **Tempest Dashboard 0.8.7** - the Flutter dashboard from this project. -->
 <!-- FB Changed (20261231): the image guide is for Tempest Dashboard 0.8.9 now. The old line is kept, commented, for history. -->
 <!-- - **Tempest Dashboard 0.8.8** - the Flutter dashboard from this project. -->
-- **Tempest Dashboard 0.8.9** - the Flutter dashboard from this project.
+<!-- FB Changed (20270101): the image guide is for Tempest Dashboard 0.8.10 now. The old line is kept, commented, for history. -->
+<!-- - **Tempest Dashboard 0.8.9** - the Flutter dashboard from this project. -->
+- **Tempest Dashboard 0.8.10** - the Flutter dashboard from this project.
 - **WeatherFlow PiConsole** - the Python console from
   [peted-davis/WeatherFlow_PiConsole](https://github.com/peted-davis/WeatherFlow_PiConsole).
 
@@ -230,8 +232,11 @@ works on any boot storage: SD card, eMMC, SSD or USB drive.
 <!-- FB Changed (20261231): the installer guide is for Tempest Dashboard 0.8.9 now. The old lines are kept, commented, for history. -->
 <!-- 3. Enter your sudo password when the script asks. It installs system packages,
    downloads Tempest Dashboard 0.8.8 and checks its SHA-256 value. -->
+<!-- FB Changed (20270101): the installer guide is for Tempest Dashboard 0.8.10 now. The old lines are kept, commented, for history. -->
+<!-- 3. Enter your sudo password when the script asks. It installs system packages,
+   downloads Tempest Dashboard 0.8.9 and checks its SHA-256 value. -->
 3. Enter your sudo password when the script asks. It installs system packages,
-   downloads Tempest Dashboard 0.8.9 and checks its SHA-256 value.
+   downloads Tempest Dashboard 0.8.10 and checks its SHA-256 value.
 4. Answer the questions from the official WeatherFlow PiConsole installer in
    the terminal. The script downloads the installer from its v26.4.2 tag and
    runs it as your normal user.
@@ -366,7 +371,10 @@ warning on a Compute Module when it installs.
 <!-- FB Changed (20261231): the image holds Tempest Dashboard 0.8.9 now. The old lines are kept, commented, for history. -->
 <!-- - Tempest Dashboard 0.8.8, arm64 release, installed in
   `/home/pi/tempest-dashboard`. -->
-- Tempest Dashboard 0.8.9, arm64 release, installed in
+<!-- FB Changed (20270101): the image holds Tempest Dashboard 0.8.10 now. The old lines are kept, commented, for history. -->
+<!-- - Tempest Dashboard 0.8.9, arm64 release, installed in
+  `/home/pi/tempest-dashboard`. -->
+- Tempest Dashboard 0.8.10, arm64 release, installed in
   `/home/pi/tempest-dashboard`.
 - WeatherFlow PiConsole, installed with its official installer in
   `/home/pi/wfpiconsole`.
