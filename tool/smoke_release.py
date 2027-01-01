@@ -150,6 +150,14 @@ def _validate_and_fingerprint(label: str, relative: str, data: bytes) -> str:
             raise SmokeError(
                 f"{label}: the MeteoAlarm area data has no areas."
             )
+        # FB Changed (20270101): use a canonical JSON hash so Windows CRLF and
+        # Linux LF checkouts of the area file give the same fingerprint. The old
+        # raw byte hash is kept, commented, for history.
+        # return hashlib.sha256(data).hexdigest()
+        canonical = json.dumps(
+            parsed, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+        return hashlib.sha256(canonical).hexdigest()
     return hashlib.sha256(data).hexdigest()
 
 
