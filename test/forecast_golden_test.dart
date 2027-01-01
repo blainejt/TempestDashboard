@@ -6,6 +6,9 @@
 
 import 'dart:convert';
 import 'dart:io';
+// FB Changed (20261231): the exact forecast checks paint each sky icon to a
+// small image and assert its real painted colors. This import line is new.
+import 'dart:ui' as ui;
 
 // The SDK marks the material import path; the widgets still build.
 // ignore: deprecated_member_use
@@ -13,6 +16,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tempest_dashboard/core/paths.dart';
+// FB Changed (20261231): the exact forecast golden widget checks compare each
+// day label with the same formatter the tile uses. This import line is new.
+import 'package:tempest_dashboard/core/time_format.dart';
+// FB Changed (20261231): the exact forecast checks compare the wind direction
+// with the shared compass helper. This import line is new.
+import 'package:tempest_dashboard/core/units.dart';
 import 'package:tempest_dashboard/data/weatherflow/models.dart';
 import 'package:tempest_dashboard/state/app_controller.dart';
 import 'package:tempest_dashboard/ui/layout/layout_spec.dart';
@@ -31,11 +40,11 @@ const Key _forecastGoldenBoundary = ValueKey<String>(
   'forecast-golden-image',
 );
 
-// FB Changed (20261231): the forecast tile is text heavy, and Flutter draws the
-// test text a few percent differently on Windows and Linux. Allow 5 percent of
-// pixels to differ so one approved image works on both systems, while a layout
-// or content change still fails. This constant is new.
-const double _forecastGoldenMaxDiffPercent = 0.05;
+// FB Changed (20261231): the shared comparator now compares 4 by 4 block
+// averages and the golden tests check every visible day with exact widget
+// checks, so the forecast goldens use the same 1 percent limit as the other
+// golden tests. The old 5 percent constant is kept, commented, for history.
+// const double _forecastGoldenMaxDiffPercent = 0.05;
 
 // FB Changed (20261231): parse the real Tempest forecast fixture once per test.
 Forecast _loadForecastFixture() {
@@ -94,8 +103,190 @@ Future<void> _pumpForecastTile(
   await tester.pump();
 }
 
-// FB Changed (20261231): check the first four fixture days and the heading row
-// are present, then compare the boundary with its approved image.
+// FB Changed (20261231): checks every visible forecast day with exact widget
+// checks before the image comparison. It proves the day label, sky icon look,
+// conditions, precipitation chance, amount and type, high and low temperature,
+// and average wind speed and direction all show the fixture values. A missing
+// icon, wrong value or wrong sky look fails here even if a small image change
+// stays inside the image tolerance. This helper is new.
+Future<void> _expectForecastContent(
+  WidgetTester tester,
+  AppController controller,
+  Forecast forecast, {
+  int visibleDays = 4,
+}) async {
+  final units = controller.profile.units;
+  const expectedLooks = <String, String>{
+    'partly-cloudy-day': 'cloudyDay',
+    'possibly-thunderstorm-day': 'rain',
+    'thunderstorm': 'rain',
+  };
+  // FB Changed (20261231): the exact solid painted colors of each icon look.
+  // Cloudy day uses the sun and pale cloud; rain uses the blue grey cloud and
+  // blue drops. A palette change fails the exact check. This map is new.
+  const expectedColors = <String, Set<int>>{
+    'cloudyDay': <int>{0xFFC857, 0xE3EDF7},
+    'rain': <int>{0xB9CBDD, 0x7EC8FF},
+  };
+  const expectedTypes = <String, String>{
+    'partly-cloudy-day': '',
+    'possibly-thunderstorm-day': 'Storm',
+    'thunderstorm': 'Storm',
+  };
+  expect(
+    find.byKey(const ValueKey<String>('forecast-heading-day')),
+    findsOneWidget,
+  );
+  const headingTooltips = <String, String>{
+    'forecast-heading-day': 'Day',
+    'forecast-heading-sky': 'Sky',
+    'forecast-heading-conditions': 'Conditions',
+    'forecast-heading-precipitation':
+        'Precipitation chance, amount and type',
+    'forecast-heading-temperature': 'High and low temperature',
+    'forecast-heading-wind': 'Average wind speed and direction',
+  };
+  for (final entry in headingTooltips.entries) {
+    expect(
+      find.byKey(ValueKey<String>(entry.key)),
+      findsOneWidget,
+      reason: entry.key,
+    );
+    expect(
+      find.byTooltip(entry.value),
+      findsOneWidget,
+      reason: entry.value,
+    );
+  }
+  expect(
+    forecast.days.length,
+    greaterThanOrEqualTo(visibleDays),
+    reason: 'the forecast fixture needs at least $visibleDays days',
+  );
+  for (final day in forecast.days.take(visibleDays)) {
+    final dayMs = day.time.millisecondsSinceEpoch;
+    final row = find.byKey(ValueKey<String>('forecast-day-$dayMs'));
+    expect(row, findsOneWidget, reason: 'day ${day.localDay} row');
+    expect(
+      find.descendant(
+        of: row,
+        matching: find.byKey(ValueKey<String>('forecast-icon-$dayMs')),
+      ),
+      findsOneWidget,
+      reason: 'day ${day.localDay} icon',
+    );
+    final look = expectedLooks[day.icon];
+    expect(look, isNotNull, reason: 'test needs an expected look for ${day.icon}');
+    final lookFinder = find.descendant(
+      of: row,
+      matching: find.byKey(ValueKey<String>('forecast-sky-look-$look')),
+    );
+    expect(
+      lookFinder,
+      findsOneWidget,
+      reason: 'day ${day.localDay} sky look',
+    );
+    // FB Changed (20261231): paint the icon painter to a 24 by 24 image and
+    // check the exact solid colors it paints, so a color change cannot hide in
+    // the image tolerance. These lines are new.
+    final CustomPaint iconPaint = tester.widget<CustomPaint>(lookFinder);
+    final CustomPainter? iconPainter = iconPaint.painter;
+    expect(
+      iconPainter,
+      isNotNull,
+      reason: 'day ${day.localDay} icon painter',
+    );
+    // FB Changed (20261231): run the picture encode in tester.runAsync, because
+    // the widget test fake clock does not complete the engine image future.
+    // The old direct await lines are kept, commented, for history.
+    // final ui.PictureRecorder recorder = ui.PictureRecorder();
+    // iconPainter!.paint(ui.Canvas(recorder), const ui.Size(24, 24));
+    // final ui.Image painted = await recorder.endRecording().toImage(24, 24);
+    // final ByteData? pixels = await painted.toByteData(
+    //   format: ui.ImageByteFormat.rawRgba,
+    // );
+    // painted.dispose();
+    final ByteData? pixels = await tester.runAsync(() async {
+      final ui.PictureRecorder recorder = ui.PictureRecorder();
+      iconPainter!.paint(ui.Canvas(recorder), const ui.Size(24, 24));
+      final ui.Image painted = await recorder.endRecording().toImage(24, 24);
+      final ByteData? data = await painted.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      );
+      painted.dispose();
+      // FB Changed (20261231): throw on null so the runAsync return type stays
+      // non-nullable. These lines are new.
+      if (data == null) {
+        throw StateError('the icon image did not encode');
+      }
+      return data;
+    });
+    expect(pixels, isNotNull, reason: 'day ${day.localDay} icon pixels');
+    final Set<int> colors = <int>{};
+    for (var i = 0; i + 3 < pixels!.lengthInBytes; i += 4) {
+      if (pixels.getUint8(i + 3) >= 250) {
+        colors.add(
+          (pixels.getUint8(i) << 16) |
+              (pixels.getUint8(i + 1) << 8) |
+              pixels.getUint8(i + 2),
+        );
+      }
+    }
+    expect(
+      colors,
+      containsAll(expectedColors[look]!),
+      reason: 'day ${day.localDay} icon painted colors',
+    );
+    expect(
+      find.descendant(
+        of: row,
+        matching: find.byWidgetPredicate(
+          (Widget widget) =>
+              widget is Semantics &&
+              widget.properties.label == 'Forecast sky' &&
+              widget.properties.value == day.conditions,
+        ),
+      ),
+      findsOneWidget,
+      reason: 'day ${day.localDay} icon label',
+    );
+    final chance = day.precipProbability.clamp(0, 100).toInt();
+    final amount = day.precipKnown
+        ? units.rainLabel(day.precipMm, digits: 1)
+        : '—';
+    final windSpeed = day.windKnown
+        ? units.windLabel(day.windAvg)
+        : '—';
+    final windDirection =
+        day.windKnown && day.windAvg > 0 && day.windDirectionDeg != null
+        ? Units.compass(day.windDirectionDeg!)
+        : '';
+    final expectedType = expectedTypes[day.icon] ?? '';
+    Finder inRow(String text) =>
+        find.descendant(of: row, matching: find.text(text));
+    expect(inRow(dayShort(day.time)), findsOneWidget);
+    expect(inRow(day.conditions), findsOneWidget);
+    expect(inRow('$chance% $amount'), findsOneWidget);
+    expect(inRow(units.temperatureLabel(day.max, digits: 0)), findsOneWidget);
+    expect(inRow(units.temperatureLabel(day.min, digits: 0)), findsOneWidget);
+    expect(inRow(windSpeed), findsOneWidget);
+    if (expectedType.isNotEmpty) {
+      expect(inRow(expectedType), findsOneWidget);
+    }
+    if (windDirection.isNotEmpty) {
+      expect(inRow(windDirection), findsOneWidget);
+    }
+    final blankLines =
+        (expectedType.isEmpty ? 1 : 0) +
+        (windDirection.isEmpty ? 1 : 0);
+    if (blankLines > 0) {
+      expect(inRow(' '), findsNWidgets(blankLines));
+    }
+  }
+}
+
+// FB Changed (20261231): check the forecast content and the heading row, then
+// compare the boundary with its approved image.
 Future<void> _expectForecastGolden(
   WidgetTester tester, {
   required AppController controller,
@@ -121,6 +312,7 @@ Future<void> _expectForecastGolden(
     find.byTooltip('Average wind speed and direction'),
     findsOneWidget,
   );
+  await _expectForecastContent(tester, controller, forecast);
   for (final day in forecast.days.take(4)) {
     expect(
       find.byKey(
@@ -130,15 +322,22 @@ Future<void> _expectForecastGolden(
       reason: 'day ${day.localDay}',
     );
   }
-  // FB Changed (20261231): the forecast tile is text heavy, so allow 5 percent
-  // of pixels to differ between Windows and Linux. The old call is kept,
-  // commented, for history.
+  // FB Changed (20261231): use the shared block-average comparator with the
+  // same 1 percent limit as the other golden tests. The old 5 percent call is
+  // kept, commented, for history.
   // useTempestGoldenComparator(
   //   Uri.parse('test/forecast_golden_test.dart'),
   // );
+  // useTempestGoldenComparator(
+  //   Uri.parse('test/forecast_golden_test.dart'),
+  //   maxDiffPercent: _forecastGoldenMaxDiffPercent,
+  // );
+  // FB Changed (20261231): opt in to the block comparator only for the
+  // forecast goldens. The old line is kept, commented, for history.
+  // useTempestGoldenComparator(Uri.parse('test/forecast_golden_test.dart'));
   useTempestGoldenComparator(
     Uri.parse('test/forecast_golden_test.dart'),
-    maxDiffPercent: _forecastGoldenMaxDiffPercent,
+    useBlockCompare: true,
   );
   await expectLater(
     find.byKey(_forecastGoldenBoundary),

@@ -102,7 +102,16 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'caption, so its menu does not repeat them. Check for updates runs an '
         'update check now, like the button in Settings. What\'s new opens a '
         'dialog with the changes in every version, newest first, and it also '
-        'opens by itself on the first start of a new version.',
+        // FB Changed (20261231): the paragraph continues with the remembered
+        // window state below, so the old closing line with its comma is kept,
+        // commented, for history.
+        // 'opens by itself on the first start of a new version.',
+        'opens by itself on the first start of a new version.'
+        // FB Changed (20261231): the app now remembers the normal window size
+        // and the maximized state. These lines are new.
+        ' The app remembers the normal window size and whether the window was '
+        'maximized, so the next start opens the same way. A Start full screen '
+        'choice still opens full screen.',
   ),
   // FB Changed (20261221): help for the report block and the report window.
   'report': HelpTopic(
@@ -468,7 +477,12 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
         'The alerts scroll from newest to oldest. Press the ticker to open '
         'the alert dialog and close it with X. With one alert the dialog '
         'shows its details; with more alerts it shows the full list. Each '
-        'alert shows its covered area, full warning text and safety steps. '
+        // FB Changed (20270101): some alert feeds send no description or
+        // instruction, so the wording no longer promises full text or steps.
+        // The old line is kept, commented, for history.
+        // 'alert shows its covered area, full warning text and safety steps. '
+        'alert shows its covered area and any warning text and safety steps '
+        'the source provides. '
         'X on the ticker hides it for this session and returns to the normal '
         'footer; a small alert button in the footer turns the ticker back '
         'on. A data status icon sits at the left of the ticker: green when '
@@ -1452,11 +1466,45 @@ const Map<String, HelpTopic> helpTopics = <String, HelpTopic>{
     // body: 'Active weather alerts for your area from the configured alert '
     //     'sources. Each alert shows its title, source and issue time on one '
     //     'line. Press an alert to open its official page in your browser.\n\n'
+    // FB Changed (20261231): the Europe MeteoAlarm source now supplies alerts,
+    // so the help names all three official alert regions. The old body is kept,
+    // commented, for history.
+    /*
     body: 'Active weather alerts for your area from the configured alert '
         'sources. Each alert shows its title, source and issue time on one '
         'line. Press an alert to open its details: the covered area, the full '
         'warning text and the safety steps. Press the alert in the dialog to '
         'open its official page in your browser.\n\n'
+        // FB Changed (20261222): old line kept, commented, for history.
+        // 'Option: Items sets how many alerts to show, from 1 to 6.',
+        'Option: Items sets how many alerts to show, from 1 to 6.\n\n'
+        // FB Changed (20261222): the tile help points to the footer ticker.
+        // FB Changed (20261226): the tile now names the layout editor location
+        // controls. The old final lines are kept, commented, for history.
+        // 'The Show alert ticker option in Settings, Look and layout, also shows '
+        // 'active alerts in the dashboard footer on every page, even when this '
+        // 'tile is not on the page.',
+        'The Show alert ticker option in Settings, Look and layout, also shows '
+        'active alerts in the dashboard footer on every page, even when this '
+        'tile is not on the page.\n\n'
+        'In the layout editor, Location sets the latitude and longitude for '
+        'this tile. Clear both to use the default location in Settings.',
+    */
+    // FB Changed (20270101): some alert feeds send no description or
+    // instruction, so the wording no longer promises full text or steps.
+    // The old lines are kept, commented, for history.
+    // body: 'Active weather alerts for your area from the configured alert '
+    //     'sources: NWS in the United States, ECCC in Canada and MeteoAlarm in '
+    //     'Europe. Each alert shows its title, source and issue time on one '
+    //     'line. Press an alert to open its details: the covered area, the full '
+    //     'warning text and the safety steps. Press the alert in the dialog to '
+    //     'open its official page in your browser.\n\n'
+    body: 'Active weather alerts for your area from the configured alert '
+        'sources: NWS in the United States, ECCC in Canada and MeteoAlarm in '
+        'Europe. Each alert shows its title, source and issue time on one '
+        'line. Press an alert to open its details: the covered area and any '
+        'warning text and safety steps the source provides. Press the alert '
+        'in the dialog to open its official page in your browser.\n\n'
         // FB Changed (20261222): old line kept, commented, for history.
         // 'Option: Items sets how many alerts to show, from 1 to 6.',
         'Option: Items sets how many alerts to show, from 1 to 6.\n\n'

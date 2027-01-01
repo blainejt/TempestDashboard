@@ -45,11 +45,15 @@ DOWNLOAD_CHUNK = 1024 * 1024
 
 # FB Changed (20261226): the files the app needs at runtime. The Moon picture
 # and the three map files are the main release defects these checks cover.
+# FB Changed (20261231): the MeteoAlarm Europe warning area file is now a
+# required asset too, so a release cannot ship without it. The new asset line
+# is below the old list.
 REQUIRED_ASSETS = (
     "assets/moon/moon_near_side.jpg",
     "assets/map/ne_110m_admin_0_boundary_lines_land.geojson",
     "assets/map/ne_110m_admin_1_states_provinces_lines.geojson",
     "assets/map/ne_110m_land.geojson",
+    "assets/map/meteoalarm_areas.json",
     "assets/earth/earth_day.jpg",
     "assets/icon/weather-station-icon-72.png",
 )
@@ -125,6 +129,27 @@ def _validate_and_fingerprint(label: str, relative: str, data: bytes) -> str:
             parsed, sort_keys=True, separators=(",", ":"), ensure_ascii=False
         ).encode("utf-8")
         return hashlib.sha256(canonical).hexdigest()
+    # FB Changed (20261231): the MeteoAlarm area file must be valid JSON with
+    # the expected schema and a nonempty area list. This check is new.
+    elif relative == "assets/map/meteoalarm_areas.json":
+        try:
+            parsed = json.loads(data.decode("utf-8"))
+        except (UnicodeError, ValueError) as exc:
+            raise SmokeError(
+                f"{label}: the MeteoAlarm area data is not valid JSON: {exc}"
+            ) from exc
+        if (
+            not isinstance(parsed, dict)
+            or parsed.get("schema") != "tempest.meteoalarm-areas/1"
+        ):
+            raise SmokeError(
+                f"{label}: the MeteoAlarm area data has an unexpected schema."
+            )
+        areas = parsed.get("areas")
+        if not isinstance(areas, list) or not areas:
+            raise SmokeError(
+                f"{label}: the MeteoAlarm area data has no areas."
+            )
     return hashlib.sha256(data).hexdigest()
 
 

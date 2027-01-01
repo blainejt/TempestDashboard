@@ -26,6 +26,28 @@ class AppRelease {
 /// decreasing version order, so the newest changes are at the top of the
 /// What's new dialog. Add the new version at the top on each release.
 const List<AppRelease> appReleases = <AppRelease>[
+  // FB Changed (20270101): added the 0.8.10 release notes. This block is new.
+  AppRelease(
+    version: '0.8.10',
+    date: '2027-01-01',
+    changes: <String>[
+      'The app now remembers the normal desktop window size and whether '
+          'the window was maximized, so Windows, Linux and the Raspberry Pi '
+          'open the same way on the next start. A Start full screen choice '
+          'still opens full screen.',
+      'Alerts now work across Europe through the official MeteoAlarm '
+          'country feeds. The Alerts tile matches the station point to '
+          'MeteoAlarm warning areas, and each alert opens its details and '
+          'its official warning page.',
+      // FB Changed (20270101): the MeteoAlarm credit is on the About page, not
+      // the help pages. The old lines are kept, commented, for history.
+      // 'The help pages now describe the Weather stations accounts, the '
+      //     'saved window state, the Europe alerts and the MeteoAlarm credit.',
+      'The help pages now describe the Weather stations accounts, the '
+          'saved window state and the Europe alerts, and the About page '
+          'credits EUMETNET – MeteoAlarm.',
+    ],
+  ),
   // FB Changed (20261231): added the 0.8.9 release notes. This block is new.
   AppRelease(
     version: '0.8.9',

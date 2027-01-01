@@ -85,6 +85,16 @@ const List<DataCredit> dataCredits = <DataCredit>[
     licence: 'Open Government Licence – Canada',
     url: 'https://eccc-msc.github.io/open-data/licence/readme_en/',
   ),
+  // FB Changed (20261231): MeteoAlarm supplies the Europe weather alerts.
+  // This credit is new.
+  DataCredit(
+    name: 'EUMETNET – MeteoAlarm',
+    provides:
+        'Weather alerts for Europe from the official MeteoAlarm country feeds '
+        'and their EMMA_ID warning areas.',
+    licence: 'CC BY 4.0',
+    url: 'https://meteoalarm.org/en/live/page/redistribution-hub',
+  ),
   DataCredit(
     name: 'Deutscher Wetterdienst (DWD)',
     provides: 'Radar images for Germany.',

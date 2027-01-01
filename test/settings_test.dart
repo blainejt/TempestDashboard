@@ -370,6 +370,180 @@ void main() {
     expect(WindowMode.showsWindowSizeMenu, isTrue);
   });
 
+  // FB Changed (20261231): the saved desktop window size and maximized state
+  // load from an old profile with safe defaults, survive a JSON round trip and
+  // save through the controller. Bad values are ignored. This test is new.
+  test('the saved window size and maximized state are kept', () async {
+    final old = Profile.fromJson(<String, dynamic>{'stationId': '134458'});
+    expect(old.windowWidth, isNull);
+    expect(old.windowHeight, isNull);
+    expect(old.windowMaximized, isFalse);
+    final profile = Profile()
+      ..windowWidth = 1024
+      ..windowHeight = 700
+      ..windowMaximized = true;
+    final copy = Profile.fromJson(
+      jsonDecode(jsonEncode(profile.toJson())) as Map<String, dynamic>,
+    );
+    expect(copy.windowWidth, 1024);
+    expect(copy.windowHeight, 700);
+    expect(copy.windowMaximized, isTrue);
+    final bad = Profile.fromJson(<String, dynamic>{
+      'windowWidth': 'wide',
+      'windowHeight': -4,
+      'windowMaximized': 'yes',
+    });
+    expect(bad.windowWidth, isNull);
+    expect(bad.windowHeight, isNull);
+    expect(bad.windowMaximized, isFalse);
+    final tooBig = Profile.fromJson(<String, dynamic>{
+      'windowWidth': 20000,
+      'windowHeight': 100,
+    });
+    expect(tooBig.windowWidth, isNull);
+    expect(tooBig.windowHeight, isNull);
+    final support = Directory.systemTemp.createTempSync('tempest_window_state');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = AppController(
+      paths: AppPaths(supportDir: support, cacheDir: support),
+      bundle: rootBundle,
+    );
+    addTearDown(controller.dispose);
+    await controller.updateProfile(
+      windowWidth: 1100,
+      windowHeight: 720,
+      windowMaximized: true,
+    );
+    expect(controller.profile.windowWidth, 1100);
+    expect(controller.profile.windowHeight, 720);
+    expect(controller.profile.windowMaximized, isTrue);
+    final file = File('${support.path}/profile.json');
+    final saved =
+        jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    expect(saved['windowWidth'], 1100);
+    expect(saved['windowHeight'], 720);
+    expect(saved['windowMaximized'], isTrue);
+    final loaded = await Profile.load(file);
+    expect(loaded.windowWidth, 1100);
+    expect(loaded.windowHeight, 720);
+    expect(loaded.windowMaximized, isTrue);
+    await controller.updateProfile(
+      windowWidth: 50000,
+      windowHeight: 720,
+      windowMaximized: false,
+    );
+    expect(controller.profile.windowWidth, 1100);
+    expect(controller.profile.windowHeight, 720);
+    expect(controller.profile.windowMaximized, isFalse);
+  });
+
+  // FB Changed (20261231): the start size uses the saved normal window size,
+  // clamps it to the platform minimum, and falls back to the default size for
+  // missing or bad values. This test is new.
+  test('the saved window size is clamped to the minimum', () {
+    const defaultSize = Size(760, 400);
+    const minimumSize = Size(720, 360);
+    expect(
+      WindowMode.startWindowSize(
+        defaultSize: defaultSize,
+        minimumSize: minimumSize,
+      ),
+      defaultSize,
+    );
+    expect(
+      WindowMode.startWindowSize(
+        defaultSize: defaultSize,
+        minimumSize: minimumSize,
+        savedWidth: 1024,
+        savedHeight: 700,
+      ),
+      const Size(1024, 700),
+    );
+    expect(
+      WindowMode.startWindowSize(
+        defaultSize: defaultSize,
+        minimumSize: minimumSize,
+        savedWidth: 400,
+        savedHeight: 300,
+      ),
+      minimumSize,
+    );
+    expect(
+      WindowMode.startWindowSize(
+        defaultSize: defaultSize,
+        minimumSize: minimumSize,
+        savedWidth: 0,
+        savedHeight: 700,
+      ),
+      defaultSize,
+    );
+  });
+
+  // FB Changed (20261231): the window state helper reads the current size,
+  // holds the close for the final save, restores a saved maximized normal
+  // window after show, and leaves a full screen start alone. This test is new.
+  test('the desktop window state uses the saved size and maximized state',
+      () async {
+    const channel = MethodChannel('window_manager');
+    final calls = <String, Object?>{};
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls[call.method] = call.arguments;
+      if (call.method == 'getBounds') {
+        return <String, dynamic>{
+          'x': 0.0,
+          'y': 0.0,
+          'width': 1024.0,
+          'height': 700.0,
+        };
+      }
+      return true;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+      debugDefaultTargetPlatformOverride = null;
+    });
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    expect(await WindowMode.windowSize(), const Size(1024, 700));
+    await WindowMode.restoreMaximizedAtStart(
+      fullScreen: true,
+      maximized: true,
+    );
+    expect(calls.containsKey('maximize'), isFalse);
+    await WindowMode.restoreMaximizedAtStart(
+      fullScreen: false,
+      maximized: false,
+    );
+    expect(calls.containsKey('maximize'), isFalse);
+    await WindowMode.restoreMaximizedAtStart(
+      fullScreen: false,
+      maximized: true,
+    );
+    expect(calls.containsKey('maximize'), isTrue);
+    await WindowMode.holdCloseForWindowStateSave();
+    expect((calls['setPreventClose'] as Map)['isPreventClose'], isTrue);
+    expect(await WindowMode.destroyWindow(), isTrue);
+    expect(calls.containsKey('destroy'), isTrue);
+  });
+
+  // FB Changed (20261231): a failed window size read returns null instead of
+  // throwing. This test is new.
+  test('a failed window size read returns null', () async {
+    const channel = MethodChannel('window_manager');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      throw PlatformException(code: 'failed');
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+      debugDefaultTargetPlatformOverride = null;
+    });
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    expect(await WindowMode.windowSize(), isNull);
+  });
+
   // FB Changed (20261220): the scroll bar choice is saved by the controller
   // and loads again. An old profile uses the dynamic bar.
   test('the saved scroll bar setting is kept', () async {

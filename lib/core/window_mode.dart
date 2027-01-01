@@ -4,6 +4,8 @@
 // A failed window call is logged and does not stop the app.
 
 import 'dart:io';
+// FB Changed (20261231): the window state helper uses Size, which
+// flutter/services.dart already provides. This note is new.
 
 import 'package:flutter/foundation.dart';
 // FB Changed (20261230): Android Exit closes the activity with the system
@@ -12,6 +14,9 @@ import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'log.dart';
+// FB Changed (20261231): the start window size uses the same saved size check
+// as the profile. This import line is new.
+import 'profile.dart';
 
 /// FB Changed (20261220): window mode actions for the desktop app.
 class WindowMode {
@@ -168,6 +173,108 @@ class WindowMode {
     } catch (error) {
       AppLog.instance.warn('Window minimize failed: $error');
       return false;
+    }
+  }
+
+  /// FB Changed (20261231): picks the normal desktop window start size. A
+  /// saved width and height are used only when both are valid, and each is
+  /// clamped to the platform minimum. A missing or bad saved size gives the
+  /// default size. This method is new.
+  static Size startWindowSize({
+    required Size defaultSize,
+    required Size minimumSize,
+    double? savedWidth,
+    double? savedHeight,
+  }) {
+    if (savedWidth == null ||
+        savedHeight == null ||
+        !isValidSavedWindowDimension(savedWidth) ||
+        !isValidSavedWindowDimension(savedHeight)) {
+      return defaultSize;
+    }
+    return Size(
+      savedWidth < minimumSize.width ? minimumSize.width : savedWidth,
+      savedHeight < minimumSize.height ? minimumSize.height : savedHeight,
+    );
+  }
+
+  /// FB Changed (20261231): reads the current desktop window size. Returns
+  /// null on an unsupported platform or when the read fails. An error is
+  /// logged and never stops the app. This method is new.
+  static Future<Size?> windowSize() async {
+    if (!isSupported) {
+      return null;
+    }
+    try {
+      final size = await windowManager.getSize();
+      if (!size.width.isFinite ||
+          !size.height.isFinite ||
+          size.width <= 0 ||
+          size.height <= 0) {
+        return null;
+      }
+      return size;
+    } catch (error) {
+      AppLog.instance.warn('Window size read failed: $error');
+      return null;
+    }
+  }
+
+  /// FB Changed (20261231): restores a saved maximized normal window after it
+  /// is shown at startup. A full screen start keeps full screen, so it does
+  /// not maximize. A failed request is logged by [setMaximized] and leaves
+  /// the saved normal window size in place. This method is new.
+  static Future<void> restoreMaximizedAtStart({
+    required bool fullScreen,
+    required bool maximized,
+  }) async {
+    if (!isSupported || fullScreen || !maximized) {
+      return;
+    }
+    await setMaximized(true);
+  }
+
+  /// FB Changed (20261231): holds the window close for one final window state
+  /// save. An error is logged and leaves the normal close path in place. This
+  /// method is new.
+  static Future<void> holdCloseForWindowStateSave() async {
+    if (!isSupported) {
+      return;
+    }
+    try {
+      await windowManager.setPreventClose(true);
+    } catch (error) {
+      AppLog.instance.warn('Window close hold failed: $error');
+    }
+  }
+
+  /// FB Changed (20261231): closes the window now after the final window
+  /// state save. Returns true when the request worked. An error is logged and
+  /// returns false. This method is new.
+  static Future<bool> destroyWindow() async {
+    if (!isSupported) {
+      return false;
+    }
+    try {
+      await windowManager.destroy();
+      return true;
+    } catch (error) {
+      AppLog.instance.warn('Window close failed: $error');
+      return false;
+    }
+  }
+
+  /// FB Changed (20261231): lets the window close again when the final save or
+  /// the close itself failed, so the window is never stuck open. An error is
+  /// logged. This method is new.
+  static Future<void> releaseCloseHold() async {
+    if (!isSupported) {
+      return;
+    }
+    try {
+      await windowManager.setPreventClose(false);
+    } catch (error) {
+      AppLog.instance.warn('Window close release failed: $error');
     }
   }
 }

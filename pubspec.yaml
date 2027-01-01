@@ -111,7 +111,9 @@ publish_to: 'none'
 # version: 0.8.7+33
 # FB Changed (20261231): the version is 0.8.9 with build 35 now. The old line is kept, commented, for history.
 # version: 0.8.8+34
-version: 0.8.9+35
+# FB Changed (20270101): the version is 0.8.10 with build 36 now. The old line is kept, commented, for history.
+# version: 0.8.9+35
+version: 0.8.10+36
 
 environment:
   sdk: '>=3.14.0 <4.0.0'
@@ -161,6 +163,9 @@ flutter:
     - assets/map/ne_110m_admin_0_boundary_lines_land.geojson
     - assets/map/ne_110m_admin_1_states_provinces_lines.geojson
     - assets/map/ne_110m_land.geojson
+    # FB Changed (20261231): the official MeteoAlarm EMMA_ID warning area
+    # polygons for the Europe Alerts tile. This asset line is new.
+    - assets/map/meteoalarm_areas.json
     # FB Changed (20261215): the Earth base map for the Sun tile.
     - assets/earth/
     # FB Changed (20261225): the NASA Moon color picture for the Moon tile.

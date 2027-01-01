@@ -45,14 +45,39 @@ env:
   FLUTTER_VERSION: 3.50.3
 
 jobs:
+  # FB Changed (20261231): the validate job now runs the full test gate on
+  # Linux before any build job starts: the Python tests, Flutter analyze and
+  # the full Flutter test suite, including the golden images. A failing test
+  # stops all builds and the release publish. The old job comment is kept,
+  # commented, for history.
   # FB Changed (20261228): added this job. It runs the version consistency test
   # before the build jobs, so a v* tag cannot build or publish with version
   # files that do not match.
   validate:
-    name: Check the version files
+    # FB Changed (20261231): the job runs more than the version check now, so
+    # the job name says the full test gate. The old line is kept, commented,
+    # for history.
+    # name: Check the version files
+    name: Run the full test gate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # FB Changed (20261231): the workflow tests read the YAML files with
+      # PyYAML. Install it only when the runner does not have it. This step is
+      # new.
+      - name: Install PyYAML when missing
+        run: |
+          set -euo pipefail
+          if ! python3 -c "import yaml" >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y python3-yaml
+          fi
+      # FB Changed (20261231): run the Python tests before any build, like
+      # test.yml. This step is new.
+      - name: Run the Python tests
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tool/tests -v
       # FB Changed (20261228): use the same pinned Flutter action and version
       # as test.yml and the build jobs, so the check runs with one SDK.
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
@@ -66,14 +91,29 @@ jobs:
         run: |
           set -euo pipefail
           flutter pub get
+      # FB Changed (20261231): analyze the Dart code before any build, like
+      # test.yml. This step is new.
+      - name: Analyze the Dart code
+        run: |
+          set -euo pipefail
+          flutter analyze --no-pub
       # FB Changed (20261228): run the version check alone, so a mismatch stops
       # all four builds before any release file is made.
       - name: Check the version files
         run: |
           set -euo pipefail
           flutter test --no-pub test/version_consistency_test.dart
+      # FB Changed (20261231): run the full Flutter test suite, including the
+      # golden image tests, on Linux before any build or publish. This step is
+      # new.
+      - name: Run the Flutter tests
+        run: |
+          set -euo pipefail
+          flutter test --no-pub
 
   build-windows:
+    # FB Changed (20261231): this build now waits for the full test gate, not
+    # only the version check, so a failing test stops it.
     # FB Changed (20261228): wait for the version check before this build, so
     # a v* tag cannot build with version files that do not match.
     needs: [validate]
@@ -117,6 +157,8 @@ jobs:
           if-no-files-found: error
 
   build-android:
+    # FB Changed (20261231): this build now waits for the full test gate, not
+    # only the version check, so a failing test stops it.
     # FB Changed (20261228): wait for the version check before this build, so
     # a v* tag cannot build with version files that do not match.
     needs: [validate]
@@ -175,6 +217,8 @@ jobs:
           if-no-files-found: error
 
   build-linux-x64:
+    # FB Changed (20261231): this build now waits for the full test gate, not
+    # only the version check, so a failing test stops it.
     # FB Changed (20261228): wait for the version check before this build, so
     # a v* tag cannot build with version files that do not match.
     needs: [validate]
@@ -210,6 +254,8 @@ jobs:
           if-no-files-found: error
 
   build-linux-arm64:
+    # FB Changed (20261231): this build now waits for the full test gate, not
+    # only the version check, so a failing test stops it.
     # FB Changed (20261228): wait for the version check before this build, so
     # a v* tag cannot build with version files that do not match.
     needs: [validate]

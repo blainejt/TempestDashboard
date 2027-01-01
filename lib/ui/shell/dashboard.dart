@@ -126,6 +126,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
   // FB Changed (20261231): the state now enables Maximize or Restore in the
   // Window size submenu. This comment is new.
   bool _maximized = false;
+  // FB Changed (20261231): saves the normal desktop window size and the
+  // maximized state, so the next start opens the same window. These fields are
+  // new.
+  Timer? _windowStateTimer;
+  Future<void> _windowStateSaveChain = Future<void>.value();
+  bool _windowClosing = false;
+  // FB Changed (20261231): remembers the last normal window size read at once
+  // on a resize, so a maximize or full screen right after a resize does not
+  // lose the new normal size. Only one read runs at a time, and a resize
+  // during a read asks for one more read. These fields are new.
+  Size? _normalWindowSize;
+  Future<void>? _normalWindowSizeRead;
+  bool _normalWindowSizeReadAgain = false;
   // FB Changed (20261222): true after the footer X closes the alert ticker in
   // this session. The footer alert button sets it back to false. The saved
   // Show alert ticker switch in Settings is not changed by X.
@@ -139,6 +152,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     super.initState();
     if (WindowMode.isSupported) {
       windowManager.addListener(this);
+      // FB Changed (20261231): hold the window close for one final window
+      // state save, so the last size and maximized state reach the profile.
+      // This line is new.
+      unawaited(WindowMode.holdCloseForWindowStateSave());
     }
     _loadFullScreen();
     // FB Changed (20261230): read the maximized state for the window menu
@@ -148,6 +165,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
 
   @override
   void dispose() {
+    // FB Changed (20261231): stop a pending window state save when the
+    // dashboard closes. These lines are new.
+    _windowStateTimer?.cancel();
+    _windowStateTimer = null;
     // FB Changed (20261220): stop listening when the dashboard closes.
     if (WindowMode.isSupported) {
       windowManager.removeListener(this);
@@ -195,7 +216,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
       }
       setState(() => _fullScreen = next);
       try {
-        await ref.read(appControllerProvider).updateProfile(fullScreen: next);
+        // FB Changed (20261231): save the full screen choice and the last
+        // normal window size in one profile write, so the two writes cannot
+        // overlap. The old line is kept, commented, for history.
+        // await ref.read(appControllerProvider).updateProfile(fullScreen: next);
+        await _saveFullScreenChoice(next);
       } catch (error) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -286,6 +311,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
       return;
     }
     setState(() => _maximized = maximized);
+    // FB Changed (20261231): save the maximized state at once, and after a
+    // restore also save the restored normal window size. This line is new.
+    _scheduleWindowStateSave(immediate: true);
   }
 
   Future<void> _minimizeWindow() async {
@@ -369,7 +397,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     // if (mounted && !_fullScreen) {
     //   setState(() => _fullScreen = true);
     // }
+    // FB Changed (20261231): the full screen choice save also saves the last
+    // normal window size, so a pending resize save can stop and the full screen
+    // size is never saved as the normal window size. These lines are new.
     _externalFullScreenChange(true);
+    _windowStateTimer?.cancel();
+    _windowStateTimer = null;
   }
 
   @override
@@ -378,6 +411,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     //   setState(() => _fullScreen = false);
     // }
     _externalFullScreenChange(false);
+    // FB Changed (20261231): after leaving full screen, save the restored
+    // normal window size and maximized state. This line is new.
+    _scheduleWindowStateSave();
   }
 
   // FB Changed (20261230): keep the Maximize window menu label in step when
@@ -390,6 +426,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     if (mounted && !_maximized) {
       setState(() => _maximized = true);
     }
+    // FB Changed (20261231): save the maximized state at once. This line is
+    // new.
+    _scheduleWindowStateSave(immediate: true);
   }
 
   @override
@@ -397,6 +436,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     if (mounted && _maximized) {
       setState(() => _maximized = false);
     }
+    // FB Changed (20261231): save the restored normal window size and the
+    // windowed state at once. This line is new.
+    _scheduleWindowStateSave(immediate: true);
   }
 
   // FB Changed (20261220): a window manager key or a desktop shortcut can
@@ -415,9 +457,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
       return;
     }
     try {
-      await ref.read(appControllerProvider).updateProfile(
-            fullScreen: fullScreen,
-          );
+      // FB Changed (20261231): save the full screen choice and the last normal
+      // window size together, so the two profile writes cannot overlap. The old
+      // call is kept, commented, for history.
+      // await ref.read(appControllerProvider).updateProfile(
+      //       fullScreen: fullScreen,
+      //     );
+      await _saveFullScreenChoice(fullScreen);
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -428,6 +474,224 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
         );
       }
     }
+  }
+
+  // FB Changed (20261231): a window resize, including a restore from
+  // maximized, saves the normal window size after a short pause. This method
+  // is new.
+  @override
+  void onWindowResize() {
+    // FB Changed (20261231): read the normal size now, before a maximize or
+    // full screen event can replace it, and save it after a short pause. This
+    // line is new.
+    unawaited(_captureNormalWindowSize());
+    _scheduleWindowStateSave();
+  }
+
+  // FB Changed (20261231): starts one normal size read. The stored size is used
+  // when a maximize or full screen event cancels the short save timer, so the
+  // new normal size is not lost. Only one read runs at a time, and a resize
+  // during a read asks for one more read. These methods are new.
+  Future<void> _captureNormalWindowSize() async {
+    if (!WindowMode.isSupported) {
+      return;
+    }
+    if (_normalWindowSizeRead != null) {
+      _normalWindowSizeReadAgain = true;
+      return;
+    }
+    final read = _readNormalWindowSize();
+    _normalWindowSizeRead = read;
+    try {
+      await read;
+    } finally {
+      if (identical(_normalWindowSizeRead, read)) {
+        _normalWindowSizeRead = null;
+      }
+    }
+  }
+
+  Future<void> _readNormalWindowSize() async {
+    try {
+      do {
+        _normalWindowSizeReadAgain = false;
+        final fullScreen = await WindowMode.isFullScreen();
+        if (!mounted || fullScreen) {
+          return;
+        }
+        final maximized = await WindowMode.isMaximized();
+        if (!mounted || maximized) {
+          return;
+        }
+        final size = await WindowMode.windowSize();
+        if (mounted && size != null && _isValidNormalWindowSize(size)) {
+          _normalWindowSize = size;
+        }
+      } while (_normalWindowSizeReadAgain && mounted);
+    } catch (error) {
+      AppLog.instance.warn('Window size read failed: $error');
+    }
+  }
+
+  // FB Changed (20261231): holds the window close for one final save of the
+  // window size and maximized state, then closes the window. A failed save or
+  // close is logged and never stops the close. This method is new.
+  @override
+  Future<void> onWindowClose() async {
+    if (_windowClosing) {
+      return;
+    }
+    _windowClosing = true;
+    _windowStateTimer?.cancel();
+    _windowStateTimer = null;
+    try {
+      await _saveWindowStateNow();
+    } catch (error) {
+      AppLog.instance.warn('Window state save before close failed: $error');
+    }
+    final closed = await WindowMode.destroyWindow();
+    // FB Changed (20261231): if the close failed, let the window close again,
+    // so a failed request never leaves the window stuck. These lines are new.
+    if (!closed) {
+      _windowClosing = false;
+      await WindowMode.releaseCloseHold();
+    }
+  }
+
+  // FB Changed (20261231): schedules the window state save after a short pause,
+  // or starts it now when asked. A pending timer is replaced, so a drag saves
+  // once when it stops. This method is new.
+  void _scheduleWindowStateSave({bool immediate = false}) {
+    if (!WindowMode.isSupported || !mounted) {
+      return;
+    }
+    _windowStateTimer?.cancel();
+    _windowStateTimer = null;
+    if (immediate) {
+      unawaited(_saveWindowStateNow());
+      return;
+    }
+    _windowStateTimer = Timer(const Duration(milliseconds: 600), () {
+      _windowStateTimer = null;
+      unawaited(_saveWindowStateNow());
+    });
+  }
+
+  // FB Changed (20261231): runs one window state save after the earlier saves
+  // finish, so two saves cannot overlap. The returned future completes when
+  // this save is done. This method is new.
+  Future<void> _saveWindowStateNow() {
+    final next = _windowStateSaveChain.then((_) => _persistWindowState());
+    _windowStateSaveChain = next.catchError((Object error) {
+      AppLog.instance.warn('Window state save failed: $error');
+    });
+    return next;
+  }
+
+  // FB Changed (20261231): saves the normal desktop window size and the
+  // maximized state. The size is saved only for a normal window, so a
+  // maximized or full screen window never replaces the saved normal size. A
+  // failed call is logged by WindowMode and never stops the dashboard. This
+  // method is new.
+  Future<void> _persistWindowState() async {
+    if (!mounted || !WindowMode.isSupported) {
+      return;
+    }
+    try {
+      final fullScreen = await WindowMode.isFullScreen();
+      if (!mounted) {
+        return;
+      }
+      final bool? maximized;
+      if (fullScreen) {
+        maximized = null;
+      } else {
+        maximized = await WindowMode.isMaximized();
+        // FB Changed (20261231): stop when the dashboard closed during the
+        // read, so no disposed provider is used. These lines are new.
+        if (!mounted) {
+          return;
+        }
+      }
+      Size? normalSize;
+      if (maximized == false) {
+        final size = await WindowMode.windowSize();
+        if (!mounted) {
+          return;
+        }
+        if (size != null && _isValidNormalWindowSize(size)) {
+          normalSize = size;
+          // FB Changed (20261231): keep the latest normal size for a later
+          // maximize or full screen save. These lines are new.
+          _normalWindowSize = size;
+        }
+      } else {
+        // FB Changed (20261231): while maximized or full screen, use the normal
+        // size read before that change, so the full screen or maximized bounds
+        // are never saved as the normal size. Wait for a read already running.
+        // These lines are new.
+        final readDone = _normalWindowSizeRead;
+        if (readDone != null) {
+          await readDone;
+          if (!mounted) {
+            return;
+          }
+        }
+        final cached = _normalWindowSize;
+        if (cached != null && _isValidNormalWindowSize(cached)) {
+          normalSize = cached;
+        }
+      }
+      final controller = ref.read(appControllerProvider);
+      final width = normalSize?.width;
+      final height = normalSize?.height;
+      final sizeChanged = width != null &&
+          height != null &&
+          (controller.profile.windowWidth != width ||
+              controller.profile.windowHeight != height);
+      final maxChanged =
+          maximized != null && controller.profile.windowMaximized != maximized;
+      if (!sizeChanged && !maxChanged) {
+        return;
+      }
+      await controller.updateProfile(
+        windowWidth: sizeChanged ? width : null,
+        windowHeight: sizeChanged ? height : null,
+        windowMaximized: maxChanged ? maximized : null,
+      );
+    } catch (error) {
+      AppLog.instance.warn('Window state save failed: $error');
+    }
+  }
+
+  // FB Changed (20261231): true when a window size is a valid normal desktop
+  // size for the profile. This method is new.
+  bool _isValidNormalWindowSize(Size size) =>
+      isValidSavedWindowDimension(size.width) &&
+      isValidSavedWindowDimension(size.height);
+
+  // FB Changed (20261231): saves the full screen start choice and the last
+  // normal window size together, in one profile write. A resize read already
+  // running is awaited first, so the newest normal size is kept. This method
+  // is new.
+  Future<void> _saveFullScreenChoice(bool fullScreen) async {
+    if (fullScreen) {
+      final read = _normalWindowSizeRead;
+      if (read != null) {
+        await read;
+      }
+    }
+    if (!mounted) {
+      return;
+    }
+    final cached = fullScreen ? _normalWindowSize : null;
+    final normalSize =
+        cached != null && _isValidNormalWindowSize(cached) ? cached : null;
+    await ref.read(appControllerProvider).updateProfile(
+          fullScreen: fullScreen,
+          windowWidth: normalSize?.width,
+          windowHeight: normalSize?.height,
+        );
   }
 
   @override
@@ -588,6 +852,23 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
   // the menu. A failed close shows a short message and does not crash. This
   // method is new.
   Future<void> _exitApp() async {
+    // FB Changed (20261231): start a window state save before Exit closes the
+    // app, and let the held close finish that save before the window closes.
+    // Exit never waits for the file write, so a slow disk cannot block it.
+    // The old wait lines are kept, commented, for history.
+    // _windowStateTimer?.cancel();
+    // _windowStateTimer = null;
+    // try {
+    //   await _saveWindowStateNow();
+    // } catch (error) {
+    //   AppLog.instance.warn('Window state save before exit failed: $error');
+    // }
+    // FB Changed (20261231): the held close saves the window state in
+    // onWindowClose, so Exit starts no extra save. The old lines are kept,
+    // commented, for history.
+    // _windowStateTimer?.cancel();
+    // _windowStateTimer = null;
+    // unawaited(_saveWindowStateNow());
     final closed = await WindowMode.exitApp();
     if (!closed && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

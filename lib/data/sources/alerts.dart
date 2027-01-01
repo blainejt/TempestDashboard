@@ -7,9 +7,13 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+// FB Changed (20261231): the MeteoAlarm feeds are Atom XML documents, so the
+// parser uses the xml package. This import line is new.
+import 'package:xml/xml.dart';
 
 import '../../core/log.dart';
 import '../../core/rate_limit.dart';
+import 'meteoalarm_areas.dart';
 import 'registry.dart';
 
 // FB Changed (20261228): one alert area from the feed geometry. The first ring
@@ -586,6 +590,457 @@ Uri? nwsAlertByIdUri(String value) {
   return Uri.https('api.weather.gov', '/alerts/$id');
 }
 
+// FB Changed (20261231): the official MeteoAlarm country Atom feed host and
+// the public MeteoAlarm website host. A feed address is built only from a
+// short country slug on the fixed official host, so a user source file cannot
+// point the app at another server. These constants are new.
+const String meteoAlarmFeedHost = 'feeds.meteoalarm.org';
+const String meteoAlarmSiteHost = 'meteoalarm.org';
+const String meteoAlarmSourceName = 'MeteoAlarm';
+
+// FB Changed (20261231): the largest MeteoAlarm country feed the app reads. The
+// biggest official feed is about 3 MB, so anything over 8 MB is not a warning
+// feed and is refused instead of filling memory. This constant is new.
+const int meteoAlarmMaxFeedBytes = 8 * 1024 * 1024;
+
+// FB Changed (20261231): a country feed slug has lower-case letters and single
+// hyphens only, such as austria or united-kingdom. This pattern is new.
+final RegExp _meteoAlarmFeedSlugPattern = RegExp(r'^[a-z][a-z-]{1,40}$');
+
+// FB Changed (20261231): the official Atom feed address of one country slug,
+// or null for a bad slug. The host is fixed, so only official MeteoAlarm feeds
+// can be requested. This helper is new.
+Uri? meteoAlarmFeedUri(String slug) {
+  final value = slug.trim().toLowerCase();
+  if (!_meteoAlarmFeedSlugPattern.hasMatch(value) ||
+      value.contains('--') ||
+      value.endsWith('-')) {
+    return null;
+  }
+  return Uri.https(
+    meteoAlarmFeedHost,
+    '/feeds/meteoalarm-legacy-atom-$value',
+  );
+}
+
+// FB Changed (20261231): the country feed addresses from the source options.
+// Country codes and slugs are checked here, so a bad row is skipped instead
+// of making a bad request. This helper is new.
+Map<String, Uri> _meteoAlarmFeedUris(SourceSpec source) {
+  final raw = source.options['feedSlugs'];
+  if (raw is! Map) {
+    return const <String, Uri>{};
+  }
+  final result = <String, Uri>{};
+  for (final entry in raw.entries) {
+    final key = entry.key;
+    final value = entry.value;
+    if (key is! String || value is! String) {
+      continue;
+    }
+    final country = key.trim().toUpperCase();
+    if (!RegExp(r'^[A-Z]{2}$').hasMatch(country)) {
+      continue;
+    }
+    final uri = meteoAlarmFeedUri(value);
+    if (uri != null) {
+      result[country] = uri;
+    }
+  }
+  return result;
+}
+
+// FB Changed (20261231): the MeteoAlarm country feeds that can cover a point.
+// A point in a country with EMMA_ID areas uses the country of its matched
+// areas. A point in a country whose feed sends its own polygons instead, such
+// as Switzerland or Norway, falls back to the coarse country box from the
+// source options. A point with no matching country gives no feed, so the
+// Alerts tile reports that no feed covers the station instead of reporting a
+// false empty result. This helper is new.
+List<String> meteoAlarmCountryCodesForPoint({
+  required LatLng point,
+  required SourceSpec source,
+  required MeteoAlarmAreaIndex areas,
+}) {
+  final feeds = _meteoAlarmFeedUris(source);
+  if (feeds.isEmpty || !point.latitude.isFinite || !point.longitude.isFinite) {
+    return const <String>[];
+  }
+  final codes = <String>{
+    for (final region in areas.regionsAt(point)) region.country,
+  };
+  if (codes.isEmpty) {
+    final rawBounds = source.options['polygonCountryBounds'];
+    if (rawBounds is Map) {
+      for (final entry in rawBounds.entries) {
+        final key = entry.key;
+        if (key is! String) {
+          continue;
+        }
+        final country = key.trim().toUpperCase();
+        if (!RegExp(r'^[A-Z]{2}$').hasMatch(country)) {
+          continue;
+        }
+        final bounds = LatLngBounds.fromJson(entry.value);
+        if (bounds != null && bounds.contains(point)) {
+          codes.add(country);
+        }
+      }
+    }
+  }
+  final result = codes.where(feeds.containsKey).toList(growable: false);
+  result.sort();
+  return result;
+}
+
+// FB Changed (20261231): true when the element is a direct child with this
+// local XML name, with or without a prefix. Atom feeds mix default Atom
+// namespace elements and cap: elements, so the local name is the safe key.
+// This helper is new.
+Iterable<XmlElement> _xmlChildren(XmlElement parent, String localName) {
+  return parent.childElements.where(
+    (element) => element.name.local == localName,
+  );
+}
+
+// FB Changed (20261231): the trimmed text of the first direct child with this
+// local XML name, or null when it is missing or blank. This helper is new.
+String? _xmlChildText(XmlElement parent, String localName) {
+  for (final child in parent.childElements) {
+    if (child.name.local == localName) {
+      final text = child.innerText.trim();
+      if (text.isNotEmpty) {
+        return text;
+      }
+    }
+  }
+  return null;
+}
+
+// FB Changed (20270101): MeteoAlarm CAP event names can glue "warning" to
+// the weather word, for example Stormwarning or Snow-Icewarning. A space is
+// added before the trailing warning so the title is readable and the alert
+// class matches Warning. This helper is new.
+String _meteoAlarmReadableEvent(String value) {
+  final cleaned = value.trim().replaceAll(RegExp(r'\s+'), ' ');
+  return cleaned.replaceFirstMapped(
+    RegExp(r'^(.*[A-Za-z])warning$', caseSensitive: false),
+    (match) => '${match.group(1)} warning',
+  );
+}
+
+// FB Changed (20261231): true when the address is the official MeteoAlarm
+// website over https with no login or unusual port. This helper is new.
+bool _isMeteoAlarmSiteUri(Uri uri) {
+  return uri.scheme == 'https' &&
+      (uri.host == meteoAlarmSiteHost || uri.host == 'www.$meteoAlarmSiteHost') &&
+      uri.userInfo.isEmpty &&
+      (!uri.hasPort || uri.port == 443);
+}
+
+// FB Changed (20261231): the official MeteoAlarm website page for one warning
+// entry. The feed links to the official map with a geocode or polygon query;
+// the country region link is the fallback. A link on another host is ignored,
+// so a feed document cannot make the app open an unsafe address. This helper
+// is new.
+String? _meteoAlarmPageUrl(XmlElement entry) {
+  String? fallback;
+  for (final link in _xmlChildren(entry, 'link')) {
+    final raw = link.getAttribute('href');
+    if (raw == null) {
+      continue;
+    }
+    final uri = Uri.tryParse(raw.trim());
+    if (uri == null || !_isMeteoAlarmSiteUri(uri)) {
+      continue;
+    }
+    final query = uri.queryParameters;
+    if (query.containsKey('geocode') || query.containsKey('polygon')) {
+      return uri.toString();
+    }
+    if (query.containsKey('region')) {
+      fallback ??= uri.toString();
+    }
+  }
+  return fallback;
+}
+
+// FB Changed (20261231): the EMMA_ID geocodes named by one feed entry, from
+// the cap:geocode elements and the official geocode link. The link often
+// carries the EMMA_ID even when the cap:geocode says NUTS2 or NUTS3, so both
+// are read. Codes are upper-case and checked for a short plain shape. This
+// helper is new.
+Set<String> _meteoAlarmEmaCodes(XmlElement entry) {
+  final codes = <String>{};
+  for (final geo in _xmlChildren(entry, 'geocode')) {
+    final name = _xmlChildText(geo, 'valueName')?.toUpperCase();
+    final value = _xmlChildText(geo, 'value')?.toUpperCase();
+    if (value == null || value.isEmpty) {
+      continue;
+    }
+    if ((name == null || name == 'EMMA_ID') &&
+        RegExp(r'^[A-Z0-9]{2,16}$').hasMatch(value)) {
+      codes.add(value);
+    }
+  }
+  for (final link in _xmlChildren(entry, 'link')) {
+    final raw = link.getAttribute('href');
+    if (raw == null) {
+      continue;
+    }
+    final uri = Uri.tryParse(raw.trim());
+    if (uri == null || !_isMeteoAlarmSiteUri(uri)) {
+      continue;
+    }
+    final geocode = uri.queryParameters['geocode'];
+    if (geocode == null) {
+      continue;
+    }
+    final parts = geocode.split(':');
+    if (parts.length != 2 || parts[0].trim().toUpperCase() != 'EMMA_ID') {
+      continue;
+    }
+    final value = parts[1].trim().toUpperCase();
+    if (RegExp(r'^[A-Z0-9]{2,16}$').hasMatch(value)) {
+      codes.add(value);
+    }
+  }
+  return codes;
+}
+
+// FB Changed (20261231): the warning polygons of one feed entry. The CAP
+// polygon text holds space-separated "latitude,longitude" pairs. Each
+// cap:polygon becomes one area ring; bad points are skipped and a ring with
+// fewer than three good points is dropped. This helper is new.
+List<WeatherAlertArea> _meteoAlarmPolygonAreas(XmlElement entry) {
+  final areas = <WeatherAlertArea>[];
+  for (final polygon in _xmlChildren(entry, 'polygon')) {
+    final text = polygon.innerText.trim();
+    if (text.isEmpty) {
+      continue;
+    }
+    final ring = <LatLng>[];
+    for (final token in text.split(RegExp(r'\s+'))) {
+      final parts = token.split(',');
+      if (parts.length < 2) {
+        continue;
+      }
+      final latitude = double.tryParse(parts[0]);
+      final longitude = double.tryParse(parts[1]);
+      if (latitude == null || longitude == null) {
+        continue;
+      }
+      if (!latitude.isFinite ||
+          !longitude.isFinite ||
+          latitude < -90 ||
+          latitude > 90 ||
+          longitude < -180 ||
+          longitude > 180) {
+        continue;
+      }
+      ring.add(LatLng(latitude, longitude));
+    }
+    if (ring.length >= 3) {
+      areas.add(WeatherAlertArea(<List<LatLng>>[ring]));
+    }
+  }
+  return areas;
+}
+
+// FB Changed (20261231): parses the time text of a MeteoAlarm feed field as
+// UTC, or null when it is missing or malformed. This helper is new.
+DateTime? _meteoAlarmTime(String? value) {
+  if (value == null || value.isEmpty) {
+    return null;
+  }
+  return DateTime.tryParse(value)?.toUtc();
+}
+
+// FB Changed (20261231): merges two feed entries with the same CAP identifier
+// into one alert. MeteoAlarm sends one entry per warning area, so a warning
+// that covers several areas can arrive as several rows; one alert with all
+// its areas keeps the Alerts tile and ticker free of repeated warnings. This
+// helper is new.
+WeatherAlert _mergeMeteoAlarmAlerts(WeatherAlert first, WeatherAlert second) {
+  final areas = <WeatherAlertArea>[...first.areas, ...second.areas];
+  final areaParts = <String>[];
+  for (final raw in <String?>[first.area, second.area]) {
+    final text = raw?.trim() ?? '';
+    if (text.isEmpty) {
+      continue;
+    }
+    for (final part in text.split(';')) {
+      final value = part.trim();
+      if (value.isNotEmpty && !areaParts.contains(value)) {
+        areaParts.add(value);
+      }
+    }
+  }
+  return WeatherAlert(
+    id: first.id,
+    title: first.title,
+    severity: first.severity,
+    source: first.source,
+    onset: first.onset ?? second.onset,
+    sent: first.sent ?? second.sent,
+    ends: first.ends ?? second.ends,
+    url: first.url ?? second.url,
+    area: areaParts.isEmpty ? first.area : areaParts.join('; '),
+    event: first.event ?? second.event,
+    description: first.description ?? second.description,
+    instruction: first.instruction ?? second.instruction,
+    senderName: first.senderName ?? second.senderName,
+    areas: areas,
+    zones: first.zones,
+  );
+}
+
+// FB Changed (20261231): reads the warnings of one MeteoAlarm country Atom
+// feed that cover a point. Entries with cap:polygon are kept when the polygon
+// holds the point; entries with an EMMA_ID geocode are kept when the matching
+// bundled area holds the point, and the area polygon is attached for the map.
+// Entries for other areas are skipped, and repeated CAP identifiers merge into
+// one alert. The point test is the same even-odd area test as the other alert
+// sources. This function is new.
+// FB Changed (20270101): the parser takes an optional now time for the
+// expired warning check and skips cancelled or expired rows. The old
+// signature is kept, commented, for history.
+// List<WeatherAlert> parseMeteoAlarmFeed(
+//   String xmlText, {
+//   required LatLng point,
+//   required MeteoAlarmAreaIndex areas,
+// }) {
+List<WeatherAlert> parseMeteoAlarmFeed(
+  String xmlText, {
+  required LatLng point,
+  required MeteoAlarmAreaIndex areas,
+  DateTime? now,
+}) {
+  final XmlDocument document;
+  try {
+    document = XmlDocument.parse(xmlText);
+  } catch (error) {
+    throw const AlertsException('MeteoAlarm sent an unexpected document');
+  }
+  final root = document.rootElement;
+  // FB Changed (20261231): a valid XML document that is not an Atom feed, such
+  // as an HTML error page returned with HTTP 200, is a feed error and not an
+  // empty warning list. These lines are new.
+  if (root.name.local != 'feed') {
+    throw const AlertsException('MeteoAlarm sent an unexpected document');
+  }
+  // FB Changed (20270101): compare expires against the current UTC time.
+  // This line is new.
+  final currentTime = (now ?? DateTime.now()).toUtc();
+  final regionsByCode = <String, List<MeteoAlarmRegion>>{};
+  for (final region in areas.regionsAt(point)) {
+    regionsByCode
+        .putIfAbsent(region.code.toUpperCase(), () => <MeteoAlarmRegion>[])
+        .add(region);
+  }
+  final result = <String, WeatherAlert>{};
+  for (final entry in _xmlChildren(root, 'entry')) {
+    var id = _xmlChildText(entry, 'identifier');
+    id ??= _xmlChildText(entry, 'id');
+    if (id == null || id.isEmpty) {
+      continue;
+    }
+    if (id.length > 512) {
+      id = id.substring(0, 512);
+    }
+    // FB Changed (20270101): cancelled entries are skipped, and so are entries
+    // whose expires time is not after the current time. The old lines are kept,
+    // commented, for history.
+    final messageType = _xmlChildText(entry, 'message_type') ??
+        _xmlChildText(entry, 'msgType') ??
+        _xmlChildText(entry, 'messageType');
+    if (messageType != null && messageType.toLowerCase() == 'cancel') {
+      continue;
+    }
+    final expires = _meteoAlarmTime(
+      _xmlChildText(entry, 'expires') ?? _xmlChildText(entry, 'ends'),
+    );
+    if (expires != null && !expires.isAfter(currentTime)) {
+      continue;
+    }
+    // final event = _xmlChildText(entry, 'event');
+    final rawEvent = _xmlChildText(entry, 'event');
+    final atomTitle = _xmlChildText(entry, 'title');
+    // final title = event ?? atomTitle;
+    final event = rawEvent == null ? null : _meteoAlarmReadableEvent(rawEvent);
+    final title = event ?? atomTitle;
+    if (title == null || title.isEmpty) {
+      continue;
+    }
+    final severity = _xmlChildText(entry, 'severity') ?? 'Unknown';
+    final areaDesc = _xmlChildText(entry, 'areaDesc');
+    final polygonAreas = _meteoAlarmPolygonAreas(entry);
+    final matchedRegions = <MeteoAlarmRegion>[];
+    for (final code in _meteoAlarmEmaCodes(entry)) {
+      final matched = regionsByCode[code];
+      if (matched != null) {
+        matchedRegions.addAll(matched);
+      }
+    }
+    final alertAreas = <WeatherAlertArea>[];
+    var hit = false;
+    if (polygonAreas.isNotEmpty) {
+      final probe = WeatherAlert(
+        id: id,
+        title: title,
+        severity: severity,
+        source: meteoAlarmSourceName,
+        areas: polygonAreas,
+      );
+      if (alertContainsPoint(probe, point)) {
+        hit = true;
+        alertAreas.addAll(polygonAreas);
+      }
+    }
+    if (matchedRegions.isNotEmpty) {
+      hit = true;
+      if (alertAreas.isEmpty) {
+        for (final region in matchedRegions) {
+          for (final polygon in region.polygons) {
+            alertAreas.add(WeatherAlertArea(polygon));
+          }
+        }
+      }
+    }
+    if (!hit) {
+      continue;
+    }
+    final parsed = WeatherAlert(
+      id: id,
+      title: title,
+      severity: severity,
+      source: meteoAlarmSourceName,
+      onset: _meteoAlarmTime(
+        _xmlChildText(entry, 'onset') ?? _xmlChildText(entry, 'effective'),
+      ),
+      sent: _meteoAlarmTime(_xmlChildText(entry, 'sent')),
+      // FB Changed (20270101): reuse the parsed expires time. The old lines are
+      // kept, commented, for history.
+      // ends: _meteoAlarmTime(
+      //   _xmlChildText(entry, 'expires') ?? _xmlChildText(entry, 'ends'),
+      // ),
+      ends: expires,
+      url: _meteoAlarmPageUrl(entry),
+      area: areaDesc,
+      event: event ?? atomTitle,
+      description: _xmlChildText(entry, 'description'),
+      instruction: _xmlChildText(entry, 'instruction'),
+      senderName: _xmlChildText(entry, 'senderName'),
+      areas: alertAreas,
+    );
+    final existing = result[parsed.id];
+    result[parsed.id] = existing == null
+        ? parsed
+        : _mergeMeteoAlarmAlerts(existing, parsed);
+  }
+  return result.values.toList(growable: false);
+}
+
 class AlertsClient {
   AlertsClient({http.Client? client}) : _client = client ?? http.Client();
 
@@ -677,6 +1132,166 @@ class AlertsClient {
       throw const AlertsException('ECCC sent an unexpected document');
     }
     return _parseFeatures(decoded, 'ECCC');
+  }
+
+  // FB Changed (20261231): reads the official MeteoAlarm country Atom feeds
+  // that cover a point. It returns null when no country feed covers the point,
+  // so the controller can report that no alert feed covers the station. Empty
+  // country feeds return an empty list, which is a covered point with no
+  // active warning. A rate limit is passed up; a feed error is remembered and
+  // failed over to another country feed at a border, and thrown when no feed
+  // answered. This method is new.
+  Future<List<WeatherAlert>?> fetchMeteoAlarm(
+    LatLng point, {
+    required SourceSpec source,
+    required MeteoAlarmAreaIndex areas,
+  }) async {
+    final feeds = _meteoAlarmFeedUris(source);
+    if (feeds.isEmpty) {
+      throw const AlertsException('MeteoAlarm feed list is missing');
+    }
+    final countries = meteoAlarmCountryCodesForPoint(
+      point: point,
+      source: source,
+      areas: areas,
+    );
+    if (countries.isEmpty) {
+      return null;
+    }
+    final merged = <String, WeatherAlert>{};
+    AlertsException? firstFailure;
+    var goodFeeds = 0;
+    for (final country in countries) {
+      final uri = feeds[country];
+      if (uri == null) {
+        continue;
+      }
+      try {
+        final body = await _fetchMeteoAlarmText(uri);
+        final parsed = parseMeteoAlarmFeed(body, point: point, areas: areas);
+        for (final alert in parsed) {
+          final existing = merged[alert.id];
+          merged[alert.id] = existing == null
+              ? alert
+              : _mergeMeteoAlarmAlerts(existing, alert);
+        }
+        goodFeeds++;
+      } on RateLimited {
+        rethrow;
+      } on AlertsException catch (error) {
+        firstFailure ??= error;
+      } catch (error) {
+        firstFailure ??= AlertsException('MeteoAlarm could not be read: $error');
+      }
+    }
+    if (goodFeeds == 0 && firstFailure != null) {
+      throw firstFailure;
+    }
+    return merged.values.toList(growable: false);
+  }
+
+  // FB Changed (20270101): redirects are no longer followed, and the size cap
+  // is enforced while the body arrives, so a redirect or a very large response
+  // cannot send the request to another host or fill memory. The old comments
+  // and body are kept, commented, for history.
+  // FB Changed (20270101): the old block comment is kept as line comments,
+  // because the Accept header text holds a star-slash that ended the block
+  // comment early. The old code lines stay, commented, for history.
+  // // FB Changed (20261231): one GET to an official MeteoAlarm Atom feed, with
+  // // the same timeout, size cap, rate limit and error types as the other alert
+  // // feeds. A redirect from the official feed host is followed by the HTTP
+  // // client only to its final official feed response; the response body is
+  // // checked for size before it is decoded. This helper is new.
+  // Future<String> _fetchMeteoAlarmText(Uri uri) async {
+  //   final http.Response response;
+  //   try {
+  //     response = await _client
+  //         .get(
+  //           uri,
+  //           headers: const <String, String>{
+  //             'User-Agent': _userAgent,
+  //             'Accept': 'application/atom+xml, application/xml;q=0.9, */*;q=0.8',
+  //           },
+  //         )
+  //         .timeout(const Duration(seconds: 30));
+  //   } catch (error) {
+  //     throw AlertsException('MeteoAlarm could not be reached: $error');
+  //   }
+  //   if (response.statusCode == 429) {
+  //     throw RateLimited(
+  //       'MeteoAlarm asked us to slow down',
+  //       retryAfterFrom(response),
+  //     );
+  //   }
+  //   if (response.statusCode != 200) {
+  //     throw AlertsException('MeteoAlarm returned HTTP ${response.statusCode}');
+  //   }
+  //   final bytes = response.bodyBytes;
+  //   if (bytes.isEmpty) {
+  //     throw const AlertsException('MeteoAlarm sent an empty feed');
+  //   }
+  //   if (bytes.length > meteoAlarmMaxFeedBytes) {
+  //     throw const AlertsException('MeteoAlarm feed is too large');
+  //   }
+  //   try {
+  //     return utf8.decode(bytes);
+  //   } catch (error) {
+  //     throw const AlertsException('MeteoAlarm sent an unexpected document');
+  //   }
+  // }
+  Future<String> _fetchMeteoAlarmText(Uri uri) async {
+    final request = http.Request('GET', uri)
+      ..followRedirects = false
+      ..headers.addAll(const <String, String>{
+        'User-Agent': _userAgent,
+        'Accept': 'application/atom+xml, application/xml;q=0.9, */*;q=0.8',
+      });
+    final http.StreamedResponse response;
+    try {
+      response = await _client
+          .send(request)
+          .timeout(const Duration(seconds: 30));
+    } catch (error) {
+      throw AlertsException('MeteoAlarm could not be reached: $error');
+    }
+    if (response.statusCode == 429) {
+      throw RateLimited(
+        'MeteoAlarm asked us to slow down',
+        retryAfterFrom(response),
+      );
+    }
+    if (response.statusCode >= 300 && response.statusCode < 400) {
+      throw const AlertsException('MeteoAlarm redirected the feed');
+    }
+    if (response.statusCode != 200) {
+      throw AlertsException('MeteoAlarm returned HTTP ${response.statusCode}');
+    }
+    final declaredLength = response.contentLength;
+    if (declaredLength != null && declaredLength > meteoAlarmMaxFeedBytes) {
+      throw const AlertsException('MeteoAlarm feed is too large');
+    }
+    final bytes = <int>[];
+    try {
+      await for (final chunk
+          in response.stream.timeout(const Duration(seconds: 30))) {
+        if (bytes.length + chunk.length > meteoAlarmMaxFeedBytes) {
+          throw const AlertsException('MeteoAlarm feed is too large');
+        }
+        bytes.addAll(chunk);
+      }
+    } on AlertsException {
+      rethrow;
+    } catch (error) {
+      throw AlertsException('MeteoAlarm could not be read: $error');
+    }
+    if (bytes.isEmpty) {
+      throw const AlertsException('MeteoAlarm sent an empty feed');
+    }
+    try {
+      return utf8.decode(bytes);
+    } catch (error) {
+      throw const AlertsException('MeteoAlarm sent an unexpected document');
+    }
   }
 
   List<WeatherAlert> _parseFeatures(

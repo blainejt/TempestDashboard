@@ -19,6 +19,9 @@ import 'app/app.dart';
 import 'core/app_info.dart';
 import 'core/log.dart';
 import 'core/paths.dart';
+// FB Changed (20261231): the window starts at the saved desktop size and
+// maximized state. This import line is new.
+import 'core/profile.dart';
 // FB Changed (20261221): the global error handlers also save a local error
 // report for the Report a problem or idea window.
 import 'core/report.dart';
@@ -105,7 +108,15 @@ Future<void> main() async {
     // FB Changed (20261220): the saved profile picks full screen or windowed
     // start. The old call is kept, commented, for history.
     // await _prepareWindow();
-    await _prepareWindow(controller.profile.fullScreen);
+    // FB Changed (20261231): pass the loaded profile, so the window can use the
+    // saved normal size and maximized state. The old call is kept, commented,
+    // for history.
+    // await _prepareWindow(controller.profile.fullScreen);
+    // FB Changed (20261231): call the public startup window function, so the
+    // startup window test covers the same code path as main. The old call is
+    // kept, commented, for history.
+    // await _prepareWindow(controller.profile);
+    await prepareStartupWindow(controller.profile);
     // FB Changed (20261224): keep the app paths so the first frame can write
     // the update started marker when the updater started this copy.
     startedPaths = paths;
@@ -198,10 +209,55 @@ String _reportScreenSize() {
 // FB Changed (20261220): the start mode comes from the saved profile. The old
 // signature is kept, commented, for history.
 // Future<void> _prepareWindow() async {
-Future<void> _prepareWindow(bool startFullScreen) async {
+// FB Changed (20261231): pass the profile, so the window uses the saved normal
+// size and maximized state too. The old signature is kept, commented, for
+// history.
+// Future<void> _prepareWindow(bool startFullScreen) async {
+// FB Changed (20261231): make the startup window function public for the
+// startup window test. The old signature is kept, commented, for history.
+// Future<void> _prepareWindow(Profile profile) async {
+// FB Changed (20261231): start the desktop window from the saved profile on
+// the real host platform. The platform-specific helper below is the shared
+// implementation for Windows and Linux. This function is new.
+Future<void> prepareStartupWindow(Profile profile) {
   if (kIsWeb || (!Platform.isWindows && !Platform.isLinux)) {
+    return Future<void>.value();
+  }
+  final platform =
+      Platform.isLinux ? TargetPlatform.linux : TargetPlatform.windows;
+  return prepareStartupWindowForPlatform(profile, platform);
+}
+
+// FB Changed (20261231): run the startup window setup for one desktop
+// platform. A test calls this helper for both Windows and Linux on one test
+// host. A platform other than Windows or Linux is skipped. This function is
+// new.
+@visibleForTesting
+Future<void> prepareStartupWindowForPlatform(
+  Profile profile,
+  TargetPlatform platform,
+) async {
+  if (kIsWeb ||
+      (platform != TargetPlatform.windows &&
+          platform != TargetPlatform.linux)) {
     return;
   }
+  // FB Changed (20261231): read the saved start mode, normal window size and
+  // maximized state, and use the chosen desktop platform for the size rules.
+  // These lines are new.
+  final startFullScreen = profile.fullScreen;
+  final defaultSize = platform == TargetPlatform.linux
+      ? const Size(760, 400)
+      : const Size(1280, 800);
+  final minimumSize = platform == TargetPlatform.linux
+      ? const Size(720, 360)
+      : const Size(900, 600);
+  final windowSize = WindowMode.startWindowSize(
+    defaultSize: defaultSize,
+    minimumSize: minimumSize,
+    savedWidth: profile.windowWidth,
+    savedHeight: profile.windowHeight,
+  );
   try {
     await windowManager.ensureInitialized();
     // FB Changed (20261231): keep the window resizable at start on Linux, the
@@ -222,10 +278,15 @@ Future<void> _prepareWindow(bool startFullScreen) async {
       // history.
       // size: Size(1280, 800),
       // minimumSize: Size(900, 600),
-      size: Platform.isLinux ? const Size(760, 400) : const Size(1280, 800),
-      minimumSize: Platform.isLinux
-          ? const Size(720, 360)
-          : const Size(900, 600),
+      // FB Changed (20261231): use the saved normal window size, clamped to
+      // the platform minimum, or the platform default on a first start. The
+      // old lines are kept, commented, for history.
+      // size: Platform.isLinux ? const Size(760, 400) : const Size(1280, 800),
+      // minimumSize: Platform.isLinux
+      //     ? const Size(720, 360)
+      //     : const Size(900, 600),
+      size: windowSize,
+      minimumSize: minimumSize,
       center: true,
       // FB Changed (20261220): start full screen only when the saved setting
       // asks for it. Both Windows and Linux use the same setting. The old
@@ -252,6 +313,14 @@ Future<void> _prepareWindow(bool startFullScreen) async {
     await windowManager.waitUntilReadyToShow(options);
     await windowManager.show();
     await windowManager.focus();
+    // FB Changed (20261231): restore a saved maximized normal window after
+    // the window is shown. A full screen start stays full screen. A failed
+    // maximize is logged by WindowMode and leaves the saved normal size. This
+    // line is new.
+    await WindowMode.restoreMaximizedAtStart(
+      fullScreen: startFullScreen,
+      maximized: profile.windowMaximized,
+    );
   } catch (error) {
     AppLog.instance.warn('Window setup skipped: $error');
   }

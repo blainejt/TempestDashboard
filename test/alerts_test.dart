@@ -18,6 +18,9 @@ import 'package:tempest_dashboard/data/sources/registry.dart';
 // FB Changed (20261228): the alert area client test checks the rate limit
 // error type.
 import 'package:tempest_dashboard/core/rate_limit.dart';
+// FB Changed (20261231): the MeteoAlarm tests use the area index that matches
+// a point to the official EMMA_ID polygons. This import line is new.
+import 'package:tempest_dashboard/data/sources/meteoalarm_areas.dart';
 
 void main() {
   const point = LatLng(40.0, -75.0);
@@ -1653,5 +1656,576 @@ void main() {
       located.map((entry) => entry.alert.id),
       <String>['live', 'open'],
     );
+  });
+
+  // FB Changed (20261231): the MeteoAlarm feed address is built only from the
+  // official feed host and a plain country slug. A bad slug gives no address,
+  // so a user source file cannot target another server. This test is new.
+  test('the MeteoAlarm feed address accepts only a plain country slug', () {
+    expect(
+      meteoAlarmFeedUri('Austria').toString(),
+      'https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-austria',
+    );
+    expect(
+      meteoAlarmFeedUri('united-kingdom').toString(),
+      'https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-united-kingdom',
+    );
+    for (final bad in <String>[
+      '',
+      'a',
+      '../austria',
+      'austria/x',
+      'austria?x=1',
+      'austria#x',
+      'austria--x',
+      'austria-',
+      'austria_x',
+      'Austria Land',
+    ]) {
+      expect(meteoAlarmFeedUri(bad), isNull, reason: bad);
+    }
+  });
+
+  // FB Changed (20261231): the bundled MeteoAlarm area index keeps the even-odd
+  // ring rule, skips bad rows and rejects a bad document. This test is new.
+  test('the MeteoAlarm area index matches areas and skips holes', () {
+    final index = MeteoAlarmAreaIndex.fromJson(<String, dynamic>{
+      'schema': 'tempest.meteoalarm-areas/1',
+      'areas': <dynamic>[
+        <dynamic>[
+          'AT101',
+          'AT',
+          'Eisenstadt',
+          <dynamic>[
+            <dynamic>[
+              <dynamic>[
+                <dynamic>[47.8, 16.4],
+                <dynamic>[47.8, 16.6],
+                <dynamic>[47.9, 16.6],
+                <dynamic>[47.9, 16.4],
+              ],
+              <dynamic>[
+                <dynamic>[47.83, 16.47],
+                <dynamic>[47.83, 16.53],
+                <dynamic>[47.87, 16.53],
+                <dynamic>[47.87, 16.47],
+              ],
+            ],
+          ],
+        ],
+        <dynamic>['bad', 'AT', 'Bad row', <dynamic>[]],
+        <dynamic>[
+          'DE407',
+          'DE',
+          'Kreis Lippe',
+          <dynamic>[
+            <dynamic>[
+              <dynamic>[
+                <dynamic>[51.8, 8.8],
+                <dynamic>[51.8, 9.0],
+                <dynamic>[52.0, 9.0],
+                <dynamic>[52.0, 8.8],
+              ],
+            ],
+          ],
+        ],
+      ],
+    });
+    expect(index.regions, hasLength(2));
+    expect(index.regions.first.code, 'AT101');
+    expect(
+      index
+          .regionsAt(const LatLng(47.85, 16.45))
+          .map((region) => region.code)
+          .toList(),
+      <String>['AT101'],
+    );
+    expect(index.regionsAt(const LatLng(47.85, 16.5)), isEmpty);
+    expect(
+      index
+          .regionsAt(const LatLng(51.9, 8.9))
+          .map((region) => region.code)
+          .toList(),
+      <String>['DE407'],
+    );
+    expect(index.regionsAt(const LatLng(40.0, -75.0)), isEmpty);
+    expect(index.regionsAt(const LatLng(double.nan, 16.5)), isEmpty);
+    expect(
+      () => MeteoAlarmAreaIndex.fromJson(<String, dynamic>{
+        'schema': 'other',
+        'areas': <dynamic>[],
+      }),
+      throwsA(isA<FormatException>()),
+    );
+    expect(
+      () => MeteoAlarmAreaIndex.fromJson(<String, dynamic>{
+        'schema': 'tempest.meteoalarm-areas/1',
+      }),
+      throwsA(isA<FormatException>()),
+    );
+  });
+
+  // FB Changed (20261231): the MeteoAlarm Atom parser keeps only warnings that
+  // cover the point. It reads the EMMA_ID from a NUTS entry's official link,
+  // attaches the matched area polygon, reads a cap:polygon entry directly,
+  // merges repeated CAP identifiers and ignores entries for other areas. This
+  // test is new.
+  test('the MeteoAlarm parser keeps warnings for the point only', () {
+    final areas = MeteoAlarmAreaIndex.fromJson(<String, dynamic>{
+      'schema': 'tempest.meteoalarm-areas/1',
+      'areas': <dynamic>[
+        <dynamic>[
+          'AT101',
+          'AT',
+          'Eisenstadt',
+          <dynamic>[
+            <dynamic>[
+              <dynamic>[
+                <dynamic>[47.8, 16.4],
+                <dynamic>[47.8, 16.6],
+                <dynamic>[47.9, 16.6],
+                <dynamic>[47.9, 16.4],
+              ],
+            ],
+          ],
+        ],
+        <dynamic>[
+          'AT102',
+          'AT',
+          'Rust',
+          <dynamic>[
+            <dynamic>[
+              <dynamic>[
+                <dynamic>[47.7, 16.6],
+                <dynamic>[47.7, 16.8],
+                <dynamic>[47.8, 16.8],
+                <dynamic>[47.8, 16.6],
+              ],
+            ],
+          ],
+        ],
+      ],
+    });
+    const feed = '''<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:cap="urn:oasis:names:tc:emergency:cap:1.2">
+  <entry>
+    <cap:geocode>
+      <valueName>NUTS3</valueName>
+      <value>AT111</value>
+    </cap:geocode>
+    <link title="Eisenstadt" href="https://meteoalarm.org?geocode=EMMA_ID:AT101" hreflang="en"/>
+    <cap:areaDesc>Eisenstadt (Stadt)</cap:areaDesc>
+    <cap:event>Wind warning</cap:event>
+    <cap:sent>2026-12-31T20:00:00+00:00</cap:sent>
+    <cap:expires>2027-01-01T06:00:00+00:00</cap:expires>
+    <cap:onset>2026-12-31T21:00:00+00:00</cap:onset>
+    <cap:severity>Moderate</cap:severity>
+    <cap:identifier>AT-1</cap:identifier>
+    <link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-austria/1"/>
+    <id>entry-1</id>
+    <title>Yellow Wind Warning issued for Austria - Eisenstadt</title>
+  </entry>
+  <entry>
+    <cap:geocode>
+      <valueName>NUTS3</valueName>
+      <value>AT112</value>
+    </cap:geocode>
+    <link title="Rust" href="https://meteoalarm.org?geocode=EMMA_ID:AT102" hreflang="en"/>
+    <cap:areaDesc>Rust</cap:areaDesc>
+    <cap:event>Wind warning</cap:event>
+    <cap:severity>Moderate</cap:severity>
+    <cap:identifier>AT-2</cap:identifier>
+    <id>entry-2</id>
+    <title>Yellow Wind Warning issued for Austria - Rust</title>
+    <link href="https://example.test/not-official"/>
+  </entry>
+  <entry>
+    <cap:polygon>47.84,16.48 47.84,16.52 47.86,16.52 47.86,16.48 47.84,16.48</cap:polygon>
+    <link title="Square" href="https://meteoalarm.org?polygon=test-polygon" hreflang="en"/>
+    <cap:areaDesc>Square</cap:areaDesc>
+    <cap:event>Snow warning</cap:event>
+    <cap:sent>2026-12-31T20:05:00Z</cap:sent>
+    <cap:severity>Severe</cap:severity>
+    <cap:identifier>CH-1</cap:identifier>
+    <id>entry-3</id>
+    <title>Orange Snow Warning issued for Square</title>
+  </entry>
+  <entry>
+    <cap:polygon>47.0,8.0 47.0,8.1 47.1,8.1 47.1,8.0</cap:polygon>
+    <cap:areaDesc>Elsewhere</cap:areaDesc>
+    <cap:event>Snow warning</cap:event>
+    <cap:severity>Severe</cap:severity>
+    <cap:identifier>CH-2</cap:identifier>
+    <id>entry-4</id>
+    <title>Orange Snow Warning issued for Elsewhere</title>
+  </entry>
+  <entry>
+    <link title="Eisenstadt" href="https://meteoalarm.org?geocode=EMMA_ID:AT101" hreflang="en"/>
+    <cap:areaDesc>Eisenstadt Land</cap:areaDesc>
+    <cap:event>Wind warning</cap:event>
+    <cap:severity>Moderate</cap:severity>
+    <cap:identifier>AT-1</cap:identifier>
+    <id>entry-5</id>
+    <title>Yellow Wind Warning issued for Austria - Eisenstadt Land</title>
+  </entry>
+  <!-- FB Changed (20270101): live-style event names, an expired row and a
+  cancelled row are added below. These rows are new. -->
+  <entry>
+    <link title="Eisenstadt" href="https://meteoalarm.org?geocode=EMMA_ID:AT101" hreflang="en"/>
+    <cap:areaDesc>Eisenstadt</cap:areaDesc>
+    <cap:event>Stormwarning</cap:event>
+    <cap:expires>2027-01-01T12:00:00+00:00</cap:expires>
+    <cap:severity>Moderate</cap:severity>
+    <cap:message_type>Update</cap:message_type>
+    <cap:identifier>AT-3</cap:identifier>
+    <id>entry-6</id>
+    <title>Yellow Storm Warning issued for Austria - Eisenstadt</title>
+  </entry>
+  <entry>
+    <link title="Eisenstadt" href="https://meteoalarm.org?geocode=EMMA_ID:AT101" hreflang="en"/>
+    <cap:areaDesc>Eisenstadt</cap:areaDesc>
+    <cap:event>Thunderstormwarning</cap:event>
+    <cap:expires>2027-01-01T00:30:00+00:00</cap:expires>
+    <cap:severity>Moderate</cap:severity>
+    <cap:message_type>Alert</cap:message_type>
+    <cap:identifier>AT-4</cap:identifier>
+    <id>entry-7</id>
+    <title>Yellow Thunderstorm Warning issued for Austria - Eisenstadt</title>
+  </entry>
+  <entry>
+    <link title="Eisenstadt" href="https://meteoalarm.org?geocode=EMMA_ID:AT101" hreflang="en"/>
+    <cap:areaDesc>Eisenstadt</cap:areaDesc>
+    <cap:event>Snow-Icewarning</cap:event>
+    <cap:expires>2027-01-01T12:00:00+00:00</cap:expires>
+    <cap:severity>Moderate</cap:severity>
+    <cap:message_type>Cancel</cap:message_type>
+    <cap:identifier>AT-5</cap:identifier>
+    <id>entry-8</id>
+    <title>Yellow Snow-Ice Warning issued for Austria - Eisenstadt</title>
+  </entry>
+</feed>''';
+    // FB Changed (20270101): pass a fixed now time so the expired row check is
+    // deterministic. The old call is kept, commented, for history.
+    // final alerts = parseMeteoAlarmFeed(
+    //   feed,
+    //   point: const LatLng(47.85, 16.5),
+    //   areas: areas,
+    // );
+    // expect(alerts.map((alert) => alert.id), <String>['AT-1', 'CH-1']);
+    final alerts = parseMeteoAlarmFeed(
+      feed,
+      point: const LatLng(47.85, 16.5),
+      areas: areas,
+      now: DateTime.utc(2027, 1, 1, 1),
+    );
+    expect(alerts.map((alert) => alert.id), <String>['AT-1', 'CH-1', 'AT-3']);
+    // FB Changed (20270101): the live Stormwarning event is readable and is a
+    // Warning, and the expired and cancelled rows are skipped. These checks
+    // are new.
+    final storm = alerts.firstWhere((alert) => alert.id == 'AT-3');
+    expect(storm.title, 'Storm warning');
+    expect(storm.event, 'Storm warning');
+    expect(storm.kind, WeatherAlertKind.warning);
+    expect(alerts.map((alert) => alert.id), isNot(contains('AT-4')));
+    expect(alerts.map((alert) => alert.id), isNot(contains('AT-5')));
+    final wind = alerts.firstWhere((alert) => alert.id == 'AT-1');
+    expect(wind.title, 'Wind warning');
+    expect(wind.event, 'Wind warning');
+    expect(wind.source, 'MeteoAlarm');
+    expect(wind.severity, 'Moderate');
+    expect(wind.area, 'Eisenstadt (Stadt); Eisenstadt Land');
+    expect(wind.sent, DateTime.utc(2026, 12, 31, 20));
+    expect(wind.onset, DateTime.utc(2026, 12, 31, 21));
+    expect(wind.ends, DateTime.utc(2027, 1, 1, 6));
+    expect(wind.url, contains('meteoalarm.org'));
+    expect(wind.url, isNot(contains('example.test')));
+    expect(wind.areas, hasLength(2));
+    expect(alertContainsPoint(wind, const LatLng(47.85, 16.45)), isTrue);
+    expect(wind.kind, WeatherAlertKind.warning);
+    final snow = alerts.firstWhere((alert) => alert.id == 'CH-1');
+    expect(snow.severity, 'Severe');
+    expect(snow.areas, hasLength(1));
+    expect(alertContainsPoint(snow, const LatLng(47.85, 16.5)), isTrue);
+  });
+
+  // FB Changed (20261231): a bad MeteoAlarm XML document is an alert error, not
+  // an uncaught parser crash. This test is new.
+  test('the MeteoAlarm parser rejects a broken document', () {
+    expect(
+      () => parseMeteoAlarmFeed(
+        '<feed><entry>',
+        point: const LatLng(47.85, 16.5),
+        areas: MeteoAlarmAreaIndex.empty,
+      ),
+      throwsA(isA<AlertsException>()),
+    );
+  });
+
+  // FB Changed (20261231): a valid XML document that is not an Atom feed, such
+  // as an error page, is an alert error, not a covered point with no warnings.
+  // This test is new.
+  test('the MeteoAlarm parser rejects a non-feed XML document', () {
+    expect(
+      () => parseMeteoAlarmFeed(
+        '<html><body>Service error</body></html>',
+        point: const LatLng(47.85, 16.5),
+        areas: MeteoAlarmAreaIndex.empty,
+      ),
+      throwsA(isA<AlertsException>()),
+    );
+  });
+
+  // FB Changed (20261231): the MeteoAlarm client fetches only the official feed
+  // of the matched country, sends the official feed host and returns the
+  // warning that covers the point. It also falls back to the country box for a
+  // polygon feed, and reports no coverage when no feed covers the point. This
+  // test is new.
+  test('the MeteoAlarm client fetches the country feed and filters the point',
+      () async {
+    final areas = MeteoAlarmAreaIndex.fromJson(<String, dynamic>{
+      'schema': 'tempest.meteoalarm-areas/1',
+      'areas': <dynamic>[
+        <dynamic>[
+          'AT101',
+          'AT',
+          'Eisenstadt',
+          <dynamic>[
+            <dynamic>[
+              <dynamic>[
+                <dynamic>[47.8, 16.4],
+                <dynamic>[47.8, 16.6],
+                <dynamic>[47.9, 16.6],
+                <dynamic>[47.9, 16.4],
+              ],
+            ],
+          ],
+        ],
+      ],
+    });
+    const feed = '''<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:cap="urn:oasis:names:tc:emergency:cap:1.2">
+  <entry>
+    <link title="Eisenstadt" href="https://meteoalarm.org?geocode=EMMA_ID:AT101" hreflang="en"/>
+    <cap:areaDesc>Eisenstadt</cap:areaDesc>
+    <cap:event>Wind warning</cap:event>
+    <cap:severity>Moderate</cap:severity>
+    <cap:identifier>AT-9</cap:identifier>
+    <id>entry-9</id>
+    <title>Yellow Wind Warning issued for Austria - Eisenstadt</title>
+  </entry>
+</feed>''';
+    final requested = <Uri>[];
+    final source = SourceSpec(
+      id: 'meteoalarm_eu',
+      kind: 'alerts',
+      name: 'MeteoAlarm (Europe)',
+      adapter: 'meteoalarm',
+      enabled: true,
+      bounds: const LatLngBounds(
+        south: 30,
+        west: -25,
+        north: 72,
+        east: 45,
+      ),
+      options: <String, dynamic>{
+        'feedSlugs': <String, dynamic>{'AT': 'austria'},
+      },
+    );
+    final client = AlertsClient(
+      client: MockClient((request) async {
+        requested.add(request.url);
+        return http.Response.bytes(utf8.encode(feed), 200);
+      }),
+    );
+    final alerts = await client.fetchMeteoAlarm(
+      const LatLng(47.85, 16.5),
+      source: source,
+      areas: areas,
+    );
+    expect(alerts, isNotNull);
+    expect(alerts, hasLength(1));
+    expect(alerts!.single.id, 'AT-9');
+    expect(requested, hasLength(1));
+    expect(requested.single.host, 'feeds.meteoalarm.org');
+    expect(requested.single.path, '/feeds/meteoalarm-legacy-atom-austria');
+
+    final none = await client.fetchMeteoAlarm(
+      const LatLng(40.0, -75.0),
+      source: source,
+      areas: areas,
+    );
+    expect(none, isNull);
+    expect(requested, hasLength(1));
+    client.close();
+
+    const polygonFeed = '''<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:cap="urn:oasis:names:tc:emergency:cap:1.2">
+  <entry>
+    <cap:polygon>46.7,8.1 46.7,8.3 46.9,8.3 46.9,8.1</cap:polygon>
+    <cap:areaDesc>Test Swiss area</cap:areaDesc>
+    <cap:event>Snow warning</cap:event>
+    <cap:severity>Moderate</cap:severity>
+    <cap:identifier>CH-7</cap:identifier>
+    <id>entry-7</id>
+    <title>Yellow Snow Warning issued for Test Swiss area</title>
+  </entry>
+</feed>''';
+    final polygonRequested = <Uri>[];
+    final polygonSource = SourceSpec(
+      id: 'meteoalarm_eu',
+      kind: 'alerts',
+      name: 'MeteoAlarm (Europe)',
+      adapter: 'meteoalarm',
+      enabled: true,
+      options: <String, dynamic>{
+        'feedSlugs': <String, dynamic>{'CH': 'switzerland'},
+        'polygonCountryBounds': <String, dynamic>{
+          'CH': <dynamic>[5.9, 45.8, 10.5, 47.85],
+        },
+      },
+    );
+    final polygonClient = AlertsClient(
+      client: MockClient((request) async {
+        polygonRequested.add(request.url);
+        return http.Response.bytes(utf8.encode(polygonFeed), 200);
+      }),
+    );
+    final polygonAlerts = await polygonClient.fetchMeteoAlarm(
+      const LatLng(46.8, 8.2),
+      source: polygonSource,
+      areas: MeteoAlarmAreaIndex.empty,
+    );
+    expect(polygonRequested, hasLength(1));
+    expect(
+      polygonRequested.single.path,
+      '/feeds/meteoalarm-legacy-atom-switzerland',
+    );
+    expect(polygonAlerts, hasLength(1));
+    expect(polygonAlerts!.single.id, 'CH-7');
+    polygonClient.close();
+  });
+
+  // FB Changed (20261231): a MeteoAlarm rate limit becomes RateLimited, a bad
+  // status or broken document becomes AlertsException and a missing feed list
+  // is an error. This test is new.
+  test('the MeteoAlarm client maps rate limits and feed errors', () async {
+    const id = 'AT101';
+    final areas = MeteoAlarmAreaIndex.fromJson(<String, dynamic>{
+      'schema': 'tempest.meteoalarm-areas/1',
+      'areas': <dynamic>[
+        <dynamic>[
+          id,
+          'AT',
+          'Eisenstadt',
+          <dynamic>[
+            <dynamic>[
+              <dynamic>[
+                <dynamic>[47.8, 16.4],
+                <dynamic>[47.8, 16.6],
+                <dynamic>[47.9, 16.6],
+                <dynamic>[47.9, 16.4],
+              ],
+            ],
+          ],
+        ],
+      ],
+    });
+    final source = SourceSpec(
+      id: 'meteoalarm_eu',
+      kind: 'alerts',
+      name: 'MeteoAlarm (Europe)',
+      adapter: 'meteoalarm',
+      enabled: true,
+      options: <String, dynamic>{
+        'feedSlugs': <String, dynamic>{'AT': 'austria'},
+      },
+    );
+    final limited = AlertsClient(
+      client: MockClient(
+        (request) async => http.Response(
+          'slow down',
+          429,
+          headers: <String, String>{'retry-after': '120'},
+        ),
+      ),
+    );
+    await expectLater(
+      limited.fetchMeteoAlarm(
+        const LatLng(47.85, 16.5),
+        source: source,
+        areas: areas,
+      ),
+      throwsA(isA<RateLimited>()),
+    );
+    limited.close();
+
+    final failing = AlertsClient(
+      client: MockClient((request) async => http.Response('nope', 503)),
+    );
+    await expectLater(
+      failing.fetchMeteoAlarm(
+        const LatLng(47.85, 16.5),
+        source: source,
+        areas: areas,
+      ),
+      throwsA(isA<AlertsException>()),
+    );
+    failing.close();
+
+    // FB Changed (20270101): a redirect is refused, not followed. This block
+    // is new.
+    final redirecting = AlertsClient(
+      client: MockClient(
+        (request) async => http.Response(
+          '',
+          302,
+          headers: <String, String>{
+            'location': 'https://example.test/elsewhere',
+          },
+        ),
+      ),
+    );
+    await expectLater(
+      redirecting.fetchMeteoAlarm(
+        const LatLng(47.85, 16.5),
+        source: source,
+        areas: areas,
+      ),
+      throwsA(isA<AlertsException>()),
+    );
+    redirecting.close();
+
+    final broken = AlertsClient(
+      client: MockClient((request) async => http.Response('<feed><entry>', 200)),
+    );
+    await expectLater(
+      broken.fetchMeteoAlarm(
+        const LatLng(47.85, 16.5),
+        source: source,
+        areas: areas,
+      ),
+      throwsA(isA<AlertsException>()),
+    );
+    broken.close();
+
+    final noFeeds = AlertsClient(
+      client: MockClient((request) async => http.Response('', 200)),
+    );
+    final emptySource = SourceSpec(
+      id: 'meteoalarm_eu',
+      kind: 'alerts',
+      name: 'MeteoAlarm (Europe)',
+      adapter: 'meteoalarm',
+      enabled: true,
+    );
+    await expectLater(
+      noFeeds.fetchMeteoAlarm(
+        const LatLng(47.85, 16.5),
+        source: emptySource,
+        areas: areas,
+      ),
+      throwsA(isA<AlertsException>()),
+    );
+    noFeeds.close();
   });
 }

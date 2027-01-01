@@ -261,6 +261,67 @@ class WorkflowFilesTest(unittest.TestCase):
             "test.yml flutter-checks job must run the version consistency test.",
         )
 
+    # FB Changed (20261231): added this test. It checks that release.yml runs
+    # the full Python and Flutter test gate on Linux in the validate job, and
+    # that every build job and the release job still wait for it, so a failing
+    # test stops a release before anything is built or published.
+    def test_release_workflow_runs_full_test_gate_before_builds(self) -> None:
+        workflow = _load_workflow("release.yml")
+        jobs = workflow.get("jobs")
+        self.assertIsInstance(jobs, dict, "release.yml has no jobs mapping.")
+        validate = jobs.get("validate")
+        self.assertIsInstance(validate, dict, "release.yml has no validate job.")
+        self.assertEqual(
+            validate.get("runs-on"),
+            "ubuntu-latest",
+            "release.yml validate job must run on Linux.",
+        )
+        run_text = _run_text(validate)
+        self.assertIn(
+            "import yaml",
+            run_text,
+            "release.yml validate must install PyYAML when missing.",
+        )
+        run_lines = [line.strip() for line in run_text.splitlines()]
+        for line in (
+            "python3 -m unittest discover -s tool/tests -v",
+            "flutter pub get",
+            "flutter analyze --no-pub",
+            "flutter test --no-pub test/version_consistency_test.dart",
+            "flutter test --no-pub",
+        ):
+            self.assertIn(
+                line,
+                run_lines,
+                "release.yml validate job must run %s." % line,
+            )
+        for name in (
+            "build-windows",
+            "build-android",
+            "build-linux-x64",
+            "build-linux-arm64",
+        ):
+            job = jobs.get(name)
+            self.assertIsInstance(job, dict, "release.yml has no %s job." % name)
+            self.assertIn(
+                "validate",
+                _job_needs(job),
+                "release.yml %s job must wait for validate." % name,
+            )
+        release = jobs.get("release")
+        self.assertIsInstance(release, dict, "release.yml has no release job.")
+        for needed in (
+            "build-windows",
+            "build-android",
+            "build-linux-x64",
+            "build-linux-arm64",
+        ):
+            self.assertIn(
+                needed,
+                _job_needs(release),
+                "release.yml release job must wait for %s." % needed,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

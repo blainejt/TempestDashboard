@@ -46,6 +46,13 @@ class Profile {
     // FB Changed (20261220): remember whether the app opens full screen. Off
     // opens in a normal window, so both modes are available.
     this.fullScreen = false,
+    // FB Changed (20261231): remember the normal desktop window size and
+    // whether the window was maximized, so the next start opens the same way.
+    // Old profiles have no window size and start at the platform default size
+    // in a normal window.
+    this.windowWidth,
+    this.windowHeight,
+    this.windowMaximized = false,
     // FB Changed (20261220): true keeps the wide static scroll bar visible.
     // False uses the normal bar that fades in and out.
     this.alwaysShowScrollbar = false,
@@ -134,6 +141,19 @@ class Profile {
   /// window.
   bool fullScreen;
 
+  /// FB Changed (20261231): the last normal desktop window width in logical
+  /// pixels. Null means no saved size, so the app uses the platform default.
+  double? windowWidth;
+
+  /// FB Changed (20261231): the last normal desktop window height in logical
+  /// pixels. Null means no saved size, so the app uses the platform default.
+  double? windowHeight;
+
+  /// FB Changed (20261231): true starts a normal desktop window maximized.
+  /// False starts it at the saved window size. A full screen start uses
+  /// [fullScreen] instead.
+  bool windowMaximized;
+
   /// FB Changed (20261220): true keeps the wide static scroll bar visible on
   /// the dashboard and other scroll areas. False uses the platform default
   /// bar, which shows while scrolling and then fades away.
@@ -215,6 +235,11 @@ class Profile {
     'showNearcastRain': showNearcastRain,
     // FB Changed (20261220): save the full screen start choice.
     'fullScreen': fullScreen,
+    // FB Changed (20261231): save the normal desktop window size and the
+    // maximized start state.
+    'windowWidth': windowWidth,
+    'windowHeight': windowHeight,
+    'windowMaximized': windowMaximized,
     // FB Changed (20261220): save the scroll bar choice.
     'alwaysShowScrollbar': alwaysShowScrollbar,
     // FB Changed (20261222): save the alert ticker choice.
@@ -323,6 +348,15 @@ class Profile {
       // starts in a normal window.
       fullScreen: json['fullScreen'] is bool
           ? json['fullScreen'] as bool
+          : false,
+      // FB Changed (20261231): an old profile has no window size, so it opens
+      // at the platform default size. A bad or out-of-range size is ignored.
+      windowWidth: _savedWindowDimension(json['windowWidth']),
+      windowHeight: _savedWindowDimension(json['windowHeight']),
+      // FB Changed (20261231): an old profile opens in a normal window, not
+      // maximized.
+      windowMaximized: json['windowMaximized'] is bool
+          ? json['windowMaximized'] as bool
           : false,
       // FB Changed (20261220): an old profile has no scroll bar choice, so it
       // uses the normal bar that fades in and out.
@@ -478,4 +512,27 @@ double _localRadarAlertOpacityFromJson(Object? value) {
   return opacity
       .clamp(localRadarAlertMinOpacity, localRadarAlertMaxOpacity)
       .toDouble();
+}
+
+// FB Changed (20261231): the valid range for a saved desktop window width or
+// height, in logical pixels. A value outside this range is ignored.
+const double minSavedWindowSize = 200.0;
+const double maxSavedWindowSize = 16384.0;
+
+// FB Changed (20261231): true when a saved window width or height is a finite
+// number in the valid range. The profile parser and the caller use this check.
+bool isValidSavedWindowDimension(double value) =>
+    value.isFinite && value >= minSavedWindowSize && value <= maxSavedWindowSize;
+
+// FB Changed (20261231): reads one saved window width or height. A missing,
+// non-numeric, non-finite or out-of-range value returns null.
+double? _savedWindowDimension(Object? value) {
+  if (value is! num) {
+    return null;
+  }
+  final number = value.toDouble();
+  if (!isValidSavedWindowDimension(number)) {
+    return null;
+  }
+  return number;
 }

@@ -18,6 +18,9 @@ import 'package:tempest_dashboard/core/paths.dart';
 import 'package:tempest_dashboard/data/sources/air.dart';
 import 'package:tempest_dashboard/data/sources/alerts.dart';
 import 'package:tempest_dashboard/data/sources/iss_tle.dart';
+// FB Changed (20261231): the controller MeteoAlarm test reads the bundled area
+// index type in the fake client override. This import line is new.
+import 'package:tempest_dashboard/data/sources/meteoalarm_areas.dart';
 import 'package:tempest_dashboard/data/sources/registry.dart';
 import 'package:tempest_dashboard/state/app_controller.dart';
 import 'package:tempest_dashboard/ui/layout/layout_spec.dart';
@@ -49,6 +52,33 @@ class _FakeIssTleClient extends IssTleClient {
 
   @override
   Future<IssTle> fetch() async => IssTle.parse(_sampleIssTle);
+}
+
+// FB Changed (20261231): a fake MeteoAlarm client records the point, source
+// and loaded area index the controller passes, so the controller branch and
+// the bundled area asset load can be tested with no network. This class is
+// new.
+class _FakeMeteoAlarmClient extends AlertsClient {
+  _FakeMeteoAlarmClient({required this.result});
+
+  final List<WeatherAlert>? result;
+  int calls = 0;
+  LatLng? lastPoint;
+  SourceSpec? lastSource;
+  MeteoAlarmAreaIndex? lastAreas;
+
+  @override
+  Future<List<WeatherAlert>?> fetchMeteoAlarm(
+    LatLng point, {
+    required SourceSpec source,
+    required MeteoAlarmAreaIndex areas,
+  }) async {
+    calls++;
+    lastPoint = point;
+    lastSource = source;
+    lastAreas = areas;
+    return result;
+  }
 }
 
 // FB Changed (20261226): an orbit client whose fetch stays open until the test
@@ -485,5 +515,129 @@ void main() {
     expect(client.fetchCount, 1);
     expect(runtimeA.issPasses, isNotEmpty);
     expect(runtimeB.issPasses, isNotEmpty);
+  });
+
+  // FB Changed (20261231): the controller loads the bundled MeteoAlarm area
+  // index once and passes it to the MeteoAlarm source for a point in a covered
+  // country, then keeps the returned alert. This test is new.
+  test('the controller polls MeteoAlarm with the bundled area index',
+      () async {
+    final support = Directory.systemTemp.createTempSync('tempest_loc_meteo');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.registries['alerts'] = SourceRegistry(
+      kind: 'alerts',
+      sources: <SourceSpec>[
+        SourceSpec(
+          id: 'meteoalarm_eu',
+          kind: 'alerts',
+          name: 'MeteoAlarm (Europe)',
+          adapter: 'meteoalarm',
+          enabled: true,
+          bounds: const LatLngBounds(
+            south: 30,
+            west: -25,
+            north: 72,
+            east: 45,
+          ),
+          options: <String, dynamic>{
+            'feedSlugs': <String, dynamic>{'AT': 'austria'},
+          },
+        ),
+      ],
+    );
+    final client = _FakeMeteoAlarmClient(
+      result: <WeatherAlert>[
+        WeatherAlert(
+          id: 'AT-1',
+          title: 'Wind warning',
+          severity: 'Moderate',
+          source: 'MeteoAlarm',
+          area: 'Eisenstadt (Stadt)',
+          url: 'https://meteoalarm.org?geocode=EMMA_ID:AT101',
+        ),
+      ],
+    );
+    controller.setLocationClientsForTest(alerts: client);
+    final tile = _tile(
+      'a',
+      'alerts',
+      options: <String, dynamic>{'latitude': 47.85, 'longitude': 16.5},
+    );
+    controller.layout = _layout(<TileSpec>[tile]);
+    final runtime = controller.locationRuntimeForTile(tile);
+    await controller.pollAlertsFor(runtime);
+    expect(client.calls, 1);
+    expect(client.lastPoint!.latitude, closeTo(47.85, 1e-6));
+    expect(client.lastSource!.adapter, 'meteoalarm');
+    expect(
+      client.lastAreas!.regionsAt(const LatLng(47.85, 16.5))
+          .map((region) => region.code),
+      contains('AT101'),
+    );
+    expect(runtime.alerts.map((alert) => alert.title), <String>['Wind warning']);
+    expect(runtime.alertsMessage, isNull);
+  });
+
+  // FB Changed (20261231): a point inside the source bounds but in no
+  // MeteoAlarm country leaves the source unused and reports that no feed
+  // covers the station, without asking the client for a feed. This test is
+  // new.
+  test('the controller reports no MeteoAlarm feed for an uncovered point',
+      () async {
+    final support = Directory.systemTemp.createTempSync('tempest_loc_meteo_none');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final controller = _controller(support);
+    addTearDown(controller.dispose);
+    controller.registries['alerts'] = SourceRegistry(
+      kind: 'alerts',
+      sources: <SourceSpec>[
+        SourceSpec(
+          id: 'meteoalarm_eu',
+          kind: 'alerts',
+          name: 'MeteoAlarm (Europe)',
+          adapter: 'meteoalarm',
+          enabled: true,
+          bounds: const LatLngBounds(
+            south: 30,
+            west: -25,
+            north: 72,
+            east: 45,
+          ),
+          options: <String, dynamic>{
+            'feedSlugs': <String, dynamic>{'AT': 'austria'},
+          },
+        ),
+      ],
+    );
+    // FB Changed (20261231): use the real client with a counting MockClient,
+    // because the coverage check happens before any request is made. The old
+    // fake client lines are kept, commented, for history.
+    // final client = _FakeMeteoAlarmClient(result: const <WeatherAlert>[]);
+    // controller.setLocationClientsForTest(alerts: client);
+    var requests = 0;
+    controller.setLocationClientsForTest(
+      alerts: AlertsClient(
+        client: MockClient((request) async {
+          requests++;
+          return http.Response('unexpected request', 500);
+        }),
+      ),
+    );
+    final tile = _tile(
+      'a',
+      'alerts',
+      options: <String, dynamic>{'latitude': 35.0, 'longitude': -15.0},
+    );
+    controller.layout = _layout(<TileSpec>[tile]);
+    final runtime = controller.locationRuntimeForTile(tile);
+    await controller.pollAlertsFor(runtime);
+    // FB Changed (20261231): the old fake counter line is kept, commented,
+    // for history.
+    // expect(client.calls, 0);
+    expect(requests, 0);
+    expect(runtime.alerts, isEmpty);
+    expect(runtime.alertsMessage, 'No alert feed covers this station');
   });
 }

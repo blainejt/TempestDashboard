@@ -66,6 +66,9 @@ import '../data/sources/air.dart';
 // FB Changed (20261228): the Open-Meteo daily forecast client.
 import '../data/sources/open_meteo.dart';
 import '../data/sources/alerts.dart';
+// FB Changed (20261231): the Europe alert source matches station points to the
+// bundled MeteoAlarm area polygons. This import line is new.
+import '../data/sources/meteoalarm_areas.dart';
 import '../data/sources/cyclone.dart';
 import '../data/sources/image_source.dart';
 // FB Changed (20261213): the local radar tile finds the nearest NWS station.
@@ -1902,6 +1905,11 @@ class AppController extends ChangeNotifier {
   // FB Changed (20261222): the alert client from a test or the real client.
   // The injected value is kept so bootstrap can choose it.
   AlertsClient? _alertsClient;
+  // FB Changed (20261231): the bundled MeteoAlarm area index and its pending
+  // load. The first Europe alert poll reads and parses the area file one time,
+  // and later polls reuse the same index. These fields are new.
+  MeteoAlarmAreaIndex? _meteoAlarmAreas;
+  Future<MeteoAlarmAreaIndex>? _meteoAlarmAreasPending;
   // FB Changed (20261228): reads the alert area polygons of the local radar
   // box from the official NOAA watch, warning and advisory service.
   NwsAlertAreasClient? _alertAreasClient;
@@ -5225,6 +5233,31 @@ class AppController extends ChangeNotifier {
   }
   */
 
+  // FB Changed (20261231): returns the MeteoAlarm area index, loading the
+  // bundled file on the first call and sharing one pending load between
+  // location runtimes. A failed load gives the empty index inside the loader,
+  // so alerts for other regions keep working. This method is new.
+  Future<MeteoAlarmAreaIndex> _meteoAlarmAreaIndex() {
+    final loaded = _meteoAlarmAreas;
+    if (loaded != null) {
+      return Future<MeteoAlarmAreaIndex>.value(loaded);
+    }
+    final pending = _meteoAlarmAreasPending;
+    if (pending != null) {
+      return pending;
+    }
+    final future = MeteoAlarmAreaIndex.load(bundle).then(
+      (MeteoAlarmAreaIndex value) {
+        _meteoAlarmAreas = value;
+        return value;
+      },
+    ).whenComplete(() {
+      _meteoAlarmAreasPending = null;
+    });
+    _meteoAlarmAreasPending = future;
+    return future;
+  }
+
   // FB Changed (20261226): polls the alerts of one location runtime. The body
   // is the old single-location body with the runtime busy flag, run counter
   // and lists. A late answer for an old point is dropped.
@@ -5272,6 +5305,29 @@ class AppController extends ChangeNotifier {
               final fetched = await _alertsClient!.fetchEccc(box);
               if (run != location.alertsRun) {
                 return;
+              }
+              collected.addAll(fetched);
+              used++;
+            } else if (source.adapter == 'meteoalarm') {
+              // FB Changed (20261231): the Europe Alerts tile now reads the
+              // official MeteoAlarm country Atom feeds and keeps only the
+              // warnings that cover this point. A point with no country feed
+              // leaves the source unused, so the health entry can say no feed
+              // covers this station. These lines are new.
+              final areas = await _meteoAlarmAreaIndex();
+              if (run != location.alertsRun) {
+                return;
+              }
+              final fetched = await _alertsClient!.fetchMeteoAlarm(
+                point,
+                source: source,
+                areas: areas,
+              );
+              if (run != location.alertsRun) {
+                return;
+              }
+              if (fetched == null) {
+                continue;
               }
               collected.addAll(fetched);
               used++;
@@ -14188,6 +14244,11 @@ class AppController extends ChangeNotifier {
     // FB Changed (20261220): the full screen start choice is saved with the
     // profile too.
     bool? fullScreen,
+    // FB Changed (20261231): save the last normal desktop window size and the
+    // maximized start state with the profile.
+    double? windowWidth,
+    double? windowHeight,
+    bool? windowMaximized,
     // FB Changed (20261220): save the scroll bar choice with the profile.
     bool? alwaysShowScrollbar,
     // FB Changed (20261222): save the alert ticker choice with the profile.
@@ -14277,6 +14338,20 @@ class AppController extends ChangeNotifier {
     // FB Changed (20261220): save the full screen start choice.
     if (fullScreen != null) {
       profile.fullScreen = fullScreen;
+    }
+    // FB Changed (20261231): save a valid normal desktop window size. Both
+    // values must be in range, so a bad size can never enter the profile.
+    if (windowWidth != null &&
+        windowHeight != null &&
+        isValidSavedWindowDimension(windowWidth) &&
+        isValidSavedWindowDimension(windowHeight)) {
+      profile.windowWidth = windowWidth;
+      profile.windowHeight = windowHeight;
+    }
+    // FB Changed (20261231): save whether the normal desktop window starts
+    // maximized.
+    if (windowMaximized != null) {
+      profile.windowMaximized = windowMaximized;
     }
     // FB Changed (20261220): save the scroll bar choice.
     if (alwaysShowScrollbar != null) {

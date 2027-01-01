@@ -67,7 +67,10 @@ The current version is **0.8.7**. The top bar shows it as `v0.8.7 Beta`.
 <!-- FB Changed (20261231): the current version is 0.8.9 now. The old line is kept, commented, for history.
 The current version is **0.8.8**. The top bar shows it as `v0.8.8 Beta`.
 -->
+<!-- FB Changed (20270101): the current version is 0.8.10 now. The old line is kept, commented, for history.
 The current version is **0.8.9**. The top bar shows it as `v0.8.9 Beta`.
+-->
+The current version is **0.8.10**. The top bar shows it as `v0.8.10 Beta`.
 
 The user guide with screenshots is at [tempestdashboard.thenerdgroup.net](https://tempestdashboard.thenerdgroup.net/).
 
@@ -234,12 +237,20 @@ the file for your platform:
 | Raspberry Pi | `tempest-dashboard-0.8.8-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
 | Android | `tempest-dashboard-0.8.8-android.apk` | Android 7.0 (API level 24) or newer |
 -->
+<!-- FB Changed (20270101): the release file names are 0.8.10 now. The old table is kept, commented, for history.
 | Platform | File | Runs on |
 | --- | --- | --- |
 | Windows | `tempest-dashboard-0.8.9-windows-x64.zip` | Windows 10 or 11, 64-bit |
 | Linux PC | `tempest-dashboard-0.8.9-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
 | Raspberry Pi | `tempest-dashboard-0.8.9-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
 | Android | `tempest-dashboard-0.8.9-android.apk` | Android 7.0 (API level 24) or newer |
+-->
+| Platform | File | Runs on |
+| --- | --- | --- |
+| Windows | `tempest-dashboard-0.8.10-windows-x64.zip` | Windows 10 or 11, 64-bit |
+| Linux PC | `tempest-dashboard-0.8.10-linux-x64.tar.gz` | Ubuntu 22.04 LTS to 24.04 LTS or Debian 12 to 13, 64-bit |
+| Raspberry Pi | `tempest-dashboard-0.8.10-linux-arm64.tar.gz` | 64-bit Raspberry Pi OS Bookworm or newer (arm64) |
+| Android | `tempest-dashboard-0.8.10-android.apk` | Android 7.0 (API level 24) or newer |
 
 The release file names hold the version number. A newer release has its own
 version in the file names.
@@ -302,7 +313,10 @@ version in the file names.
 <!-- FB Changed (20261231): the Windows file name is 0.8.9 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.8.8-windows-x64.zip`.
 -->
+<!-- FB Changed (20270101): the Windows file name is 0.8.10 now. The old line is kept, commented, for history.
 1. Download `tempest-dashboard-0.8.9-windows-x64.zip`.
+-->
+1. Download `tempest-dashboard-0.8.10-windows-x64.zip`.
 2. Unpack the zip. Keep the whole folder together. It holds
    `tempest_dashboard.exe`, the `.dll` files and the `data` folder.
 3. Run `tempest_dashboard.exe`.
@@ -535,6 +549,7 @@ it also runs on a PC without the Visual C++ Redistributable.
    ./tempest_dashboard
    ```
 -->
+<!-- FB Changed (20270101): the Linux PC file names are 0.8.10 now. The old lines and code lines are kept, commented, for history.
 1. Download `tempest-dashboard-0.8.9-linux-x64.tar.gz`.
 2. Install the system libraries (Ubuntu and Debian):
 
@@ -547,6 +562,21 @@ it also runs on a PC without the Visual C++ Redistributable.
    ```sh
    tar -xzf tempest-dashboard-0.8.9-linux-x64.tar.gz
    cd tempest-dashboard-0.8.9-linux-x64
+   ./tempest_dashboard
+   ```
+-->
+1. Download `tempest-dashboard-0.8.10-linux-x64.tar.gz`.
+2. Install the system libraries (Ubuntu and Debian):
+
+   ```sh
+   sudo apt-get install libgtk-3-0 libblkid1 liblzma5
+   ```
+
+3. Unpack the file and start the app:
+
+   ```sh
+   tar -xzf tempest-dashboard-0.8.10-linux-x64.tar.gz
+   cd tempest-dashboard-0.8.10-linux-x64
    ./tempest_dashboard
    ```
 
@@ -777,6 +807,7 @@ ways. See [image/README.md](image/README.md) for the full steps.
    ./tempest_dashboard
    ```
 -->
+<!-- FB Changed (20270101): the Raspberry Pi file names are 0.8.10 now. The old lines and code lines are kept, commented, for history.
 1. Download `tempest-dashboard-0.8.9-linux-arm64.tar.gz`.
 2. Install the system libraries and start the app the same way as on Linux:
 
@@ -784,6 +815,16 @@ ways. See [image/README.md](image/README.md) for the full steps.
    sudo apt-get install libgtk-3-0 libblkid1 liblzma5
    tar -xzf tempest-dashboard-0.8.9-linux-arm64.tar.gz
    cd tempest-dashboard-0.8.9-linux-arm64
+   ./tempest_dashboard
+   ```
+-->
+1. Download `tempest-dashboard-0.8.10-linux-arm64.tar.gz`.
+2. Install the system libraries and start the app the same way as on Linux:
+
+   ```sh
+   sudo apt-get install libgtk-3-0 libblkid1 liblzma5
+   tar -xzf tempest-dashboard-0.8.10-linux-arm64.tar.gz
+   cd tempest-dashboard-0.8.10-linux-arm64
    ./tempest_dashboard
    ```
 
@@ -857,7 +898,11 @@ ways. See [image/README.md](image/README.md) for the full steps.
 1. Download `tempest-dashboard-0.8.8-android.apk` on the phone, or copy the
    file to the phone.
 -->
+<!-- FB Changed (20270101): the Android file name is 0.8.10 now. The old lines are kept, commented, for history.
 1. Download `tempest-dashboard-0.8.9-android.apk` on the phone, or copy the
+   file to the phone.
+-->
+1. Download `tempest-dashboard-0.8.10-android.apk` on the phone, or copy the
    file to the phone.
 2. Open the file. If Android asks, allow this app or browser to install apps.
 3. Open **Tempest Dashboard**.
@@ -942,6 +987,7 @@ screens. It switches the dashboard page scroll bar between the normal dynamic
 bar and a wide bar that always stays visible beside the tiles. Next to it,
 when a newer release exists, is **Click to update**.
 -->
+<!-- FB Changed (20261231): the app now remembers the normal desktop window size and the maximized state. The old paragraph is kept, commented, for history.
 The top bar holds the app icon, the station name, buttons for each page, a
 title line with the date and the clock with seconds, the version, an **Edit
 layout** button and a **menu** button with three lines. The menu button opens
@@ -959,6 +1005,27 @@ the bottom right corner is the scroll bar button, with a large tap target
 for touch screens. It switches the dashboard page scroll bar between the
 normal dynamic bar and a wide bar that always stays visible beside the
 tiles. Next to it, when a newer release exists, is **Click to update**.
+-->
+The top bar holds the app icon, the station name, buttons for each page, a
+title line with the date and the clock with seconds, the version, an **Edit
+layout** button and a **menu** button with three lines. The menu button opens
+a menu with **Settings**, **Layout editor**, **Check for updates**, **What's
+new**, **About** and **Exit**. **Exit** is last and closes the app. On Windows
+and Linux it also has a full screen button that switches between a normal
+window and full screen. In a normal window on Linux and the Raspberry Pi, the
+menu also has a **Window size** submenu with **Maximize**, **Minimize** and
+**Restore**. Windows has these controls in the window caption, so its menu
+does not repeat them. The app remembers the normal window size and whether
+the window was maximized, so the next start opens the same way. A **Start
+full screen** choice still opens full screen. A normal window can be resized
+and maximized on Windows, Linux and the Raspberry Pi. Until a station is
+saved, the top bar shows the app name. The strip at the bottom of the screen
+starts with the data age on the far left, before the update times of every
+data source. At the bottom right corner is the scroll bar button, with a
+large tap target for touch screens. It switches the dashboard page scroll
+bar between the normal dynamic bar and a wide bar that always stays visible
+beside the tiles. Next to it, when a newer release exists, is **Click to
+update**.
 
 ### Tiles
 
@@ -1117,12 +1184,17 @@ a new version. Most changes take effect after you press **Save and close**. If
 you try to close with unsaved changes, the app asks first. The sections are:
 
 - **Report a problem or idea**: at the top of Settings. Opens one report window for bug reports, change requests and new feature ideas. See [Report a problem or idea](#report-a-problem-or-idea).
-- **Station and credentials**: station number, WeatherFlow token, optional
-  OpenAQ key.
-- **Location**: latitude and longitude for alerts, radar, satellite, sun,
-  moon, ISS, tropical storms and air quality. These tiles work without a
-  Tempest station. When you add a station and these fields are empty, the
-  station lookup fills them in. See [Without a Tempest station](#without-a-tempest-station).
+  <!-- FB Changed (20261231): Weather stations accounts replace the typed station number, the single token and the Location section. Per-tile locations replace one shared point. The old bullets are kept, commented, for history.
+  - **Station and credentials**: station number, WeatherFlow token, optional
+    OpenAQ key.
+  - **Location**: latitude and longitude for alerts, radar, satellite, sun,
+    moon, ISS, tropical storms and air quality. These tiles work without a
+    Tempest station. When you add a station and these fields are empty, the
+    station lookup fills them in. See [Without a Tempest station](#without-a-tempest-station).
+  -->
+- **Weather stations**: add one or more WeatherFlow accounts (Tempest Home or Tempest One), each with its own token. The app lists the stations from the official API of that model. Refresh, Edit and Remove work on each account; removing an account clears its saved token.
+- **Default location**: latitude and longitude used by location tiles that do not set their own point. Each location tile can override it in the layout editor. See [Without a Tempest station](#without-a-tempest-station).
+- **OpenAQ key**: optional free key for the Air quality tile.
 - **Units**: default temperature, wind, rain and pressure units.
   <!-- FB Changed (20261223): the Rain bullet now states that the measured total comes from the REST forecast, not the WebSocket daily rain value. The old bullet is kept, commented, for history.
   - **Rain**: measured station rain or the WeatherFlow nearcast.
@@ -1197,6 +1269,7 @@ of its own. It needs an internet connection.
 
 <!-- FB Changed (20261225): added the Santa tracker data source row. -->
 
+<!-- FB Changed (20261231): MeteoAlarm alerts now cover Europe, so the alerts row names all three official alert regions. The old table is kept, commented, for history.
 | Data | Source |
 | --- | --- |
 | Station data, forecast, station statistics, nearcast rain | WeatherFlow Tempest API (REST and WebSocket). Needs your WeatherFlow token. |
@@ -1204,6 +1277,19 @@ of its own. It needs an internet connection.
 | Radar | NOAA/NWS RIDGE and regional loops, local NOAA/NWS NEXRAD Level 2 radar, DWD (Germany), ECCC (Canada), MET Norway (Nordic). More sources are in the radar source file; some are off by default. |
 | Satellite | EUMETSAT MTG (Europe, Africa, Indian Ocean), NASA GIBS GOES-East and GOES-West (NOAA/NESDIS/STAR), Himawari (NASA GIBS, JMA). |
 | Alerts | NWS (US) and ECCC (Canada). The MeteoAlarm entry in the alert source file is off and has no feed yet. |
+| Tropical storms | GDACS and NHC. |
+| ISS passes | CelesTrak orbit record (NORAD 25544), calculated on this device. |
+| Santa tracker | Google Santa Tracker route feed (the feed used by the open source Google Santa Tracker web app), calculated on this device. NORAD has no public tracking API. A built-in route is used when the feed is not available. |
+| Map outlines, roads, Earth picture and Moon picture | Natural Earth outlines, U.S. Census Bureau TIGERweb major road and county line overlays, NASA Blue Marble Earth picture, NASA Scientific Visualization Studio CGI Moon Kit (Lunar Reconnaissance Orbiter color map). |
+-->
+
+| Data | Source |
+| --- | --- |
+| Station data, forecast, station statistics, nearcast rain | WeatherFlow Tempest API (REST and WebSocket). Needs your WeatherFlow token. |
+| Air quality | OpenAQ nearest station. Needs a free OpenAQ key. |
+| Radar | NOAA/NWS RIDGE and regional loops, local NOAA/NWS NEXRAD Level 2 radar, DWD (Germany), ECCC (Canada), MET Norway (Nordic). More sources are in the radar source file; some are off by default. |
+| Satellite | EUMETSAT MTG (Europe, Africa, Indian Ocean), NASA GIBS GOES-East and GOES-West (NOAA/NESDIS/STAR), Himawari (NASA GIBS, JMA). |
+| Alerts | NWS (US), ECCC (Canada) and MeteoAlarm (Europe, official country feeds). |
 | Tropical storms | GDACS and NHC. |
 | ISS passes | CelesTrak orbit record (NORAD 25544), calculated on this device. |
 | Santa tracker | Google Santa Tracker route feed (the feed used by the open source Google Santa Tracker web app), calculated on this device. NORAD has no public tracking API. A built-in route is used when the feed is not available. |
@@ -1229,16 +1315,24 @@ The app reads it again within five seconds.
 - A Windows PC, Linux PC, 64-bit Raspberry Pi or Android device that the app
   runs on (see [Download and run](#download-and-run)).
 - Internet access.
-- A WeatherFlow Tempest station linked to your Tempest account at
-  [tempestwx.com](https://tempestwx.com/).
+  <!-- FB Changed (20261231): weather station accounts replace the typed station number and single token, and each tile can use its own location. The old lines are kept, commented, for history.
+  - A WeatherFlow Tempest station linked to your Tempest account at
+    [tempestwx.com](https://tempestwx.com/).
+  - A WeatherFlow personal access token.
+  -->
+- Optional: a WeatherFlow Tempest Home or Tempest One station linked to your Tempest account at [tempestwx.com](https://tempestwx.com/), and a WeatherFlow personal access token.
 - The app for your platform from the GitHub Releases page (see
   [Download and run](#download-and-run)).
-- A WeatherFlow personal access token.
+- Optional: a latitude and longitude, to use the location tiles without a Tempest station. See [Without a Tempest station](#without-a-tempest-station).
 - Optional: a free OpenAQ API key for the Air quality tile.
 
+<!-- FB Changed (20261231): weather station accounts replace the typed station number and single token. The old paragraph is kept, commented, for history.
 The station and token are optional. You can use the app without a Tempest
 station with a latitude and longitude. See
 [Without a Tempest station](#without-a-tempest-station).
+-->
+
+A weather station account and token are optional. You can use the app without a Tempest station with a latitude and longitude. See [Without a Tempest station](#without-a-tempest-station).
 
 The official Tempest API guide, including how to make a token, is at
 [weatherflow.github.io/Tempest/api](https://weatherflow.github.io/Tempest/api/).
@@ -1249,11 +1343,19 @@ Start the app as shown in [Download and run](#download-and-run):
 `tempest_dashboard.exe` on Windows, `./tempest_dashboard` on Linux and
 Raspberry Pi, or the **Tempest Dashboard** icon on Android.
 
+<!-- FB Changed (20261231): the setup banner now names weather station accounts and tile locations. The old paragraph is kept, commented, for history.
 On the first run, the app copies the built-in layouts, themes and source files
 to its data folder. The app opens with a banner:
 **Add your station number and WeatherFlow token, or your latitude and longitude, in Settings.**
 The banner goes away when you save a station and token that work, or a
 latitude and longitude.
+-->
+
+On the first run, the app copies the built-in layouts, themes and source files
+to its data folder. The app opens with a banner:
+**Add a weather station in Settings, or set a location on each tile.**
+The banner goes away when you save a weather station account that works, or
+set a location on each tile or in **Default location**.
 
 ### Step 2: Make a WeatherFlow token
 
@@ -1263,14 +1365,24 @@ latitude and longitude.
 
 Keep the token private. It gives access to your Tempest account data.
 
+<!-- FB Changed (20261231): the app now lists the stations of each saved weather station account, so the station number is not typed in Step 4. The old step is kept, commented, for history.
 ### Step 3: Find your station number
 
 Your station number is the numeric ID of your Tempest station. Find your
 station in your Tempest account at tempestwx.com (**Settings**, **Stations**,
 your station). The station's web page address also includes the number, for
 example `tempestwx.com/station/12345`. Use digits only.
+-->
 
+### Step 3: Find your station
+
+You do not type a station number in the app. Each saved weather station account lists its stations in **Weather stations**. To see a station ID for reference, find your station in your Tempest account at tempestwx.com (**Settings**, **Stations**, your station). The station's web page address also includes the five-digit number, for example `tempestwx.com/station/12345`.
+
+<!-- FB Changed (20261231): weather station accounts replace the typed station number and single token. The old heading is kept, commented, for history.
 ### Step 4: Enter your station and token
+-->
+
+### Step 4: Add your weather station account
 
 <!-- FB Changed (20261225): the gear icon now opens a menu with Settings first. The old line is kept, commented, for history.
 1. Press the gear icon (**Settings**) at the top right of the app.
@@ -1279,19 +1391,29 @@ example `tempestwx.com/station/12345`. Use digits only.
 1. Press the gear icon at the top right of the app, then press **Settings**.
 -->
 1. Press the menu button with three lines at the top right of the app, then press **Settings**.
-2. In **Station and credentials**, type your station number in **Station
-   number**.
-3. Paste the token in **WeatherFlow token**. The eye button shows or hides
-   the token. The copy button copies it. **Forget saved token** deletes the
-   token from this PC.
-4. Press **Save and close**.
+   <!-- FB Changed (20261231): weather station accounts replace the typed station number and single token. The old steps are kept, commented, for history.
+   2. In **Station and credentials**, type your station number in **Station
+      number**.
+   3. Paste the token in **WeatherFlow token**. The eye button shows or hides
+      the token. The copy button copies it. **Forget saved token** deletes the
+      token from this PC.
+   4. Press **Save and close**.
 
-The app looks up your station with the token. When it finds the station, the
-top bar shows the station name, and the weather tiles start to fill.
+   The app looks up your station with the token. When it finds the station, the
+   top bar shows the station name, and the weather tiles start to fill.
 
-If the station number or token is wrong, a banner shows the reason. The status
-strip at the bottom and **Settings**, **Source health** show the state of each
-data source.
+   If the station number or token is wrong, a banner shows the reason. The status
+   strip at the bottom and **Settings**, **Source health** show the state of each
+   data source.
+   -->
+2. In **Weather stations**, press **Add weather station**.
+3. Pick the brand and the model (**Tempest Home** or **Tempest One**). Type a name and paste the WeatherFlow token. Press **Add weather station** to save it.
+4. Press **Save and close**. The app reads the station list from the official API of that model and shows the stations in **Weather stations**.
+5. Open the layout editor. Each Tempest tile has a **Station** picker that lists the stations from your saved accounts. Pick the station for the tile and press **Save layout**. A new Tempest tile takes the only station automatically.
+
+The weather tiles start to fill with the data of their station. You can add more accounts with different tokens and put two Tempest stations on one page.
+
+If the token is rejected, the account shows the WeatherFlow error: make a new token in your Tempest account, press **Edit** on the account and paste it. The status strip and **Settings**, **Source health** show the state of each data source.
 
 ### Step 5: Optional settings
 
@@ -1299,6 +1421,8 @@ data source.
   close**.
 - Press **Open layout editor** in Settings, or the layout icon in the top bar,
   to change pages and tiles.
+- In **Time and date**, pick the title clock size if the date and time in the title bar need to be larger or smaller.
+- In **Look and layout**, turn **Start full screen** on or off and turn **Always show scroll bar** on or off.
 
 ### Without a Tempest station
 
@@ -1324,10 +1448,14 @@ Then save them in the app:
 1. Press the gear icon at the top right of the app, then press **Settings**.
 -->
 1. Press the menu button with three lines at the top right of the app, then press **Settings**.
-2. In **Location**, paste the first number into **Latitude** and the second
-   number into **Longitude**. They are decimal degrees: **Latitude** from -90
-   to 90 and **Longitude** from -180 to 180. South and west are negative, for
-   example `-33.8688` and `151.2093` for Sydney.
+   <!-- FB Changed (20261231): the Location section is now Default location, and each tile can set its own point. The old steps are kept, commented, for history.
+   2. In **Location**, paste the first number into **Latitude** and the second
+      number into **Longitude**. They are decimal degrees: **Latitude** from -90
+      to 90 and **Longitude** from -180 to 180. South and west are negative, for
+      example `-33.8688` and `151.2093` for Sydney.
+   3. Press **Save and close**.
+   -->
+2. In **Default location**, paste the first number into **Latitude** and the second number into **Longitude**. They are decimal degrees: **Latitude** from -90 to 90 and **Longitude** from -180 to 180. South and west are negative, for example `-33.8688` and `151.2093` for Sydney.
 3. Press **Save and close**.
 
 The banner goes away. These tiles work at the saved point:
@@ -1340,12 +1468,16 @@ The banner goes away. These tiles work at the saved point:
 - Tropical storms
 - Air quality (also needs the free OpenAQ key)
 
+<!-- FB Changed (20261231): Tempest tiles now pick a station from a saved weather station account, and location tiles can set their own point or a saved location. The old paragraph is kept, commented, for history.
 The **Tempest station data** tiles (temperature, wind, rain, pressure,
 lightning and forecast) still need a station, and they say **Needs a Tempest
 station** when no station is set. Remove the tiles you do not need in the
 layout editor. If you add a station later and the Location fields are
 empty, the station lookup fills them in. A location you typed stays. To clear
 the location, empty both fields and press **Save and close**.
+-->
+
+The **Tempest station data** tiles (temperature, wind, rain, pressure, lightning and forecast) still need a station: add a weather station account and pick the station on the tile in the layout editor. Location tiles can use the default location or their own point set on the tile. In the layout editor, a location tile has Latitude and Longitude fields, a saved locations list and **Use station location**. Type a name in **Save as** and press **Save** to keep a point for other tiles. A tile without any point says **Set a location on this tile**.
 
 ### Optional: Air quality key
 
@@ -1379,9 +1511,21 @@ keeps its own `userdata` folder after that. The app needs permission to save
 files in its own folder. If the app is in a read-only folder, move the whole
 app folder to a folder where you can save files.
 
+<!-- FB Changed (20261231): the profile now stores weather station accounts and the default location instead of a single station number. The old table is kept, commented, for history.
 | Item | Contents |
 | --- | --- |
 | `profile.json` | Saved settings: station number, units, time format, theme, layout and more. |
+| `layouts/` | Layout files. |
+| `themes/` | Theme files. |
+| `sources/` | Radar, satellite, alert, tropical storm and air quality source files. |
+| `secrets/` | `weatherflow.token` and `openaq.key`. |
+| `logs/` | `tempest_dashboard.log`. |
+| `reports/` | Saved local error reports for **Report a problem or idea**. |
+-->
+
+| Item | Contents |
+| --- | --- |
+| `profile.json` | Saved settings: weather station accounts, default location, units, time format, theme, layout and more. |
 | `layouts/` | Layout files. |
 | `themes/` | Theme files. |
 | `sources/` | Radar, satellite, alert, tropical storm and air quality source files. |
@@ -1397,6 +1541,7 @@ Do not share the `secrets` folder.
 
 ### Troubleshooting
 
+<!-- FB Changed (20261231): weather station accounts and per-tile locations replace the typed station number, single token and Location row, and MeteoAlarm now covers Europe. The old table is kept, commented, for history.
 | What you see | What to do |
 | --- | --- |
 | Banner: "Add your station number and WeatherFlow token, or your latitude and longitude, in Settings." | Add the station number and token in Settings, or add a Latitude and Longitude in **Location**, then press **Save and close**. |
@@ -1407,6 +1552,20 @@ Do not share the `secrets` folder.
 | The Air quality tile asks for a key. | Add a free OpenAQ key in Settings. |
 | A radar or satellite tile is empty. | The source may not cover your area. Check **Settings**, **Source health**, and pick another source under **Loops and image sources**. |
 | The Alerts tile is empty. | Alert data covers the US (NWS) and Canada (ECCC) only. Check **Settings**, **Source health**. |
+| "The app folder is not writable. Move the app to a folder where you can save files." | Move the whole app folder to a folder where you can save files, such as your Documents folder. |
+| Another problem. | Open `logs/tempest_dashboard.log` in the config folder. Tokens are not written there. |
+-->
+
+| What you see | What to do |
+| --- | --- |
+| Banner: "Add a weather station in Settings, or set a location on each tile." | Add a weather station account in **Weather stations**, or set the location on the tiles that need one, then press **Save and close**. |
+| An account in **Weather stations** shows "WeatherFlow rejected the token". | Make a new token at tempestwx.com (**Settings**, **Data Authorizations**), press **Edit** on that account and paste it. The other accounts keep working. |
+| A tile says "Set a location on this tile". | Set Latitude and Longitude on the tile in the layout editor, or save a default location in **Default location** in Settings. |
+| A Tempest tile says "Needs a Tempest station". | Add a weather station account in **Weather stations** and pick the station on the tile in the layout editor, or remove the tile. |
+| A Tempest tile is bound to an account that was removed. | Open the layout editor and pick a station from a saved account for that tile. |
+| The Air quality tile asks for a key. | Add a free OpenAQ key in Settings. |
+| A radar or satellite tile is empty. | The source may not cover your point. Check **Settings**, **Source health**, and pick another source under **Loops and image sources**. |
+| The Alerts tile or alert ticker is empty. | Alert data covers the US (NWS), Canada (ECCC) and Europe (MeteoAlarm). The ticker shows only alerts from Alerts tiles in the current layout, and only while alerts are active. Check **Settings**, **Source health**. |
 | "The app folder is not writable. Move the app to a folder where you can save files." | Move the whole app folder to a folder where you can save files, such as your Documents folder. |
 | Another problem. | Open `logs/tempest_dashboard.log` in the config folder. Tokens are not written there. |
 
@@ -1733,6 +1892,16 @@ below; the active bullet in the clean list covers how to run the helpers.
   version.
 -->
 
+<!-- FB Changed (20270101): the check release tag example is 0.8.10 now. The old bullet is kept, commented, for history.
+- To check the current published release again without changing files, start
+  the **Check release** workflow (`.github/workflows/check-release.yml`) with
+  the published tag, for example `v0.8.9` or `pi-image-release-<date>-0.8.9`.
+  The workflow runs the matching `app-release` or `pi-release` smoke check. It
+  checks the Pi files on `main` and the live GitHub Pages values, so use the
+  current release tag. An older tag can fail after `main` moves to a newer
+  version.
+-->
+
 <!-- FB Changed (20261229): added the active Checks bullets in one clean list after the history notes, so Markdown renders one list. These lines are new. -->
 - `flutter analyze` checks the Dart code for errors and style problems.
 - `flutter test` runs the unit and widget tests in `test/`.
@@ -1756,13 +1925,19 @@ below; the active bullet in the clean list covers how to run the helpers.
 - The `.github/workflows/test.yml` workflow runs the Python tests,
   `flutter analyze` and `flutter test` on every push to `main` and every pull
   request to `main`.
-- The golden image tests allow a small pixel difference of up to 1% to reduce
-  small drawing differences between Windows and Linux. A real visual change
-  still fails. They also compare the Moon loading placeholder and the drawn
-  fallback Moon that shows if the bundled picture fails to load.
+  <!-- FB Changed (20261231): the forecast golden tests now use the shared block-average comparator and exact widget checks instead of a 5% pixel limit. The old bullet is kept, commented, for history.
+  - The golden image tests allow a small pixel difference of up to 1% to reduce
+    small drawing differences between Windows and Linux. A real visual change
+    still fails. They also compare the Moon loading placeholder and the drawn
+    fallback Moon that shows if the bundled picture fails to load.
+  -->
+  <!-- FB Changed (20261231): only the forecast goldens opt in to the block comparator; the other golden tests keep the normal pixel limit. The old wording is kept, commented, for history.
+  - The golden image tests compare small 4 by 4 pixel blocks with a small color tolerance, so a difference of up to 1% of blocks reduces small drawing differences between Windows and Linux. A real visual change still fails. The forecast golden tests also check every visible day row exactly: the day, sky icon look, conditions, precipitation chance and amount, precipitation type, high and low temperature, and average wind speed and direction. They also compare the Moon loading placeholder and the drawn fallback Moon that shows if the bundled picture fails to load.
+  -->
+- Most golden image tests allow a small pixel difference of up to 1% to reduce small drawing differences between Windows and Linux. A real visual change still fails. The forecast golden tests instead compare small 4 by 4 pixel blocks with a small color tolerance and a whole-image average limit, and they also check every visible day row and sky icon painted colors exactly: the day, sky icon look and colors, conditions, precipitation chance and amount, precipitation type, high and low temperature, and average wind speed and direction. They also compare the Moon loading placeholder and the drawn fallback Moon that shows if the bundled picture fails to load.
 - To check the current published release again without changing files, start
   the **Check release** workflow (`.github/workflows/check-release.yml`) with
-  the published tag, for example `v0.8.9` or `pi-image-release-<date>-0.8.9`.
+  the published tag, for example `v0.8.10` or `pi-image-release-<date>-0.8.10`.
   The workflow runs the matching `app-release` or `pi-release` smoke check. It
   checks the Pi files on `main` and the live GitHub Pages values, so use the
   current release tag. An older tag can fail after `main` moves to a newer
@@ -1967,8 +2142,12 @@ The GitHub release title uses the same stage, for example
 The GitHub release title uses the same stage, for example
 **Tempest Dashboard 0.8.8 Beta**.
 -->
+<!-- FB Changed (20270101): the release title example is 0.8.10 now. The old paragraph is kept, commented, for history.
 The GitHub release title uses the same stage, for example
 **Tempest Dashboard 0.8.9 Beta**.
+-->
+The GitHub release title uses the same stage, for example
+**Tempest Dashboard 0.8.10 Beta**.
 
 ## How releases are made
 
@@ -2028,9 +2207,15 @@ To make a release:
    git push origin v0.8.8
    ```
    -->
+   <!-- FB Changed (20270101): the tag example is 0.8.10 now. The old code lines are kept, commented, for history.
    ```sh
    git tag -a v0.8.9 -m "Tempest Dashboard 0.8.9 Beta"
    git push origin v0.8.9
+   ```
+   -->
+   ```sh
+   git tag -a v0.8.10 -m "Tempest Dashboard 0.8.10 Beta"
+   git push origin v0.8.10
    ```
 
 6. GitHub builds four files and creates the release with a title that shows
@@ -2046,7 +2231,10 @@ To make a release:
    <!-- FB Changed (20261231): the release title example is 0.8.9 now. The old line is kept, commented, for history.
    the version and stage, for example **Tempest Dashboard 0.8.8 Beta**.
    -->
+   <!-- FB Changed (20270101): the release title example is 0.8.10 now. The old line is kept, commented, for history.
    the version and stage, for example **Tempest Dashboard 0.8.9 Beta**.
+   -->
+   the version and stage, for example **Tempest Dashboard 0.8.10 Beta**.
 7. After the release job succeeds, the `update-github-pages` job copies `docs/`
    to the `github_pages` branch and updates its release values. It sets the
    current version and stage, the download file names on the site (from the
@@ -2104,9 +2292,15 @@ To make a release:
    git push --force origin v0.8.8
    ```
    -->
+   <!-- FB Changed (20270101): the forced tag example is 0.8.10 now. The old code lines are kept, commented, for history.
    ```sh
    git tag -f -a v0.8.9 -m "Tempest Dashboard 0.8.9 Beta"
    git push --force origin v0.8.9
+   ```
+   -->
+   ```sh
+   git tag -f -a v0.8.10 -m "Tempest Dashboard 0.8.10 Beta"
+   git push --force origin v0.8.10
    ```
 
 10. After each app release and each Pi image release, the workflows run
@@ -2617,11 +2811,18 @@ used again, even after the release is deleted. To fix a released version,
 make a new release with a new tag name, for example `v0.8.8-beta`. The title
 still shows the version and stage: **Tempest Dashboard 0.8.8 Beta**.
 -->
+<!-- FB Changed (20270101): the immutable release tag and title examples are 0.8.10 now. The old paragraph is kept, commented, for history.
 This repository uses immutable releases. After GitHub publishes a release,
 its tag and files cannot be changed. A tag name that had a release cannot be
 used again, even after the release is deleted. To fix a released version,
 make a new release with a new tag name, for example `v0.8.9-beta`. The title
 still shows the version and stage: **Tempest Dashboard 0.8.9 Beta**.
+-->
+This repository uses immutable releases. After GitHub publishes a release,
+its tag and files cannot be changed. A tag name that had a release cannot be
+used again, even after the release is deleted. To fix a released version,
+make a new release with a new tag name, for example `v0.8.10-beta`. The title
+still shows the version and stage: **Tempest Dashboard 0.8.10 Beta**.
 
 The app's update check reads the latest published full release. Mark a
 release as a pre-release on GitHub if the app should not offer it. Keep the
@@ -2747,9 +2948,15 @@ If a post-release job fails after the release is published, start the manual
 release tag, for example `v0.8.8`. You can start it on GitHub under
 **Actions**, **Finish release**, **Run workflow**, or with:
 -->
+<!-- FB Changed (20270101): the finish release tag example is 0.8.10 now. The old paragraph is kept, commented, for history.
 If a post-release job fails after the release is published, start the manual
 **Finish release** workflow (`.github/workflows/finish-release.yml`) with the
 release tag, for example `v0.8.9`. You can start it on GitHub under
+**Actions**, **Finish release**, **Run workflow**, or with:
+-->
+If a post-release job fails after the release is published, start the manual
+**Finish release** workflow (`.github/workflows/finish-release.yml`) with the
+release tag, for example `v0.8.10`. You can start it on GitHub under
 **Actions**, **Finish release**, **Run workflow**, or with:
 
 <!-- FB Changed (20261226): the old code lines are kept, commented, for history:
@@ -2801,8 +3008,13 @@ gh workflow run finish-release.yml --ref main -f tag=v0.8.7
 gh workflow run finish-release.yml --ref main -f tag=v0.8.8
 ```
 -->
+<!-- FB Changed (20270101): the finish release workflow example is 0.8.10 now. The old code lines are kept, commented, for history.
 ```sh
 gh workflow run finish-release.yml --ref main -f tag=v0.8.9
+```
+-->
+```sh
+gh workflow run finish-release.yml --ref main -f tag=v0.8.10
 ```
 
 It checks that `main` still has that release version in `pubspec.yaml` and

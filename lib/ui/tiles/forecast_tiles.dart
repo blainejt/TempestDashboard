@@ -181,6 +181,10 @@ class _ForecastIcon extends StatelessWidget {
         width: 24,
         height: 24,
         child: CustomPaint(
+          // FB Changed (20261231): the sky look is in the key so the forecast
+          // golden widget checks can prove each day has the right icon shape
+          // and colour. This line is new.
+          key: ValueKey<String>('forecast-sky-look-${_forecastLook(icon).name}'),
           painter: _WeatherIconPainter(
             look: _forecastLook(icon),
             progress: 0.0,
